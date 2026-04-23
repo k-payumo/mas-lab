@@ -76,7 +76,7 @@ jobs:
           PY
 
       - name: Build rolling package
-        run: python3 -m build ${{ matrix.path }}
+        run: pyproject-build ${{ matrix.path }}
 
       - name: Upload rolling artifacts
         uses: actions/upload-artifact@v4
