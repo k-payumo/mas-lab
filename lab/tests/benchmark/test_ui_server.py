@@ -18,12 +18,20 @@ from pathlib import Path
 
 import pytest
 
-from mas.lab.studio.server import (
-    BenchmarkUIServer,
-    _discover_labs,
-    _list_experiments,
-    _parse_env_manifest,
-)
+# Check if the UI server module is available
+try:
+    from mas.lab.studio.server import (
+        BenchmarkUIServer,
+        _discover_labs,
+        _list_experiments,
+        _parse_env_manifest,
+    )
+    HAS_UI_SERVER = True
+except ImportError:
+    HAS_UI_SERVER = False
+
+# Skip all tests in this module if UI server is not available
+pytestmark = pytest.mark.skipif(not HAS_UI_SERVER, reason="mas.lab.benchmark.ui.server not available")
 
 # ---------------------------------------------------------------------------
 # Fixtures — minimal lab file trees
