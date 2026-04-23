@@ -25,3 +25,8 @@ mas-ctl = "mas.ctl.cli:app"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mas"]
+
+[tool.hatch.build.targets.sdist]
+exclude = [
+  "examples/trip-planner/output",
+]
