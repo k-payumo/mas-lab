@@ -1,0 +1,184 @@
+$schema: "https://json-schema.org/draft-07/schema#"
+$id: "mas/v1#patch"
+title: "Patch Manifest"
+description: >
+  Schema for kind: Patch manifests (apiVersion: mas/v1). A Patch is a partial
+  manifest applied on top of a MAS configuration for a specific experimental or
+  deployment condition (RFC 7396 JSON Merge Patch). Authoritative field list is
+  derived from PatchManifest in patch_manifest.py. Validate with: python -m
+  jsonschema --instance overlays/baseline.yaml overlay.schema.yaml
+type: object
+required:
+  - apiVersion
+  - kind
+  - metadata
+  - spec
+additionalProperties: false
+properties:
+  apiVersion:
+    type: string
+    const: "mas/v1"
+
+  kind:
+    type: string
+    const: "Patch"
+
+  metadata:
+    type: object
+    additionalProperties: true
+    properties:
+      name:
+        type: string
+        description: "Patch identifier — also the stem of the YAML file (e.g. baseline)."
+        default: ""
+      description:
+        type: string
+        default: ""
+
+  spec:
+    type: object
+    description: "Patch spec: target selector, patch payload, and optional
+      agent-level fields."
+    additionalProperties: false
+    required:
+      - patch
+    properties:
+      tools:
+        type: array
+        description: >
+          Agent tools injected for this scenario (merged via
+          merge_agent_overlay). Accepts semantic names (strings) or ref/inline
+          objects.
+        default: []
+        items:
+          oneOf:
+            - type: string
+            - type: object
+              additionalProperties: true
+
+      target:
+        type: object
+        description: "Selects which resource this patch applies to."
+        additionalProperties: false
+        properties:
+          kind:
+            type: string
+            description: "Resource kind: MAS | Flavour | Agent | any (default: any)"
+            default: "any"
+          name:
+            type: string
+            description: "Optional name filter. Omit to apply to every matching kind."
+
+      patch:
+        type: object
+        description: >
+          Patch payload — RFC 7396 JSON Merge Patch applied to the target
+          resource. Separation rules: - MUST NOT contain: models, api_base,
+          api_key_env (flavour/infra concern) - MUST NOT contain: system_prompt
+          changes (agent manifest concern) - MUST NOT contain: tools_ref changes
+          (use tools_remove instead)
+        additionalProperties: true
+        properties:
+          params:
+            type: object
+            description: >
+              Key/value runtime parameters injected into the tool execution
+              context. E.g. incident_fixture:
+              artifacts/datasets/incidents/payment-async-timeout.yaml
+            additionalProperties: true
+            default: {}
+
+          agents:
+            description: >
+              Agent overrides.  Two forms accepted: - **object** (per-agent
+              overrides keyed by agent ID):
+                  agents:
+                    sre:
+                      design_pattern: {type: cot}
+              - **array** (full agent list replacement — for topology
+              switching):
+                  agents:
+                    - id: generalist
+                      ref: agents/moderator/agent.yaml
+            oneOf:
+              - type: object
+                additionalProperties:
+                  type: object
+                  additionalProperties: true
+              - type: array
+                items:
+                  type: object
+                  additionalProperties: true
+            default: {}
+
+          design_pattern:
+            type: [ object, "null" ]
+            description: >
+              Global design-pattern override applied to all agents. Per-agent
+              overrides in agents.<id>.design_pattern take precedence.
+            additionalProperties: true
+            default: null
+
+          workflow:
+            type: object
+            description: >
+              Workflow topology override — replaces the MAS workflow section.
+              Used by topology-switching overlays (single-agent, linear, etc.).
+            additionalProperties: true
+            default: null
+
+          telemetry:
+            type: object
+            description: "Log output path for this patch condition."
+            additionalProperties: false
+            properties:
+              path:
+                type: string
+                default: ""
+
+          tools_remove:
+            type: array
+            description: >
+              List of tool names to strip from every agent's tool set. Used in
+              ablation experiments to measure individual tool contributions.
+            default: []
+            items:
+              type: string
+
+          context_policy:
+            type: [ object, "null" ]
+            description: >
+              Input-side context freshness enforcement.  Declares which context
+              keys each agent requires before dispatch, and the action when a
+              key is missing or stale.
+            default: null
+            properties:
+              on_missing_key:
+                type: string
+                description: "Action when a required key is absent: inject_gap_marker | reject"
+                default: "inject_gap_marker"
+              on_stale_key:
+                type: string
+                description: "Action when a required key exceeds freshness_delta:
+                  inject_stale_marker | reject"
+                default: "inject_stale_marker"
+              per_agent:
+                type: object
+                description: "Per-agent context requirements, keyed by agent ID."
+                additionalProperties:
+                  type: object
+                  properties:
+                    required_context_keys:
+                      type: array
+                      items:
+                        type: object
+                        required: [ key ]
+                        properties:
+                          key:
+                            type: string
+                          source:
+                            type: string
+                            default: ""
+                          freshness_delta:
+                            type: string
+                            default: ""

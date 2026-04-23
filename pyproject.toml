@@ -1,0 +1,54 @@
+[project]
+name = "mas-lab-workspace"
+version = "0.2.0"
+description = "MAS Lab workspace — development root for all packages."
+requires-python = ">=3.10"
+dependencies = [
+    "mas-runtime",
+    "mas-lab",
+    "mas-ctl",
+    "mas-library-standard",
+    "mas-library-lab",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.19.1",
+    "pytest>=9.0.2",
+    "pytest-asyncio",
+    "ruff>=0.15.0",
+]
+
+[tool.uv.workspace]
+members = [
+    "runtime",
+    "ctl",
+    "library-standard",
+    "library-lab",
+    "lab",
+    "lab/components/core",
+    "lab/components/bench",
+]
+
+[tool.uv.sources]
+mas-runtime = { workspace = true }
+mas-ctl         = { workspace = true }
+mas-library-standard = { workspace = true }
+mas-library-lab = { workspace = true }
+mas-lab         = { workspace = true }
+mas-lab-core    = { workspace = true }
+mas-lab-bench   = { workspace = true }
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "I"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

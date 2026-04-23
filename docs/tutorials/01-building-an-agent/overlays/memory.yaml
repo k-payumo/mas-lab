@@ -1,0 +1,19 @@
+# Overlay: add semantic memory
+spec:
+  context:
+    memory_usage: |
+      IMPORTANT — You have a long-term memory.  Relevant memories are shown
+      in the "Semantic Memory" section of this system prompt.  You MUST read
+      and apply them before answering.  If a memory records a user preference
+      or correction it overrides your default interpretation.
+
+      When the user corrects you or shares a preference, store it using the
+      memory_store tool so you remember in future sessions.
+
+  # "semantic" = in-memory (ephemeral, no filesystem dependency).
+  # "semantic-persistent" = SQLite at ~/.mas/memory/{agent_id}.sqlite
+  #   for cross-session persistence.
+  memory: semantic
+
+  tools:
+    - memory-search # exposes memory_search, memory_get, memory_store

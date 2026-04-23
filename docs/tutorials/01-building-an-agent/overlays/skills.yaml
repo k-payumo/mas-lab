@@ -1,0 +1,9 @@
+# Overlay: skills — tool + context injection.
+# Skills are queryable via consult_skills AND injected into the system prompt.
+spec:
+  skills:
+    - answer-formatting
+
+  context_manager:
+    skills:
+      - answer-formatting

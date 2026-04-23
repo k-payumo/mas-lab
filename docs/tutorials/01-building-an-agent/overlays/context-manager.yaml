@@ -1,0 +1,7 @@
+# Overlay: context manager — auto-injects skills into system prompt
+# (OpenClaw-style: ContextFacetProvider with skill_facets)
+# Can be combined with skills.yaml for both tool + context paths.
+spec:
+  context_manager:
+    skills:
+      - answer-formatting

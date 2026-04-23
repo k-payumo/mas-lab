@@ -1,0 +1,15 @@
+apiVersion: "flavour/v1"
+kind: Flavour
+
+metadata:
+  name: mock
+  description: "Offline mock — no LLM, no MCP. For structural validation only."
+
+spec:
+  provider: mock
+  mcp_enabled: false
+  mocking:
+    enabled: true
+    mode: echo
+  telemetry:
+    enabled: false

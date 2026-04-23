@@ -1,0 +1,14 @@
+apiVersion: mas/v1
+kind: Agent
+
+metadata:
+  name: qa-agent
+
+spec:
+  models:
+    - model: gpt-4o-mini
+
+  context:
+    intent: "Answer general knowledge questions."
+    role: |
+      Answer questions clearly and concisely.

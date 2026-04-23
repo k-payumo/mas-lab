@@ -1,0 +1,27 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mas-ctl"
+version = "0.1.0"
+description = "Orchestration and workflow controller for MAS Lab."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "Apache-2.0"}
+authors = [{name = "MAS Framework Contributors"}]
+
+dependencies = [
+    "mas-runtime[all]",
+    "mas-library-standard>=0.1.0",
+    "click>=8.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/outshift-open/mas-lab"
+
+[project.scripts]
+mas-ctl = "mas.ctl.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mas"]

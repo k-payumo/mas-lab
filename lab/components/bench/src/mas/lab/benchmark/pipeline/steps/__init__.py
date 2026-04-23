@@ -1,0 +1,69 @@
+"""
+Concrete step implementations for the singular pipeline system (mas.lab.benchmark.pipeline).
+
+Steps are sourced from three locations:
+  - mas.lab.benchmark.pipelines.steps   (plural, bench)  — most steps
+  - mas.lab.graph.steps                  (mas-lab-graph)  — graph steps (optional)
+  - mas.lab.benchmark.pipeline.steps.*  (this package)   — ProcessorStep
+"""
+
+from mas.lab.benchmark.pipelines.steps.dataset             import DatasetStep
+from mas.lab.benchmark.pipelines.steps.experiment          import ExperimentStep
+from mas.lab.benchmark.pipelines.steps.analysis            import AnalysisStep
+from mas.lab.benchmark.pipelines.steps.plot                import PlotStep
+from mas.lab.benchmark.pipelines.steps.metric              import MetricStep
+from mas.lab.benchmark.pipelines.steps.eval_ioc            import EvalIoCStep
+from mas.lab.benchmark.pipelines.steps.extract_trajectories import ExtractTrajectoriesStep
+from mas.lab.benchmark.pipelines.steps.annotate_metrics    import AnnotateMetricsStep
+from mas.lab.benchmark.pipelines.steps.eval_mce_batch      import EvalMceBatchStep
+from mas.lab.benchmark.pipelines.steps.generate_dataset    import GenerateDatasetStep
+from mas.lab.benchmark.pipelines.steps.embed               import EmbedStep
+from mas.lab.benchmark.pipelines.steps.plot_trajectory     import PlotTrajectoryStep
+from mas.lab.benchmark.pipelines.steps.plot_trajectory_batch import PlotTrajectoryBatchStep
+from mas.lab.benchmark.pipeline.steps.process_step         import ProcessorStep
+from mas.lab.benchmark.pipeline.steps.metrics_comparison_plot import MetricsComparisonPlotStep
+from mas.lab.benchmark.pipeline.steps.collect_metrics        import CollectMetricsStep
+from mas.lab.benchmark.pipeline.steps.plotnine_step          import PlotNineStep
+from mas.lab.benchmark.pipeline.steps.eval_batch             import EvalBatchStep
+from mas.lab.benchmark.pipeline.steps.to_dataframe           import ToDataFrameStep
+from mas.lab.benchmark.pipeline.steps.join_dataframe         import JoinDataFrameStep
+
+try:
+    from mas.lab.graph.steps.normalize_manifold import NormalizeManifoldStep
+    from mas.lab.graph.steps.normalize_otel     import NormalizeOtelStep
+    from mas.lab.graph.steps.normalize_observe  import NormalizeObserveStep
+    from mas.lab.graph.steps.neo4j_push         import Neo4jPushStep
+    _graph_available = True
+except ImportError:
+    NormalizeManifoldStep = None  # type: ignore[assignment,misc]
+    NormalizeOtelStep     = None  # type: ignore[assignment,misc]
+    NormalizeObserveStep  = None  # type: ignore[assignment,misc]
+    Neo4jPushStep         = None  # type: ignore[assignment,misc]
+    _graph_available = False
+
+__all__ = [
+    "DatasetStep",
+    "ExperimentStep",
+    "AnalysisStep",
+    "PlotStep",
+    "PlotTrajectoryStep",
+    "PlotTrajectoryBatchStep",
+    "MetricStep",
+    "EvalIoCStep",
+    "ExtractTrajectoriesStep",
+    "AnnotateMetricsStep",
+    "EvalMceBatchStep",
+    "GenerateDatasetStep",
+    "EmbedStep",
+    "ProcessorStep",
+    "MetricsComparisonPlotStep",
+    "CollectMetricsStep",
+    "PlotNineStep",
+    "EvalBatchStep",
+    "ToDataFrameStep",
+    "JoinDataFrameStep",
+    "NormalizeManifoldStep",
+    "NormalizeOtelStep",
+    "NormalizeObserveStep",
+    "Neo4jPushStep",
+]

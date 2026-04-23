@@ -1,0 +1,8 @@
+apiVersion: mas/v1
+kind: Patch
+metadata:
+  name: baseline
+spec:
+  target:
+    kind: MAS
+  patch: {}

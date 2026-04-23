@@ -1,0 +1,20 @@
+apiVersion: mas/v1
+kind: Agent
+
+metadata:
+  name: qa-agent-t3
+  description: "Tutorial 3 — Q&A agent for observability demonstration"
+  version: "1.0.0"
+  tags: [ tutorial, observability, plugins ]
+
+spec:
+  context:
+    role: |
+      You are a helpful AI assistant that answers questions clearly and accurately.
+      When you need to perform calculations, use the calculator tool.
+      When you need to verify a fact, use the verify_fact tool.
+      Always explain your reasoning step by step.
+
+  tools:
+    - calculator
+    - verify_fact

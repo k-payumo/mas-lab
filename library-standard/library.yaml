@@ -1,0 +1,230 @@
+# MAS Library Metadata — Standard
+# This file describes the plugins provided by this library.
+
+name: mas-library-standard
+description: >
+  Standard plugin library for the MAS framework — design patterns, context
+  providers, memory, skills, observability, LLM access, tool management,
+  topology, governance, and runtime infrastructure.
+version: "0.1.0"
+
+dependencies:
+  - mas-runtime
+  - ddgs>=9.14.0
+
+module_base: mas.library.standard.plugins
+
+plugins:
+
+  # ── Design Patterns ──────────────────────────────────────────────
+  design-patterns:
+    - module: dp_react
+      class: ReactDP
+    - module: dp_cot
+      class: ChainOfThoughtDP
+    - module: dp_cot_native
+      class: CoTNativeDP
+    - module: dp_accumulator
+      class: AccumulatorDP
+    - module: dp_event_loop
+      class: EventLoopDP
+    - module: dp_introspection
+      class: IntrospectionDP
+    - module: dp_plan_execute
+      class: PlanExecuteDP
+    - module: dp_society_of_thought
+      class: SocietyOfThoughtDP
+    - module: dp_tree_of_thoughts
+      class: TreeOfThoughtsDP
+    - module: dp_verifier
+      class: VerifierDP
+    - module: dp_phase_tracing
+      class: DPPhaseTracingPlugin
+
+  # ── Context ──────────────────────────────────────────────────────
+  context:
+    - module: ctx_assembler
+      class: ContextAssemblerPlugin
+    - module: ctx_default
+      class: DefaultContextPlugin
+    - module: ctx_facet_provider
+      class: ContextFacetProvider
+    - module: ctx_policy
+      class: ContextPolicyPlugin
+    - module: role_instructions_provider
+      class: RoleInstructionsProvider
+    - module: workspace_context_provider
+      class: WorkspaceContextProvider
+    - module: workflow_prompt_injector
+      class: WorkflowPromptInjector
+    - module: few_shot_plugin
+      class: FewShotPlugin
+    - module: file_prompt_provider
+      class: FilePromptProvider
+
+  # ── Skills ───────────────────────────────────────────────────────
+  skills:
+    - module: sk_plugin
+      class: SkillPlugin
+    - module: sk_eligibility
+      class: SkillEligibilityChecker
+    - module: sk_tool_policy
+      class: SkillToolPolicyPlugin
+
+  # ── Observability ────────────────────────────────────────────────
+  observability:
+    - module: obs_plugin
+      class: ObservabilityPlugin
+    - module: obs_event_log
+      class: EventLogPlugin
+    - module: obs_benchmark_logger
+      class: BenchmarkLoggerPlugin
+    - module: obs_otel
+      class: MasOtelPlugin
+    - module: obs_recorder
+      classes:
+        - EventRecorder
+        - NullRecorder
+        - InMemoryRecorder
+    - module: obs_middleware
+      class: MiddlewareChain
+    - module: obs_router
+      class: ObservabilityRouter
+
+  # ── LLM ──────────────────────────────────────────────────────────
+  llm:
+    - module: llm_openai
+      class: OpenAIModelAccess
+    - module: llm_mock
+      class: MockModelAccess
+
+  # ── Tools ────────────────────────────────────────────────────────
+  tools:
+    - module: tool_provider_plugin
+      class: ToolProviderPlugin
+    - module: tool_local_provider
+      class: LocalToolProvider
+    - module: tool_agent_provider
+      class: AgentToolProvider
+    - module: tool_controller
+      classes:
+        - SessionsSpawnTool
+        - SessionsListTool
+        - SessionsHistoryTool
+        - SubagentsTool
+    - module: tool_delegate
+      class: DelegateTaskTool
+    - module: tool_generic_delegation
+      class: GenericDelegationPlugin
+    - module: tool_policy_stack
+      class: ToolPolicyStack
+    - module: tool_send_to_caller
+      class: SendToCallerTool
+    - module: tool_web_search
+      class: WebSearchPlugin
+    - module: system_tools
+      classes:
+        - MemoryReadTool
+        - MemoryWriteTool
+        - FsReadTool
+        - FsWriteTool
+        - WorkingMemoryGetTool
+        - WorkingMemorySetTool
+        - WorkingMemoryListTool
+        - CronScheduleTool
+        - SessionYieldTool
+        - SessionSendTool
+        - EnvInfoTool
+
+  # ── Topology ─────────────────────────────────────────────────────
+  topology:
+    - module: tp_local
+      classes:
+        - LocalTransportPlugin
+        - SLIMTransportPlugin
+        - HTTPTransportPlugin
+        - MailboxTransportPlugin
+    - module: tp_grpc
+      classes:
+        - GRPCTransportPlugin
+        - HybridTransportPlugin
+    - module: tp_gateway
+      class: LocalGateway
+
+  # ── Governance ───────────────────────────────────────────────────
+  governance:
+    - module: gov_budget
+      class: BudgetPlugin
+    - module: gov_guardrail
+      class: GuardrailPlugin
+    - module: gov_circuit_breaker
+      class: CircuitBreakerPlugin
+    - module: gov_hitl
+      class: HITLPlugin
+    - module: gov_guard_bundle
+      class: GuardBundle
+
+  # ── Mainloop ─────────────────────────────────────────────────────
+  mainloop:
+    - module: mainloop_simple
+      class: SimpleMainLoop
+    - module: mainloop_async
+      class: AsyncSimpleMainLoop
+    - module: mainloop_supervisor
+      class: SupervisorMainLoop
+
+  # ── Surface ──────────────────────────────────────────────────────
+  surface:
+    - module: surface_cli
+      class: CLISurfaceAdapter
+    - module: surface_websocket
+      class: WebSocketSurfaceAdapter
+    - module: user_io_plugin
+      classes:
+        - UserIOPlugin
+        - CLIUserIOPlugin
+        - APIUserIOPlugin
+        - GUIUserIOPlugin
+
+  # ── Sandbox ──────────────────────────────────────────────────────
+  sandbox:
+    - module: sandbox_executor
+      class: InMemorySandboxExecutor
+    - module: sandbox_plugin
+      class: SandboxPlugin
+
+  # ── Core / Infrastructure ────────────────────────────────────────
+  core:
+    - module: core_plugins
+      classes:
+        - PluginRegistry
+        - TypeAPlugin
+        - TypeBPlugin
+        - TypeCPlugin
+        - TypeDPlugin
+        - TypeEPlugin
+    - module: control_plugin
+      class: DefaultControlPlugin
+    - module: oasf_plugin
+      class: OASFPlugin
+    - module: config_patch
+      class: ConfigPatchPlugin
+    - module: routing_plugin
+      class: RoutingPlugin
+    - module: planning_plugin
+      classes:
+        - PlanningPlugin
+        - TreeOfThoughtsPlugin
+        - LocalPlanningPlugin
+    - module: infra_backend_plugin
+      classes:
+        - InfraBackendPlugin
+        - ProcessBackend
+        - DockerBackend
+        - K8sBackend
+    - module: plugin_http_server
+      class: AgentHTTPServerPlugin
+    - module: subagent_registry
+      class: SubagentRegistry
+    - module: petri_net
+      class: PetriNet

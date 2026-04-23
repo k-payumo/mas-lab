@@ -1,0 +1,170 @@
+name: Publish Package
+
+on:
+    workflow_dispatch:
+        inputs:
+            package:
+                description: "Package to publish"
+                required: true
+                type: choice
+                options:
+                    - all
+                    - runtime
+                    - ctl
+                    - library
+                    - lab
+                    - core
+                    - bench
+            bump_type:
+                description: "Version bump type"
+                required: false
+                type: choice
+                options:
+                    - none
+                    - patch
+                    - minor
+                    - major
+                    - rc
+                default: "none"
+    push:
+        tags:
+            - "v*"
+
+permissions:
+    contents: write
+
+env:
+  INTERNAL_PYPI_REPOSITORY_URL: ${{ secrets.INTERNAL_PYPI_REPOSITORY_URL }}
+  INTERNAL_PYPI_USERNAME: ${{ secrets.INTERNAL_PYPI_USERNAME }}
+  INTERNAL_PYPI_PASSWORD: ${{ secrets.INTERNAL_PYPI_PASSWORD }}
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    publish:
+        runs-on: ubuntu-latest
+        strategy:
+            matrix:
+                include:
+                    # Order matters: dependencies must be built first
+                    - name: runtime
+                      path: runtime
+                    - name: library
+                      path: library-standard
+                    - name: ctl
+                      path: ctl
+                    - name: core
+                      path: lab/components/core
+                    - name: bench
+                      path: lab/components/bench
+                    - name: lab
+                      path: lab
+
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+
+            - name: Check if package should be published
+              id: check
+              run: |
+                  PKG="${{ matrix.name }}"
+                  INPUT="${{ github.event.inputs.package || 'all' }}"
+                  if [[ "$INPUT" == "all" || "$INPUT" == "$PKG" ]]; then
+                    echo "should_publish=true" >> $GITHUB_OUTPUT
+                  else
+                    echo "should_publish=false" >> $GITHUB_OUTPUT
+                  fi
+
+            - name: Setup Python
+              if: steps.check.outputs.should_publish == 'true'
+              uses: actions/setup-python@v5
+              with:
+                  python-version: "3.12"
+
+            - name: Install build tools
+              if: steps.check.outputs.should_publish == 'true'
+              run: pip install build twine
+
+            - name: Bump version (if requested)
+              if: >
+                  steps.check.outputs.should_publish == 'true' &&
+                  github.event_name == 'workflow_dispatch' &&
+                  github.event.inputs.bump_type != 'none'
+              run: |
+                  python3 scripts/version_manager.py bump \
+                    ${{ github.event.inputs.bump_type }} \
+                    ${{ matrix.name }}
+
+            - name: Get version
+              if: steps.check.outputs.should_publish == 'true'
+              id: version
+              run: |
+                  VERSION=$(python3 scripts/version_manager.py get ${{ matrix.name }})
+                  FULL=$(python3 scripts/version_manager.py get-full ${{ matrix.name }})
+                  echo "base=$VERSION" >> $GITHUB_OUTPUT
+                  echo "full=$FULL" >> $GITHUB_OUTPUT
+
+            - name: Build package
+              if: steps.check.outputs.should_publish == 'true'
+              run: python -m build ${{ matrix.path }}
+
+            - name: Check package
+              if: steps.check.outputs.should_publish == 'true'
+              run: twine check ${{ matrix.path }}/dist/*
+
+            - name: Publish to internal package index
+              if: >
+                  steps.check.outputs.should_publish == 'true' &&
+                  env.INTERNAL_PYPI_REPOSITORY_URL != '' &&
+                  env.INTERNAL_PYPI_USERNAME != '' &&
+                  env.INTERNAL_PYPI_PASSWORD != ''
+              env:
+                  TWINE_USERNAME: ${{ env.INTERNAL_PYPI_USERNAME }}
+                  TWINE_PASSWORD: ${{ env.INTERNAL_PYPI_PASSWORD }}
+              run: |
+                  python3 -m twine upload \
+                    --repository-url "${INTERNAL_PYPI_REPOSITORY_URL}" \
+                    ${{ matrix.path }}/dist/*
+
+            - name: Upload artifacts
+              if: steps.check.outputs.should_publish == 'true'
+              uses: actions/upload-artifact@v4
+              with:
+                  name: dist-${{ matrix.name }}-${{ github.sha }}
+                  path: ${{ matrix.path }}/dist/*
+                  retention-days: 30
+
+    commit-version:
+        needs: publish
+        runs-on: ubuntu-latest
+        if: >
+            github.event_name == 'workflow_dispatch' &&
+            github.event.inputs.bump_type != 'none'
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+
+            - name: Setup Python
+              uses: actions/setup-python@v5
+              with:
+                  python-version: "3.12"
+
+            - name: Bump all versions
+              run: |
+                  python3 scripts/version_manager.py bump \
+                    ${{ github.event.inputs.bump_type }} \
+                    ${{ github.event.inputs.package }}
+
+            - name: Commit and tag
+              run: |
+                  VERSION=$(python3 scripts/version_manager.py get lab)
+                  git config user.name "github-actions[bot]"
+                  git config user.email "github-actions[bot]@users.noreply.github.com"
+                  git add VERSION **/pyproject.toml
+                  git commit -m "chore: bump version to $VERSION" || true
+                  git tag "v$VERSION"
+                  git push && git push --tags

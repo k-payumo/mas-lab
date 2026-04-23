@@ -1,0 +1,148 @@
+// agent_runtime.proto — Wire protocol for the agent-runtime IPC boundary.
+//
+// This file defines the gRPC service interfaces that correspond to the
+// TransportContract abstraction.  The TaskService is the minimal Phase-1
+// transport: it replaces LocalTransportPlugin.send() with an IPC call so
+// that each agent can run in its own process (or machine) while the
+// GRPCTransportPlugin provides an identical Python interface.
+//
+// HOW TO GENERATE PYTHON STUBS
+// ─────────────────────────────
+// Install the code-generation tool (once, into the workspace venv):
+//
+//   uv pip install grpcio-tools
+//
+// Then generate from the workspace root:
+//
+//   python -m grpc_tools.protoc \
+//     -I agent-runtime/src/agent_runtime/proto \
+//     --python_out=agent-runtime/src/agent_runtime/proto \
+//     --grpc_python_out=agent-runtime/src/agent_runtime/proto \
+//     agent-runtime/src/agent_runtime/proto/agent_runtime.proto
+//
+// This produces:
+//   agent_runtime_pb2.py       — message classes
+//   agent_runtime_pb2_grpc.py  — stub + servicer classes
+//
+// The generated files are committed to the repo so that users do not need
+// grpc_tools at runtime.  Re-run the command above whenever this .proto
+// changes.
+//
+// ARCHITECTURE NOTE
+// ─────────────────
+// Phase 1 (this file): TaskService only — replaces LocalTransportPlugin.
+// Phase 2 (future):    Add ToolService, MemoryService, LLMService, etc.,
+//                      one service per CapabilityContract.  Each plugin
+//                      then runs as an independent gRPC server process.
+//
+// The two phases are wire-compatible: a Phase-2 kernel can still speak to a
+// Phase-1 server because TaskService is never removed, just extended.
+
+syntax = "proto3";
+
+package agent_runtime;
+
+option py_generic_services = false;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Shared message types
+// ─────────────────────────────────────────────────────────────────────────────
+
+// A task dispatched to a remote agent.
+message TaskRequest {
+  // The target agent's logical ID (e.g. "sre", "comms").
+  // Set by the transport layer; the receiving server validates this matches
+  // the agent it is serving.
+  string agent_id = 1;
+
+  // JSON-serialised task dict: {"prompt": "...", "context": {...}, ...}
+  // Using JSON keeps the transport agnostic to the task schema, which can
+  // evolve without a proto schema change.
+  string payload_json = 2;
+
+  // Optional caller identity for governance / TBAC checks.
+  string caller_agent_id = 3;
+
+  // Logical run-session identifier (forwarded from $MAS_RUN_ID env).
+  string run_id = 4;
+}
+
+// The agent's reply to a TaskRequest.
+message TaskResponse {
+  // JSON-serialised response dict: {"content": "...", "tool_calls": [...]}
+  string payload_json = 1;
+
+  // Non-empty when the agent raised an exception.  The caller should
+  // surface this as a RuntimeError.
+  string error = 2;
+
+  // Wall-clock duration of the agent's execution in milliseconds.
+  int64 duration_ms = 3;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Phase-1 service: task dispatch
+// ─────────────────────────────────────────────────────────────────────────────
+
+// TaskService replaces LocalTransportPlugin.send().
+//
+// One TaskServer runs per agent process and serves exactly one agent.
+// The GRPCTransportPlugin maintains one channel per agent ID,
+// resolved from the socket/address registry.
+service TaskService {
+  // Synchronous task dispatch: send a task, wait for the agent's full reply.
+  // Replaces: LocalTransportPlugin.send(target_agent, task) -> dict
+  rpc HandleTask(TaskRequest) returns (TaskResponse);
+
+  // Health check: used by the kernel to verify the agent process is alive
+  // before dispatching.  Returns an empty response; error means dead.
+  rpc Ping(PingRequest) returns (PingResponse);
+}
+
+message PingRequest {
+  string agent_id = 1;
+}
+
+message PingResponse {
+  // The agent ID this server is serving.  Allows the caller to verify
+  // it reached the right process (guards against socket file reuse).
+  string agent_id = 1;
+  string version = 2;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Phase-2 services (stubs — to be detailed when kernel moves to Rust)
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ToolService: replaces ToolContract.execute() across a process boundary.
+// Uncomment and flesh out when the tool plugin runs out-of-process.
+//
+// service ToolService {
+//   rpc Execute(ToolRequest) returns (ToolResponse);
+//   rpc GetSchema(Empty) returns (ToolSchema);
+// }
+
+// RecorderService: replaces RecorderContract.emit() — allows the kernel to
+// forward telemetry events to an out-of-process recorder (e.g. an OTEL
+// collector, a Redis stream, a JSONL writer in a separate process).
+//
+// service RecorderService {
+//   rpc Emit(EventRecord) returns (Empty);
+//   rpc EmitBatch(stream EventRecord) returns (Empty);
+// }
+
+// MemoryService: replaces MemoryContract across a process boundary.
+//
+// service MemoryService {
+//   rpc Store(MemoryStoreRequest) returns (Empty);
+//   rpc Retrieve(MemoryRetrieveRequest) returns (MemoryRetrieveResponse);
+//   rpc Search(MemorySearchRequest) returns (stream MemoryEntry);
+// }
+
+// LLMService: replaces LLMContract / ModelAccessContract.
+// Only needed if the LLM gateway runs as a separate process.
+//
+// service LLMService {
+//   rpc Call(LLMRequest) returns (LLMResponse);
+//   rpc StreamCall(LLMRequest) returns (stream LLMChunk);
+// }

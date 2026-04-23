@@ -1,0 +1,59 @@
+name: Test
+
+on:
+    pull_request:
+        branches: [ main ]
+        paths:
+            - "runtime/**"
+            - "ctl/**"
+            - "lab/**"
+            - "pyproject.toml"
+            - ".github/workflows/test.yml"
+    push:
+        branches: [ main ]
+    workflow_dispatch:
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    test:
+        runs-on: ubuntu-latest
+        strategy:
+            matrix:
+                python-version: [ "3.11", "3.12", "3.13" ]
+
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Install uv
+              uses: astral-sh/setup-uv@v4
+              with:
+                  version: "latest"
+
+            - name: Setup Python ${{ matrix.python-version }}
+              run: uv python install ${{ matrix.python-version }}
+
+            - name: Install workspace (all packages, editable)
+              run: uv sync --all-packages
+
+            - name: Verify imports
+              run: |
+                  uv run python -c "
+                  import mas.runtime; print('✓ mas.runtime')
+                  from mas.ctl.cli import app; print('✓ mas.ctl')
+                  import mas.lab; print('✓ mas.lab')
+                  from mas.lab.benchmark.pipeline.executor import PipelineExecutor; print('✓ mas.lab.benchmark')
+                  "
+
+            - name: Run runtime tests
+              run: uv run pytest runtime/tests/ -v --tb=short -x
+
+            - name: Run ctl tests
+              run: uv run pytest ctl/tests/ -v --tb=short -x
+              if: hashFiles('ctl/tests/') != ''
+
+            - name: Run lab tests
+              run: uv run pytest lab/tests/ -v --tb=short -x
+              if: hashFiles('lab/tests/') != ''

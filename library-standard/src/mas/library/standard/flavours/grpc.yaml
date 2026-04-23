@@ -1,0 +1,55 @@
+apiVersion: flavour/v1
+kind: Flavour
+
+# Reference grpc flavour — demonstrates declarative gRPC transport config.
+#
+# Switch any existing MAS to process-isolated gRPC by copying this file next
+# to your mas.yaml as flavours/grpc.yaml.  No Python code changes needed.
+#
+# Transport selection:
+#   protocol: grpc    — all agents are remote, addressed via agent_comm.agents
+#   protocol: hybrid  — listed agents are remote, unlisted agents stay local
+#   protocol: a2a-slim — (default) fully in-process, no gRPC involved
+#
+# Requires: uv pip install 'agent-runtime[grpc]'
+
+metadata:
+  name: grpc
+  description: >
+    Hybrid gRPC transport flavour.  Agents listed under agent_comm.agents are
+    reached over Unix domain sockets; all other agents run in-process as usual.
+
+spec:
+  llm:
+    provider: openai
+    api_key_env: OPENAI_API_KEY
+    temperature: 0.7
+    max_tokens: 2000
+
+  skills:
+    backend: auto
+
+  agent_comm:
+    protocol: hybrid          # local | grpc | hybrid
+    mode: remote
+    emulation: false
+    # Agent-id → socket address map.
+    # Use unix:// for same-host process isolation (no network overhead).
+    # Use host:port for cross-host / container-to-container communication.
+    # Agents NOT listed here are routed locally (in-process, zero-copy).
+    agents: {}
+    # Example:
+    #   risk:  unix:///tmp/mas/risk.sock
+    #   comms: unix:///tmp/mas/comms.sock
+    #   data:  10.0.0.42:50051
+
+  tools:
+    mcp_enabled: false
+    allowed: ["*"]
+
+  mocking:
+    enabled: false
+
+  telemetry:
+    backend: file
+    path: logs/

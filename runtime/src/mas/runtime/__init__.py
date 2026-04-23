@@ -1,0 +1,59 @@
+"""
+Agent Runtime - Contract-Driven Composition for LLM Agents.
+
+Implements five core contracts (Message, Tool, State, Control, Recorder) for
+portable, governable, and observable LLM agents across multiple frameworks.
+
+Plugin implementations live in library packages (mas-library-standard, etc.).
+Import them directly:  ``from mas.library.standard.plugins.sk_plugin import SkillPlugin``
+"""
+
+from pkgutil import extend_path
+
+__path__ = extend_path(__path__, __name__)
+
+# Version — keep in sync with pyproject.toml
+__version__ = "0.2.0"
+
+# ── Core exports (runtime internals only — no library imports) ────────────
+from mas.runtime.core import (
+    PluginRegistry,
+    PluginEntry,
+    MealyMachine,
+    AgentState,
+    Input,
+    Output,
+    create_standard_agent_machine,
+)
+from mas.runtime.prompt_manager import PromptManagerPlugin, PromptManager
+from mas.runtime.llm_factory import LLMFactory, LLMConfig, create_llm
+from mas.runtime.logging_setup import setup_logging, log_progress
+from mas.runtime.structured_logging import Fields, AsyncFields, LoggingFilter
+from mas.runtime.progress import ProgressEvent
+
+# Flavour system
+from mas.runtime.plugin_flavours import (
+    Flavour,
+    PluginFlavourRegistry,
+    get_plugin,
+    register_plugin,
+    set_default_flavour,
+)
+
+# Factories (canonical location: contracts/)
+from mas.runtime.contracts.dp_factory import DPFactory
+from mas.runtime.contracts.cm_factory import CMFactory
+
+__all__ = [
+    "PluginRegistry", "PluginEntry",
+    "MealyMachine", "AgentState", "Input", "Output", "create_standard_agent_machine",
+    "PromptManagerPlugin", "PromptManager",
+    "LLMFactory", "LLMConfig", "create_llm",
+    "setup_logging", "log_progress",
+    "Fields", "AsyncFields", "LoggingFilter",
+    "ProgressEvent",
+    "Flavour", "PluginFlavourRegistry",
+    "get_plugin", "register_plugin", "set_default_flavour",
+    "DPFactory", "CMFactory",
+]
+

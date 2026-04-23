@@ -1,0 +1,22 @@
+apiVersion: mas/v1
+kind: Patch
+
+metadata:
+  name: observe-sdk
+  description: >
+    Enable OpenTelemetry SDK tracing on any Flavour.
+    Override ``spec.patch.spec.telemetry.endpoint`` (or set
+    the ``OTEL_EXPORTER_OTLP_ENDPOINT`` env var) to point at
+    your collector.
+
+spec:
+  target:
+    kind: Flavour   # applies only to Flavour manifests
+    # name: omitted — applies to any flavour
+
+  patch:
+    spec:
+      telemetry:
+        backend: otel
+        endpoint: http://localhost:4317
+        service_name: mas-agent

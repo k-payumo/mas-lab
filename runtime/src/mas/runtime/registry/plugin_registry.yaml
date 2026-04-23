@@ -1,0 +1,327 @@
+# Plugin URN Registry — governed mapping of semantic names to implementations.
+#
+# Every configurable component (design pattern, context manager, …) has a
+# URN that identifies the *semantic concept* (e.g. "react" ≡ ReAct reasoning),
+# independent of which framework or code path provides the implementation.
+#
+# URN format:  mas.<category>.<name>
+#   mas.dp.react          — ReAct reasoning loop
+#   mas.dp.cot            — Chain-of-Thought
+#   mas.cm.sliding_window — Sliding-window context management
+#
+# Shortcuts:  bare names (e.g. "react") resolve to the default implementation
+# via this registry.  The mapping is deterministic and versioned.
+#
+# Governance:
+#   - Adding a new URN requires a description and at least one implementation.
+#   - Changing the default implementation is a breaking change (new version).
+#   - Framework-specific variants (e.g. langgraph:react) register under the
+#     same URN with a different variant key.
+
+apiVersion: registry/v1
+kind: PluginRegistry
+metadata:
+  name: builtin
+  version: "1.0.0"
+  description: >
+    Default plugin registry shipped with agent-runtime.
+    Maps semantic URNs and shortcut names to concrete implementations.
+
+# ─── Design Patterns ─────────────────────────────────────────────────
+
+design_patterns:
+  mas.dp.react:
+    description: >
+      ReAct reasoning loop — interleaves Thought → Action → Observation
+      steps until a final answer is produced or max_steps is reached.
+    default: builtin
+    shortcuts: [react]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.dp_react
+        class: ReactDP
+        version: "1.0.0"
+
+  mas.dp.cot:
+    description: >
+      Chain-of-Thought — structured step-by-step reasoning without tool use.
+    default: builtin
+    shortcuts: [cot, chain_of_thought]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.dp_cot
+        class: ChainOfThoughtDP
+        version: "1.0.0"
+
+  mas.dp.cot_native:
+    description: >
+      Native CoT — leverages the LLM provider's built-in chain-of-thought
+      (e.g. Gemini thinking mode, Claude extended thinking).
+    default: builtin
+    shortcuts: [cot_native]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.dp_cot_native
+        class: CoTNativeDP
+        version: "1.0.0"
+
+  mas.dp.plan_execute:
+    description: >
+      Plan-then-Execute — generates a full plan upfront, then executes
+      each step sequentially with optional replanning on failure.
+    default: builtin
+    shortcuts: [plan_execute]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.dp_plan_execute
+        class: PlanExecuteDP
+        version: "1.0.0"
+
+  mas.dp.tree_of_thoughts:
+    description: >
+      Tree of Thoughts — branching exploration of multiple reasoning paths
+      with backtracking and evaluation.
+    default: builtin
+    shortcuts: [tot, tree_of_thoughts]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.dp_tree_of_thoughts
+        class: TreeOfThoughtsDP
+        version: "1.0.0"
+
+  mas.dp.verifier:
+    description: >
+      Verifier pattern — cross-validates findings from other agents against
+      evidence and produces APPROVED / FLAGGED / REJECTED verdicts.
+    default: builtin
+    shortcuts: [verifier]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.dp_verifier
+        class: VerifierDP
+        version: "1.0.0"
+
+  mas.dp.society_of_thought:
+    description: >
+      Society of Thought — N-voice internal debate before synthesis.
+      Ref: Evans, Bratton, Agüera y Arcas (arXiv:2603.20639, 2026).
+    default: builtin
+    shortcuts: [sot, society_of_thought, debate]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.dp_society_of_thought
+        class: SocietyOfThoughtDP
+        version: "1.0.0"
+
+  mas.dp.accumulator:
+    description: >
+      Accumulator — stateless per-signal fold with quorum threshold.
+      Collects inputs until a quorum is met, then produces a final result.
+    default: builtin
+    shortcuts: [accumulator, accumulate, collector]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.dp_accumulator
+        class: AccumulatorDP
+        version: "1.0.0"
+
+  mas.dp.introspection:
+    description: >
+      Introspection — self-analysis via execution log (health check,
+      recovery, optimization).  Inspired by LogAct (Balakrishnan+ 2026).
+    default: builtin
+    shortcuts: [introspection, introspect, self_diagnose]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.dp_introspection
+        class: IntrospectionDP
+        version: "1.0.0"
+
+# ─── Role Aliases ────────────────────────────────────────────────────
+# Semantic agent roles that map to best-fit design patterns.
+# These are shortcuts only — the underlying DP is the one above.
+
+role_aliases:
+  planner: mas.dp.react
+  reactor: mas.dp.react
+  analyst: mas.dp.react
+  specialist: mas.dp.react
+  critic: mas.dp.cot
+  # NOTE: "orchestrator" is intentionally NOT aliased.
+  # Orchestrators use A2A-SDK for delegation — no DP constraint.
+
+# ─── Context Managers ────────────────────────────────────────────────
+
+context_managers:
+  mas.cm.stack:
+    description: "Unbounded history (StackConversation). Default."
+    default: builtin
+    shortcuts: [stack]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.ctx_assembler
+        class: StackConversation
+        version: "1.0.0"
+
+  mas.cm.sliding_window:
+    description: "Fixed-size sliding window over recent turns."
+    default: builtin
+    shortcuts: [sliding-window, sliding_window]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.ctx_assembler
+        class: SlidingWindowConversation
+        version: "1.0.0"
+
+# ─── Generic Plugins ────────────────────────────────────────────────
+
+plugins:
+  mas.plugin.model.openai:
+    description: "OpenAI-compatible model access plugin."
+    default: builtin
+    shortcuts: [openai_model]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.llm_openai
+        class: OpenAIModelAccess
+        version: "1.0.0"
+
+  mas.plugin.model.mock:
+    description: "Deterministic mock model access plugin for offline runs."
+    default: builtin
+    shortcuts: [mock_model]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.llm_mock
+        class: MockModelAccess
+        version: "1.0.0"
+
+  mas.plugin.skill.builder:
+    description: "Factory function that builds the runtime skill plugin."
+    default: builtin
+    shortcuts: [skill_builder]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.sk_plugin
+        class: build_skill_plugin
+        version: "1.0.0"
+
+  mas.plugin.mainloop.simple:
+    description: "Default simple main loop implementation."
+    default: builtin
+    shortcuts: [mainloop_simple]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.mainloop_simple
+        class: SimpleMainLoop
+        version: "1.0.0"
+
+  mas.plugin.mainloop.supervisor:
+    description: "Supervisor main loop implementation."
+    default: builtin
+    shortcuts: [mainloop_supervisor]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.mainloop_supervisor
+        class: SupervisorMainLoop
+        version: "1.0.0"
+
+  mas.plugin.observability.recorder:
+    description: "JSONL event recorder backend."
+    default: builtin
+    shortcuts: [event_recorder]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.obs_recorder
+        class: EventRecorder
+        version: "1.0.0"
+
+  mas.plugin.observability.null_recorder:
+    description: "No-op recorder backend."
+    default: builtin
+    shortcuts: [null_recorder]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.obs_recorder
+        class: NullRecorder
+        version: "1.0.0"
+
+  mas.plugin.observability.middleware:
+    description: "Observability middleware chain."
+    default: builtin
+    shortcuts: [obs_middleware]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.obs_middleware
+        class: MiddlewareChain
+        version: "1.0.0"
+
+  mas.plugin.transport.local:
+    description: "In-memory local A2A transport."
+    default: builtin
+    shortcuts: [local_transport]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.tp_local
+        class: LocalTransportPlugin
+        version: "1.0.0"
+
+  mas.plugin.transport.grpc:
+    description: "gRPC transport plugin."
+    default: builtin
+    shortcuts: [grpc_transport]
+    variants:
+      builtin:
+        module: mas.library.ioa.ioa_transport
+        class: GRPCTransportPlugin
+        version: "1.0.0"
+
+  mas.plugin.transport.hybrid:
+    description: "Hybrid transport plugin."
+    default: builtin
+    shortcuts: [hybrid_transport]
+    variants:
+      builtin:
+        module: mas.library.ioa.ioa_transport
+        class: HybridTransportPlugin
+        version: "1.0.0"
+
+  mas.plugin.observability.hook:
+    description: "Hook-level observability plugin."
+    default: builtin
+    shortcuts: [obs_plugin]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.obs_plugin
+        class: ObservabilityPlugin
+        version: "1.0.0"
+
+  mas.plugin.observability.otel:
+    description: "OTel SDK observability plugin."
+    default: builtin
+    shortcuts: [otel_plugin]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.obs_otel
+        class: MasOtelPlugin
+        version: "1.0.0"
+
+  mas.plugin.observability.ioa:
+    description: "IOA observe backend plugin."
+    default: builtin
+    shortcuts: [ioa_observe]
+    variants:
+      builtin:
+        module: mas.library.ioa.ioa_observe
+        class: IoapObservePlugin
+        version: "1.0.0"
+
+  mas.plugin.resource.emulation:
+    description: "Resource emulation and LLM cache plugin."
+    default: builtin
+    shortcuts: [resource_emulation]
+    variants:
+      builtin:
+        module: mas.library.standard.plugins.resource_emulation_plugin
+        class: ResourceEmulationPlugin
+        version: "1.0.0"

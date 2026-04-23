@@ -1,0 +1,144 @@
+# MAS Lab
+
+**Multi-Agent System experimentation, benchmarking, and analysis toolkit.**
+
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org)
+
+MAS Lab provides a modular set of packages for building, orchestrating, and
+evaluating multi-agent systems powered by LLMs.
+
+## Quick Start
+
+```bash
+# Internal package index (configure these in your shell/CI)
+export PIP_INDEX_URL="${INTERNAL_PYPI_URL}"
+export PIP_EXTRA_INDEX_URL="${INTERNAL_PYPI_FALLBACK_URL}"
+
+# Install the full toolkit (runtime + orchestrator + benchmark lab)
+pip install mas-lab
+
+# Or install individual packages
+pip install mas-runtime         # Agent runtime only
+pip install mas-ctl             # MAS orchestrator
+pip install mas-lab-bench       # Benchmark & pipeline engine
+```
+
+> **Development installs** use [uv](https://docs.astral.sh/uv/) — see
+> [Development](#development) below.
+
+## Packages
+
+| Package | Distribution | Description |
+|---------|--------------|-------------|
+| `mas-lab` | Internal index | Meta-package — installs everything |
+| `mas-runtime` | Internal index | Agent runtime: contracts, plugins, design patterns, hook plane |
+| `mas-ctl` | Internal index | MAS orchestration: workflow controller, topology, policies |
+| `mas-library-standard` | Internal index | Reusable artifacts: tools, skills, prompts, flavours |
+| `mas-lab-core` | Internal index | Core contracts, telemetry, schemas |
+| `mas-lab-bench` | Internal index | Benchmark engine, pipelines, plots |
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────┐
+│                  mas-lab                     │  Meta-package
+├─────────────┬────────────┬──────────────────┤
+│ mas-runtime │  mas-ctl   │   mas-lab-bench  │  Packages
+│             │            │   mas-lab-core   │
+├─────────────┴────────────┴──────────────────┤
+│              mas-library-standard                     │  Shared artifacts
+└─────────────────────────────────────────────┘
+```
+
+### Python Namespace
+
+All packages share the `mas.*` implicit namespace:
+
+```python
+from mas.runtime.builder import AgentBuilder     # mas-runtime
+from mas.runtime.contracts import ToolContract   # mas-runtime
+from mas.ctl.cli import app                      # mas-ctl
+from mas.lab.cli import app                      # mas-lab
+from mas.lab.benchmark.pipeline.executor import PipelineExecutor  # mas-lab-bench
+```
+
+## CLI Tools
+
+```bash
+# Single-agent execution
+mas-runtime run-agent agent.yaml --interactive
+mas-runtime compile agent.yaml --overlay tools.yaml --overlay memory.yaml -o merged.yaml
+mas-runtime validate agent.yaml
+
+# Multi-agent orchestration
+mas-ctl run-mas mas.yaml --flavour local
+
+# Benchmarking & evaluation
+mas-lab benchmark run experiment.yaml --progress
+mas-lab check mas.yaml -v
+```
+
+## Tutorials
+
+See [docs/tutorials/](docs/tutorials/) for hands-on guides:
+
+## Documentation Hub
+
+- Workspace user guide: [docs/user-guide.md](docs/user-guide.md)
+- Workspace developer guide: [docs/developer-guide.md](docs/developer-guide.md)
+- Library matrix (user/dev docs per library): [docs/libraries.md](docs/libraries.md)
+
+1. **[Building an Agent](docs/tutorials/01-building-an-agent/)** — From YAML manifest to a working QA agent with tools, skills, and memory
+2. **[Creating a MAS](docs/tutorials/02-creating-a-mas/)** — Compose a multi-agent trip planner with declarative manifests and topology overlays
+3. **[Analysis & Pipelines](docs/tutorials/03-plugins-and-observability/)** — Trace collection, benchmark pipelines, design-pattern comparison, and evaluation
+
+## Extensions
+
+Additional capabilities (evaluation, graph export, demo UI, etc.) are available as separate extension packages in this ecosystem:
+
+```bash
+pip install mas-lab-full    # All extensions
+pip install mas-lab-eval    # Evaluation & metrics
+pip install mas-lab-demo    # Interactive demo UI
+pip install mas-lab-graph   # Ontology normalization & Neo4j export
+```
+
+## Development
+
+```bash
+git clone https://github.com/<org>/mas-lab.git
+cd mas-lab
+
+# Install all packages in editable mode
+uv sync --all-packages
+
+# Run tests
+uv run pytest runtime/tests/ -v
+uv run pytest lab/tests/ -v
+uv run pytest tests/tutorials/ -v   # Tutorial integration tests (93 tests)
+```
+
+### Project structure
+
+```
+mas-lab/
+├── runtime/              # mas-runtime — agent contracts, plugins, hooks
+├── ctl/                  # mas-ctl — MAS orchestration, workflows
+├── library-standard/     # mas-library-standard — plugins, tools, skills, flavours
+├── lab/                  # mas-lab — meta-package + CLI
+│   └── components/
+│       ├── core/         # mas-lab-core — validation, telemetry, export
+│       └── bench/        # mas-lab-bench — benchmarks, pipelines, plots
+├── docs/                 # Architecture docs + tutorials
+└── tests/                # Cross-package integration tests
+```
+
+## Contributing
+
+Contributions are welcome. Please open an issue first to discuss what you
+would like to change.
+
+## License
+
+Apache License 2.0 — see [LICENSE](LICENSE).

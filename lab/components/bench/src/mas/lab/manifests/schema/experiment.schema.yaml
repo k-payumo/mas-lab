@@ -1,0 +1,361 @@
+$schema: "http://json-schema.org/draft-07/schema#"
+$id: "mas-lab/experiment/v1"
+title: "mas-lab experiment manifest (v1)"
+description: >
+  Schema for experiment.yaml — declarative batch benchmark configuration.
+  Top-level key must be 'experiment:'.  All relative paths are resolved from
+  the directory containing this file.
+
+type: object
+required: [experiment]
+additionalProperties: false
+
+properties:
+  experiment:
+    type: object
+    required: [name]
+    additionalProperties: false
+    description: "Batch benchmark configuration — scenarios × dataset × runs."
+
+    properties:
+      # ── Identity ──────────────────────────────────────────────────────────
+      name:
+        type: string
+        minLength: 1
+        description: "Unique experiment identifier (used in output paths and reports)."
+
+      version:
+        type: string
+        description: "Format version — omit or set 'v1' to silence future warnings."
+        default: "v1"
+
+      description:
+        type: string
+        description: "Free-text description shown in benchmark reports."
+
+      # ── MAS configuration ─────────────────────────────────────────────────
+      mas:
+        type: object
+        additionalProperties: false
+        description: "Pointer to the MAS use-case (manifest or configs directory)."
+        properties:
+          manifest:
+            type: string
+            description: "Path to mas.yaml (Form B). Overlays come from scenarios[].overlays."
+          configs_dir:
+            type: string
+            description: "Path to the scenario YAML/JSON directory (Form A; legacy)."
+          base_scenario:
+            type: string
+            default: "baseline"
+            description: "Default scenario used as reference/baseline."
+        anyOf:
+          - required: [manifest]
+          - required: [configs_dir]
+
+      # ── Scenarios ─────────────────────────────────────────────────────────
+      scenarios:
+        type: array
+        description: "Ordered list of scenarios to benchmark."
+        items:
+          type: object
+          required: [id]
+          additionalProperties: false
+          properties:
+            id:
+              type: string
+              minLength: 1
+              description: "Unique scenario identifier within this experiment."
+            overlay:
+              type: string
+              description: "Single overlay name — Form A (legacy shorthand for overlays: [name])."
+            overlays:
+              type: array
+              items:
+                type: string
+              description: "Ordered overlay stack applied on top of mas.yaml (Form B)."
+            description:
+              type: string
+            tags:
+              type: array
+              items:
+                type: string
+              description: "Labels for grouping/filtering (e.g. ['reference', 'baseline'])."
+
+      # ── Dataset ───────────────────────────────────────────────────────────
+      dataset:
+        type: object
+        required: [path]
+        additionalProperties: false
+        description: "Benchmark dataset (JSON file with prompt items)."
+        properties:
+          path:
+            type: string
+            description: "Path to the benchmark JSON file (relative to this file)."
+          filter:
+            type: object
+            additionalProperties: true
+            description: "Optional filter applied to dataset items before benchmarking."
+
+      # ── Evaluation ────────────────────────────────────────────────────────
+      evaluation:
+        type: object
+        required: [method]
+        additionalProperties: false
+        description: "Automatic evaluation spec applied to benchmark outputs."
+        properties:
+          method:
+            type: string
+            enum: [user_emulation, llm_judge, metrics, trace_only]
+            description: "Evaluation strategy. trace_only = collect trajectories without scoring."
+          config:
+            type: object
+            additionalProperties: true
+            description: "Method-specific configuration."
+
+      # ── Output ────────────────────────────────────────────────────────────
+      output_dir:
+        type: string
+        description: "Output root directory (relative to this file). Default: './output'."
+
+      trace_cache_dir:
+        type: string
+        description: >
+          Override the global trace-cache directory for this experiment.
+          Falls back to env var MAS_TRACE_CACHE, then ~/.mas-lab/trace-cache.
+
+      # ── Execution ─────────────────────────────────────────────────────────
+      execution:
+        type: object
+        additionalProperties: false
+        description: "Batch execution parameters (MASExperimentConfig only)."
+        properties:
+          n_runs:
+            type: integer
+            minimum: 1
+            default: 3
+            description: "Runs per (scenario × item)."
+          parallel_scenarios:
+            type: integer
+            minimum: 1
+            default: 4
+            description: "Max concurrent MAS runs."
+          timeout:
+            type: integer
+            minimum: 1
+            default: 300
+            description: "Per-run timeout in seconds."
+          pause_between_runs:
+            type: number
+            minimum: 0
+            default: 1.0
+            description: "Sleep in seconds between runs (let resources settle)."
+          emulation:
+            type: object
+            description: "Layered emulation config — controls which layers run live vs cached/mocked."
+            additionalProperties: true
+          strategy:
+            type: string
+            enum: [coverage, depth]
+            default: "coverage"
+            description: >
+              Execution ordering strategy.
+              'coverage' (default): breadth-first — one round across all conditions before the next.
+              'depth': depth-first — finish all n_runs for one condition before moving on.
+
+      # ── Flavours ──────────────────────────────────────────────────────────
+      flavours:
+        type: object
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          properties:
+            mode:
+              type: string
+              enum: [single_process, multi_process]
+              description: "Process model for this flavour."
+            instrumentation:
+              type: string
+              enum: [otel_file, otel_otlp, otel, none]
+              description: "Telemetry backend."
+        description: >
+          Named runtime flavours (keyed by flavour name).
+          Example: {local: {mode: single_process, instrumentation: otel_file}}
+
+      default_flavour:
+        type: string
+        description: "Flavour to use when --flavour is not specified on the CLI."
+
+      # ── Plots ─────────────────────────────────────────────────────────────
+      plots:
+        type: object
+        additionalProperties:
+          type: object
+          required: [type]
+          additionalProperties: false
+          properties:
+            type:
+              type: string
+              description: "Plot type key (e.g. 'success_rate', 'latency_distribution')."
+            params:
+              type: object
+              additionalProperties: true
+        description: "Post-run plot specifications (keyed by plot name)."
+
+      # ── Inline pipeline (v1 — flat with per_scenario) ─────────────────────
+      pipeline:
+        type: array
+        description: >
+          Inline pipeline executed after the benchmark run completes.
+          In v1 format, steps use per_scenario: true for scope control.
+          In v2 format, this is the experiment-level pipeline (after all
+          scenarios complete).  Level-specific pipelines go under
+          run:/scenario:/test: sections.
+        items:
+          $ref: "#/$defs/pipeline_step"
+
+      # ── Experiment-level artifacts (v2) ───────────────────────────────────
+      artifacts:
+        $ref: "#/$defs/artifact_declarations"
+
+      # ── Level sections (v2) ───────────────────────────────────────────────
+      run:
+        $ref: "#/$defs/level_section"
+      test:
+        $ref: "#/$defs/level_section"
+      scenario:
+        $ref: "#/$defs/level_section"
+
+      # ── UI hints (LabConfig / demo only) ──────────────────────────────────
+      ui:
+        type: object
+        additionalProperties: false
+        description: "Demo UI configuration hints (used by 'mas-lab demo', ignored in batch mode)."
+        properties:
+          port:
+            type: integer
+            minimum: 1
+            maximum: 65535
+            description: "HTTP port for the demo server."
+          mode:
+            type: string
+            enum: [interactive, automated]
+            default: "interactive"
+          layout:
+            type: string
+            enum: [dag, grid, default]
+            default: "default"
+          node_positions:
+            type: object
+            additionalProperties:
+              type: object
+              additionalProperties: false
+              required: [x, y]
+              properties:
+                x:
+                  type: number
+                y:
+                  type: number
+            description: "Per-agent canvas coordinates {agent_id: {x, y}}."
+
+# ── Shared definitions ────────────────────────────────────────────────────────
+$defs:
+
+  # ── Artifact declarations ─────────────────────────────────────────────────
+  artifact_declarations:
+    type: object
+    description: >
+      Named artifacts at this scope level.  Keys are artifact names.
+      Short form: name: type (string).
+      Long form: name: {type, path, validate}.
+    additionalProperties:
+      oneOf:
+        - type: string
+          description: "Short form — artifact type name (e.g. 'knowledge_graph')."
+        - type: object
+          required: [type]
+          additionalProperties: false
+          properties:
+            type:
+              type: string
+              description: >
+                Artifact type from the library: trace, run_info, knowledge_graph,
+                normalized_trace, metrics, plot, dataframe.
+            path:
+              type: string
+              description: >
+                Output path template.  Supports variables: {run_dir}, {test_dir},
+                {scenario_dir}, {output_dir}, {scenario_id}, {item_id}, {run_idx}.
+                Default is derived from the artifact type.
+            validate:
+              type: boolean
+              default: false
+              description: "Validate artifact schema after creation."
+
+  # ── Level section (run / test / scenario) ─────────────────────────────────
+  level_section:
+    type: object
+    additionalProperties: false
+    description: >
+      Pipeline and artifacts at a specific hierarchy level.
+      run:      once per (scenario × item × run)
+      test:     once per (scenario × item), after all runs
+      scenario: once per scenario, after all tests
+    properties:
+      artifacts:
+        $ref: "#/$defs/artifact_declarations"
+      pipeline:
+        type: array
+        items:
+          $ref: "#/$defs/pipeline_step"
+
+  # ── Pipeline step ─────────────────────────────────────────────────────────
+  pipeline_step:
+    type: object
+    required: [type]
+    additionalProperties: false
+    description: "One step in a pipeline."
+    properties:
+      type:
+        type: string
+        description: "Registered step type."
+      name:
+        type: string
+        description: "Explicit step name (auto-generated when absent)."
+      in:
+        description: >
+          Input artifact name(s).  Scalar (string) for a single input,
+          array for multiple.  When a step at level L references an artifact
+          declared at level L-1 (child), it fans in all instances.
+        oneOf:
+          - type: string
+          - type: array
+            items:
+              type: string
+      out:
+        description: >
+          Output artifact name(s).  Scalar or array.  Must match artifacts
+          declared at this level.
+        oneOf:
+          - type: string
+          - type: array
+            items:
+              type: string
+      depends_on:
+        type: array
+        items:
+          type: string
+        description: "Names of upstream steps that must complete first."
+      config:
+        type: object
+        additionalProperties: true
+        description: "Step-type-specific configuration."
+      # v1 compat fields (ignored in v2 level-based pipelines)
+      scope:
+        type: string
+        enum: [benchmark, scenario, item, run]
+        description: "(v1) Processing scope for this step."
+      per_scenario:
+        type: boolean
+        default: false
+        description: "(v1) Expand once per scenario."

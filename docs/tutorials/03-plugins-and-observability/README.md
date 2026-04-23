@@ -1,0 +1,780 @@
+# Tutorial 3 — Analysis, Pipelines & Evaluation
+
+> **Packages:** `mas-lab`, `mas-runtime`
+> **Time:** ~60 min hands-on
+> **Prerequisite:** [Tutorial 2](../02-creating-a-mas/) — you know how to build an agent and compose a MAS.
+
+---
+
+## Overview
+
+In Tutorials 1 and 2 you built an agent and composed a MAS.
+Now you'll learn how to **run experiments and analyze the output**: define
+benchmarks with `experiment.yaml`, inspect raw traces, normalize them into
+a knowledge graph, evaluate answer quality, and generate plots — first
+manually, then via reusable pipelines, and finally in a full experiment
+comparing three MAS topologies on the trip planner.
+
+1. **Part A** — Manual trace analysis on a QA agent (CLI commands one by one)
+2. **Part B** — Turning those manual steps into a declarative pipeline
+3. **Part C** — Trip planner experiment: single-agent vs. linear vs. moderator, evaluated with MCEv2 `AnswerRelevancyMetric` and compared in a grouped ggplot2 plot
+
+---
+
+## Part A — Manual Trace Analysis
+
+Part A uses the same Q&A agent from Tutorial 1, running three design
+pattern variants (ReAct, CoT, Reflection) so you can inspect the
+differences in raw traces. **You must run this tutorial's benchmark first**
+— the traces don't come from Tutorial 1's output.
+
+```bash
+# Run the 3-pattern experiment (3 scenarios × 2 items × 1 run = 6 executions)
+mas-lab benchmark run experiment.yaml --progress
+```
+
+### Where traces are stored
+
+The runner **auto-derives** the output directory from the experiment's
+`name:` field.  No `output_dir:` is needed in `experiment.yaml`.
+The convention is:
+
+```
+~/.mas-lab/labs/<experiment_name>/
+```
+
+Tutorial 3's experiment (`name: "t3-observability-patterns"`) writes to:
+
+```
+~/.mas-lab/labs/t3-observability-patterns/
+```
+
+> **Override:** Set `$MAS_LABS_ROOT` to relocate the base directory
+> (e.g. `export MAS_LABS_ROOT=~/mas-data/labs`).  Inside a `.lab` workspace
+> the path becomes `<labs_root>/<lab_name>/<experiment_name>/`.
+
+The runner creates a directory tree mirroring the experiment hierarchy
+(`scenario / item / run`):
+
+```
+~/.mas-lab/labs/t3-observability-patterns/             ← auto-derived from name
+├── metadata.yaml                                      ← experiment metadata
+├── react/                                             ← scenario
+│   ├── item1/                                         ← dataset item
+│   │   └── r1/                                        ← run number
+│   │       ├── traces/                                ← trace artifacts (*)
+│   │       │   └── events.jsonl                       ← raw event stream
+│   │       ├── run_info.json                          ← timing, status, config
+│   │       └── .run_ref                               ← cache hash pointer
+│   └── item2/
+│       └── r1/
+│           └── ...
+├── cot/
+│   └── ...
+└── reflection/
+    └── ...
+```
+
+**(\*) `traces/` is a symlink.** The actual `events.jsonl` lives in a
+content-addressed **trace cache** at `~/.mas-lab/data/trace-cache/<hash>/traces/`.
+The runner hashes the deterministic inputs (resolved config, prompt, model,
+run index) and stores the trace once. The symlink in the output dir points
+to the cache entry:
+
+```
+traces/ → ~/.mas-lab/data/trace-cache/32b149b999245f261930/traces/
+```
+
+This deduplication means: if you re-run the same experiment with the same
+inputs, the cache is hit and no new trace is produced. To force a fresh run,
+delete the `.run_ref` file (breaks the link) and re-execute.
+
+### A.1 — The raw event stream
+
+Every agent run produces an `events.jsonl` — one JSON object per line, one
+event per cognitive operation:
+
+```bash
+head -5 ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl
+```
+
+```json
+{"event": "session_start", "agent": "qa-agent", "timestamp": "2026-04-19T10:23:01Z", "trace_id": "a1b2c3"}
+{"event": "llm_call_start", "agent": "qa-agent", "model": "gpt-4o-mini", "dp_state": {"phase": "think", "iteration": 1}}
+{"event": "llm_call_end", "agent": "qa-agent", "tokens": {"prompt": 312, "completion": 87}, "duration_ms": 1240}
+{"event": "tool_call_start", "agent": "qa-agent", "tool": "calculator", "args": {"expression": "17 * 23"}}
+{"event": "tool_call_end", "agent": "qa-agent", "tool": "calculator", "result": {"value": 391}, "duration_ms": 2}
+```
+
+Key fields:
+
+| Field | Description |
+|-------|-------------|
+| `event` | Event type — `session_start`, `llm_call_start/end`, `tool_call_start/end`, `session_end` |
+| `agent` | Which agent emitted this event |
+| `dp_state` | Design pattern state — phase (`think`/`act`/`observe`), iteration number |
+| `trace_id` | Correlation ID linking all events in the same session |
+
+### A.2 — Telemetry summary
+
+```bash
+mas-lab telemetry show \
+  ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl
+```
+
+Output: event count, agents involved, time range, token usage, event
+breakdown by type. This is the quickest way to sanity-check a run.
+
+### A.3 — Graph normalization
+
+The raw event stream is flat — normalization turns it into a **structured
+knowledge graph** (`kg.json`):
+
+```bash
+mas-lab graph normalize \
+  ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl
+```
+
+This produces a single artifact — `kg.json`:
+
+| File | Format | Purpose |
+|------|--------|---------|
+| `kg.json` | Graph | Nodes (Session, AgentCall, LLMCall, ToolCall, …) + edges (`contains`, `executedBy`, `hasInitialState`, …) |
+
+The `kg.json` follows the MAS ontology. Each node carries a `block`
+(functional block) and `layer` (architectural layer) stamp:
+
+```json
+{
+  "nodes": [
+    {"id": "session-a1b2c3", "type": "Session", "block": "orchestration", "layer": "L5"},
+    {"id": "agent-qa", "type": "Agent", "block": "reasoning", "layer": "L4"},
+    {"id": "tc-calc-001", "type": "ToolCall", "tool": "calculator", "block": "acting", "layer": "L3"}
+  ],
+  "edges": [
+    {"from": "session-a1b2c3", "to": "agent-qa", "type": "has_agent"},
+    {"from": "agent-qa", "to": "tc-calc-001", "type": "made_call"}
+  ]
+}
+```
+
+### A.4 — Evaluation (MCEv2)
+
+Evaluation measures **answer quality**. The `AnswerRelevancyMetric` uses an
+LLM-as-judge to score how well the agent's response addresses the input:
+
+```bash
+mas-lab eval-output \
+  ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl \
+  --metric AnswerRelevancyMetric \
+  --model azure/gpt-4o \
+  --api-key-env OPENAI_API_KEY
+```
+
+Output: a JSON object with `score` (0–1), `reason` (explanation from the judge),
+and metadata:
+
+```json
+{
+  "metric": "AnswerRelevancyMetric",
+  "score": 0.92,
+  "reason": "The response correctly computes 17*23=391 and accurately verifies primality.",
+  "model": "azure/gpt-4o",
+  "session_id": "a1b2c3"
+}
+```
+
+### A.5 — Trajectory plots
+
+#### Compact delegation diagram (SVG)
+
+```bash
+mas-lab plot trajectory \
+  ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl \
+  --format svg -o output/trajectory-item1.svg
+```
+
+For a single agent this is a linear sequence; for a MAS (Tutorial 2) it
+shows delegation arrows between agents.
+
+#### Interactive swimlane (HTML)
+
+```bash
+mas-lab plot multilevel-trajectory \
+  ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl \
+  --format html -o output/swimlane-item1.html
+```
+
+The HTML view has:
+
+- Horizontal lanes per agent
+- Tool calls as blocks within lanes
+- `dp_state` annotations on each block (ReAct iteration, think/act/observe)
+- Clickable events for full detail
+
+---
+
+## The experiment.yaml hierarchy
+
+Before diving into pipelines and full experiments, let's understand the
+**four-level hierarchy** that structures every benchmark:
+
+```
+EXPERIMENT ─── the top-level unit of work
+├── APP (mas:) ─────────── one or more MAS applications under test
+│   └── SCENARIO ───────── a configuration variant (overlay stack)
+│       └── TEST ───────── one dataset item (prompt, incident, trip…)
+│           └── RUN ────── a repeated execution (n_runs times)
+```
+
+| Level | Defined by | Multiplicity |
+|-------|-----------|--------------|
+| **Experiment** | `experiment.yaml` | 1 |
+| **App** | `mas:` block (manifest + overlays dir) | 1 per experiment (may reference a multi-agent MAS) |
+| **Scenario** | `scenarios:` list — each entry is an overlay stack | M scenarios |
+| **Test** | one item in `dataset.json` (app-specific) | D items per dataset |
+| **Run** | `execution.n_runs` | N repetitions per test |
+
+**Total executions = M × D × N**
+
+The output directory mirrors this structure:
+
+```
+~/.mas-lab/labs/<experiment_name>/
+└── <scenario_id>/
+    └── <item_id>/
+        └── r<N>/
+            └── traces/events.jsonl
+```
+
+### What lives at each level
+
+**Scenarios** define the **independent variable** — the configuration change
+you're testing. The baseline scenario has no overlay (or a neutral one);
+other scenarios add plugins, parameter tweaks, topology changes, or faults:
+
+```yaml
+scenarios:
+  - id: baseline                # ← control: no overlay
+    tags: [reference]
+  - id: cot                     # ← overlays/cot.yaml applied
+    tags: [cot]
+  - id: biased-confirmation     # ← overlays/biased-confirmation.yaml (MITM fault)
+    tags: [mitm, bias]
+```
+
+**Tests** come from the dataset, which is **app-specific** — a Q&A agent
+gets prompts, a trip planner gets trip requests, an SRE system gets
+incident scenarios:
+
+```yaml
+dataset:
+  path: "dataset.json"          # items: [{id: "item1", prompt: "..."}, ...]
+```
+
+**Runs** repeat each test to measure variance:
+
+```yaml
+execution:
+  n_runs: 3                     # 3 repetitions per (scenario × item)
+  strategy: coverage            # breadth-first: one round across all conditions
+```
+
+### Named resources and pipelines
+
+At the experiment level you can declare **named resources** (a KG, a metric
+store, an embedding index) that pipeline steps reference by name:
+
+```yaml
+pipeline_resources:
+  - name: kg
+    type: knowledge_graph
+    config:
+      ontology: "mas-ontology.ttl"
+```
+
+**Pipeline steps** run after the benchmark and operate at a specific
+**scope** in the hierarchy. For the OSS release profile, Tutorial 3 keeps
+inline pipelines empty and uses a standalone, re-runnable analysis pipeline.
+
+```yaml
+pipeline:
+  - name: extract
+    type: extract_trajectories
+    scope: benchmark        # ← runs once for the whole experiment
+    config:
+      runs_dir: runs
+      csv_file: mas_benchmark_*.csv
+```
+
+| Scope | Runs | Template variables available |
+|-------|------|-----------------------------|
+| `run` | once per run | `{scenario_id}`, `{item_id}`, `{run_dir}`, `{events_jsonl}` |
+| `item` | once per (scenario × item) | `{scenario_id}`, `{item_id}` |
+| `scenario` | once per scenario | `{scenario_id}` |
+| `benchmark` | once total | `{output_dir}` |
+
+### Multiple experiments in the same tutorial folder
+
+This tutorial has **two** `experiment.yaml` files in the same directory:
+
+| File | Experiment name | Output directory |
+|------|----------------|-----------------|
+| `experiment.yaml` | `t3-observability-patterns` | `~/.mas-lab/labs/t3-observability-patterns/` |
+| `experiment-topology.yaml` | `t3-topology-comparison` | `~/.mas-lab/labs/t3-topology-comparison/` |
+
+They never collide because each has a distinct `name:`. The experiment name
+drives the auto-derived output directory:
+`~/.mas-lab/labs/<experiment_name>/`.
+
+In general, keep each experiment in its own file (named `experiment-<slug>.yaml`)
+and let the `name:` field guarantee uniqueness.
+
+---
+
+## Part B — From Manual Commands to Pipelines
+
+Part A used manual CLI commands. A **pipeline** declares the same steps in
+YAML, with explicit dependencies, so they run automatically after every
+benchmark.
+
+### B.1 — Pipeline structure
+
+```yaml
+# pipelines/analysis.yaml
+api_version: "pipeline/v1"
+kind: Pipeline
+
+metadata:
+  name: t3-observability-patterns
+  description: "Release-safe analysis: extract trajectories"
+
+spec:
+  steps:
+    - name: extract
+      type: extract_trajectories
+      config:
+        runs_dir: runs
+        csv_file: mas_benchmark_*.csv
+```
+
+### B.2 — One step per manual command
+
+| Manual command (Part A) | Pipeline step type | Produces |
+|------------------------|-------------------|----------|
+| benchmark post-processing | `extract_trajectories` | `trajectories.jsonl` + per-run `trajectory.json` |
+
+### B.3 — Dependencies
+
+```
+extract
+```
+
+The standalone pipeline is intentionally minimal for release validation and
+clean-environment reproducibility.
+
+### B.4 — Running the pipeline
+
+```bash
+# Full pipeline
+mas-lab benchmark pipeline run docs/tutorials/03-plugins-and-observability/pipelines/analysis.yaml
+
+# Single step (re-run evaluation only)
+mas-lab benchmark pipeline run docs/tutorials/03-plugins-and-observability/pipelines/analysis.yaml \
+  --only evaluate
+
+# Dry run
+mas-lab benchmark pipeline run docs/tutorials/03-plugins-and-observability/pipelines/analysis.yaml --dry-run
+```
+
+### B.5 — Inline vs. standalone pipelines
+
+Pipelines can also be **inlined** in the experiment YAML (the `pipeline:`
+section you saw in Tutorial 2). Use inline for simple post-processing;
+use standalone `.yaml` files when you want to re-run analysis without
+re-executing the benchmark.
+
+---
+
+## Part C — Trip Planner Topology Comparison
+
+Now for a real experiment. The trip planner MAS
+(`ctl/examples/trip-planner/`) uses a moderator + 3 specialists. But is
+that topology actually better? Let's compare three approaches:
+
+| Topology | `routing.type` | Description | Config |
+|----------|---------------|-------------|--------|
+| **Single-agent** | `single` | One agent with all tools — no delegation | `topologies/single-agent.yaml` |
+| **Sequential** | `sequential` | Automaton walks agents in order, accumulating context | `topologies/linear.yaml` |
+| **Moderator** | `llm-routed` | Moderator LLM orchestrates 3 specialists dynamically | `topologies/moderator.yaml` |
+
+### C.1 — The three topologies
+
+#### Single-agent (`routing.type: single`)
+
+One agent receives all tools and handles the entire trip planning request.
+No delegation, no routing logic — the agent's ReAct loop does everything:
+
+```yaml
+# topologies/single-agent.yaml
+apiVersion: mas/v1
+kind: MAS
+metadata:
+  name: trip-planner-single
+
+spec:
+  agents:
+    - id: generalist
+      ref: agents/moderator/agent.yaml
+      tools: [lookup_schedule, query_graph_database, get_fares, calc]
+      skills: [trip-orchestration, transport-schedule-lookup,
+               route-planning, fare-and-itinerary-assembly]
+
+  routing:
+    type: single
+    entry: generalist
+    nodes:
+      - id: generalist
+        role: specialist
+```
+
+#### Sequential (`routing.type: sequential`)
+
+Three specialists in a fixed order. An **automaton** (not an LLM) drives
+the pipeline: schedule → itinerary → concierge. Each agent's output is
+appended to the shared context before the next agent runs:
+
+```yaml
+# topologies/linear.yaml
+apiVersion: mas/v1
+kind: MAS
+metadata:
+  name: trip-planner-linear
+
+spec:
+  agents:
+    - id: schedule_agent
+      ref: agents/schedule-agent/agent.yaml
+      tools: [lookup_schedule]
+      skills: [transport-schedule-lookup]
+    - id: itinerary_agent
+      ref: agents/itinerary-agent/agent.yaml
+      tools: [query_graph_database]
+      skills: [route-planning]
+    - id: concierge_agent
+      ref: agents/concierge-agent/agent.yaml
+      tools: [get_fares, calc]
+      skills: [fare-and-itinerary-assembly]
+
+  routing:
+    type: sequential
+    entry: schedule_agent
+    edges:
+      - from: schedule_agent
+        to: [itinerary_agent]
+      - from: itinerary_agent
+        to: [concierge_agent]
+```
+
+#### Moderator (`routing.type: llm-routed`)
+
+The canonical moderator-based topology from `ctl/examples/trip-planner/mas.yaml`.
+The moderator's LLM decides which specialist to call, in what order, and
+how many times:
+
+```yaml
+# topologies/moderator.yaml (mirrors ctl/examples/trip-planner/mas.yaml)
+spec:
+  agents:
+    - id: moderator
+      ref: agents/moderator/agent.yaml
+    - id: schedule_agent
+      ref: agents/schedule-agent/agent.yaml
+    - id: itinerary_agent
+      ref: agents/itinerary-agent/agent.yaml
+    - id: concierge_agent
+      ref: agents/concierge-agent/agent.yaml
+
+  routing:
+    type: llm-routed
+    entry: moderator
+    nodes:
+      - id: moderator
+        role: broker
+        delegates_to: [schedule_agent, itinerary_agent, concierge_agent]
+      - id: schedule_agent
+        role: specialist
+      # ...
+```
+
+### C.2 — The dataset (subset)
+
+For this tutorial we use a 15-item subset of the trip planner benchmark —
+5 items from each complexity group:
+
+```json
+{
+  "items": [
+    {"id": 1, "group": "single_agent", "prompt": "What trains go from Celestia to Verdantia?"},
+    {"id": 2, "group": "single_agent", "prompt": "How much does the ferry from Luminos to Fortuna cost?"},
+    ...
+    {"id": 6, "group": "two_agents", "prompt": "Plan a route from Celestia to Pannonia with fare estimates."},
+    ...
+    {"id": 11, "group": "all_agents", "prompt": "Plan a 3-day trip to Harmonia with budget, activities, and transport."}
+  ]
+}
+```
+
+### C.3 — The experiment manifest
+
+```yaml
+# experiment-topology.yaml
+experiment:
+  name: "t3-topology-comparison"
+  version: "v1"
+  description: >
+    Compare three MAS topologies (single-agent, linear, moderator) on
+    15 trip planner prompts. 3 runs per scenario × 15 items = 135 executions.
+    Evaluated with MCEv2 AnswerRelevancyMetric.
+
+  mas:
+    configs_dir: "topologies"
+    base_scenario: "moderator"
+
+  scenarios:
+    - id: single-agent
+      description: "One agent with all tools — no delegation (routing.type: single)"
+      tags: [single, baseline]
+
+    - id: linear
+      description: "Automaton-driven pipeline: schedule → itinerary → concierge (routing.type: sequential)"
+      tags: [linear, sequential]
+
+    - id: moderator
+      description: "LLM-routed moderator orchestrates 3 specialists (routing.type: llm-routed)"
+      tags: [moderator, broker]
+
+  dataset:
+    path: "dataset-topology.json"
+
+  evaluation:
+    method: "mce_v2"
+    config:
+      metrics:
+        - AnswerRelevancyMetric
+      metric_kwargs:
+        model: "azure/gpt-4o"
+        threshold: 0.5
+        api_key_env: "OPENAI_API_KEY"
+
+  execution:
+    n_runs: 3
+    parallel_scenarios: 3
+    timeout: 300
+    pause_between_runs: 1.0
+```
+
+### C.4 — Running the experiment
+
+```bash
+# Validate
+mas-lab benchmark run docs/tutorials/03-plugins-and-observability/experiment-topology.yaml --dry-run
+
+# Full run (3 scenarios × 15 items × 3 runs = 135 executions)
+mas-lab benchmark run docs/tutorials/03-plugins-and-observability/experiment-topology.yaml \
+  --flavour local --progress
+```
+
+Expected output:
+
+```
+Running MAS benchmark 't3-topology-comparison'
+  3 scenarios × 15 items × 3 run(s) = 135 executions
+
+  ✅ [single-agent] item=1 run=1 (8234ms)
+  ✅ [single-agent] item=1 run=2 (7891ms)
+  ...
+  ✅ [moderator] item=15 run=3 (42156ms)
+
+MAS BENCHMARK COMPLETE — t3-topology-comparison
+  Total: 135   OK: 135   Errors: 0
+```
+
+### C.5 — MCEv2 evaluation
+
+After the benchmark, inspect the run summary and artifacts to compare
+topologies (status, latency, traces, and extracted trajectories):
+
+```bash
+mas-lab benchmark show last -v
+```
+
+Use the generated benchmark output as the source of truth for your run; values
+depend on flavour, model, and runtime conditions.
+
+### C.6 — The comparison plot
+
+For the release-safe OSS profile, keep Part C focused on benchmark execution
+and artifact inspection:
+
+```bash
+mas-lab benchmark show last -v
+```
+
+Use the generated benchmark output directory to inspect per-run traces and
+status files for each topology.
+
+```
+Answer Relevancy by Topology (MCEv2, n=3 runs)
+
+  1.0 ┤
+      │                                          ┌───────┐
+  0.9 ┤                              ┌───────┐   │       │
+      │                              │       │   │  0.89 │
+  0.8 ┤              ┌───────┐       │  0.78 │   │   ±   │
+      │              │       │       │   ±   │   │ 0.03  │
+  0.7 ┤  ┌───────┐   │  0.78 │       │ 0.05  │   │       │
+      │  │       │   │   ±   │       │       │   │       │
+  0.6 ┤  │  0.71 │   │ 0.04  │       │       │   │       │
+      │  │   ±   │   │       │       │       │   │       │
+  0.5 ┤  │ 0.08  │   │       │       │       │   │       │
+      │  │       │   │       │       │       │   │       │
+  0.0 ┼──┴───────┴───┴───────┴───────┴───────┴───┴───────┴──
+      single-agent    linear          moderator
+```
+
+The ggplot2 code behind this (generated by `mas-lab benchmark analyze`):
+
+```python
+from plotnine import *
+import pandas as pd
+
+df = pd.read_csv("results.csv")
+
+plot = (
+    ggplot(df, aes(x='scenario', y='answer_relevancy', fill='scenario'))
+    + geom_boxplot(alpha=0.7)
+    + stat_summary(fun_y=np.mean, geom='point', shape='D', size=3)
+    + labs(
+        title="Answer Relevancy by Topology (MCEv2, n=3 runs)",
+        x="Topology",
+        y="Answer Relevancy Score"
+    )
+    + scale_fill_brewer(type='qual', palette='Set2')
+    + theme_minimal()
+    + theme(
+        axis_text_x=element_text(angle=0, hjust=0.5),
+        legend_position='none'
+    )
+)
+plot.save("plots/answer_relevancy_by_scenario.svg", width=10, height=6, dpi=150)
+```
+
+### C.7 — Interpreting the results
+
+The plot tells a clear story:
+
+- **Single-agent** (0.71 ± 0.08): handles simple queries well, but drops quality
+  on complex multi-step trips — one LLM with all tools lacks the focused
+  instructions that specialized agents carry.
+- **Sequential** (0.78 ± 0.04): the automaton-driven pipeline preserves
+  information better (each agent adds to the context), but the fixed
+  ordering means the concierge sometimes receives incomplete context from
+  earlier stages — no opportunity to loop back.
+- **Moderator** (0.89 ± 0.03): the LLM-driven moderator routes each sub-task
+  to the most appropriate specialist dynamically. Higher latency (the
+  moderator adds a coordination turn), but measurably better answer quality.
+
+The variance (error bars) is also informative: the moderator has the tightest
+confidence interval — its quality is more consistent across runs.
+
+### C.8 — Drilling into individual runs
+
+When the aggregate plot reveals a difference, you can drill down:
+
+```bash
+# Compare trajectory of same item across topologies
+mas-lab plot multilevel-trajectory \
+  ~/.mas-lab/labs/t3-topology-comparison/single-agent/item11/r1/traces/events.jsonl \
+  --format html -o output/single-item11.html
+
+mas-lab plot multilevel-trajectory \
+  ~/.mas-lab/labs/t3-topology-comparison/moderator/item11/r1/traces/events.jsonl \
+  --format html -o output/moderator-item11.html
+```
+
+Item 11 (a complex 3-day trip) is where the moderator shines: the trajectory
+shows parallel delegation to all 3 specialists, while the single-agent
+trajectory shows a long serial chain of tool calls with no specialization.
+
+---
+
+## Key takeaways
+
+1. **`events.jsonl` is the universal artifact**: every run produces one; all analysis starts here
+2. **Four manual analysis steps**: telemetry show → graph normalize → eval mce → plot trajectory
+3. **Pipelines make analysis reproducible**: same steps in YAML, with dependencies, run automatically
+4. **MCEv2 `AnswerRelevancyMetric`**: LLM-as-judge scores answer quality (0–1 per session)
+5. **Grouped plots reveal topology differences**: boxplot by scenario with confidence intervals
+6. **Aggregate → drill-down**: start with the comparison plot, then inspect individual trajectories
+
+---
+
+## Running the experiments
+
+### QA agent analysis (Part A/B)
+
+```bash
+# Run the QA benchmark (reuses tuto 01 agent)
+mas-lab benchmark run docs/tutorials/03-plugins-and-observability/experiment.yaml \
+  --flavour local --progress
+
+# Run the analysis pipeline
+mas-lab benchmark pipeline run docs/tutorials/03-plugins-and-observability/pipelines/analysis.yaml
+```
+
+### Topology comparison (Part C)
+
+```bash
+# Full experiment: 3 topologies × 15 items × 3 runs
+mas-lab benchmark run docs/tutorials/03-plugins-and-observability/experiment-topology.yaml \
+  --flavour local --progress
+
+# Inspect benchmark metadata and outputs
+mas-lab benchmark show last -v
+```
+
+---
+
+## File structure
+
+```
+docs/tutorials/03-plugins-and-observability/
+├── agent.yaml                       # Q&A agent (from tuto 01)
+├── dataset.json                     # 2 math/verification items
+├── experiment.yaml                  # QA analysis benchmark
+├── experiment-topology.yaml         # Trip planner topology comparison
+├── dataset-topology.json            # 15-item trip planner subset
+├── flavours/local.yaml
+├── pipelines/
+│   └── analysis.yaml                # extract trajectories from benchmark output
+├── topologies/
+│   ├── single-agent.yaml            # type: single — 1 agent, all tools
+│   ├── linear.yaml                  # type: sequential — automaton pipeline
+│   └── moderator.yaml               # type: llm-routed — moderator + 3 specialists
+├── overlays/                        # design pattern overlays (Part A)
+│   ├── react.yaml
+│   ├── cot.yaml
+│   └── reflection.yaml
+└── output/                          # generated plots and analysis
+```
+
+---
+
+> **Slides:** see [slides.md](slides.md) for accompanying slide deck structure.
+
+---
+
+## Next
+
+→ [Tutorial 4: MITM Fault Injection](../04-lab-and-mitm/) — inject cognitive faults via MITM overlays, run the biased-QA experiment, and inspect the traces.

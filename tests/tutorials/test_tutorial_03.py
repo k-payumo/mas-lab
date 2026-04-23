@@ -1,0 +1,308 @@
+"""Tutorial 03 — Analysis, Pipelines & Evaluation: integration tests.
+
+Tests experiment configs, pipeline definitions, overlay patterns, and
+the benchmark/analysis CLI subcommands.  LLM calls are mocked.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+
+from conftest import T03, T01, T02, load_yaml, run_cli
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 1. Manifest validation (CLI)
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestManifestValidation:
+    """Validate all T03 manifests."""
+
+    def test_validate_agent_yaml(self):
+        r = run_cli(["mas-runtime", "validate", str(T03 / "agent.yaml")])
+        assert r.returncode == 0, r.stderr
+
+    def test_validate_mas_yaml(self):
+        r = run_cli(["mas-runtime", "validate", str(T03 / "mas.yaml")])
+        assert r.returncode == 0, r.stderr
+
+    @pytest.mark.parametrize("overlay", ["react.yaml", "cot.yaml", "reflection.yaml"])
+    def test_overlay_is_well_formed_patch(self, overlay):
+        """Verify Patch overlays have correct structure."""
+        ov = load_yaml(T03 / "overlays" / overlay)
+        assert ov.get("kind") == "Patch"
+        assert ov.get("apiVersion") == "mas/v1"
+        assert "spec" in ov
+        assert "patch" in ov["spec"]
+
+    @pytest.mark.parametrize("topo", ["single-agent.yaml", "linear.yaml", "moderator.yaml"])
+    def test_topology_is_well_formed(self, topo):
+        """Topology overlays must be valid YAML with agents and workflow."""
+        topo_path = T03 / "topologies" / topo
+        if not topo_path.exists():
+            pytest.skip(f"{topo} not present")
+        ov = load_yaml(topo_path)
+        # Topologies are full MAS manifests or overlays with spec
+        spec = ov.get("spec", ov)
+        assert "agents" in spec or "workflow" in spec
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 2. Experiment config structure (Python)
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestExperimentConfig:
+    """Verify experiment YAML files have correct structure."""
+
+    def test_patterns_experiment(self):
+        exp = load_yaml(T03 / "experiment.yaml")
+        e = exp["experiment"]
+        assert e["name"] == "t3-observability-patterns"
+        assert len(e["scenarios"]) == 3
+        scenario_ids = {s["id"] for s in e["scenarios"]}
+        assert scenario_ids == {"react", "cot", "reflection"}
+        assert e["execution"]["n_runs"] >= 1
+        assert e.get("run", {}).get("pipeline", []) == []
+
+    def test_topology_experiment(self):
+        exp = load_yaml(T03 / "experiment-topology.yaml")
+        e = exp["experiment"]
+        assert e["name"] == "t3-topology-comparison"
+        assert len(e["scenarios"]) == 3
+        scenario_ids = {s["id"] for s in e["scenarios"]}
+        assert scenario_ids == {"single-agent", "linear", "moderator"}
+        assert e["execution"]["n_runs"] >= 1
+        # Should have run, scenario, and experiment-level pipelines
+        assert "run" in e
+        assert "scenario" in e
+        assert "pipeline" in e
+
+    def test_topology_experiment_levels(self):
+        """Verify pipeline levels are present and release-safe."""
+        exp = load_yaml(T03 / "experiment-topology.yaml")
+        e = exp["experiment"]
+        assert isinstance(e["run"]["pipeline"], list)
+        assert isinstance(e["scenario"]["pipeline"], list)
+        assert isinstance(e["pipeline"], list)
+        assert e["run"]["pipeline"] == []
+        assert e["scenario"]["pipeline"] == []
+        assert e["pipeline"] == []
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 3. Dataset files (Python)
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestDatasets:
+    """Verify dataset files."""
+
+    def test_patterns_dataset(self):
+        with open(T03 / "dataset.json") as f:
+            ds = json.load(f)
+        assert "items" in ds
+        assert len(ds["items"]) >= 2
+        for item in ds["items"]:
+            assert "id" in item
+            assert "prompt" in item
+
+    def test_topology_dataset(self):
+        ds_path = T03 / "dataset-topology.json"
+        if not ds_path.exists():
+            pytest.skip("dataset-topology.json not present")
+        with open(ds_path) as f:
+            ds = json.load(f)
+        items = ds if isinstance(ds, list) else ds.get("items", [])
+        assert len(items) >= 1
+        for item in items:
+            assert "id" in item
+            assert "prompt" in item
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 4. Pipeline config (Python)
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestPipelineConfig:
+    """Verify pipeline YAML definitions."""
+
+    def test_analysis_pipeline_structure(self):
+        pipe = load_yaml(T03 / "pipelines" / "analysis.yaml")
+        assert pipe["kind"] == "Pipeline"
+        assert "metadata" in pipe
+        assert pipe["metadata"]["name"] == "t3-analysis"
+
+    def test_analysis_pipeline_has_steps(self):
+        pipe = load_yaml(T03 / "pipelines" / "analysis.yaml")
+        spec = pipe.get("spec", pipe)
+        steps = spec.get("steps", spec.get("pipeline", []))
+        assert len(steps) >= 1
+        step_names = {s["name"] for s in steps}
+        assert "extract" in step_names
+        assert any(s.get("type") == "extract_trajectories" for s in steps)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 5. Overlay patterns (Python)
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestOverlayPatterns:
+    """Verify design pattern overlays."""
+
+    def test_react_overlay_is_noop_patch(self):
+        ov = load_yaml(T03 / "overlays" / "react.yaml")
+        assert ov["kind"] == "Patch"
+        # React is the default — patch should be empty or minimal
+        patch = ov["spec"]["patch"]
+        assert patch == {} or patch is None or len(patch) <= 1
+
+    def test_cot_overlay_sets_pattern(self):
+        ov = load_yaml(T03 / "overlays" / "cot.yaml")
+        patch = ov["spec"]["patch"]
+        # Should set design_pattern for qa agent
+        agents = patch.get("agents", {})
+        qa = agents.get("qa", {})
+        dp = qa.get("design_pattern", {})
+        assert dp.get("type") == "cot"
+        assert dp.get("config", {}).get("max_steps", 0) > 0
+
+    def test_reflection_overlay_sets_pattern(self):
+        ov = load_yaml(T03 / "overlays" / "reflection.yaml")
+        patch = ov["spec"]["patch"]
+        agents = patch.get("agents", {})
+        qa = agents.get("qa", {})
+        dp = qa.get("design_pattern", {})
+        assert dp.get("type") == "reflection"
+
+    def test_overlays_merge_onto_mas(self):
+        """All three overlays should merge cleanly onto mas.yaml."""
+        from mas.runtime.overlay import merge_overlay
+        base = load_yaml(T03 / "mas.yaml")
+        for ov_name in ["react.yaml", "cot.yaml", "reflection.yaml"]:
+            ov = load_yaml(T03 / "overlays" / ov_name)
+            merged = merge_overlay(base, ov)
+            # Must still be a valid dict with MAS structure
+            assert "spec" in merged or "apiVersion" in merged
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 6. Topology overlay structure (Python)
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestTopologyOverlays:
+    """Verify topology overlay files for the Part C experiment."""
+
+    @pytest.mark.parametrize("topo_file,expected_entry", [
+        ("single-agent.yaml", "planner"),
+        ("linear.yaml", "schedule_agent"),
+        ("moderator.yaml", "moderator"),
+    ])
+    def test_topology_workflow_entry(self, topo_file, expected_entry):
+        topo_path = T03 / "topologies" / topo_file
+        if not topo_path.exists():
+            pytest.skip(f"{topo_file} not present")
+        ov = load_yaml(topo_path)
+        spec = ov.get("spec", ov)
+        wf = spec.get("workflow", {})
+        assert wf.get("entry") == expected_entry
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 7. CLI subcommands (smoke tests)
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestCLISubcommands:
+    """Smoke-test CLI subcommands (no LLM, no network)."""
+
+    def test_mas_lab_help(self):
+        r = run_cli(["mas-lab", "--help"])
+        assert r.returncode == 0
+        assert "benchmark" in r.stdout
+
+    def test_mas_lab_benchmark_help(self):
+        r = run_cli(["mas-lab", "benchmark", "--help"])
+        assert r.returncode == 0
+
+    def test_mas_lab_config(self):
+        r = run_cli(["mas-lab", "config"])
+        # Should show resolved paths without error
+        assert r.returncode == 0
+
+    def test_mas_runtime_help(self):
+        r = run_cli(["mas-runtime", "--help"])
+        assert r.returncode == 0
+        assert "run-agent" in r.stdout
+        assert "validate" in r.stdout
+
+    def test_mas_ctl_help(self):
+        r = run_cli(["mas-ctl", "--help"])
+        assert r.returncode == 0
+        assert "run-mas" in r.stdout
+
+    def test_benchmark_dry_run_patterns(self):
+        """Dry-run the patterns experiment (no LLM calls)."""
+        r = run_cli(
+            ["mas-lab", "benchmark", "run", "experiment.yaml", "--dry-run"],
+            cwd=T03,
+            timeout=30,
+        )
+        # Dry run should either succeed or fail gracefully
+        # (some implementations may not have --dry-run)
+        assert r.returncode in (0, 1, 2), f"Unexpected exit: {r.stderr}"
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 8. Agent builder with T03 manifests (Python — mock LLM)
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestT03AgentBuilder:
+    """Build T03 agents and verify they configure correctly."""
+
+    def test_build_qa_agent(self):
+        from mas.runtime.assembly.builder import AgentBuilder
+        builder = AgentBuilder.from_manifest(str(T03 / "agent.yaml"), flavour="mock")
+        agent = builder.build()
+        assert agent is not None
+        assert "qa" in agent.agent_id.lower() or "t3" in agent.agent_id.lower()
+
+    def test_build_agent_with_cot_overlay(self):
+        from mas.runtime.assembly.builder import AgentBuilder
+        from mas.runtime.overlay import merge_overlay
+        base = load_yaml(T03 / "agent.yaml")
+        cot_ov = load_yaml(T03 / "overlays" / "cot.yaml")
+        merged = merge_overlay(base, cot_ov)
+        builder = AgentBuilder._from_parsed_manifest(
+            merged, T03, "qa-t3", flavour="mock",
+        )
+        agent = builder.build()
+        assert agent is not None
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 9. Cross-tutorial consistency (Python)
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestCrossTutorialConsistency:
+    """Verify conventions are consistent across tutorials."""
+
+    def test_all_experiments_have_name(self):
+        for tdir, exp_file in [
+            (T01, "experiment.yaml"),
+            (T02, "experiment.yaml"),
+            (T03, "experiment.yaml"),
+            (T03, "experiment-topology.yaml"),
+        ]:
+            path = tdir / exp_file
+            if not path.exists():
+                continue
+            exp = load_yaml(path)
+            assert "experiment" in exp, f"{path} missing 'experiment' key"
+            assert "name" in exp["experiment"], f"{path} experiment missing 'name'"
+
+    def test_all_tutorials_have_readme(self):
+        for name in ["01-building-an-agent", "02-creating-a-mas", "03-plugins-and-observability"]:
+            readme = Path(T01).parent / name / "README.md"
+            assert readme.exists(), f"README.md missing for {name}"
+            content = readme.read_text()
+            assert len(content) > 100

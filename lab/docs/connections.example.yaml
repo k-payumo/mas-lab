@@ -1,0 +1,33 @@
+# ~/.mas-lab/connections.yaml
+#
+# Named connections for mas-lab CLI tools.
+# Mimics the Kubernetes secretKeyRef pattern: values prefixed with "env:" are
+# resolved from process environment or a gitignored .env file at runtime.
+# Secrets are NEVER stored inline in this file.
+#
+# Copy this file to ~/.mas-lab/connections.yaml and adjust as needed.
+#
+# Resolution order per field (highest → lowest):
+#   1. CLI flag  (--uri, --user, --database)
+#   2. This file (connections.<name> block)
+#   3. NEO4J_* environment variables  (backward compat)
+#   4. Built-in default
+
+connections:
+
+  # ── Neo4j graph database ─────────────────────────────────────────────────
+  neo4j:
+    uri:      bolt://localhost:7687
+    user:     neo4j
+
+    # password: env:NEO4J_PASSWORD  ← secretKeyRef equivalent
+    #
+    # Set the actual secret in your shell or in a gitignored .env file:
+    #   echo "NEO4J_PASSWORD=<your-password>" >> .env
+    #   echo ".env" >> .gitignore
+    #
+    # Or export it in your shell profile:
+    #   export NEO4J_PASSWORD=<your-password>
+    password: env:NEO4J_PASSWORD
+
+    database: neo4j

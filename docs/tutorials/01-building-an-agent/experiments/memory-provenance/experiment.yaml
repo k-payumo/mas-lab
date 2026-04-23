@@ -1,0 +1,65 @@
+# Memory Provenance Experiment
+#
+# Goal: Compare two memory architectures and extract KG + context provenance.
+#   - Letta native: core memory blocks + self-editing tools (MemGPT paradigm)
+#   - Semantic memory: auto-extraction + hybrid retrieval (Mem0 paradigm)
+#
+# Each run starts with EMPTY memory. The dataset is sequential:
+#   seed-1, seed-2 → store facts
+#   recall-1, recall-2 → retrieve facts
+#   reason-1 → use facts for personalized reasoning
+#
+# Run:
+#   mas-lab benchmark run tutorials/01-building-an-agent/experiments/memory-provenance/experiment.yaml \
+#     --flavour local --progress --force
+#
+# Extract KG:
+#   mas-lab graph normalize <output_dir>/events.jsonl -o <output_dir>/kg.json
+
+experiment:
+  name: "memory-provenance"
+  version: "v1"
+  description: >
+    Compare Letta-native (core memory blocks + self-editing tools) vs semantic
+    memory (auto-extraction + hybrid retrieval) on a 5-item conversational
+    dataset. Extract KG, context element provenance, and measure memory's impact
+    on trajectory and outcome quality.
+
+  mas:
+    manifest: "mas.yaml"
+    configs_dir: "overlays"
+    base_scenario: "letta-native"
+
+  scenarios:
+    - id: letta-native
+      overlays: [ letta-native ]
+      description: "MemGPT-style core memory blocks with self-editing tools"
+
+    - id: semantic-memory
+      overlays: [ semantic-memory ]
+      description: "Auto-extraction semantic memory with hybrid retrieval"
+
+  dataset:
+    path: "dataset.json"
+    # Sequential mode: items are fed in order within a single conversation
+    mode: sequential
+
+  evaluation:
+    method: "trace_only"
+
+  execution:
+    n_runs: 5
+    parallel_scenarios: 1
+    timeout: 180
+    pause_between_runs: 1.0
+    strategy: coverage
+
+    # Fresh memory each run
+    reset_state: true
+
+    emulation:
+      infra:
+        llm: live
+        tools: live
+      runtime:
+        cache: content-addressed

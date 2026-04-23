@@ -1,0 +1,10 @@
+[
+  {
+    "id": "item1",
+    "prompt": "What are the train schedules from Celestia to Verdantia?"
+  },
+  {
+    "id": "item2",
+    "prompt": "Plan a 2-day trip to Thornhaven with a budget of 300 EUR, including transport and activities."
+  }
+]

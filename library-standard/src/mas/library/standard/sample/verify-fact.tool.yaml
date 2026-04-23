@@ -1,0 +1,43 @@
+apiVersion: mas/v1
+kind: Tool
+
+metadata:
+  name: verify-fact
+  description: "Fact verifier — returns a confidence score for a factual statement."
+  version: "0.1.0"
+  tags: [fact-checking, verification]
+
+spec:
+  description: >
+    Verify a factual statement and return a confidence score.
+    Call this tool when you need to check whether a statement is true or false.
+    Returns a dict including: verified (bool), confidence (0.0–1.0), and source.
+    A confidence of 1.0 means the statement is known to be true; 0.0 means false.
+
+  parameters:
+    - name: statement
+      type: string
+      description: >
+        The factual statement to verify, written as a declarative sentence.
+      required: true
+      examples:
+        - "Paris is the capital of France."
+        - "Water boils at 100 degrees Celsius at sea level."
+        - "The Earth is flat."
+
+  returns:
+    type: object
+    description: >
+      Dict with keys:
+        statement  (string)  — the statement that was checked
+        verified   (bool)    — true if confidence > 0.5
+        confidence (number)  — confidence score from 0.0 (false) to 1.0 (true)
+        source     (string)  — evidence source identifier
+
+  idempotent: true
+  timeout_seconds: 10
+
+  impl:
+    kind: python
+    module_path: mas.library.standard.sample.verify_fact_tool
+    class_name: VerifyFactTool

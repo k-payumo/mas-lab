@@ -1,0 +1,126 @@
+$schema: "http://json-schema.org/draft-07/schema#"
+$id: "mas-lab/pipeline/v1"
+title: "mas-lab pipeline manifest (v1)"
+description: >
+  Schema for pipeline.yaml — standalone post-processing pipeline declaration.
+  Top-level key must be 'pipeline:'.  All relative paths are resolved from
+  the directory containing this file.
+
+type: object
+required: [pipeline]
+additionalProperties: false
+
+properties:
+  pipeline:
+    type: object
+    required: [name, steps]
+    additionalProperties: false
+    description: "Standalone post-processing pipeline — ordered steps with DAG dependencies."
+
+    properties:
+
+      # ── Identity ──────────────────────────────────────────────────────────
+      name:
+        type: string
+        minLength: 1
+        description: "Pipeline identifier (used in output paths and logs)."
+
+      version:
+        type: string
+        default: "v1"
+        description: "Format version — omit or set 'v1' to silence future warnings."
+
+      description:
+        type: string
+        description: "Free-text description."
+
+      # ── Output ────────────────────────────────────────────────────────────
+      output:
+        type: object
+        additionalProperties: false
+        description: "Pipeline output configuration."
+        properties:
+          base_dir:
+            type: string
+            default: "./output"
+            description: "Base output directory (relative to this file)."
+
+      # ── Steps ─────────────────────────────────────────────────────────────
+      steps:
+        type: array
+        minItems: 1
+        description: "Ordered list of pipeline steps.  Execute in DAG order respecting depends_on."
+        items:
+          type: object
+          required: [name, type]
+          additionalProperties: false
+          properties:
+            name:
+              type: string
+              minLength: 1
+              description: "Unique step identifier within this pipeline."
+            type:
+              type: string
+              enum:
+                - extract_trajectories
+                - plot_trajectory
+                - plot_trajectory_batch
+                - annotate_metrics
+                - eval_ioc
+                - eval_mce_batch
+                - embed_trajectories
+                - normalize_manifold
+                - neo4j_push
+                - processor
+                - metric
+                - plot
+                - dataset
+                - experiment
+                - analysis
+                - generate_dataset
+                - embed
+              description: "Registered step type."
+            scope:
+              type: string
+              enum: [benchmark, scenario, item, run]
+              description: "Processing scope for this step."
+            depends_on:
+              type: array
+              items:
+                type: string
+              description: "Names of upstream steps that must finish before this step runs."
+            config:
+              type: object
+              additionalProperties: true
+              description: "Step-type-specific configuration (see § Step types in docs)."
+
+# ── Step config sub-schemas (informative, not enforced at top level) ──────────
+#
+# plot_trajectory config:
+#   log_path: str          (path to events.jsonl, relative to this pipeline.yaml)
+#   format: html | mermaid | svg | table  (default: html)
+#   include_prompts: bool  (default: true)
+#   filename: str          (output filename without extension; default: trajectory)
+#
+# extract_trajectories config:
+#   output_csv: str        (default: trajectories.csv)
+#   scenarios: [str]       (optional filter)
+#
+# eval_ioc config:
+#   trajectory_csv: str    (path from extract_trajectories step)
+#   output_csv: str        (default: trajectories_ioc.csv)
+#
+# embed_trajectories config:
+#   trajectory_csv: str
+#   model: str             (embed model id)
+#   output_csv: str
+#
+# normalize_manifold config:
+#   events_jsonl: str      (path to events.jsonl)
+#   output_dir: str
+#
+# neo4j_push config:
+#   manifold_dir: str      (path from normalize_manifold step)
+#   uri: str               (Neo4j bolt URI)
+#   user: str
+#   password_env: str      (env var name for the password)

@@ -1,0 +1,6 @@
+{"kind": "execution_start", "agent_id": "sre", "timestamp": 1774393835.4781718, "call_id": "c1"}
+{"kind": "llm_call_start", "agent_id": "sre", "timestamp": 1774393835.578173, "call_id": "c2", "model": "vertex_ai/gemini-3-pro-preview"}
+{"kind": "llm_call_end", "agent_id": "sre", "timestamp": 1774393835.978174, "call_id": "c2", "model": "vertex_ai/gemini-3-pro-preview", "latency_ms": 400}
+{"kind": "tool_call_start", "agent_id": "sre", "tool_name": "get_deployments", "tool_category": "data", "timestamp": 1774393836.0781739, "call_id": "c3"}
+{"kind": "tool_call_end", "agent_id": "sre", "tool_name": "get_deployments", "tool_category": "data", "timestamp": 1774393836.378175, "call_id": "c3", "latency_ms": 300}
+{"kind": "execution_end", "agent_id": "sre", "timestamp": 1774393836.478175, "call_id": "c1"}

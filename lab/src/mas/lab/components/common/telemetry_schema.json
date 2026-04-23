@@ -1,0 +1,12 @@
+{
+  "version": "1.0.0",
+  "description": "Common event format for UI and tooling, including optional object model updates.",
+  "fields": {
+    "timestamp": "float (epoch seconds)",
+    "source": "string (skeleton|mcp_mitm|otel_mitm|a2a|slim)",
+    "kind": "string (event type)",
+    "agent_id": "string|null",
+    "target": "string|null",
+    "payload": "object (raw event data, including optional object/link updates)"
+  }
+}

@@ -1,0 +1,267 @@
+"""Canonical data path resolution for mas-lab.
+
+All persistent data lives under a single *data root* directory, defaulting
+to ``~/.mas-lab``.  Two first-level subdirectories structure the contents:
+
+``~/.mas-lab/labs/``
+    All experiment outputs — whether from a named lab (``*.lab/``) or a
+    standalone benchmark run.  A *lab* is a coherent set of experiments; an
+    *experiment* is a reproducible result (like a row in a paper table).
+    Benchmarks are simply the tool used to execute experiments within a lab.
+
+    Hierarchy::
+
+        ~/.mas-lab/labs/
+            <lab-name>/            ← one directory per lab
+                <experiment-name>/ ← one directory per experiment
+                    <scenario>[.vN]/
+                        item<N>/
+                            r<N>/  ← individual run artefacts
+
+``~/.mas-lab/data/``
+    Ephemeral / support data: trace cache, standalone run records, logs,
+    pipeline scratch outputs.  Rarely needs manual inspection.
+
+Each sub-tree can be overridden independently via environment variables.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+# -----------------------------------------------------------------
+# Environment-variable names (public — used by `mas-lab config`)
+# -----------------------------------------------------------------
+MAS_DATA_ROOT_ENV           = "MAS_DATA_ROOT"
+MAS_LABS_ROOT_ENV           = "MAS_LABS_ROOT"
+MAS_LAB_DATA_ENV            = "MAS_LAB_DATA"        # ~/.mas-lab/data override
+MAS_LAB_OUTPUT_ENV          = "MAS_LAB_OUTPUT"      # legacy lab-config.yaml output
+MAS_TRACE_CACHE_ENV         = "MAS_TRACE_CACHE"
+MAS_RUNS_ROOT_ENV           = "MAS_RUNS_ROOT"
+MAS_STANDALONE_RUNS_ENV     = "MAS_STANDALONE_RUNS_ROOT"
+
+# Kept for backward-compat with code that sets $MAS_BENCHMARK_ROOT.
+# Now routes to labs_root() — benchmarks are experiments in labs.
+MAS_BENCHMARK_ROOT_ENV      = "MAS_BENCHMARK_ROOT"
+
+
+# -----------------------------------------------------------------
+# Path resolvers
+# -----------------------------------------------------------------
+
+def data_root() -> Path:
+    """Return the root directory for all mas-lab persistent data.
+
+    Resolved from ``$MAS_DATA_ROOT``; defaults to ``~/.mas-lab``.
+    """
+    _raw = os.environ.get(MAS_DATA_ROOT_ENV, "").strip()
+    return Path(_raw).expanduser() if _raw else Path.home() / ".mas-lab"
+
+
+def labs_root() -> Path:
+    """Return the root directory for all experiment outputs (labs + benchmarks).
+
+    Resolved from ``$MAS_LABS_ROOT``; defaults to ``<data_root>/labs``.
+
+    All experiments — whether part of a named ``.lab`` workspace or run
+    standalone — write their outputs here as
+    ``<labs_root>/<lab-name>/<experiment-name>/``.
+
+    A legacy ``$MAS_BENCHMARK_ROOT`` override is also honoured for
+    backward-compatibility (it maps directly to this directory).
+    """
+    # Honour $MAS_LABS_ROOT first, then legacy $MAS_BENCHMARK_ROOT.
+    for _env in (MAS_LABS_ROOT_ENV, MAS_BENCHMARK_ROOT_ENV):
+        _raw = os.environ.get(_env, "").strip()
+        if _raw:
+            return Path(_raw).expanduser()
+    return data_root() / "labs"
+
+
+def benchmark_root() -> Path:
+    """Alias for :func:`labs_root`.
+
+    Benchmarks are the execution tool for experiments; experiments live in
+    labs.  This alias exists for backward-compatibility with callers that
+    used the old ``~/mas-data/benchmarks/`` layout.
+    """
+    return labs_root()
+
+
+def data_dir() -> Path:
+    """Return the directory for ephemeral / support data.
+
+    Resolved from ``$MAS_LAB_DATA``; defaults to ``<data_root>/data``.
+
+    Contains: trace-cache, standalone run records, logs, pipeline scratch.
+    """
+    _raw = os.environ.get(MAS_LAB_DATA_ENV, "").strip()
+    return Path(_raw).expanduser() if _raw else data_root() / "data"
+
+
+def lab_output() -> Path:
+    """Return the directory where lab-config.yaml–based outputs are written.
+
+    Legacy accessor used by ``lab-config.yaml`` workflows.
+    Resolved from ``$MAS_LAB_OUTPUT``; defaults to ``<data_dir>/lab-output``.
+    """
+    _raw = os.environ.get(MAS_LAB_OUTPUT_ENV, "").strip()
+    return Path(_raw).expanduser() if _raw else data_dir() / "lab-output"
+
+
+def trace_cache(explicit: str | None = None) -> Path:
+    """Return the directory used for run trace caching.
+
+    If *explicit* is provided it overrides everything else.
+    Otherwise resolved from ``$MAS_TRACE_CACHE``; defaults to
+    ``<data_dir>/trace-cache``.
+    """
+    if explicit:
+        return Path(explicit).expanduser()
+    _raw = os.environ.get(MAS_TRACE_CACHE_ENV, "").strip()
+    return Path(_raw).expanduser() if _raw else data_dir() / "trace-cache"
+
+
+def runs_root() -> Path:
+    """Return the directory where agent run artefacts are stored.
+
+    Resolved from ``$MAS_RUNS_ROOT``; defaults to ``<data_dir>/runs``.
+    """
+    return Path(os.environ.get(MAS_RUNS_ROOT_ENV) or data_dir() / "runs")
+
+
+def standalone_runs_root() -> Path:
+    """Return the directory where standalone (smoke / check-run) records are stored.
+
+    Each record is a small JSON file written by ``mas-lab check-run`` so that
+    the bench UI can surface independent runs alongside benchmark runs in the
+    "Recent Runs" panel.
+
+    Resolved from ``$MAS_STANDALONE_RUNS_ROOT``; defaults to
+    ``<data_dir>/standalone-runs``.
+    """
+    _raw = os.environ.get(MAS_STANDALONE_RUNS_ENV, "").strip()
+    return Path(_raw).expanduser() if _raw else data_dir() / "standalone-runs"
+
+
+# -----------------------------------------------------------------
+# Display helper
+# -----------------------------------------------------------------
+
+def source_tag(
+    specific_env: str | None = None,
+    lab_config: bool = False,
+) -> str:
+    """Return a short human-readable string describing the path source.
+
+    Used by ``mas-lab config`` to explain *why* a path has its current value.
+    """
+    if specific_env and os.environ.get(specific_env):
+        return f"${specific_env}"
+    if lab_config:
+        return "lab-config.yaml"
+    if os.environ.get(MAS_LABS_ROOT_ENV):
+        return f"${MAS_LABS_ROOT_ENV} (derived)"
+    if os.environ.get(MAS_DATA_ROOT_ENV):
+        return f"${MAS_DATA_ROOT_ENV} (derived)"
+    return "default"
+
+
+# -----------------------------------------------------------------
+# Shorthand path resolver
+# -----------------------------------------------------------------
+
+def resolve_run_artifact(
+    shorthand: str,
+    *,
+    artifact: str = "kg.json",
+) -> Path:
+    """Resolve a lab-shorthand into an artifact path.
+
+    *shorthand* is a ``/``-separated string of up to 5 segments::
+
+        <lab>/<experiment>/<scenario>/<item>/<run>
+
+    Each slash-separated component is matched against the directory names
+    under :func:`labs_root`.  Trailing segments that are omitted default
+    to the first (alphabetically sorted) child at that level.
+
+    Args:
+        shorthand: A ``/``-delimited path relative to labs_root, e.g.
+            ``tutorials/t3-analysis/baseline/item1/r1``.
+            Partial paths are expanded by picking the first child.
+        artifact: The artifact filename to return.  Common values:
+            ``"kg.json"`` (default), ``"events.jsonl"``
+            (looked up inside ``traces/`` subdir).
+
+    Returns:
+        Absolute path to the requested artifact.
+
+    Raises:
+        FileNotFoundError: When no matching directory or artifact is found.
+
+    Examples::
+
+        resolve_run_artifact("tutorials/t3-analysis")
+        # → ~/.mas-lab/labs/tutorials/t3-analysis/baseline/item1/r1/kg.json
+
+        resolve_run_artifact("tutorials/t3-analysis/baseline/item1/r1",
+                             artifact="events.jsonl")
+        # → ~/.mas-lab/labs/tutorials/t3-analysis/baseline/item1/r1/traces/events.jsonl
+    """
+    parts = [p for p in shorthand.strip("/").split("/") if p]
+    root = labs_root()
+    if not root.exists():
+        raise FileNotFoundError(f"Labs root does not exist: {root}")
+
+    cur = root
+    for part in parts:
+        candidate = cur / part
+        if not candidate.is_dir():
+            raise FileNotFoundError(
+                f"Directory not found: {candidate}\n"
+                f"Available: {', '.join(sorted(d.name for d in cur.iterdir() if d.is_dir())) or '(empty)'}"
+            )
+        cur = candidate
+
+    # Auto-descend into the first child at each remaining level until we
+    # reach a directory that contains the artifact (or its parent "traces/").
+    MAX_DEPTH = 5  # safety: lab / experiment / scenario / item / run
+    for _ in range(MAX_DEPTH):
+        if _has_artifact(cur, artifact):
+            break
+        children = sorted(d for d in cur.iterdir() if d.is_dir())
+        if not children:
+            break
+        cur = children[0]
+
+    return _artifact_path(cur, artifact)
+
+
+def _has_artifact(directory: Path, artifact: str) -> bool:
+    """Check whether *directory* contains the requested artifact."""
+    if artifact == "events.jsonl":
+        return (directory / "traces" / "events.jsonl").exists()
+    return (directory / artifact).exists()
+
+
+def _artifact_path(directory: Path, artifact: str) -> Path:
+    """Return the artifact path, raising if it doesn't exist."""
+    if artifact == "events.jsonl":
+        p = directory / "traces" / "events.jsonl"
+    else:
+        p = directory / artifact
+    if not p.exists():
+        raise FileNotFoundError(
+            f"Artifact not found: {p}\n"
+            f"Contents of {directory}: {', '.join(sorted(f.name for f in directory.iterdir())) if directory.exists() else '(missing)'}"
+        )
+    return p
+
+
+def list_labs() -> list[str]:
+    """Return the names of all lab directories under :func:`labs_root`."""
+    root = labs_root()
+    if not root.exists():
+        return []
+    return sorted(d.name for d in root.iterdir() if d.is_dir())

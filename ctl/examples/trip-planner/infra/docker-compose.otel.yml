@@ -1,0 +1,33 @@
+# Lightweight OTel collector for benchmark runs.
+#
+# Started automatically by `mas-lab benchmark run` when the flavour requests
+# ioa_observe instrumentation.  Writes OTLP spans to a JSON-lines file so
+# they can be post-processed alongside trajectories and metrics.
+#
+# Manual operation:
+#   docker compose -p mas-benchmark-otel -f infra/docker-compose.otel.yml up -d --wait
+#   docker compose -p mas-benchmark-otel -f infra/docker-compose.otel.yml down
+#
+# Environment variables (set by ServiceManager via services.yaml template vars):
+#   OTEL_COLLECTOR_DIR  host directory mounted at /var/lib/otel inside the
+#                       container (docker-only; never read by Python runtime)
+
+services:
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.121.0
+    container_name: mas-benchmark-otel
+    ports:
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP  ← OTEL_ENDPOINT target
+      - "13133:13133" # health_check extension
+    volumes:
+      - ./otel-collector-benchmark.yaml:/etc/otel-collector-config.yaml:ro
+      - ${OTEL_COLLECTOR_DIR:-./output/benchmark/otel}:/var/lib/otel
+    command: ["--config", "/etc/otel-collector-config.yaml"]
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider",
+             "http://localhost:13133/"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+      start_period: 5s

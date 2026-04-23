@@ -1,0 +1,59 @@
+# Tutorial 2: Creating a MAS — Trip Planner
+#
+# Objective: run the 4-agent trip planner MAS as a benchmark and compare
+# baseline (default) vs an ablated variant.  This experiment.yaml is
+# provided for optional use — Tutorial 2 focuses on interactive MAS
+# operation; benchmarks are introduced in Tutorial 3.
+#
+# Run:
+#   mas-lab benchmark run tutorials/02-creating-a-mas/experiment.yaml \
+#     --flavour local --progress
+
+experiment:
+  name: "t2-trip-planner-intro"
+  version: "v1"
+  description: >
+    Tutorial 2 experiment: run the trip planner MAS on a small dataset. Provided
+    for optional exploration — the tutorial itself focuses on understanding MAS
+    structure and running interactively.
+
+  mas:
+    manifest: "mas.yaml"
+
+  scenarios:
+    - id: baseline
+      description: "Trip planner with default settings"
+
+  dataset:
+    path: "dataset.json"
+
+  evaluation:
+    method: trace_only
+
+  execution:
+    n_runs: 1
+    parallel_scenarios: 1
+    timeout: 180
+    pause_between_runs: 1.0
+
+  pipeline:
+    - name: extract
+      type: extract_trajectories
+
+    - name: traj
+      type: plot_trajectory
+      per_scenario: true
+      depends_on: [ extract ]
+      config:
+        log_path: "{events_jsonl}"
+        filename: "trajectory-{scenario_id}"
+        format: html
+
+    - name: multilevel
+      type: plot_multilevel_trajectory
+      per_scenario: true
+      depends_on: [ extract ]
+      config:
+        log_path: "{events_jsonl}"
+        filename: "multilevel-{scenario_id}"
+        format: html

@@ -1,0 +1,10 @@
+# Overlay: add web-search + calculator tools
+spec:
+  context:
+    tool_usage: |
+      When you need to perform calculations, use the calculator tool.
+      When you need current information from the web, use the web_search tool.
+
+  tools:
+    - web-search
+    - calculator

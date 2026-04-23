@@ -1,0 +1,66 @@
+step:
+  type: plot
+  description: >
+    Renders a visualisation from upstream step data using the declarative
+    plot library.  Specify config.spec to use a YAML-driven grammar-of-graphics
+    plot; omit spec to fall back to the legacy ResultVisualizer path.
+
+    Available built-in specs (plot_library/):
+      ioc_radar         — Spider chart of IoC sub-scores per scenario
+      shapley_bars      — Horizontal bars of Shapley-IoC marginal contributions
+      ablation_heatmap  — Challenge × dimension delta heatmap
+      trajectory_gantt  — Execution timeline Gantt chart from KG nodes
+
+  inputs:
+    - name: data
+      kind: optional_data
+      from_dependency: true
+      description: >
+        Any data dict from an upstream step.  The spec's data.key field is
+        used to extract the relevant records (e.g. "scores", "shapley_values",
+        "nodes").
+
+    - name: dataframe
+      kind: optional_data
+      from_dependency: true
+      description: >
+        Pandas DataFrame — used only by the legacy ResultVisualizer path
+        (when config.spec is absent).
+
+  outputs:
+    - name: plot_path
+      kind: file
+      file_pattern: "plots/<spec_name>.<format>"
+      description: Path to the rendered plot file (SVG by default).
+
+  config:
+    spec:
+      type: str
+      required: false
+      description: >
+        Name of the plot spec in plot_library/ (without .yaml extension).
+        Run `mas-lab plot list` to see available specs.
+
+    data_key:
+      type: str
+      required: false
+      description: Override the data.key field in the spec.
+
+    params:
+      type: dict
+      required: false
+      description: >
+        Deep-merged into the spec before rendering.  Can override title,
+        subtitle, marks, aesthetics, layout, output, etc.
+
+    filename:
+      type: str
+      required: false
+      description: Override the output filename (default: <spec_name>.<format>).
+
+    type:
+      type: str
+      required: false
+      description: >
+        Legacy path only (when spec is absent).
+        One of: latency_distribution, success_rate, pattern_comparison, pareto_frontier.

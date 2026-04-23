@@ -1,0 +1,20 @@
+apiVersion: mas/v1
+kind: MAS
+
+metadata:
+  name: qa-mas-t3
+  description: >
+    Tutorial 3 — Single-agent MAS for plugin/observability comparison. The
+    design pattern is injected via overlay.
+  version: "1.0.0"
+  tags: [ tutorial, observability, plugins ]
+
+spec:
+  agents:
+    - id: qa
+      ref: agent.yaml
+
+  workflow:
+    entry: qa
+    nodes:
+      - id: qa

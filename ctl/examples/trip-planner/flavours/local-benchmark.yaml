@@ -1,0 +1,38 @@
+apiVersion: "flavour/v1"
+kind: Flavour
+
+metadata:
+  name: local-benchmark
+  description: >
+    Benchmark flavour — identical to the bundled "local" flavour but with
+    standard OTel instrumentation enabled.  Spans are written in-process to
+    traces/otel/traces.jsonl inside the run folder via JSONLineFileSpanExporter
+    (no Docker or OTLP collector required). Destination is declared via
+    observability.output_path; the plugin creates the directory.
+
+    To also forward to an OTLP collector, set OTEL_ENDPOINT and declare
+    otlp_endpoint_env: OTEL_ENDPOINT in the observability section.
+
+      mas-lab benchmark run mas-ctl/examples/trip-planner/mas-experiment.yaml
+
+spec:
+  skills:
+    backend: llamaindex
+    embed_model: bedrock/amazon.titan-embed-text-v2:0
+
+  agent_comm:
+    protocol: a2a-slim
+    mode: local
+    emulation: true
+
+  tools:
+    mcp_enabled: false
+    allowed: [ "*" ]
+
+  telemetry:
+    backend: file
+    path: logs/
+
+  observability:
+    backend: otel_sdk
+    service_name: trip-planner

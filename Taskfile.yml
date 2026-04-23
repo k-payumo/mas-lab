@@ -1,0 +1,62 @@
+version: "3"
+
+tasks:
+  default:
+    desc: List available tasks
+    cmds:
+      - task --list
+
+  version:
+    desc: Get current lab version
+    cmds:
+      - python3 scripts/version_manager.py get lab
+
+  version-all:
+    desc: Get all package versions
+    cmds:
+      - python3 scripts/version_manager.py get all
+
+  version-check:
+    desc: Verify all package versions match VERSION
+    cmds:
+      - python3 scripts/version_manager.py check
+
+  version-set:
+    desc: "Set version for all packages (usage: task version-set -- 0.1.0)"
+    cmds:
+      - python3 scripts/version_manager.py set {{.CLI_ARGS}} all
+
+  version-bump-patch:
+    desc: Bump patch version for all packages
+    cmds:
+      - python3 scripts/version_manager.py bump patch all
+
+  version-bump-minor:
+    desc: Bump minor version for all packages
+    cmds:
+      - python3 scripts/version_manager.py bump minor all
+
+  version-bump-major:
+    desc: Bump major version for all packages
+    cmds:
+      - python3 scripts/version_manager.py bump major all
+
+  release-prepare:
+    desc: Verify release readiness before tagging
+    cmds:
+      - python3 scripts/version_manager.py check
+      - git status --short
+
+  release-tag:
+    desc: Create annotated release tag from VERSION
+    cmds:
+      - |
+        VERSION=$(python3 scripts/version_manager.py get lab)
+        git tag -a "v${VERSION}" -m "Release v${VERSION}"
+        echo "Created tag v${VERSION}"
+
+  release-publish:
+    desc: Push main and release tags
+    cmds:
+      - git push origin main
+      - git push origin --tags

@@ -1,0 +1,185 @@
+$schema: "http://json-schema.org/draft-07/schema#"
+$id: "mas-lab/lab-config/v1"
+title: "mas-lab lab-config manifest (v1)"
+description: >
+  Schema for lab-config.yaml — interactive MAS demo configuration.
+  Top-level key must be 'lab:'.  All relative paths are resolved from
+  the directory containing this file.
+
+  A lab-config.yaml is loaded by 'mas-lab demo'.  It configures the live
+  demo UI (port, layout, node positions) and declares which scenarios the
+  user can select interactively.  Unlike experiment.yaml it does NOT have
+  execution batch parameters, flavours, or post-run plots.
+
+type: object
+required: [lab]
+additionalProperties: false
+
+properties:
+  lab:
+    type: object
+    required: [name]
+    additionalProperties: false
+    description: "Interactive MAS demo configuration."
+
+    properties:
+
+      # ── Identity ──────────────────────────────────────────────────────────
+      name:
+        type: string
+        minLength: 1
+        description: "Use-case name shown in the demo UI header."
+
+      version:
+        type: string
+        default: "v1"
+        description: "Format version — omit or set 'v1' to silence future warnings."
+
+      description:
+        type: string
+        description: "Free-text description shown in the demo UI."
+
+      # ── MAS configuration ─────────────────────────────────────────────────
+      mas:
+        type: object
+        additionalProperties: false
+        description: "Pointer to the MAS use-case (manifest or configs directory)."
+        properties:
+          manifest:
+            type: string
+            description: "Path to mas.yaml (Form B)."
+          configs_dir:
+            type: string
+            description: "Path to the scenario YAML/JSON directory (Form A; legacy)."
+          base_scenario:
+            type: string
+            default: "baseline"
+            description: "Scenario loaded on demo startup."
+        anyOf:
+          - required: [manifest]
+          - required: [configs_dir]
+
+      # ── Scenarios ─────────────────────────────────────────────────────────
+      scenarios:
+        type: array
+        description: "Selectable scenarios in the demo UI dropdown."
+        items:
+          type: object
+          required: [id]
+          additionalProperties: false
+          properties:
+            id:
+              type: string
+              minLength: 1
+              description: "Scenario identifier shown in the UI dropdown."
+            overlay:
+              type: string
+              description: "Single overlay name (legacy shorthand for overlays: [name])."
+            overlays:
+              type: array
+              items:
+                type: string
+              description: "Ordered overlay stack applied on top of mas.yaml."
+            description:
+              type: string
+              description: "Human-readable label shown in the UI dropdown."
+            tags:
+              type: array
+              items:
+                type: string
+
+      # ── Dataset ───────────────────────────────────────────────────────────
+      dataset:
+        type: object
+        required: [path]
+        additionalProperties: false
+        description: "Optional prompts dataset for automated demo runs."
+        properties:
+          path:
+            type: string
+          filter:
+            type: object
+            additionalProperties: true
+
+      # ── Evaluation ────────────────────────────────────────────────────────
+      evaluation:
+        type: object
+        required: [method]
+        additionalProperties: false
+        properties:
+          method:
+            type: string
+            enum: [user_emulation, llm_judge, metrics]
+          config:
+            type: object
+            additionalProperties: true
+
+      # ── Output ────────────────────────────────────────────────────────────
+      output_dir:
+        type: string
+        description: "Output directory for session logs (relative to this file)."
+
+      trace_cache_dir:
+        type: string
+        description: >
+          Override the global trace-cache root for this demo.
+          Defaults to env var MAS_TRACE_CACHE, then ~/.mas-lab/trace-cache.
+
+      # ── Inline pipeline (post-session steps, optional) ────────────────────
+      pipeline:
+        type: array
+        description: "Optional post-session pipeline steps."
+        items:
+          type: object
+          required: [type]
+          additionalProperties: false
+          properties:
+            type:
+              type: string
+              description: "Registered step type."
+            name:
+              type: string
+            per_scenario:
+              type: boolean
+              default: false
+            config:
+              type: object
+              additionalProperties: true
+            depends_on:
+              type: array
+              items:
+                type: string
+
+      # ── UI hints ──────────────────────────────────────────────────────────
+      ui:
+        type: object
+        additionalProperties: false
+        description: "Demo UI configuration — port, layout, per-agent canvas positions."
+        properties:
+          port:
+            type: integer
+            minimum: 1
+            maximum: 65535
+            description: "HTTP port for the demo server (CLI --port takes precedence)."
+          mode:
+            type: string
+            enum: [interactive, automated]
+            default: "interactive"
+            description: "'interactive': user drives; 'automated': runs without input."
+          layout:
+            type: string
+            enum: [dag, grid, default]
+            default: "default"
+            description: "Graph layout hint for the topology visualiser."
+          node_positions:
+            type: object
+            additionalProperties:
+              type: object
+              additionalProperties: false
+              required: [x, y]
+              properties:
+                x:
+                  type: number
+                y:
+                  type: number
+            description: "Per-agent canvas coordinates {agent_id: {x: float, y: float}}."

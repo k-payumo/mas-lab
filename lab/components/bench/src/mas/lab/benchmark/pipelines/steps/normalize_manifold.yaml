@@ -1,0 +1,93 @@
+step:
+  type: normalize_manifold
+  description: >
+    Reads a MAS manifold trace (events.jsonl), annotates every event with
+    ontology metadata from mas-ontology.ttl (class, IRI, span level, icon),
+    pairs start/end events into stable call records, and extracts a property
+    graph (nodes + edges). Writes two portable artifacts: normalized_trace.jsonl
+    and an intermediate kg.json that can be reviewed independently, version-
+    controlled, and fed directly to the neo4j_push step without a live Neo4j
+    connection.
+
+  inputs:
+    - name: log_path
+      kind: optional_file
+      description: >
+        Absolute or expanduser path to the events.jsonl manifold trace. If
+        omitted, the step looks for trace_path / normalized_trace_path /
+        log_path in the output of any declared dependency.
+      file_pattern: "events.jsonl"
+
+    - name: trace_path
+      kind: optional_data
+      from_dependency: true
+      description: Trace path forwarded from an upstream experiment step.
+
+    - name: ontology_path
+      kind: optional_file
+      description: >
+        Path to mas-ontology.ttl.  Auto-discovered from the mas-ontology Python
+        package.  Only set this to override.
+      file_pattern: "*.ttl"
+
+  outputs:
+    - name: normalized_trace_path
+      kind: file
+      file_pattern: "normalized_trace.jsonl"
+      description: >
+        JSONL file where every event is annotated with mas_class, mas_uri,
+        span_level, mas_icon, call_id, and run_id.
+
+    - name: kg_path
+      kind: file
+      file_pattern: "kg.json"
+      description: >
+        Portable intermediate artifact.  JSON document with keys:
+          run_id, meta {events, nodes, edges, ontology_path, source},
+          nodes (list), edges (list).
+        Can be reviewed as-is, diffed in git, or fed to neo4j_push via
+        config.kg_path without running the full pipeline.
+
+    - name: nodes
+      kind: data
+      description: List of graph node dicts (in-memory, for downstream steps).
+
+    - name: edges
+      kind: data
+      description: List of graph edge dicts (in-memory, for downstream steps).
+
+    - name: run_id
+      kind: data
+      description: Run identifier used to tag all nodes/edges.
+
+  config:
+    log_path:
+      type: str
+      required: false
+      description: See inputs.log_path.
+
+    ontology_path:
+      type: str
+      required: false
+      description: See inputs.ontology_path.
+
+    run_id:
+      type: str
+      required: false
+      default: derived from log_path (third-to-last path component)
+      description: Override the run_id written into every record.
+
+    dry_run:
+      type: bool
+      required: false
+      default: false
+      description: >
+        Dump nodes/edges to stdout instead of writing files.  Useful for quick
+        inspection without disk I/O.
+
+    concurrency:
+      type: int
+      required: false
+      default: 1
+      description: >
+        When used via BatchPipelineStep subclass: max simultaneous coroutines.

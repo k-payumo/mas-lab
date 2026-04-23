@@ -1,0 +1,21 @@
+apiVersion: mas/v1
+kind: Patch
+
+metadata:
+  name: mock-llm
+  description: >
+    Force the mock LLM backend — no API key required.
+    Useful for CI, offline smoke tests, and rapid prototyping.
+    When applied to a Flavour it disables real LLM calls entirely.
+
+spec:
+  target:
+    kind: Flavour
+
+  patch:
+    spec:
+      llm:
+        provider: mock
+        model: mock
+      mocking:
+        enabled: true

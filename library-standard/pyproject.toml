@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mas-library-standard"
+version = "0.1.0"
+description = "Standard plugin library for the MAS framework: design patterns, skills, memory, observability, LLM, transport, governance."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "mas-runtime",
+    "ddgs>=9.14.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "hypothesis>=6.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mas"]

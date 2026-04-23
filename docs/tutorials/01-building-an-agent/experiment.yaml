@@ -1,0 +1,66 @@
+# Tutorial 1: Building an Agent — Design Pattern Comparison
+#
+# Objective: compare ReAct vs Chain-of-Thought on a 3-item Q&A dataset.
+# Both scenarios use the same agent, model, and tools — only the design
+# pattern differs.
+#
+# Run:
+#   mas-lab benchmark run tutorials/01-building-an-agent/experiment.yaml \
+#     --flavour local --progress
+#
+# Dry run:
+#   mas-lab benchmark run tutorials/01-building-an-agent/experiment.yaml \
+#     --flavour local --progress --dry-run
+
+experiment:
+  name: "t1-qa-design-patterns"
+  version: "v1"
+  description: >
+    Tutorial 1 experiment: compare ReAct vs Chain-of-Thought on general
+    knowledge questions that require tool use (calculator, web search). Measures
+    whether intermediate reasoning (CoT) or iterative tool calling (ReAct)
+    produces more accurate answers.
+
+  mas:
+    manifest: "agent.yaml"
+
+  scenarios:
+    - id: baseline
+      overlays: [ baseline ]
+      description: "ReAct agent — iterative tool calling (default)"
+
+    - id: cot
+      overlays: [ cot ]
+      description: "Chain-of-Thought agent — structured reasoning (3 steps)"
+
+  dataset:
+    path: "dataset.json"
+
+  evaluation:
+    method: trace_only # collect trajectories; no automatic scoring
+
+  execution:
+    n_runs: 1
+    parallel_scenarios: 2
+    timeout: 120
+    pause_between_runs: 1.0
+
+  # ── Post-run analysis pipeline ──────────────────────────────────────
+  # 1. Extract per-run trajectories from raw JSONL traces
+  # 2. Plot individual trajectory diagrams (one per scenario × item)
+  #
+  # For cross-scenario comparison charts (e.g. latency distribution,
+  # pattern_comparison), add an evaluation method (llm_judge, metrics)
+  # and an analysis step — see Tutorial 4.
+  pipeline:
+    - name: extract
+      type: extract_trajectories
+
+    - name: traj
+      type: plot_trajectory
+      per_scenario: true
+      depends_on: [ extract ]
+      config:
+        log_path: "{events_jsonl}"
+        filename: "trajectory-{scenario_id}"
+        format: html

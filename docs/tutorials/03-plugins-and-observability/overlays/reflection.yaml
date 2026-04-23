@@ -1,0 +1,16 @@
+apiVersion: mas/v1
+kind: Patch
+metadata:
+  name: reflection
+  description: "Reflection pattern — act then self-critique"
+
+spec:
+  target:
+    kind: MAS
+  patch:
+    agents:
+      qa:
+        design_pattern:
+          type: reflection
+          config:
+            max_steps: 5

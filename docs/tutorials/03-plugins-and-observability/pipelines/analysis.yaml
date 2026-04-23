@@ -1,0 +1,23 @@
+# Tutorial 3 — Analysis pipeline
+#
+# Standalone pipeline for re-running analysis without re-executing the
+# benchmark. Covers the same steps as Part A (manual), but declarative.
+#
+# Run:
+#   mas-lab benchmark pipeline run tutorials/03-plugins-and-observability/pipelines/analysis.yaml
+
+api_version: "pipeline/v1"
+kind: Pipeline
+
+metadata:
+  name: t3-analysis
+  description: "Release-safe analysis: extract trajectory artifacts from benchmark outputs"
+
+spec:
+  steps:
+    - name: extract
+      type: extract_trajectories
+      config:
+        runs_dir: runs
+        csv_file: mas_benchmark_*.csv
+        overwrite: false

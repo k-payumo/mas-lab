@@ -1,0 +1,15 @@
+# Overlay: pre-seed memory with a user preference.
+#
+# Stack on top of memory.yaml to start with populated memory:
+#
+#   mas-runtime run-agent agent.yaml -v \
+#     --overlay overlays/memory.yaml \
+#     --overlay overlays/memory-seed.yaml \
+#     -q "What is the current price of Apple?"
+#
+spec:
+  memory_seed:
+    - source: user_preference
+      content: >
+        User always refers to the fruit when asking about 'Apple',
+        not the stock.

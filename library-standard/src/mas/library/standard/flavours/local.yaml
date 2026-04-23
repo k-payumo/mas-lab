@@ -1,0 +1,42 @@
+apiVersion: flavour/v1
+kind: Flavour
+
+# Bundled default — shipped inside the mas-library package.
+# This is a generic baseline: backend: auto.
+# For production use, create <manifest_dir>/flavours/local.yaml next to your mas.yaml
+# or set workspace-level infra_refs in mas-workspace.yaml (or --infra-ref on CLI).
+
+metadata:
+  name: local
+  description: >
+    Generic local development flavour.  LLM endpoint, model, and embed model
+    must be supplied via environment variables or a project-specific
+    flavours/local.yaml that overrides this bundled default.
+
+spec:
+  llm:
+    provider: openai
+    # Model and api_base not set here — configure via project-specific local.yaml
+    # or export OPENAI_API_KEY + set api_base via --infra-ref.
+    api_key_env: OPENAI_API_KEY
+    temperature: 0.7
+    max_tokens: 2000
+
+  skills:
+    backend: auto # RAG when embed_model is provided, keyword otherwise
+
+  agent_comm:
+    protocol: a2a-slim
+    mode: local
+    emulation: true
+
+  tools:
+    mcp_enabled: false
+    allowed: [ "*" ]
+
+  mocking:
+    enabled: false
+
+  telemetry:
+    backend: file
+    path: logs/

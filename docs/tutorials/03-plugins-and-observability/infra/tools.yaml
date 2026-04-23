@@ -1,0 +1,17 @@
+apiVersion: infra/v1
+kind: ToolProvider
+
+metadata:
+  name: tutorial-tools
+  description: >
+    Local Python implementations for Tutorial 3 tools. Auto-discovered from the
+    local infra/ folder.
+
+spec:
+  tools:
+    calculator:
+      kind: python
+      module: mas.runtime.tools.calculator_tool
+    verify-fact:
+      kind: python
+      module: mas.runtime.tools.verify_fact_tool

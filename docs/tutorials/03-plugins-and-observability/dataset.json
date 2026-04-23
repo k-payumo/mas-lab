@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": 1,
+      "prompt": "Calculate 17 * 23 and verify whether the result is a prime number."
+    },
+    {
+      "id": 2,
+      "prompt": "What is 2^10? Is that more or less than 1000?"
+    }
+  ]
+}

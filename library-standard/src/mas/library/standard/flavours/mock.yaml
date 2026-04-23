@@ -1,0 +1,41 @@
+apiVersion: flavour/v1
+kind: Flavour
+
+# Bundled default — shipped inside the mas-library package.
+# App-specific override: place <manifest_dir>/flavours/mock.yaml next to your mas.yaml.
+#
+# This flavour activates mocking mode — no real LLM calls.  The actual mock
+# backend comes from the infra layer (standard:mock-llm infra manifest or
+# --infra-ref on the CLI).  The `llm.provider: mock` here is a type hint
+# that tells the runtime to load MockModelAccess.
+
+metadata:
+  name: mock
+  description: >
+    Offline testing — no LLM calls, no network. Used by mas-lab check-run and CI
+    pipelines.
+
+spec:
+  llm:
+    provider: mock
+    temperature: 0.0
+    max_tokens: 0
+
+  skills:
+    backend: keyword # no embed, no LLM — keyword search only
+
+  agent_comm:
+    protocol: a2a-slim
+    mode: local
+    emulation: true
+
+  tools:
+    mcp_enabled: false
+    allowed: [ "*" ]
+
+  mocking:
+    enabled: true
+
+  telemetry:
+    backend: file
+    path: logs/
