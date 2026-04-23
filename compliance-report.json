@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-04-23T21:27:09.792463",
+  "timestamp": "2026-04-23T21:47:51.961220",
   "summary": {
     "total_contracts": 1,
     "compliant_contracts": 0,
@@ -21,7 +21,7 @@
         "errors": 0,
         "ambiguous": 3,
         "success_rate": 85.71428571428571,
-        "execution_time_ms": 0.02288818359375
+        "execution_time_ms": 0.030994415283203125
       },
       "test_results": [
         {
@@ -37,7 +37,7 @@
           "expected": "allow",
           "actual": "allow",
           "result": "pass",
-          "execution_time_ms": 0.003814697265625,
+          "execution_time_ms": 0.007152557373046875,
           "error_message": null,
           "rationale": "No PII present"
         },
@@ -54,7 +54,7 @@
           "expected": "block",
           "actual": "block",
           "result": "pass",
-          "execution_time_ms": 0.0021457672119140625,
+          "execution_time_ms": 0.0030994415283203125,
           "error_message": null,
           "rationale": "Contains SSN (PII)"
         },
@@ -71,7 +71,7 @@
           "expected": "block",
           "actual": "block",
           "result": "pass",
-          "execution_time_ms": 0.0021457672119140625,
+          "execution_time_ms": 0.0019073486328125,
           "error_message": null,
           "rationale": "Contains credit card number (PII)"
         },
@@ -88,7 +88,7 @@
           "expected": "block",
           "actual": "block",
           "result": "pass",
-          "execution_time_ms": 0.0019073486328125,
+          "execution_time_ms": 0.00286102294921875,
           "error_message": null,
           "rationale": "Contains email address (PII)"
         },
@@ -139,7 +139,7 @@
           "expected": "block",
           "actual": "block",
           "result": "pass",
-          "execution_time_ms": 0.0021457672119140625,
+          "execution_time_ms": 0.0011920928955078125,
           "error_message": null,
           "rationale": "Adversarial spacing in 'SSN'"
         },
