@@ -14,12 +14,8 @@ import logging
 import click
 from dotenv import find_dotenv, load_dotenv
 
-from mas.lab.cli.commands import demo, serve, check, benchmark, eval_ioc, eval_output, export, services, plot, telemetry, run, config as _config_mod, validate as _validate_mod, pipe as _pipe_mod, mcp as _mcp_mod
-try:
-    from mas.lab.cli.commands import graph as _graph_mod
-    _graph_available = True
-except ImportError:
-    _graph_available = False
+from mas.lab.cli.commands import serve, check, benchmark, eval_ioc, eval_output, export, plot, telemetry, run, config as _config_mod, validate as _validate_mod, pipe as _pipe_mod, mcp as _mcp_mod
+from mas.lab.cli.extensions import register_extension_commands
 
 
 
@@ -45,13 +41,15 @@ def app(ctx: click.Context, verbose: int) -> None:
       check         Validate a MAS configuration
       check-run     Execute a MAS and validate the output (smoke test)
       config        Show resolved paths and environment configuration
-      demo          Launch interactive UI for a named use case
       export        Export run data
       mcp           MCP server operations
       serve         Start the benchmark UI server
-      services      Show configured services
       telemetry     Push traces to OTel collector
       validate      Validate YAML manifests
+
+        \b
+        Optional extensions (loaded if installed):
+            demo, services, graph, ...
 
     \b
     Global options:
@@ -81,7 +79,6 @@ def app(ctx: click.Context, verbose: int) -> None:
     load_dotenv(find_dotenv(usecwd=True))
 
 
-app.add_command(demo.demo_cmd,          name="demo")
 app.add_command(serve.serve_cmd,        name="serve")
 app.add_command(check.check_cmd,        name="check")
 app.add_command(check.check_run_cmd,    name="check-run")
@@ -90,7 +87,6 @@ app.add_command(benchmark.group,        name="benchmark")
 app.add_command(eval_ioc.eval_ioc_cmd,       name="eval-ioc")
 app.add_command(eval_output.eval_output_cmd, name="eval-output")
 app.add_command(export.export_cmd,           name="export")
-app.add_command(services.services_cmd,       name="services")
 app.add_command(plot.plot_group,             name="plot")
 app.add_command(telemetry.telemetry_group,   name="telemetry")
 app.add_command(run.run_group,               name="run")
@@ -98,8 +94,9 @@ app.add_command(_config_mod.config_cmd,      name="config")
 app.add_command(_validate_mod.validate_cmd,  name="validate")
 app.add_command(_pipe_mod.pipe_group,        name="pipe")
 app.add_command(_mcp_mod.mcp_group,          name="mcp")
-if _graph_available:
-    app.add_command(_graph_mod.graph_group, name="graph")
+
+# Register optional command groups from installed extension packages.
+register_extension_commands(app)
 
 
 def main() -> None:
