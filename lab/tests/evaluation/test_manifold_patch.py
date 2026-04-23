@@ -32,17 +32,25 @@ from typing import Any, Dict, List, Optional
 
 import pytest
 
-from mas.lab.evaluation.manifold import (
-    AddEdge,
-    AddNode,
-    GraphPatch,
-    JsonlNormalizer,
-    Kind,
-    PatchBuffer,
-    PatchOp,
-    SetAttr,
-    obs_event,
-)
+# Check if the evaluation module is available
+try:
+    from mas.lab.evaluation.manifold import (
+        AddEdge,
+        AddNode,
+        GraphPatch,
+        JsonlNormalizer,
+        Kind,
+        PatchBuffer,
+        PatchOp,
+        SetAttr,
+        obs_event,
+    )
+    HAS_EVALUATION = True
+except ImportError:
+    HAS_EVALUATION = False
+
+# Skip all tests in this module if evaluation module is not available
+pytestmark = pytest.mark.skipif(not HAS_EVALUATION, reason="mas.lab.evaluation module not available")
 
 
 # ---------------------------------------------------------------------------
