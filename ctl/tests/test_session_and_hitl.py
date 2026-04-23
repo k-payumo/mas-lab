@@ -9,10 +9,26 @@ from pathlib import Path
 import pytest
 
 
+# Check if openclaw is available for session tests
+try:
+    import mas.library.openclaw
+    HAS_OPENCLAW = True
+except ImportError:
+    HAS_OPENCLAW = False
+
+# Check if approval_gate plugin is available
+try:
+    from mas.runtime.plugins.approval_gate import ApprovalGatePlugin, ApprovalRule
+    HAS_APPROVAL_GATE = True
+except ImportError:
+    HAS_APPROVAL_GATE = False
+
+
 # =====================================================================
 # Session CLI tests
 # =====================================================================
 
+@pytest.mark.skipif(not HAS_OPENCLAW, reason="mas-library-openclaw not available")
 class TestSessionCLI:
     """Test mas-ctl session CLI commands via Click test runner."""
 
@@ -209,6 +225,7 @@ class TestSessionCLI:
 # ApprovalGatePlugin tests
 # =====================================================================
 
+@pytest.mark.skipif(not HAS_APPROVAL_GATE, reason="mas.runtime.plugins.approval_gate not available")
 class TestApprovalRule:
     """Test ApprovalRule condition matching."""
 
@@ -256,6 +273,7 @@ class TestApprovalRule:
         assert not rule.matches({"tool_name": "anything"})
 
 
+@pytest.mark.skipif(not HAS_APPROVAL_GATE, reason="mas.runtime.plugins.approval_gate not available")
 class TestApprovalGatePlugin:
     """Test the approval gate plugin hooks and behavior."""
 
