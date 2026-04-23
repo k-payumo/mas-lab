@@ -13,6 +13,9 @@ Tests:
 Run:
   cd /Users/augjorda/repos/mas-framework
   .venv/bin/python3 mas-lab/tests/test_demo_e2e.py
+
+NOTE: This is an integration test requiring a running demo server.
+Skipped in CI test suite as it requires external resources.
 """
 import json
 import os
@@ -21,6 +24,10 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+import pytest
+
+# Skip this entire module - it's an integration test requiring a running server
+pytestmark = pytest.mark.skip(reason="Integration test requiring running demo server")
 
 BASE_URL = "http://localhost:8090"
 REPO_ROOT = Path(__file__).resolve().parents[2]  # mas-framework/
