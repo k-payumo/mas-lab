@@ -1,0 +1,23 @@
+# ClickHouse Server — service catalogue entry
+
+name: clickhouse
+description: "ClickHouse Server 23.8 — analytics database (HTTP 8123, native 9000)"
+backend: docker-compose
+auto_start: false
+
+env:
+  CLICKHOUSE_HOST: "localhost"
+  CLICKHOUSE_PORT: "8123"
+
+auth:
+  CLICKHOUSE_USER: env:CLICKHOUSE_USER
+  CLICKHOUSE_PASSWORD: env:CLICKHOUSE_PASSWORD
+  CLICKHOUSE_DATABASE: env:CLICKHOUSE_DATABASE
+
+web_ui:
+  url: "http://localhost:8123/play"
+  label: "ClickHouse Play"
+
+health_check:
+  url: "http://localhost:8123/ping"
+  timeout: 30
