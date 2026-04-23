@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-import pytest
 
 from click.testing import CliRunner
 import yaml
@@ -10,30 +9,6 @@ from mas.ctl.cli.commands.contracts import _build_effective_view
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-@pytest.mark.skip(reason="Test data from cognitive-mas not available in this repository")
-def test_contracts_effective_exposes_workflow_and_infra(monkeypatch) -> None:
-    runner = CliRunner()
-    monkeypatch.chdir(REPO_ROOT)
-
-    manifest = REPO_ROOT / "cognitive-mas" / "examples" / "sre-triage" / "mas.yaml"
-    result = runner.invoke(app, ["contracts", "effective", str(manifest)])
-
-    assert result.exit_code == 0, result.output
-    payload = json.loads(result.output)
-
-    assert payload["manifest"]["mas_id"] == "sre-triage"
-    assert payload["workflow"]["entry"] == "sre"
-    assert payload["workflow"]["type"] == "dynamic"
-
-    sre_node = next(node for node in payload["workflow"]["nodes"] if node["id"] == "sre")
-    assert "telemetry" in sre_node["delegates_to"]
-    assert "verifier" in sre_node["delegates_to"]
-
-    assert payload["flavour"]["name"] == "local"
-    assert payload["flavour"]["agent_comm"]["protocol"] == "a2a-slim"
-    assert payload["infra"]["resolved"]["proxy"]["api_base"]
 
 
 def test_contracts_effective_cli_output_is_clean_for_legacy_manifest(monkeypatch) -> None:
