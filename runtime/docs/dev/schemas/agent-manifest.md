@@ -5,6 +5,7 @@ Complete specification for agent manifest YAML/JSON files used with `AgentBuilde
 ## Overview
 
 An agent manifest is a declarative configuration that defines:
+
 - Agent identity and metadata
 - LLM model and configuration
 - Plugins and their configuration
@@ -233,6 +234,7 @@ agent-runtime run-agent agent.yaml --input "What is 2 + 2?"
 ## Validation
 
 Manifests are validated on load:
+
 - All required fields must be present
 - Model identifiers must match provider format
 - Plugin module paths must be importable

@@ -5,6 +5,7 @@ Complete specification for experiment YAML/JSON files used with `mas-lab`.
 ## Overview
 
 An experiment definition specifies:
+
 - What agent/scenario combinations to run
 - Test cases and scenarios
 - Benchmark settings (models, flavours, variations)
@@ -284,6 +285,7 @@ print(runs_df[["scenario", "answer_correctness"]].groupby("scenario").mean())
 ## Validation
 
 On load, experiments validate:
+
 - All required fields present
 - Scenarios reference existing agent configs
 - Metrics are valid names

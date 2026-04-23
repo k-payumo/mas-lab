@@ -74,6 +74,7 @@ uv pip install mas-lab
 ### CLI Reference
 
 See [../runtime/docs/dev/cli/cli-reference.md](../runtime/docs/dev/cli/cli-reference.md) for complete command-line documentation:
+
 - `mas-lab benchmark run` — Execute experiments
 - `mas-lab check` — Validate experiments
 - `mas-lab demo` — Interactive UI
@@ -101,6 +102,7 @@ Step-by-step guides for common tasks:
 ### Experiment
 
 A complete test configuration specifying:
+
 - Scenarios (test cases)
 - Agent configs
 - Benchmark parameters (models, runs)
@@ -112,6 +114,7 @@ See: [experiment-schema.md](experiment-schema.md)
 ### Scenario
 
 A test configuration within an experiment:
+
 - Agent to use
 - Tests (input/expected pairs)
 - Optional pre-setup
@@ -121,6 +124,7 @@ Multiple scenarios allow comparing different agent configurations or test suites
 ### Benchmark
 
 Execution of all scenario×flavour combinations:
+
 - Runs specified number of times per scenario
 - Collects metrics and traces
 - Generates artifacts (DataFrames, plots, graphs)
@@ -128,6 +132,7 @@ Execution of all scenario×flavour combinations:
 ### Pipeline
 
 Post-run processing:
+
 1. **Normalize** — Convert data to standard format
 2. **Compute metrics** — Calculate per-run scores
 3. **Aggregate** — Summarize across runs
@@ -135,6 +140,7 @@ Post-run processing:
 ### Artifact
 
 Result output from an experiment:
+
 - `DataFrameArtifact` — Parquet-backed tabular results
 - `KnowledgeGraph` — Execution trace (one per run)
 - `PlotFile` — Generated visualization

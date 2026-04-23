@@ -5,6 +5,7 @@ Complete specification for multi-agent system topology definition files.
 ## Overview
 
 A MAS topology defines:
+
 - Agent configurations and relationships
 - Communication patterns and protocols
 - Governance policies
@@ -448,5 +449,6 @@ topology:
 5. **Start simple**: Begin with pipeline, add complexity as needed
 
 For more:
+
 - [mas-ctl API Reference](../api-reference/mas-ctl-api.md)
 - [Agent Manifest Schema](agent-manifest.md)

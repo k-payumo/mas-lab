@@ -1,7 +1,7 @@
 # agent-runtime — Documentation Hub
 
 > **This is the public documentation hub for agent-runtime users & integrators.**
-> 
+>
 > For framework architecture and research contributions, see [mas-framework repository](https://github.com/outshift-open/mas-framework/tree/dev/agent-runtime/docs).
 
 ---
@@ -28,11 +28,13 @@ Guides for teams building agents with the runtime.
 
 1. **Install**: `uv pip install -e "agent-runtime[all]"`
 2. **Choose a runtime integration**:
-  - `AgentBuilder` + `AgentRuntime` — manifest-driven default path
-  - LangGraph + runtime wrapper — use for graph workflows that still need contracts/hooks
-  - A2A SDK + runtime — use for multi-agent coordination
+
+- `AgentBuilder` + `AgentRuntime` — manifest-driven default path
+- LangGraph + runtime wrapper — use for graph workflows that still need contracts/hooks
+- A2A SDK + runtime — use for multi-agent coordination
+
 3. **Add plugins** — see the plugin families table in [README.md](../README.md)
-4. **Configure a flavour** — see [plugin-flavours.md](plugin-flavours.md)
+2. **Configure a flavour** — see [plugin-flavours.md](plugin-flavours.md)
 
 ### Reference guides
 
@@ -139,16 +141,17 @@ Complete library API documentation for building agents and experiments:
 Complete reference for all CLI tools:
 
 **[dev/cli/cli-reference.md](dev/cli/cli-reference.md)** covers:
+
 - `agent-runtime` — Single agent execution with manifests
 - `mas-lab` — Experiment benchmarking and analysis
 - `mas-ctl` — Multi-agent orchestration and deployment
-
 
 ### Framework architecture (deep dives)
 
 For design decisions, theoretical foundations, and OpenClaw preset internals:
 
 👉 **See [mas-framework repository](https://github.com/outshift-open/mas-framework/tree/dev/agent-runtime/docs)** — contains:
+
 - `architectural-decisions.md` — ADRs 1–7 with design rationale
 - `context-segmentation.md` — memory assembly and budget management
 - `dev/contracts/` — OpenClaw-specific presets and validation internals
@@ -166,4 +169,5 @@ Before submitting a PR to outshift-open/mas-lab:
 6. Test all links with `make check-links` (or equivalent in your environment)
 
 ---
+
 - **Code examples**: Must be executable and tested.

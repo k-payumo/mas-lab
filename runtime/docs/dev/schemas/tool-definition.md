@@ -5,6 +5,7 @@ Complete specification for defining tools (callable functions) that agents can u
 ## Overview
 
 A tool is a callable function made available to an agent. Tool definitions specify:
+
 - Name and description
 - Input parameters and types
 - Output format

@@ -23,7 +23,7 @@ uv pip install -e "runtime[all]"
 mas-runtime run-agent agent.yaml --interactive
 ```
 
-3. Switch deployment profile with a flavour:
+1. Switch deployment profile with a flavour:
 
 ```bash
 mas-runtime run-agent agent.yaml --flavour local

@@ -23,7 +23,7 @@ uv pip install -e "lab[all]"
 mas-lab benchmark run experiment.yaml
 ```
 
-3. Inspect results:
+1. Inspect results:
 
 ```bash
 mas-lab benchmark show <benchmark_id>

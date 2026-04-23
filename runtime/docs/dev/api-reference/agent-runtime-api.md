@@ -5,6 +5,7 @@ Core library API for building and executing agents programmatically.
 ## Overview
 
 The agent-runtime API provides:
+
 - `AgentBuilder` — declarative agent construction from manifests
 - `AgentRuntime` — agent execution engine  
 - Plugin system — extend with custom functionality
@@ -29,11 +30,13 @@ agent = builder.build()
 ```
 
 **Parameters:**
+
 - `path`: Path to agent.yaml manifest file
 
 **Returns:** `AgentBuilder` instance
 
 **Raises:**
+
 - `FileNotFoundError`: Manifest file not found
 - `ValidationError`: Manifest validation failed
 
@@ -59,6 +62,7 @@ agent = builder.build()
 ```
 
 **Parameters:**
+
 - `overlay`: Path or dict of configuration to merge
 
 **Returns:** `AgentBuilder` (chainable)
@@ -78,6 +82,7 @@ builder = builder.with_llm(
 ```
 
 **Parameters:**
+
 - `model`: Model identifier (e.g., `"openai/gpt-4"`)
 - `api_key`: API key (if not in env)
 - `**kwargs`: Additional LLM options
@@ -97,6 +102,7 @@ builder = builder.with_tool(CustomSearchTool)
 ```
 
 **Parameters:**
+
 - `tool_class`: Class implementing `ToolContract`
 
 **Returns:** `AgentBuilder` (chainable)
@@ -114,6 +120,7 @@ builder = builder.with_plugin(CustomPlugin)
 ```
 
 **Parameters:**
+
 - `plugin_class`: Class implementing contract interface
 
 **Returns:** `AgentBuilder` (chainable)
@@ -131,6 +138,7 @@ agent = builder.build()
 **Returns:** `AgentRuntime` instance
 
 **Raises:**
+
 - `ValidationError`: Configuration invalid or incomplete
 - `ImportError`: Plugin/tool module not found
 
@@ -164,12 +172,14 @@ async def main():
 ```
 
 **Parameters:**
+
 - `input`: User query/input text
 - `**kwargs`: Optional context (varies by plugin)
 
 **Returns:** Agent's text response
 
 **Raises:**
+
 - `TimeoutError`: Execution exceeded timeout
 - `RuntimeError`: Plugin or tool error
 
@@ -189,6 +199,7 @@ print(step_result.output)
 ```
 
 **Returns:** `StepResult` with:
+
 - `reasoning: str` — agent's thinking
 - `tool_calls: list` — tools invoked
 - `output: str` — step output
@@ -206,6 +217,7 @@ for event in events:
 ```
 
 **Yields:** `Event` objects:
+
 - `type`: `"llm_call"`, `"tool_use"`, `"plugin_hook"`, etc.
 - `data`: Event-specific payload
 
@@ -273,13 +285,16 @@ class MyTool(ToolContract):
 ```
 
 **Properties:**
+
 - `name: str` — Unique tool identifier
 - `description: str` — What tool does (shown to LLM)
 
 **Methods:**
+
 - `execute(input: Input) -> Awaitable[str]` — Tool implementation
 
 **Input Class Requirements:**
+
 - Inherit from `ToolInput`
 - Use Pydantic fields with descriptions
 - All fields are LLM-visible (shown to agent)
@@ -430,6 +445,7 @@ asyncio.run(main())
 ```
 
 For more details:
+
 - [plugin-and-tool-authoring.md](../../plugin-and-tool-authoring.md)
 - [contracts-reference.md](../../contracts-reference.md)
 - [design-patterns.md](../../design-patterns.md)

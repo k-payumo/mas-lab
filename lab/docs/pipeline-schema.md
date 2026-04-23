@@ -60,6 +60,7 @@ Standardize trajectory data format.
 ```
 
 **Fields:**
+
 - `format`: Output format (`"parquet"`, `"csv"`, `"json"`)
 - `compression`: Compression codec
 - `exclude_fields`: Fields to remove from output
@@ -135,6 +136,7 @@ Group and summarize metrics.
 ```
 
 **Fields:**
+
 - `group_by`: Columns to group by
 - `aggregations`: Aggregation functions to apply
 
@@ -456,6 +458,7 @@ print(results_df.groupby("scenario")["answer_correctness"].mean())
 7. **Type safety**: Use pandas dtypes appropriately
 
 For more:
+
 - [developer-guide.md](../developer-guide.md#pipeline-design)
 - [pipeline.md](../pipeline.md)
 - [pipeline-processors.md](../pipeline-processors.md)

@@ -19,9 +19,9 @@ experiment:
   name: "t3-topology-comparison"
   version: "v1"
   description: >
-    Compare three MAS topologies on one trip planner prompt:
-    single-agent, linear workflow, moderator-broker.
-    3 scenarios × 1 item × 3 runs = 9 executions.
+    Compare three MAS topologies on one trip planner prompt: single-agent,
+    linear workflow, moderator-broker. 3 scenarios × 1 item × 3 runs = 9
+    executions.
 
   mas:
     configs_dir: "topologies"

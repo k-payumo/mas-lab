@@ -5,6 +5,7 @@ Core library API for experiment design, benchmarking, and analysis.
 ## Overview
 
 The mas-lab API provides:
+
 - `Lab` — access experiments and results
 - `Experiment` — run configurations and scenarios
 - `Benchmark` — execution and management
@@ -26,6 +27,7 @@ lab = Lab("path/to/lab", name="v2")    # custom name
 ```
 
 **Parameters:**
+
 - `path`: Lab root directory (default: current working directory)
 - `name`: Lab identifier (default: folder name)
 
@@ -42,11 +44,13 @@ exp = lab.experiment("01-baseline")
 ```
 
 **Parameters:**
+
 - `name`: Experiment folder name or ID
 
 **Returns:** `Experiment` instance
 
 **Raises:**
+
 - `KeyError`: Experiment not found
 
 ---
@@ -137,6 +141,7 @@ scenario = exp.scenario("baseline")
 ```
 
 **Parameters:**
+
 - `name`: Scenario name
 
 **Returns:** `Scenario` instance
@@ -160,6 +165,7 @@ plots = exp.artifacts(kind="plot_file")
 ```
 
 **Parameters:**
+
 - `kind`: `"dataframe"`, `"knowledge_graph"`, `"plot_file"`
 - `name`: Optional artifact name filter
 
@@ -426,10 +432,12 @@ trajectories = art.load()  # automatic companion merging
 ```
 
 **Methods:**
+
 - `load() -> pd.DataFrame` — Load primary parquet (with companion merge if available)
 - `load_calls() -> pd.DataFrame` — Load companion call-level data
 
 **Properties:**
+
 - `name: str` — Artifact name (e.g., "impact")
 - `parquet_file: Path` — Path to parquet file
 
@@ -447,6 +455,7 @@ print(kg.data)  # full trajectory dict
 ```
 
 **Properties:**
+
 - `data: dict` — Trajectory data
 - `run_id: str` — Associated run ID
 
@@ -465,9 +474,11 @@ for plot in plots:
 ```
 
 **Methods:**
+
 - `display(width: int = 900)` — Inline IPython render (SVG/HTML/PNG)
 
 **Properties:**
+
 - `path: Path` — File path
 - `format: str` — `"svg"`, `"png"`, `"html"`
 
@@ -567,6 +578,7 @@ plt.show()
 ```
 
 For more details:
+
 - [experiment-schema.md](../schemas/experiment-schema.md)
 - [designing-experiments.md](../../lab/docs/designing-experiments.md)
 - [benchmark.md](../../lab/docs/benchmark.md)

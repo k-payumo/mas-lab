@@ -52,10 +52,12 @@ plugins/                           ← Plugin implementations
 ### Architecture Philosophy: SIMPLE + RICH Coexist
 
 **Most plugins need TWO levels of abstraction:**
+
 1. **SIMPLE contract** for 90% use cases (send_message, emit, pause)
 2. **RICH protocol** for power users (priorities, queues, async handlers)
 
 **Examples:**
+
 - MessageContract (simple) vs A2A/SLIM (rich with queues, priorities, 7 msg types)
 - RecorderContract (simple) vs ObservabilityPlugin (rich with OTel spans, sampling)
 - ControlContract (simple) vs ExecutionControlProtocol (rich with state inspection)
@@ -80,6 +82,7 @@ class ToolContract(BasePlugin):
 ```
 
 **Hook Flow:**
+
 ```
 pre_tool_call → call_tool() → post_tool_call
      ↓              ↓              ↓
@@ -87,11 +90,13 @@ pre_tool_call → call_tool() → post_tool_call
 ```
 
 **Guarantees:**
+
 - Every call has `tool_call_id` + structured result
 - Authorization checked BEFORE execution
 - Idempotency markers for retry safety
 
 **Implementations:**
+
 - ✅ MCPPlugin (Model Context Protocol)
 - 🔜 LangChainToolsPlugin, LlamaIndexToolsPlugin
 
@@ -108,6 +113,7 @@ class PromptContract(BasePlugin):
 ```
 
 **Hook Flow:**
+
 ```
 pre_prompt_build → fetch_prompt() → post_prompt_build
        ↓                ↓                  ↓
@@ -115,10 +121,12 @@ pre_prompt_build → fetch_prompt() → post_prompt_build
 ```
 
 **Guarantees:**
+
 - Template validation before parameterization
 - Post-processing for context injection
 
 **Implementations:**
+
 - ✅ MCPPlugin (MCP prompt registry)
 - 🔜 FilePromptProvider, TemplatePromptProvider
 
@@ -138,6 +146,7 @@ class MemoryContract(BasePlugin):
 ```
 
 **Hook Flow:**
+
 ```
 pre_memory_store → write_memory() → post_memory_store
       ↓                 ↓                  ↓
@@ -145,11 +154,13 @@ pre_memory_store → write_memory() → post_memory_store
 ```
 
 **Guarantees:**
+
 - Every write has provenance (who, what, when)
 - Quota enforcement BEFORE writes
 - Replication/notifications AFTER writes
 
 **Implementations:**
+
 - ✅ MCPPlugin (MCP memory protocol)
 - 🔜 RedisMemoryPlugin, PostgresMemoryPlugin
 
@@ -162,6 +173,7 @@ pre_memory_store → write_memory() → post_memory_store
 **TWO LEVELS: MessageContract (simple) + A2A/SLIM (rich)**
 
 A2APlugin implements **BOTH** interfaces:
+
 - MessageContract.send_message() for 90% use cases (intent + payload)
 - send_slim_message() for power users (priorities, queues, 7 msg types)
 
@@ -175,6 +187,7 @@ class MessageContract(ABC):
 ```
 
 **Hook Flow:**
+
 ```
 pre_agent_communication → send_message() → post_agent_communication
           ↓                      ↓                     ↓
@@ -182,11 +195,13 @@ pre_agent_communication → send_message() → post_agent_communication
 ```
 
 **Guarantees:**
+
 - Correlation ID for distributed tracing
 - Intent type + schema version for validation
 - Hook points for audit, rate limiting, error handling
 
 **Implementations:**
+
 - ✅ A2APlugin (implements MessageContract + rich SLIM protocol)
 - 🔜 HTTPMessagePlugin, gRPCMessagePlugin
 
@@ -199,6 +214,7 @@ pre_agent_communication → send_message() → post_agent_communication
 **TWO PARTS: RecorderContract (backend interface) + observability plugins (hook semantics)**
 
 The boundary is:
+
 - RecorderContract defines how a backend receives structured events
 - observability plugins decide which lifecycle events or spans to emit
 - support utilities expose stable imports for reusable recorder and middleware types
@@ -216,6 +232,7 @@ class RecorderContract(ABC):
 ```
 
 **Pattern: Injection + Interface (coexist)**
+
 ```python
 # EventRecorder implements RecorderContract
 recorder = EventRecorder()  # implements RecorderContract
@@ -225,6 +242,7 @@ obs_plugin = ObservabilityPlugin(recorder=recorder)
 ```
 
 **Guarantees:**
+
 - Every event has `kind` and `timestamp`
 - Call-tree style backends may add `call_id` and `parent_call_id`
 - Span-oriented backends may add `trace_id` and `span_id`
@@ -232,6 +250,7 @@ obs_plugin = ObservabilityPlugin(recorder=recorder)
 - Context manager support (with recorder: ...)
 
 **Implementations:**
+
 - ✅ EventRecorder (JSONL file, implements RecorderContract)
 - ✅ ObservabilityPlugin (JSONL lifecycle events via hooks)
 - ✅ MasOtelPlugin (OpenTelemetry spans via hooks or wrapper instrumentation)
@@ -246,6 +265,7 @@ obs_plugin = ObservabilityPlugin(recorder=recorder)
 **TWO LEVELS: ControlContract (pluggable) + ExecutionControlProtocol (internal)**
 
 ControlContract enables **swappable control planes** (Redis, HTTP, K8s):
+
 - DefaultControlPlugin wraps ExecutionControlProtocol (file-based)
 - RedisControlPlugin for distributed control (pause all agents via Redis)
 - HTTPControlPlugin for remote control via REST API
@@ -269,6 +289,7 @@ class ControlContract(ABC):
 ```
 
 **Coexistence with ExecutionControlProtocol:**
+
 ```python
 # INTERNAL: workflow_agent uses ExecutionControlProtocol directly
 agent = WorkflowAgent(control_protocol=FileBasedControlPlane())
@@ -279,11 +300,13 @@ redis_control.pause_all_agents(reason="Emergency stop")
 ```
 
 **Guarantees:**
+
 - Pause at explicit boundaries (tool calls, LLM calls)
 - Abort reason logged to audit trail
 - Checkpoint includes full agent state (step_index, history, variables)
 
 **Implementations:**
+
 - ✅ DefaultControlPlugin (wraps FileBasedControlPlane)
 - 🔜 RedisControlPlugin, HTTPControlPlugin, K8sControlPlugin
 
@@ -297,6 +320,7 @@ redis_control.pause_all_agents(reason="Emergency stop")
 **IS SharedContext** (multi-agent coordination).
 
 Enables distributed coordination patterns:
+
 - Blackboard (shared workspace)
 - Resource locking (distributed mutex)
 - Pub/sub (watch for changes)
@@ -329,11 +353,13 @@ class SharedContextContract(ABC):
 | MessageContract  | Multi-agent  | Ephemeral   | Request/response between agents |
 
 **Guarantees:**
+
 - Key/value store with TTL support
 - Pub/sub notifications on set()
 - Distributed locking for critical sections
 
 **Implementations:**
+
 - ✅ LocalSharedContext (in-memory dict, single process)
 - 🔜 RedisSharedContext, PostgresSharedContext
 
@@ -348,23 +374,27 @@ class SharedContextContract(ABC):
 The 4 prototype contracts have **working implementations** but with documented limitations:
 
 ### MessageContract
+
 - ✅ **Async interface** working (no asyncio.run() bug)
 - ⚠️ **A2APlugin doesn't implement it** - SLIM signature conflicts with MessageContract
 - ✅ **Mock implementation tested** (see test_contracts.py)
 - 🔧 **Workaround**: Create adapter wrapper or use A2APlugin SLIM methods directly
 
 ### RecorderContract
+
 - ✅ **EventRecorder implements it fully** (emit, flush, close, context manager)
 - ✅ **Tests passing** (emit, flush, close, context manager)
 - ✅ **Production-ready**
 
 ### ControlContract  
+
 - ✅ **Pause/resume/abort working** (file-based signals)
 - ⚠️ **Checkpoint/restore = metadata only** (no AgentState capture/restoration)
 - 🔧 **Requires**: legacy/workflow_agent.py integration to serialize/deserialize full AgentState
 - ✅ **Tests passing** (pause, resume, abort, checkpoint validation)
 
 ### SharedContextContract
+
 - ✅ **LocalSharedContext fully implemented** (TTL, watchers, locks, timeouts)
 - ✅ **Tests passing** (get/set, TTL expiry, pub/sub, locks with timeout)
 - ✅ **Production-ready for single-process**
@@ -390,6 +420,7 @@ pre_memory_store hook → write_memory() → post_memory_store hook
 ```
 
 **Governance operates via hooks:**
+
 - `pre_tool_call`: Authorization, allowlists, rate limiting
 - `post_tool_call`: Result filtering, audit logging, quality scoring
 - `pre_memory_store`: Quotas, access control, versioning
@@ -404,6 +435,7 @@ pre_memory_store hook → write_memory() → post_memory_store hook
 Use semantic abstractions for protocol-agnostic operations.
 
 **Example: MCPPlugin**
+
 ```python
 from mas.runtime.mcp import MockMCPClient
 from mas.runtime.plugins.mcp_plugin import MCPPlugin
@@ -424,11 +456,13 @@ memory = mcp_plugin.read_memory("episodic", {"limit": 10})
 ```
 
 **Why HIGH-LEVEL?**
+
 - Use semantic abstractions (Tool, Prompt, Memory)
 - Reduce code duplication via interface reuse
 - Clear separation: protocol implementation vs governance
 
 **Examples:**
+
 - ✅ `MCPPlugin`: MCP protocol (tools + prompts + memory)
 - 🔜 `LangChainToolsPlugin`: LangChain tool integration
 - 🔜 `LlamaIndexToolsPlugin`: LlamaIndex tool integration
@@ -440,6 +474,7 @@ memory = mcp_plugin.read_memory("episodic", {"limit": 10})
 Implement cross-cutting concerns at boundary interception points.
 
 **Example: ObservabilityPlugin**
+
 ```python
 from mas.runtime.observability import EventRecorder
 from mas.runtime.plugins.observability_plugin import ObservabilityPlugin
@@ -459,11 +494,13 @@ def on_post_tool_call(self, context):
 ```
 
 **Why LOW-LEVEL?**
+
 - Cross-cutting concerns (tracing, audit, fault isolation)
 - Operate at boundary interception points
 - Need access to ALL hooks, not just one contract
 
 **Examples:**
+
 - ✅ `ObservabilityPlugin`: Records all hook executions
 - ✅ `OTelMASPlugin`: OpenTelemetry trace integration
 - ✅ `CircuitBreakerPlugin`: Fault isolation
@@ -476,6 +513,7 @@ def on_post_tool_call(self, context):
 Implement rich, domain-specific protocols that don't fit generic contracts.
 
 **Example: A2APlugin**
+
 ```python
 from mas.runtime.plugins.a2a_plugin import A2APlugin, MessageType, MessagePriority
 
@@ -495,11 +533,13 @@ a2a_plugin.register_handler(MessageType.RESPONSE, handle_response)
 ```
 
 **Why PROTOCOL-SPECIFIC?**
+
 - Protocol semantics too rich for generic contract
 - Domain-specific features (queues, priorities, handlers)
 - Protocol evolution controlled by protocol spec, not contract
 
 **Examples:**
+
 - ✅ `A2APlugin`: SLIM protocol (Agent-to-Agent messaging)
 - ✅ Future: GraphQL agents, gRPC agents, WebSocket agents
 
@@ -529,11 +569,13 @@ that no state transition or external effect can occur without validation:
 - **Control**: `pre_execution` (pause/resume/abort at explicit boundaries)
 
 **Analogy to OS Syscalls:**
+
 - Linux has 300+ syscalls for resource management
 - Agent Runtime has ~15 hooks for governance
 - Both provide minimal interface between user code and system policies
 
 **Analogy to eBPF:**
+
 - eBPF attaches to kernel tracepoints (syscall entry, network packet)
 - Plugins attach to contract hooks (tool call, memory write)
 - Both guarantee safety (termination, memory) and observability (traceable)
@@ -545,25 +587,31 @@ that no state transition or external effect can occur without validation:
 **If you're creating a new plugin:**
 
 ### 1. Is it a tool/prompt/memory provider?
+
 → **HIGH-LEVEL**: Implement `ToolContract`, `PromptContract`, or `MemoryContract`
 
 **Examples:**
+
 - LangChain tools → `ToolContract`
 - File-based prompts → `PromptContract`
 - Redis memory → `MemoryContract`
 
 ### 2. Is it a rich, domain-specific protocol?
+
 → **PROTOCOL-SPECIFIC**: Implement directly (like `A2APlugin`)
 
 **Examples:**
+
 - GraphQL agents → Direct implementation with protocol-specific features
 - gRPC agents → Direct implementation with streaming, headers
 - WebSocket agents → Direct implementation with real-time bidirectional
 
 ### 3. Is it cross-cutting (tracing, audit, rate limiting)?
+
 → **LOW-LEVEL**: Implement hooks directly
 
 **Examples:**
+
 - Tracing → `on_pre_tool_call`, `on_post_tool_call`
 - Rate limiting → `on_pre_tool_call` with quota checks
 - Circuit breaker → `on_post_tool_call` with error tracking
@@ -589,7 +637,6 @@ that no state transition or external effect can occur without validation:
 ⚠️ Recognize when existing patterns suffice (ExecutionControlProtocol, injection)
 
 **The goal:** Reusable abstractions where they help, protocol-specific implementations where they're needed.
-
 
 ### Architecture Overview
 
@@ -637,7 +684,7 @@ plugins/                 ← Plugin implementations
 - **PromptContract** - Prompt template fetching (not explicit in paper's 5)
 - **MemoryContract** - Memory operations (part of StateContract in paper)
 
-These additional interfaces maintain architectural consistency while 
+These additional interfaces maintain architectural consistency while
 providing clearer separation of concerns for implementation.
 
 ### Hook-Based Architecture
@@ -656,6 +703,7 @@ pre_memory_store hook → write_memory() → post_memory_store hook
 ```
 
 **Governance operates via hooks:**
+
 - `pre_tool_call`: Authorization, allowlists, rate limiting
 - `post_tool_call`: Result filtering, audit logging, quality scoring
 - `pre_memory_store`: Quotas, access control, versioning
@@ -664,6 +712,7 @@ pre_memory_store hook → write_memory() → post_memory_store hook
 ### Plugin Types
 
 **HIGH-LEVEL Plugins** (implement contract interfaces):
+
 - `MCPPlugin`: Implements ToolContract + PromptContract + MemoryContract
 - `LlamaIndexToolsPlugin`: Implements ToolContract
 - Future: `LocalToolProvider`, `FilePromptProvider`, `RedisMemoryProvider
@@ -671,17 +720,20 @@ pre_memory_store hook → write_memory() → post_memory_store hook
 `
 
 **Why HIGH-LEVEL?**
+
 - Use semantic abstractions (Tool, Prompt, Memory)
 - Reduce code duplication via interface reuse
 - Clear separation: protocol implementation vs governance
 
 **LOW-LEVEL Plugins** (use hooks directly):
+
 - `ObservabilityPlugin`: Records all hook executions
 - `OTelMASPlugin`: OpenTelemetry trace integration
 - `CircuitBreakerPlugin`: Fault isolation
 - `GuardrailPlugin`: Content filtering
 
 **Why LOW-LEVEL?**
+
 - Cross-cutting concerns (tracing, audit, fault isolation)
 - Operate at boundary interception points
 - Need access to ALL hooks, not just one contract
@@ -758,11 +810,13 @@ that no state transition or external effect can occur without validation:
 - **Control**: `pre_execution` (pause/resume/abort at explicit boundaries)
 
 **Analogy to OS Syscalls:**
+
 - Linux has 300+ syscalls for resource management
 - Agent Runtime has ~15 hooks for governance
 - Both provide minimal interface between user code and system policies
 
 **Analogy to eBPF:**
+
 - eBPF attaches to kernel tracepoints (syscall entry, network packet)
 - Plugins attach to contract hooks (tool call, memory write)
 - Both guarantee safety (termination, memory) and observability (traceable)
@@ -798,6 +852,7 @@ result = tool_provider.call_tool("calculator", {"op": "add"})
 ```
 
 **Backward compatibility preserved:**
+
 - `self.mcp` still exists in AgentRuntime for gradual migration
 - `self.tool_provider`, `self.prompt_provider`, `self.memory_provider` aliases created
 - All point to same `MCPPlugin` instance
@@ -805,11 +860,13 @@ result = tool_provider.call_tool("calculator", {"op": "add"})
 ### Testing
 
 Run contract tests:
+
 ```bash
 uv run pytest tests/test_mcp_provider_plugins.py -v
 ```
 
 All 14 tests validate:
+
 - Base contract abstractions (NotImplementedError)
 - MCP plugin implementation (all 3 contracts)
 - Architecture principles (single plugin, multiple interfaces)

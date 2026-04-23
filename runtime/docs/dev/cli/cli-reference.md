@@ -421,6 +421,7 @@ mas-ctl delete mas search-system --namespace production
 ```
 
 For more details, see:
+
 - [agent-runtime API Reference](../api-reference/agent-runtime-api.md)
 - [mas-lab API Reference](../api-reference/mas-lab-api.md)
 - [mas-ctl API Reference](../api-reference/mas-ctl-api.md)
