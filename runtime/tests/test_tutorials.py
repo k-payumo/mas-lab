@@ -1,4 +1,4 @@
-"""Unit tests for tutorial manifests (T01–T05).
+"""Unit tests for tutorial manifests (T01–T03).
 
 Validates that every YAML manifest loads, passes schema validation, and that
 overlay merging produces correct results.
@@ -22,8 +22,6 @@ _TUTORIALS = _WORKSPACE / "docs" / "tutorials"
 _T01 = _TUTORIALS / "01-building-an-agent"
 _T02 = _TUTORIALS / "02-creating-a-mas"
 _T03 = _TUTORIALS / "03-plugins-and-observability"
-_T04 = _TUTORIALS / "04-lab-and-mitm"
-_T05 = _TUTORIALS / "05-trip-planner"
 
 
 def _load(path: Path) -> dict:
@@ -244,85 +242,6 @@ class TestT03PluginsAndObservability:
         exp = data["experiment"]
         assert exp["name"] == "t3-observability-patterns"
         assert len(exp["scenarios"]) >= 3
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# T04 — Lab & MITM
-# ═══════════════════════════════════════════════════════════════════════════
-
-
-@pytest.mark.skipif(not _T04.is_dir(), reason="Tutorial 04 not present in this release")
-class TestT04LabAndMITM:
-    """Tutorial 04: bias injection lab with MITM plugin."""
-
-    def test_agent_yaml_loads(self) -> None:
-        data = _load(_T04 / "agent.yaml")
-        assert data["kind"] == "Agent"
-        assert data["metadata"]["name"] == "qa-agent-t4"
-
-    def test_agent_yaml_validates(self) -> None:
-        path = _T04 / "agent.yaml"
-        data = _load(path)
-        validate_manifest(data, str(path), "agent", strict=True, base_dir=_T04, resolve_refs=False)
-
-    def test_lab_yaml_loads(self) -> None:
-        data = _load(_T04 / "lab.yaml")
-        assert "lab" in data
-        assert data["lab"]["name"] == "t4-biased-qa"
-
-    @pytest.mark.parametrize("name", ["baseline", "biased-confirmation"])
-    def test_patch_overlays_validate(self, name: str) -> None:
-        path = _T04 / "overlays" / f"{name}.yaml"
-        data = _load(path)
-        if "apiVersion" in data:
-            kind = data["kind"].lower()
-            validate_manifest(data, str(path), kind, strict=True, base_dir=_T04, resolve_refs=False)
-
-    def test_experiment_yaml_structure(self) -> None:
-        data = _load(_T04 / "experiment.yaml")
-        exp = data["experiment"]
-        assert exp["name"] == "t4-biased-qa-lab"
-        assert len(exp["scenarios"]) >= 2
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# T05 — Trip Planner (real-world MAS)
-# ═══════════════════════════════════════════════════════════════════════════
-
-
-@pytest.mark.skipif(not _T05.is_dir(), reason="Tutorial 05 not present in this release")
-class TestT05TripPlanner:
-    """Tutorial 05: Trip Planner MAS."""
-
-    def test_experiment_yaml_loads(self) -> None:
-        data = _load(_T05 / "experiment.yaml")
-        exp = data["experiment"]
-        assert exp["name"] == "t5-trip-planner"
-        assert "mas" in exp
-
-    def test_experiment_references_external_mas(self) -> None:
-        data = _load(_T05 / "experiment.yaml")
-        mas_ref = data["experiment"]["mas"]["manifest"]
-        # T05 references the MAS manifest from mas-ctl
-        resolved = (_T05 / mas_ref).resolve()
-        assert resolved.is_file(), f"Referenced MAS manifest not found: {resolved}"
-
-    def test_sub_experiments_exist(self) -> None:
-        sub1 = _T05 / "experiments" / "01-workflow-topology"
-        sub2 = _T05 / "experiments" / "02-design-patterns"
-        assert sub1.is_dir()
-        assert sub2.is_dir()
-
-    @pytest.mark.parametrize("name", ["mas-single.yaml", "mas-pipeline.yaml"])
-    def test_workflow_topology_mas_loads(self, name: str) -> None:
-        path = _T05 / "experiments" / "01-workflow-topology" / name
-        data = _load(path)
-        assert data["kind"] == "MAS"
-
-    def test_design_patterns_mas_loads(self) -> None:
-        path = _T05 / "experiments" / "02-design-patterns" / "mas.yaml"
-        data = _load(path)
-        assert data["kind"] == "MAS"
 
 
 # ═══════════════════════════════════════════════════════════════════════════
