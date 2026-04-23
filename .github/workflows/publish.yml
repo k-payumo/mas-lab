@@ -38,7 +38,7 @@ on:
         description: "Artifactory PyPI repository URL"
         required: false
         type: string
-        default: "https://artifactory.devhub-cloud.cisco.com/artifactory/api/pypi/espresso-pypi"
+        default: "https://artifactory.devhub-cloud.cisco.com/artifactory/api/pypi/outshift-pypi"
   push:
     tags:
       - "v*"
@@ -49,7 +49,7 @@ permissions:
 
 env:
   GITHUB_PYPI_REPOSITORY_URL: https://pypi.pkg.github.com/${{ github.repository_owner }}/
-  ARTIFACTORY_PYPI_REPOSITORY_URL: ${{ github.event.inputs.artifactory_repository_url || 'https://artifactory.devhub-cloud.cisco.com/artifactory/api/pypi/espresso-pypi' }}
+  ARTIFACTORY_PYPI_REPOSITORY_URL: ${{ github.event.inputs.artifactory_repository_url || 'https://artifactory.devhub-cloud.cisco.com/artifactory/api/pypi/outshift-pypi' }}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -156,27 +156,27 @@ jobs:
       - name: Validate Artifactory credentials
         if: steps.check.outputs.should_publish == 'true' && steps.publish_target.outputs.target == 'artifactory'
         env:
-          ARTIFACTORY_ESPRESSO_USER: ${{ secrets.ARTIFACTORY_ESPRESSO_USER }}
-          ARTIFACTORY_ESPRESSO_PASSWORD: ${{ secrets.ARTIFACTORY_ESPRESSO_PASSWORD }}
+          ARTIFACTORY_USERNAME: ${{ secrets.ARTIFACTORY_USERNAME }}
+          ARTIFACTORY_PASSWORD: ${{ secrets.ARTIFACTORY_PASSWORD }}
         run: |
           if [[ -z "${ARTIFACTORY_PYPI_REPOSITORY_URL}" ]]; then
             echo "Missing Artifactory repository URL" >&2
             exit 1
           fi
-          if [[ -z "${ARTIFACTORY_ESPRESSO_USER}" ]]; then
-            echo "Missing secret ARTIFACTORY_ESPRESSO_USER" >&2
+          if [[ -z "${ARTIFACTORY_USERNAME}" ]]; then
+            echo "Missing secret ARTIFACTORY_USERNAME" >&2
             exit 1
           fi
-          if [[ -z "${ARTIFACTORY_ESPRESSO_PASSWORD}" ]]; then
-            echo "Missing secret ARTIFACTORY_ESPRESSO_PASSWORD" >&2
+          if [[ -z "${ARTIFACTORY_PASSWORD}" ]]; then
+            echo "Missing secret ARTIFACTORY_PASSWORD" >&2
             exit 1
           fi
 
       - name: Publish to Artifactory (PyPI)
         if: steps.check.outputs.should_publish == 'true' && steps.publish_target.outputs.target == 'artifactory'
         env:
-          TWINE_USERNAME: ${{ secrets.ARTIFACTORY_ESPRESSO_USER }}
-          TWINE_PASSWORD: ${{ secrets.ARTIFACTORY_ESPRESSO_PASSWORD }}
+          TWINE_USERNAME: ${{ secrets.ARTIFACTORY_USERNAME }}
+          TWINE_PASSWORD: ${{ secrets.ARTIFACTORY_PASSWORD }}
         run: |
           uvx twine upload \
             --repository-url "${ARTIFACTORY_PYPI_REPOSITORY_URL}" \
