@@ -1,0 +1,18 @@
+apiVersion: infra/v1
+kind: LLMProxy
+
+metadata:
+  name: sample-proxy
+  description: >
+    Sample OpenAI-compatible proxy configuration for public mas-lab usage.
+
+spec:
+  proxy:
+    api_base: https://your-llm-proxy/v1
+    api_key_env: OPENAI_API_KEY
+
+  models:
+    mappings:
+      gpt-4o-mini: gpt-4o-mini
+    defaults:
+      llm: gpt-4o-mini

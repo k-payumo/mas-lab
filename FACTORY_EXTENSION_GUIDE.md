@@ -6,7 +6,7 @@ This work refactors the pipeline step architecture to enable labs to define and 
 
 ### Key Components
 
-#### 1. Factory Extension (outshift-open/mas-lab)
+#### 1. Factory Extension (mas-lab)
 
 **File**: `lab/components/bench/src/mas/lab/benchmark/pipelines/pipeline.py`
 
@@ -66,7 +66,7 @@ register_cisco_eti_steps()
 
 - Implements `EmbedTrajectoriesSbertStep` (PipelineStep subclass)
 - Computes SBERT embeddings for trajectory I/O text
-- Uses SentenceTransformerEmbedder + CacheManager from claris-lib/dem
+- Uses SentenceTransformerEmbedder + CacheManager from an external embedding library
 - Merges embeddings into trajectories.parquet as list[float] column
 - Works as both PipelineStep and standalone CLI script
 
@@ -155,7 +155,7 @@ All key functionality tested:
 
 ### Files Changed
 
-**Outshift-Open**:
+**mas-lab**:
 - `lab/components/bench/src/mas/lab/benchmark/pipelines/pipeline.py`
   - Added _CUSTOM_STEP_TYPES registry
   - Added register_step_type() function
@@ -174,8 +174,7 @@ All key functionality tested:
 
 ### Commits
 
-- outshift-open: `5334906` refactor: extensible pipeline step factory
-- cisco-eti: `cad4808` feat: impact-assessment.lab custom steps
+- mas-lab: `5334906` refactor: extensible pipeline step factory
 
 ---
 

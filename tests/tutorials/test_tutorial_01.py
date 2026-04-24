@@ -79,24 +79,13 @@ class TestManifestStructure:
         assert "models" in spec
         assert "context" in spec
 
-    def test_dataset_structure(self):
-        with open(T01 / "dataset.json") as f:
-            ds = json.load(f)
-        assert "items" in ds
-        assert len(ds["items"]) >= 2
-        for item in ds["items"]:
-            assert "id" in item
-            assert "prompt" in item
-
-    def test_experiment_yaml_structure(self):
-        exp = load_yaml(T01 / "experiment.yaml")
-        assert "experiment" in exp
-        e = exp["experiment"]
-        assert "name" in e
-        assert "scenarios" in e
-        assert len(e["scenarios"]) >= 2
-        assert "dataset" in e
-        assert "execution" in e
+    def test_overlays_directory_complete(self):
+        """Tutorial 1 is CLI-first: dataset/experiment live in tuto 3+.
+        Verify the expected overlays are all present."""
+        expected = ["tools.yaml", "skills.yaml", "memory.yaml", "baseline.yaml", "cot.yaml"]
+        for name in expected:
+            p = T01 / "overlays" / name
+            assert p.exists(), f"overlay {name} missing from tuto 01"
 
 
 # ═══════════════════════════════════════════════════════════════════════════

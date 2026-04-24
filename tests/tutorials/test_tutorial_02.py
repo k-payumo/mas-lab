@@ -71,21 +71,13 @@ class TestMASStructure:
         assert wf["type"] == "dynamic"
         assert wf["entry"] == "moderator"
 
-    def test_dataset_structure(self):
-        with open(T02 / "dataset.json") as f:
-            ds = json.load(f)
-        assert isinstance(ds, list)
-        assert len(ds) >= 2
-        for item in ds:
-            assert "id" in item
-            assert "prompt" in item
-
-    def test_experiment_yaml_structure(self):
-        exp = load_yaml(T02 / "experiment.yaml")
-        e = exp["experiment"]
-        assert e["name"] == "t2-trip-planner-intro"
-        assert "scenarios" in e
-        assert "dataset" in e
+    def test_overlays_directory_complete(self):
+        """Tutorial 2 is CLI-first (interactive MAS run).
+        Benchmarks and datasets are introduced in tutorial 3."""
+        expected = ["single-agent.yaml", "linear.yaml"]
+        for name in expected:
+            p = T02 / "overlays" / name
+            assert p.exists(), f"overlay {name} missing from tuto 02"
 
     def test_overlay_single_agent_structure(self):
         ov = load_yaml(T02 / "overlays" / "single-agent.yaml")

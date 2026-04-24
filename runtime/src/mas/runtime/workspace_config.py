@@ -3,7 +3,8 @@
 Any project directory can place a ``mas-workspace.yaml`` alongside its
 ``mas.yaml`` to declare per-tool CLI defaults.  The file is found
 automatically by walking up from the current working directory (stops at the
-nearest ``.git`` root or filesystem root).
+nearest ``.git`` root or filesystem root), with a global fallback at
+``~/.mas/mas-workspace.yaml``.
 
 Format::
 
@@ -69,6 +70,11 @@ from pathlib import Path
 from typing import Any, Optional
 
 _FILENAME = "mas-workspace.yaml"
+
+
+def _global_config_path() -> Path:
+    """Return the global workspace config path (evaluated at call time)."""
+    return Path.home() / ".mas" / _FILENAME
 
 
 class WorkspaceConfig:
@@ -163,4 +169,8 @@ def _find_config(start: Path) -> Optional[Path]:
         if (directory / ".git").exists():
             # Reached the repository root without finding the file.
             break
+    # Global fallback for users running from arbitrary directories.
+    _global = _global_config_path()
+    if _global.exists():
+        return _global
     return None

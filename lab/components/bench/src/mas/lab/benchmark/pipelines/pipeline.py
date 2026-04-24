@@ -59,7 +59,7 @@ def register_step_type(step_type: str, step_class: type) -> None:
     """Register a custom step type for use in pipelines.
     
     Called by labs to register their own steps that aren't in the core
-    outshift-open library. Example::
+    mas-lab library. Example::
     
         from mas.lab.benchmark.pipelines.pipeline import register_step_type
         from my_lab.steps import MyCustomStep

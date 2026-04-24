@@ -379,7 +379,7 @@ class AgentSeparationValidator(SeparationValidator):
     """Agent manifests must not carry access config or conflicting prompt fields.
 
     Forbidden inside ``spec.models[*]``: ``api_base``, ``api_key_env``,
-    ``provider``.  Those belong in the flavour's ``infra_refs``.
+    ``provider``.  Those belong in workspace/CLI infra refs.
 
     Prompt fields: ``role.instructions`` and ``role.instructions_ref`` are
     mutually exclusive — set exactly one.
@@ -402,17 +402,17 @@ class AgentSeparationValidator(SeparationValidator):
             if "api_base" in entry:
                 violations.append(
                     f"spec.models[{i}].api_base is an access concern — move it to the"
-                    " flavour's infra_refs (e.g. team:base)"
+                    " workspace/CLI infra refs (e.g. mas-workspace.yaml infra_refs)"
                 )
             if "api_key_env" in entry:
                 violations.append(
                     f"spec.models[{i}].api_key_env is an access concern — move it to the"
-                    " flavour's infra_refs"
+                    " workspace/CLI infra refs"
                 )
             if "provider" in entry:
                 violations.append(
                     f"spec.models[{i}].provider is an access concern — remove it from the"
-                    " agent manifest (provider is resolved by the flavour's infra_refs)"
+                    " agent manifest (provider is resolved by workspace/CLI infra refs)"
                 )
 
         # Removed fields

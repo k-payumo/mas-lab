@@ -171,7 +171,7 @@ class MASSpec:
         ``skills_dir``  — convention (``./skills/`` relative to MAS manifest)
         ``ontologies``  — no backing contract
         ``middleware``   — no backing contract
-        ``infra_refs``  — flavour concern
+        ``infra_refs``  — workspace / CLI concern
         ``telemetry``   — flavour / observability concern
     """
 

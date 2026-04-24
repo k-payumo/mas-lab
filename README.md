@@ -35,6 +35,23 @@ uv pip install mas-lab-bench       # Benchmark & pipeline engine
 > **Development installs** use [uv](https://docs.astral.sh/uv/) — see
 > [Development](#development) below.
 
+### Source Checkout (packages not published yet)
+
+If you are running directly from a repository checkout (for example before
+packages are available on your index), use:
+
+```bash
+uv sync --all-packages
+
+# One-time per shell to run CLIs directly (no `uv run` prefix each time)
+export PATH="$PWD/.venv/bin:$PATH"
+
+# Sanity checks
+mas-runtime --help >/dev/null
+mas-ctl --help >/dev/null
+mas-lab --help >/dev/null
+```
+
 ## Packages
 
 | Package | Distribution | Description |

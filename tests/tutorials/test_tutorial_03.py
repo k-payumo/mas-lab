@@ -287,9 +287,8 @@ class TestCrossTutorialConsistency:
     """Verify conventions are consistent across tutorials."""
 
     def test_all_experiments_have_name(self):
+        # Tutorials 1/2 are CLI-first; experiment YAMLs start at tutorial 3.
         for tdir, exp_file in [
-            (T01, "experiment.yaml"),
-            (T02, "experiment.yaml"),
             (T03, "experiment.yaml"),
             (T03, "experiment-topology.yaml"),
         ]:

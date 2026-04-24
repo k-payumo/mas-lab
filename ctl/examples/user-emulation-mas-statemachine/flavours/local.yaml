@@ -8,7 +8,7 @@ metadata:
 spec:
   provider: litellm
   # model selected per-agent in each agent manifest (spec.models)
-  api_base: https://llm-proxy.prod.outshift.ai/v1
+  api_base: https://your-llm-proxy/v1
   api_key_env: OPENAI_API_KEY
   temperature: 0.5
   max_tokens: 1500

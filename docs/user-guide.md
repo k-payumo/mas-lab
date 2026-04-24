@@ -27,6 +27,14 @@ Typical install from a development checkout:
 
 ```bash
 uv sync --all-packages
+
+# Optional but recommended: avoid prefixing every command with `uv run`
+export PATH="$PWD/.venv/bin:$PATH"
+
+# Verify command resolution
+mas-runtime --help >/dev/null
+mas-ctl --help >/dev/null
+mas-lab --help >/dev/null
 ```
 
 Typical install from a package index:

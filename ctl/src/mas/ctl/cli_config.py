@@ -667,14 +667,14 @@ def cmd_secrets_unset(key: str, env: str | None = None) -> int:
 
 def _find_workspace_yaml() -> Path | None:
     """Return the path to mas-workspace.yaml, or None."""
-    from pathlib import Path as _P
-    current = _P.cwd().resolve()
-    for directory in [current, *current.parents]:
-        candidate = directory / "mas-workspace.yaml"
-        if candidate.exists():
-            return candidate
-        if (directory / ".git").exists():
-            break
+    try:
+        from mas.runtime.workspace_config import WorkspaceConfig
+
+        ws = WorkspaceConfig.load()
+        if ws.found and getattr(ws, "_path", None):
+            return ws._path / "mas-workspace.yaml"  # type: ignore[attr-defined]
+    except Exception:
+        pass
     return None
 
 

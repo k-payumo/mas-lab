@@ -140,7 +140,7 @@ class LLMMitmHandler(MitmProxy):
 
 
 def main() -> None:
-    upstream = os.getenv("LLM_MITM_UPSTREAM", "https://llm-proxy.prod.outshift.ai")
+    upstream = os.getenv("LLM_MITM_UPSTREAM", "http://localhost:4000")
     host = os.getenv("LLM_MITM_HOST", "0.0.0.0")
     port = int(os.getenv("LLM_MITM_PORT", "18000"))
     mode = os.getenv("LLM_MITM_MODE", "relay")

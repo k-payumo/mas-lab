@@ -2,8 +2,7 @@
 
 Namespace
 ---------
-    prefix mas: <https://cisco-eti.github.io/claris-ontology/mas#>
-    Source: claris-ontology/src/claris_ontology/mas-ontology.ttl
+    prefix mas: <https://cisco-eti.github.io/mas-ontology/mas#>
 
 This module implements the normalization layer between raw observability
 sources and the eval layer.  It lives in mas-lab because normalization,
@@ -160,7 +159,7 @@ class Kind:
     """Single source of truth for ObsEvent kind string literals.
 
     Each constant pair corresponds to an execution class in mas-ontology.ttl
-    (https://cisco-eti.github.io/claris-ontology/mas#).
+    (https://cisco-eti.github.io/mas-ontology/mas#).
     """
     # mas:ToolCall
     TOOL_CALL_START        = "tool_call_start"
@@ -306,7 +305,7 @@ class GraphPatch:
 class OntologyContract(BasePlugin):
     """Abstract base for ontology-aligned normalization plugins.
 
-    Namespace: https://cisco-eti.github.io/claris-ontology/mas#
+    Namespace: https://cisco-eti.github.io/mas-ontology/mas#
 
     An OntologyContract implementation:
     1. Normalizes raw observability events from a specific source format
@@ -320,7 +319,7 @@ class OntologyContract(BasePlugin):
     """
 
     #: mas-ontology namespace URI (for future RDF serialisation)
-    NAMESPACE = "https://cisco-eti.github.io/claris-ontology/mas#"
+    NAMESPACE = "https://cisco-eti.github.io/mas-ontology/mas#"
     PREFIX    = "mas"
 
     def __init__(self) -> None:

@@ -326,12 +326,10 @@ explained flavours in detail — this tutorial **does not define its own
 flavour**. It inherits the workspace-root flavour at `flavours/local.yaml`.
 
 The workspace flavour sets the LLM proxy, local emulation mode, and
-telemetry defaults. If a tutorial or example needs to override a specific
+telemetry defaults. `mode: local` runs all agents in-process (no network
+transport between them). If a tutorial or example needs to override a specific
 setting (e.g. model, embed_model), it can place a `flavours/local.yaml`
 next to its `mas.yaml` — but the trip planner works with the defaults.
-
-> **Recap:** `mode: local` + `emulation: true` runs all agents in-process.
-> See [Tutorial 1 § Flavours](../01-building-an-agent/README.md) for the full explanation.
 
 ---
 
@@ -456,7 +454,13 @@ ctl/examples/trip-planner/
 
 ---
 
-> **Slides:** see [slides.md](slides.md) for accompanying slide deck structure.
+## Going further
+
+These docs are not required to complete this tutorial:
+
+- [Flavours](../../docs/flavours.md) — deployment profiles in depth
+- [Overlays](../../docs/overlays.md) — full merge semantics
+- [Infrastructure](../../docs/infrastructure.md) — tool and model provider wiring
 
 ---
 

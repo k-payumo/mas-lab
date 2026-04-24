@@ -43,7 +43,7 @@ pipeline:
         metric_kwargs:
           model: "azure/gpt-4o"
           threshold: 0.5
-          api_base: "https://llm-proxy.prod.outshift.ai/v1"
+          api_base: "https://your-llm-proxy/v1"
           api_key_env: "OPENAI_API_KEY"
         level: "session"
         overwrite: false        # idempotent

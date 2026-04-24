@@ -3,6 +3,9 @@
 > **Package:** `mas-runtime`
 > **Time:** ~30 min hands-on
 > **Goal:** Go from an empty YAML file to a working QA agent with tools, a skill, and memory — then run it via CLI and API.
+> **Prerequisite:** complete [Tutorial 0](../00-environment-setup/) first. It
+> configures `uv sync`, shell `PATH`, infra/secrets basics, and avoids
+> `mas-runtime: command not found` on first run.
 
 ---
 
@@ -77,21 +80,21 @@ Four layers separate concerns:
 ```
 
 - **Agent** — *what* it does: model (`gpt-4o-mini`), context, tools, plugins
-- **[Flavour](../../docs/flavours.md)** — *how* it's deployed: protocol + plugins (→ infra refs). No model, no tool bindings — reusable across all agents
-- **[Infrastructure](../../docs/infrastructure.md)** — *where* services are: model provider, tool provider, OTel collector. Plugins late-bind to infra at startup
-- **[Credentials](../../docs/CREDENTIALS.md)** — personal secrets (`.env.local`), never committed
+- **Flavour** — *how* it's deployed: protocol + plugins (local in-process vs remote A2A). Infra refs come from workspace/CLI, not the flavour
+- **Infrastructure** — *where* services are: model proxy endpoint, tool providers, OTel collector
+- **Credentials** — the secret value (API key) in `.env.local`, never committed
 
-The model uses a **[canonical name](../../docs/model-registry.md)** (`gpt-4o-mini`)
-that never leaves the manifest — infrastructure translates it to the wire name
-(e.g. `azure/gpt-4o-mini`).
-All resources follow the same **[search-path resolution](../../docs/resource-resolution.md)**.
+The model name in the manifest (`gpt-4o-mini`) is a **canonical name** — it never
+changes regardless of which cloud backend is used. Infrastructure maps it to the
+wire name (`azure/gpt-4o-mini`, `vertex_ai/...`, etc.) at startup.
+Tools and skills are resolved by proximity: the runtime looks for them next to
+the manifest first, then falls back to the standard library.
 
 This tutorial ships two flavours — same agent, different postures:
 
 ```yaml
 # flavours/local.yaml — development
 spec:
-  # infra_refs: [my-team:llm-proxy]  # model name mappings + proxy URL (optional)
   protocol:
     mode: local                    # in-process — no network calls
   telemetry:
@@ -102,7 +105,6 @@ spec:
 ```yaml
 # flavours/prod.yaml — production-like
 spec:
-  # infra_refs: [my-team:llm-proxy]  # same infra, same model mappings (optional)
   agent_comm:
     protocol: a2a-slim             # A2A lightweight transport
     mode: remote
@@ -157,9 +159,9 @@ yet, so the ReAct loop short-circuited to a direct answer.
 
 ## Step 2 — Adding tools via overlay
 
-Instead of editing `agent.yaml`, we **[overlay](../../docs/overlays.md)** new
-capabilities on top.  The `--overlay` flag applies a partial manifest that
-merges into the base:
+Instead of editing `agent.yaml`, we **overlay** new capabilities on top.
+An overlay is a partial manifest that merges into the base — only the fields
+you declare are changed; everything else stays. The `--overlay` flag applies it:
 
 Validate the overlay first:
 
@@ -191,8 +193,9 @@ spec:
     - calculator
 ```
 
-Tools are referenced by **semantic name** — the implementation binding
-lives in [infrastructure](../../docs/infrastructure.md) (`infra/tool-providers.yaml`).
+Tools are referenced by **semantic name** — `web-search`, `calculator`. The
+runtime binds them to actual Python modules or MCP servers at startup; the
+agent manifest never references implementation details.
 
 The ReAct loop now has two tools. With `-v` you see the exchange:
 
@@ -233,7 +236,7 @@ mas-runtime run-agent agent.yaml -v \
 
 > **Overlays are applied left-to-right.** Each one merges into the result
 > of the previous merge. The base `agent.yaml` is never modified.
-> See [Overlays](../../docs/overlays.md) for full merge semantics.
+> Fields declared in a later overlay win over earlier ones; list fields (tools, skills) are appended.
 
 The agent now follows the formatting rules from
 `skills/answer-formatting/SKILL.md` — you'll see the structured answer
@@ -527,11 +530,11 @@ mas-runtime validate agent-final.yaml
 
 1. **Spec-first**: define *what* the agent does, not *how*
 2. **Defaults matter**: ReAct, sliding-window, model — you get a capable agent with 3 fields
-3. **[Overlays](../../docs/overlays.md) compose**: `--overlay` stacks features without duplication
-4. **Tools by name**: the agent says `web-search`; [infrastructure](../../docs/infrastructure.md) binds it to a Python module or MCP server — the agent manifest never sees implementation details
+3. **Overlays compose**: `--overlay` stacks features without duplication
+4. **Tools by name**: the agent says `web-search`; the runtime binds it to a Python module or MCP server — the agent manifest never sees implementation details
 5. **Skills are markdown**: domain knowledge injected into the system prompt
-6. **[Memory](../../docs/memory/) is a resource, not a tool**: two access paths share the same hooks
-7. **[Flavours](../../docs/flavours.md)** separate deployment from identity — `local` (in-process, file traces) vs `prod` (gRPC, MCP, OTel) with zero manifest changes
+6. **Memory is a resource, not a tool**: two access paths (proactive RAG injection + `memory_search` tool) share the same plugin
+7. **Flavours separate deployment from identity**: `local` (in-process, file traces) vs `prod` (gRPC, MCP, OTel) with zero manifest changes
 8. **CLI & HTTP**: same manifest — `-q` for scripted, `-i` for interactive, `--serve-oasf` for discovery
 
 ---
@@ -617,7 +620,16 @@ sequenceDiagram
 
 ---
 
-> **Slides:** see [slides.md](slides.md) for accompanying slide deck structure.
+## Going further
+
+These docs are not required to complete this tutorial — read them when you
+want to understand the underlying mechanics:
+
+- [Overlays](../../docs/overlays.md) — full merge semantics and conflict resolution
+- [Flavours](../../docs/flavours.md) — deployment profiles in depth
+- [Infrastructure](../../docs/infrastructure.md) — how tool and model providers are wired
+- [Memory architecture](../../docs/memory/) — provenance, tiers, and cross-session persistence
+- [Model registry](../../docs/model-registry.md) — canonical names and provider mapping
 
 ---
 

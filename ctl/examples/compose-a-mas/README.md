@@ -208,12 +208,12 @@ apiVersion: infra/v1
 kind: LLMProxy
 
 metadata:
-  name: outshift-proxy
+  name: my-proxy
   bundle_id: team:llm-proxy
 
 spec:
   proxy:
-    api_base: https://litellm.prod.outshift.ai/v1
+    api_base: https://your-llm-proxy/v1
     api_key_env: OPENAI_API_KEY      # resolved at runtime from env
 
   models:

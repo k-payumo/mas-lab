@@ -72,6 +72,16 @@ def cmd_run(args):
     
     pipeline = Pipeline.from_yaml(args.config)
     executor = PipelineExecutor(pipeline)
+
+    template_vars = {}
+    for raw in args.var or []:
+        if "=" not in raw:
+            raise SystemExit(f"Invalid --var format: {raw!r}. Expected KEY=VALUE")
+        key, value = raw.split("=", 1)
+        key = key.strip()
+        if not key:
+            raise SystemExit(f"Invalid --var key in: {raw!r}")
+        template_vars[key] = value
     
     result = asyncio.run(
         executor.run(
@@ -79,6 +89,7 @@ def cmd_run(args):
             force_rerun=args.force,
             dry_run=args.dry_run,
             parallel=args.parallel,
+            template_vars=template_vars,
         )
     )
     
@@ -210,6 +221,11 @@ def main():
     run_parser.add_argument("--only", nargs="+", help="Run only these steps")
     run_parser.add_argument(
         "--force", nargs="+", help="Force rerun these steps (ignores cache)"
+    )
+    run_parser.add_argument(
+        "--var",
+        action="append",
+        help="Template variable KEY=VALUE (repeatable), e.g. --var events_jsonl=/path/events.jsonl",
     )
     run_parser.add_argument("--dry-run", action="store_true", help="Show plan without executing")
     run_parser.add_argument("--parallel", action="store_true", help="Execute independent steps in parallel")

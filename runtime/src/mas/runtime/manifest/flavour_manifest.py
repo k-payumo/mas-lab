@@ -18,9 +18,7 @@ Format (``flavour/v1``)::
       name: local
       description: Local dev with real LLM via OpenAI-compatible proxy
 
-    # Preferred pattern — all infra coordinates come from the bundle:
     spec:
-      infra_refs: [team:base]    # resolves api_base, api_key_env, model defaults
       llm:
         provider: openai           # openai | mock  (type hint only)
         temperature: 0.7
@@ -46,11 +44,11 @@ Architecture — concern ownership::
     kind: Agent        spec.models     → WHAT model this agent should use
     infra/v1 LLMProxy  spec.proxy      → WHERE the endpoint is (api_base, api_key_env)
     infra/v1 LLMProxy  spec.models     → WHICH models are available / defaults
-    kind: Flavour      spec.infra_refs → POINTER to the infra bundle
+    workspace/CLI      infra_refs      → POINTER(S) to infra bundle(s)
     kind: Flavour      spec.llm        → HOW to call the provider (temperature, …)
 
-The flavour never declares api_base or model directly — these are resolved
-from infra_refs at load time and merged into ``manifest.llm``.
+The flavour never declares api_base directly — these values are resolved from
+workspace/CLI infra references and merged into ``manifest.llm``.
 """
 
 from __future__ import annotations
@@ -84,7 +82,7 @@ class ProviderSpec:
         spec:
           providers:
             - id: team-proxy
-              api_base: https://llm-proxy.prod.outshift.ai/v1
+              api_base: https://your-llm-proxy/v1
               api_key_env: OPENAI_API_KEY
               locality: remote
               cost_tier: paid
@@ -488,10 +486,8 @@ class FlavourManifest:
     ) -> "FlavourManifest":
         """Load a flavour manifest from a YAML file path.
 
-        If ``spec.infra_ref`` is present the referenced ``infra/v1``
-        manifest is loaded and its proxy settings are used as defaults for any
-        ``spec.llm`` field not explicitly declared in the flavour.  Model names
-        are validated against ``infra.models.allowed`` with a warning.
+        Infra manifests are resolved from explicit workspace/CLI infra
+        references and from project-local default paths.
 
         Args:
             source: Path to the flavour YAML file.
@@ -514,12 +510,8 @@ class FlavourManifest:
         manifest = cls.from_dict(data)
 
         # --- Infra resolution --------------------------------------------------
-        # Support infra_refs (list, preferred) and infra_ref (single, legacy).
-        spec_raw = data.get("spec", {})
-        infra_refs: list = spec_raw.get("infra_refs", [])
-        infra_ref_single = spec_raw.get("infra_ref")
-        if infra_ref_single and not infra_refs:
-            infra_refs = [infra_ref_single]
+        # Flavour files must not carry infra_refs. See FlavourSeparationValidator.
+        infra_refs: list = []
 
         # --- Local infra auto-discovery ------------------------------------
         # Scan standard paths relative to the flavour file for additional

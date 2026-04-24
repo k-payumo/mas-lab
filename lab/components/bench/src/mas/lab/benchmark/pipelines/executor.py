@@ -7,6 +7,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
+import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set
 from dataclasses import dataclass, field
@@ -84,6 +86,9 @@ class ExecutionContext:
                 self.progress_sink(json.dumps(data))
             except Exception:
                 pass  # never let a sink error abort the pipeline
+
+    template_vars: Dict[str, Any] = field(default_factory=dict)
+    """User-supplied template variables (e.g. events_jsonl, run_id, ...)."""
 
     def get_dependency_output(self, step_name: str) -> Dict[str, Any]:
         """Get output data from a dependency step."""
@@ -176,6 +181,7 @@ class PipelineExecutor:
         dry_run: bool = False,
         parallel: bool = False,
         progress_sink: Optional[Callable[[str], None]] = None,
+        template_vars: Optional[Dict[str, Any]] = None,
     ) -> ExecutionResult:
         """Execute pipeline.
         
@@ -202,6 +208,7 @@ class PipelineExecutor:
             cache_manager=self.cache_manager,
             dry_run=dry_run,
             progress_sink=progress_sink,
+            template_vars=dict(template_vars or {}),
         )
         
         # Determine which steps need to rerun
@@ -350,13 +357,30 @@ class PipelineExecutor:
         template_vars = {
             "output_dir": str(ctx.output_dir),
         }
+        template_vars.update(ctx.template_vars)
+
+        def _resolve_str(s: str) -> str:
+            # Replace each {name} with:
+            # 1) explicit template_vars[name]
+            # 2) env var name
+            # 3) env var NAME.upper()
+            # 4) keep original token unchanged
+            def _repl(match: re.Match[str]) -> str:
+                key = match.group(1)
+                if key in template_vars:
+                    return str(template_vars[key])
+                if key in os.environ:
+                    return os.environ[key]
+                key_upper = key.upper()
+                if key_upper in os.environ:
+                    return os.environ[key_upper]
+                return match.group(0)
+
+            return re.sub(r"\{([^{}]+)\}", _repl, s)
 
         def _resolve(value: Any) -> Any:
             if isinstance(value, str) and "{" in value:
-                try:
-                    return value.format_map(template_vars)
-                except KeyError:
-                    return value
+                return _resolve_str(value)
             if isinstance(value, dict):
                 return {k: _resolve(v) for k, v in value.items()}
             if isinstance(value, list):
