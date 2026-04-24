@@ -248,7 +248,7 @@ format with confidence indicator.
 
 Memory is a **resource**, not a tool.  The agent accesses it through
 two paths: proactive context injection (RAG) and reactive tool calls.
-See [Memory architecture](../../docs/memory/) for the full design.
+This tutorial covers the practical setup end-to-end.
 
 Like tools and skills, memory is declared by **name** — the runtime resolves
 the right plugin bundle:
@@ -398,9 +398,8 @@ Without the seed overlay, the agent defaults to stock (as seen in Run 1).
 > `memory: semantic-persistent` — stores at `~/.mas/memory/{agent_id}.sqlite`.
 > See the [memory modes table](#step-4--adding-memory-and-event-tracing) above.
 
-> For details on the two access paths (proactive RAG vs reactive tool call),
-> memory tiers, and provenance tracking, see
-> [Memory architecture](../../docs/memory/).
+> For deeper implementation details on runtime behavior and manifests,
+> see the local docs listed in the "Going further" section below.
 
 ---
 
@@ -625,11 +624,10 @@ sequenceDiagram
 These docs are not required to complete this tutorial — read them when you
 want to understand the underlying mechanics:
 
-- [Overlays](../../docs/overlays.md) — full merge semantics and conflict resolution
-- [Flavours](../../docs/flavours.md) — deployment profiles in depth
-- [Infrastructure](../../docs/infrastructure.md) — how tool and model providers are wired
-- [Memory architecture](../../docs/memory/) — provenance, tiers, and cross-session persistence
-- [Model registry](../../docs/model-registry.md) — canonical names and provider mapping
+- [Terminology](../../terminology.md) — canonical runtime and manifest terms used in this tutorial
+- [User guide](../../user-guide.md) — runtime usage patterns and CLI workflows
+- [Runtime architecture](../../runtime-architecture.md) — plugin and runtime composition model
+- [Developer guide](../../developer-guide.md) — extension points and implementation notes
 
 ---
 

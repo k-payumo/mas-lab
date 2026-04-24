@@ -458,9 +458,9 @@ ctl/examples/trip-planner/
 
 These docs are not required to complete this tutorial:
 
-- [Flavours](../../docs/flavours.md) — deployment profiles in depth
-- [Overlays](../../docs/overlays.md) — full merge semantics
-- [Infrastructure](../../docs/infrastructure.md) — tool and model provider wiring
+- [User guide](../../user-guide.md) — CLI workflows and local run patterns
+- [Runtime architecture](../../runtime-architecture.md) — how MAS nodes and runtime plugins interact
+- [Developer guide](../../developer-guide.md) — extension points for tools, skills, and plugins
 
 ---
 

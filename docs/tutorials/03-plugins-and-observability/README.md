@@ -777,4 +777,8 @@ docs/tutorials/03-plugins-and-observability/
 
 ## Next
 
-→ [Tutorial 4: MITM Fault Injection](../04-lab-and-mitm/) — inject cognitive faults via MITM overlays, run the biased-QA experiment, and inspect the traces.
+Use this tutorial as your base to create additional experiments in-place:
+
+- duplicate an existing `experiment*.yaml`
+- point it to a new dataset or topology overlay
+- run `mas-lab benchmark run ...` and compare outputs under `output/`

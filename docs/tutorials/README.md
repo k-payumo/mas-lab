@@ -28,5 +28,5 @@ export PATH="$PWD/.venv/bin:$PATH"
 
 After Tutorial 3:
 
-- **IoC Experiments** — the full C1–C7 cognitive fault battery on an SRE-triage MAS
-- **Custom evaluation** — building domain-specific metrics and LLM-as-judge scorers
+- **Custom evaluation** — extend the Tutorial 3 pipeline with your own metrics and reports
+- **New benchmark scenarios** — add datasets and overlays to compare routing and topology choices
