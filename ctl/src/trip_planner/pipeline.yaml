@@ -14,7 +14,8 @@
 pipeline:
   name: "trip-planner-postprocessing"
   version: "v1"
-  description: "Extract trajectories and annotate with LLM-judge metrics after a benchmark run."
+  description: "Extract trajectories and annotate with LLM-judge metrics after a
+    benchmark run."
 
   output:
     base_dir: ~/mas-data/trip-planner/benchmark
@@ -27,9 +28,9 @@ pipeline:
     - name: extract
       type: extract_trajectories
       config:
-        runs_dir: runs          # subdir under output_dir containing per-run folders
+        runs_dir: runs # subdir under output_dir containing per-run folders
         csv_file: "mas_benchmark_*.csv"
-        overwrite: true         # always re-extract; events.jsonl is fresh each run
+        overwrite: true # always re-extract; events.jsonl is fresh each run
 
     # ------------------------------------------------------------------
     # Step 2: Annotate with answer relevancy (session level)
@@ -37,7 +38,7 @@ pipeline:
     # ------------------------------------------------------------------
     - name: annotate
       type: annotate_metrics
-      depends_on: [extract]
+      depends_on: [ extract ]
       config:
         metric_class: "mas.lab.dataset.evaluator.AnswerRelevancyMetric"
         metric_kwargs:
@@ -46,4 +47,4 @@ pipeline:
           api_base: "https://your-llm-proxy/v1"
           api_key_env: "OPENAI_API_KEY"
         level: "session"
-        overwrite: false        # idempotent
+        overwrite: false # idempotent

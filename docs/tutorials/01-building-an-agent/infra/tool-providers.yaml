@@ -4,11 +4,10 @@ kind: ToolProvider
 metadata:
   name: tutorial-tools
   description: >
-    Local Python implementations for Tutorial 1 tools.
-    Each entry maps a semantic tool name (used in agent.yaml) to the
-    Python module that implements it.
-    In production, replace kind: python with kind: mcp and point to
-    a remote MCP server — the agent manifest stays the same.
+    Local Python implementations for Tutorial 1 tools. Each entry maps a
+    semantic tool name (used in agent.yaml) to the Python module that implements
+    it. In production, replace kind: python with kind: mcp and point to a remote
+    MCP server — the agent manifest stays the same.
 
 spec:
   tools:

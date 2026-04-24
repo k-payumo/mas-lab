@@ -3,16 +3,16 @@ kind: Tool
 
 metadata:
   name: web-search
-  description: "Web search — retrieves current information from the web with automatic caching."
+  description: "Web search — retrieves current information from the web with
+    automatic caching."
   version: "0.1.0"
-  tags: [search, web, retrieval]
+  tags: [ search, web, retrieval ]
 
 spec:
   description: >
-    Search the web for current information.
-    Call this tool when the user asks about recent events, facts, statistics,
-    or any information that requires up-to-date sources.
-    Returns summarized results from multiple web sources.
+    Search the web for current information. Call this tool when the user asks
+    about recent events, facts, statistics, or any information that requires
+    up-to-date sources. Returns summarized results from multiple web sources.
 
   parameters:
     - name: query

@@ -5,12 +5,13 @@ metadata:
   name: get-schedule
   description: "Look up train/air schedules between cities in the Arborian Network."
   version: "0.1.0"
-  tags: [trip-planner, dataset, arborian]
+  tags: [ trip-planner, dataset, arborian ]
 
 spec:
   description: >
     Look up train or air schedules between two cities in the Arborian Network.
-    Returns available routes with travel time, frequency, fares and sample departures.
+    Returns available routes with travel time, frequency, fares and sample
+    departures.
 
   parameters:
     - name: origin
@@ -25,7 +26,7 @@ spec:
       type: string
       description: "Transport mode filter (default: any)"
       required: false
-      enum: [train, airplane, any]
+      enum: [ train, airplane, any ]
 
   returns:
     type: object

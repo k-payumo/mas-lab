@@ -5,12 +5,12 @@ metadata:
   name: get-attractions
   description: "Look up city attractions, highlights, and costs in the Arborian Network."
   version: "0.1.0"
-  tags: [trip-planner, dataset, arborian]
+  tags: [ trip-planner, dataset, arborian ]
 
 spec:
   description: >
-    Return the highlights, attractions, opening hours and typical daily cost
-    for a city in the Arborian Network.
+    Return the highlights, attractions, opening hours and typical daily cost for
+    a city in the Arborian Network.
 
   parameters:
     - name: city

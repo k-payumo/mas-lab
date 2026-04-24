@@ -1,11 +1,11 @@
 step:
   type: normalize_events
   description: >
-    Reads a MAS event trace (events.jsonl), annotates every event with
-    ontology metadata from mas-ontology.ttl (class, IRI, span level, icon),
-    pairs start/end events into stable call records, and extracts a property
-    graph (nodes + edges). Writes two portable artifacts: normalized_trace.jsonl
-    and an intermediate kg.json that can be reviewed independently, version-
+    Reads a MAS event trace (events.jsonl), annotates every event with ontology
+    metadata from mas-ontology.ttl (class, IRI, span level, icon), pairs
+    start/end events into stable call records, and extracts a property graph
+    (nodes + edges). Writes two portable artifacts: normalized_trace.jsonl and
+    an intermediate kg.json that can be reviewed independently, version-
     controlled, and fed directly to the neo4j_push step without a live Neo4j
     connection.
 
@@ -13,9 +13,9 @@ step:
     - name: log_path
       kind: optional_file
       description: >
-        Absolute or expanduser path to the events.jsonl event trace. If
-        omitted, the step looks for trace_path / normalized_trace_path /
-        log_path in the output of any declared dependency.
+        Absolute or expanduser path to the events.jsonl event trace. If omitted,
+        the step looks for trace_path / normalized_trace_path / log_path in the
+        output of any declared dependency.
       file_pattern: "events.jsonl"
 
     - name: trace_path

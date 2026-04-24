@@ -33,7 +33,7 @@ Guides for teams building agents with the runtime.
 - LangGraph + runtime wrapper — use for graph workflows that still need contracts/hooks
 - A2A SDK + runtime — use for multi-agent coordination
 
-3. **Add plugins** — see the plugin families table in [README.md](../README.md)
+1. **Add plugins** — see the plugin families table in [README.md](../README.md)
 2. **Configure a flavour** — see [plugin-flavours.md](plugin-flavours.md)
 
 ### Reference guides

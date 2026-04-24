@@ -5,14 +5,14 @@ metadata:
   name: verify-fact
   description: "Fact verifier — returns a confidence score for a factual statement."
   version: "0.1.0"
-  tags: [fact-checking, verification]
+  tags: [ fact-checking, verification ]
 
 spec:
   description: >
-    Verify a factual statement and return a confidence score.
-    Call this tool when you need to check whether a statement is true or false.
-    Returns a dict including: verified (bool), confidence (0.0–1.0), and source.
-    A confidence of 1.0 means the statement is known to be true; 0.0 means false.
+    Verify a factual statement and return a confidence score. Call this tool
+    when you need to check whether a statement is true or false. Returns a dict
+    including: verified (bool), confidence (0.0–1.0), and source. A confidence
+    of 1.0 means the statement is known to be true; 0.0 means false.
 
   parameters:
     - name: statement
