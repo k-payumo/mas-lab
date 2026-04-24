@@ -49,7 +49,7 @@ _DEFAULT_METRICS = [
 class EvalBatchStep(PipelineStep):
     """Compute quality metrics for every run in a directory tree.
 
-    Input: ``kg.json`` knowledge graphs (output of normalize_manifold).
+    Input: ``kg.json`` knowledge graphs (output of normalize_events).
     Output: ``metrics.json`` artefacts placed next to ``run_info.json``.
     """
 

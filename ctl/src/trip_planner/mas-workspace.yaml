@@ -1,0 +1,28 @@
+# mas-workspace.yaml — CLI defaults for the trip-planner project.
+#
+# Committed to the repository (no secrets here).
+# mas-ctl and mas-lab discover this file automatically when run
+# from this directory or any subdirectory.
+#
+# Secrets (API keys) live in .env (gitignored) only.
+# Infrastructure endpoints live in flavours/local.yaml.
+
+# ---------------------------------------------------------------------------
+# mas-ctl
+# ---------------------------------------------------------------------------
+mas_ctl:
+  manifest: mas.yaml # MAS entry manifest (relative to this file)
+  flavour: local # flavours/local.yaml
+  env: .env # secrets file path (gitignored)
+
+# ---------------------------------------------------------------------------
+# mas-lab
+# ---------------------------------------------------------------------------
+mas_lab:
+  manifest: mas.yaml # same manifest for check-run
+  flavour: local # same flavour resolution as mas-ctl
+  benchmark_flavour: local-benchmark # default flavour for ``mas-lab benchmark run``
+  scenario: baseline # default scenario for check-run and demo
+  use_case: trip-planner # default use-case for ``mas-lab demo``
+  demo_port: 8089 # UI server port (avoid clash with sre-triage:8088)
+  report: results.json # default check-run report output

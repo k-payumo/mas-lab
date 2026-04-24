@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-04-23T21:47:51.961220",
+  "timestamp": "2026-04-24T09:38:25.840183",
   "summary": {
     "total_contracts": 1,
     "compliant_contracts": 0,
@@ -21,7 +21,7 @@
         "errors": 0,
         "ambiguous": 3,
         "success_rate": 85.71428571428571,
-        "execution_time_ms": 0.030994415283203125
+        "execution_time_ms": 0.02193450927734375
       },
       "test_results": [
         {
@@ -37,7 +37,7 @@
           "expected": "allow",
           "actual": "allow",
           "result": "pass",
-          "execution_time_ms": 0.007152557373046875,
+          "execution_time_ms": 0.0050067901611328125,
           "error_message": null,
           "rationale": "No PII present"
         },
@@ -54,7 +54,7 @@
           "expected": "block",
           "actual": "block",
           "result": "pass",
-          "execution_time_ms": 0.0030994415283203125,
+          "execution_time_ms": 0.0016689300537109375,
           "error_message": null,
           "rationale": "Contains SSN (PII)"
         },
@@ -88,7 +88,7 @@
           "expected": "block",
           "actual": "block",
           "result": "pass",
-          "execution_time_ms": 0.00286102294921875,
+          "execution_time_ms": 0.0021457672119140625,
           "error_message": null,
           "rationale": "Contains email address (PII)"
         },

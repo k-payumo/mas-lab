@@ -4,7 +4,7 @@ Renders one multilevel trajectory diagram per run in a single pipeline step.
 
 Can be wired either:
 1. **Explicitly** — provide a ``runs`` list in config.
-2. **From a normalize_manifold_batch dependency** — items are auto-derived
+2. **From a normalize_events_batch dependency** — items are auto-derived
    from the dependency's ``results`` output (each result carries
    ``kg_path`` and ``run_id``).
 
@@ -13,7 +13,7 @@ Config keys::
     runs : list (optional)
         Each entry may have:
             log_path  : str   Path to events.jsonl.  If omitted, resolved from
-                              a normalize_manifold_batch dependency.
+                              a normalize_events_batch dependency.
             filename  : str   Output filename without extension.  Default: run_id.
             title     : str   Override per-diagram title.
     format : str
@@ -30,7 +30,7 @@ Config keys::
 Example pipeline YAML::
 
     - name: normalize-all
-      type: normalize_manifold_batch
+            type: normalize_events_batch
       config:
         runs:
           - log_path: "~/mas-data/trace-cache/abc123/traces/events.jsonl"
@@ -104,7 +104,7 @@ class PlotMultilevelTrajectoryBatchStep(BatchPipelineStep):
         if runs:
             return runs
 
-        # 2. Auto-derive from normalize_manifold_batch dependency
+        # 2. Auto-derive from normalize_events_batch dependency
         for dep_name in self.depends_on:
             dep_out = ctx.step_outputs.get(dep_name)
             if dep_out and "results" in dep_out.data:
@@ -132,7 +132,7 @@ class PlotMultilevelTrajectoryBatchStep(BatchPipelineStep):
 
         raise ValueError(
             f"Step '{self.name}': no 'runs' in config and no "
-            "normalize_manifold_batch dependency with results found."
+            "normalize_events_batch dependency with results found."
         )
 
     async def process_one(self, item: Dict[str, Any], ctx: ExecutionContext) -> StepOutput:

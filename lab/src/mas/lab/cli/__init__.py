@@ -15,7 +15,7 @@ import click
 from dotenv import find_dotenv, load_dotenv
 
 from mas.lab.cli.commands import serve, check, benchmark, eval_ioc, eval_output, export, plot, telemetry, run, config as _config_mod, validate as _validate_mod, pipe as _pipe_mod, mcp as _mcp_mod
-from mas.lab.cli.extensions import register_extension_commands
+from mas.lab.cli.extensions import register_extension_components
 
 
 
@@ -96,7 +96,7 @@ app.add_command(_pipe_mod.pipe_group,        name="pipe")
 app.add_command(_mcp_mod.mcp_group,          name="mcp")
 
 # Register optional command groups from installed extension packages.
-register_extension_commands(app)
+register_extension_components(app)
 
 
 def main() -> None:

@@ -10,7 +10,7 @@ Cypher patterns.
 
 ## Universal `id` field
 
-Every node produced by `normalize_manifold` carries a universal **`id`** field — a
+Every node produced by `normalize_events` carries a universal **`id`** field — a
 single, stable, unique identifier regardless of node type. This is the equivalent of
 ArangoDB's `_key`: one field name, one index, no per-type key resolution logic.
 
@@ -170,9 +170,9 @@ documentation artefact rather than a hard runtime dependency.
 
 ---
 
-## `normalize_manifold` internals
+## `normalize_events` internals
 
-Key internal functions (in `steps/normalize_manifold.py`):
+Key internal functions (in `steps/normalize_manifold.py`, legacy filename for the canonical `normalize_events` step):
 
 | Function | Responsibility |
 |----------|---------------|

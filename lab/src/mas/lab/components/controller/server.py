@@ -42,7 +42,7 @@ class _ManifoldObservabilityPipeline:
     """Canonical UI observability pipeline backed by traces/events.jsonl.
 
     Source of truth:
-    1. append-only manifold JSONL trace
+    1. append-only event JSONL trace
     2. normalized in-memory event list
     3. in-memory KG updated from GraphPatch ops
     """
@@ -54,7 +54,7 @@ class _ManifoldObservabilityPipeline:
         self._offset: int = 0
         self._events: List[Dict[str, Any]] = []
         try:
-            from mas.lab.evaluation.manifold import JsonlNormalizer
+            from mas.lab.evaluation.events import JsonlNormalizer
             self._normalizer = JsonlNormalizer()
         except Exception:
             self._normalizer = None

@@ -1,7 +1,7 @@
 # 02 — Pipeline Basics: Normalize Traces
 
 Turn raw `events.jsonl` traces into ontology-annotated, analysis-ready
-artefacts using the `normalize_manifold` pipeline step.
+artefacts using the `normalize_events` pipeline step.
 
 > **Prerequisites:**
 >
@@ -13,7 +13,7 @@ artefacts using the `normalize_manifold` pipeline step.
 ## What you will learn
 
 - The `pipeline.yaml` DAG format
-- `normalize_manifold` step: inputs, outputs, validation
+- `normalize_events` step: inputs, outputs, validation
 - Running a pipeline with `mas-lab benchmark pipeline run`
 - What `kg.json` contains
 - Chaining downstream steps
@@ -26,7 +26,7 @@ artefacts using the `normalize_manifold` pipeline step.
 events.jsonl          (raw output from benchmark run)
       │
       ▼
-normalize_manifold    (ontology annotation + validation)
+normalize_events      (ontology annotation + validation)
       │
       ├── kg.json                  (knowledge-graph nodes + edges)
       └── validation_report.json   (11-check validation results)
@@ -52,7 +52,7 @@ spec:
 
   steps:
     - name: normalize-run001
-      type: normalize_manifold
+      type: normalize_events
       config:
         log_path: "~/mas-data/my-experiment/runs/baseline__item001__r1/traces/events.jsonl"
         run_id: "baseline__item001__r1"
@@ -102,13 +102,13 @@ If checks fail, the validation report lists the individual error messages.
 
 ## 5. Add a downstream step
 
-Once `normalize_manifold` has run, you can chain analysis steps.  They
+Once `normalize_events` has run, you can chain analysis steps.  They
 receive the outputs via the `depends_on` mechanism:
 
 ```yaml
 steps:
   - name: normalize-run001
-    type: normalize_manifold
+    type: normalize_events
     config:
       log_path: "..."
       run_id: "baseline__item001__r1"
@@ -137,5 +137,5 @@ examples in `lab/examples/`.
 
 ## Reference
 
-- [pipeline-steps.md § normalize_manifold](../pipeline-steps.md#normalize_manifold)
+- [pipeline-steps.md § normalize_events](../pipeline-steps.md#normalize_events)
 - [pipeline.md](../pipeline.md) — full pipeline overview

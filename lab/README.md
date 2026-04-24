@@ -81,7 +81,7 @@ See **[docs/tutorials/README.md](docs/tutorials/README.md)** for the full learni
 | # | Tutorial | Key concept |
 | - | -------- | ----------- |
 | 01 | [First benchmark run](docs/tutorials/01-first-benchmark.md) | `mas-lab benchmark run` · trace format |
-| 02 | [Pipeline basics: normalize](docs/tutorials/02-pipeline-normalize.md) | `normalize_manifold` · pipeline DAG |
+| 02 | [Pipeline basics: normalize](docs/tutorials/02-pipeline-normalize.md) | `normalize_events` · pipeline DAG |
 
 ---
 

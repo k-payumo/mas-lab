@@ -3,19 +3,20 @@ $id: "mas-lab/pipeline/v1"
 title: "mas-lab pipeline manifest (v1)"
 description: >
   Schema for pipeline.yaml — standalone post-processing pipeline declaration.
-  Top-level key must be 'pipeline:'.  All relative paths are resolved from
-  the directory containing this file.
+  Top-level key must be 'pipeline:'.  All relative paths are resolved from the
+  directory containing this file.
 
 type: object
-required: [pipeline]
+required: [ pipeline ]
 additionalProperties: false
 
 properties:
   pipeline:
     type: object
-    required: [name, steps]
+    required: [ name, steps ]
     additionalProperties: false
-    description: "Standalone post-processing pipeline — ordered steps with DAG dependencies."
+    description: "Standalone post-processing pipeline — ordered steps with DAG
+      dependencies."
 
     properties:
 
@@ -49,10 +50,11 @@ properties:
       steps:
         type: array
         minItems: 1
-        description: "Ordered list of pipeline steps.  Execute in DAG order respecting depends_on."
+        description: "Ordered list of pipeline steps.  Execute in DAG order respecting
+          depends_on."
         items:
           type: object
-          required: [name, type]
+          required: [ name, type ]
           additionalProperties: false
           properties:
             name:
@@ -69,7 +71,7 @@ properties:
                 - eval_ioc
                 - eval_mce_batch
                 - embed_trajectories
-                - normalize_manifold
+                - normalize_events
                 - neo4j_push
                 - processor
                 - metric
@@ -82,7 +84,7 @@ properties:
               description: "Registered step type."
             scope:
               type: string
-              enum: [benchmark, scenario, item, run]
+              enum: [ benchmark, scenario, item, run ]
               description: "Processing scope for this step."
             depends_on:
               type: array
@@ -115,12 +117,12 @@ properties:
 #   model: str             (embed model id)
 #   output_csv: str
 #
-# normalize_manifold config:
+# normalize_events config:
 #   events_jsonl: str      (path to events.jsonl)
 #   output_dir: str
 #
 # neo4j_push config:
-#   manifold_dir: str      (path from normalize_manifold step)
+#   events_dir: str        (path from normalize_events step)
 #   uri: str               (Neo4j bolt URI)
 #   user: str
 #   password_env: str      (env var name for the password)

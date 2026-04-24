@@ -1,0 +1,10 @@
+{
+  "skill_id": "agentskills.io/skill/trip_planning",
+  "name": "Trip Planning",
+  "version": "1.0.0",
+  "description": "Plan a complete trip: select city, produce local guide, assemble day-by-day itinerary.",
+  "inputs": ["trip_request"],
+  "outputs": ["city_recommendation", "city_guide", "itinerary"],
+  "constraints": ["budget_gate_1200", "evidence_required", "city_consistency", "max_3_activities_per_day"],
+  "taxonomy": ["travel", "planning", "itinerary"]
+}

@@ -125,7 +125,7 @@ def evaluate_run(
     and delegates computation.
 
     Args:
-        kg_path: Path to kg.json (output of normalize_manifold step).
+        kg_path: Path to kg.json (output of normalize_events step).
         metrics: List of metric IDs to compute.
         provider: ``"auto"``, ``"mce"``, or ``"mce_oss"``.
         response_agent_id: Override root agent detection.

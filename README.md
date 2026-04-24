@@ -8,6 +8,12 @@
 MAS Lab provides a modular set of packages for building, orchestrating, and
 evaluating multi-agent systems powered by LLMs.
 
+## Start Here
+
+- OSS users (base features): `docs/user-guide.md`
+- OSS developers (runtime/ctl/lab internals): `docs/developer-guide.md`
+- Library-level docs map: `docs/libraries.md`
+
 ## Quick Start
 
 ```bash
@@ -16,12 +22,12 @@ export PIP_INDEX_URL="${INTERNAL_PYPI_URL}"
 export PIP_EXTRA_INDEX_URL="${INTERNAL_PYPI_FALLBACK_URL}"
 
 # Install the full toolkit (runtime + orchestrator + benchmark lab)
-pip install mas-lab
+uv pip install mas-lab
 
 # Or install individual packages
-pip install mas-runtime         # Agent runtime only
-pip install mas-ctl             # MAS orchestrator
-pip install mas-lab-bench       # Benchmark & pipeline engine
+uv pip install mas-runtime         # Agent runtime only
+uv pip install mas-ctl             # MAS orchestrator
+uv pip install mas-lab-bench       # Benchmark & pipeline engine
 ```
 
 > **Development installs** use [uv](https://docs.astral.sh/uv/) — see
@@ -30,7 +36,7 @@ pip install mas-lab-bench       # Benchmark & pipeline engine
 ## Packages
 
 | Package | Distribution | Description |
-|---------|--------------|-------------|
+| --------- | -------------- | ------------- |
 | `mas-lab` | Internal index | Meta-package — installs everything |
 | `mas-runtime` | Internal index | Agent runtime: contracts, plugins, design patterns, hook plane |
 | `mas-ctl` | Internal index | MAS orchestration: workflow controller, topology, policies |
@@ -38,9 +44,24 @@ pip install mas-lab-bench       # Benchmark & pipeline engine
 | `mas-lab-core` | Internal index | Core contracts, telemetry, schemas |
 | `mas-lab-bench` | Internal index | Benchmark engine, pipelines, plots |
 
+## Package Naming
+
+- Reusable shared libraries live under the `mas.*` namespace.
+- Reusable library assets live under `mas.library.*`.
+- Sample apps are packaged as top-level Python packages outside the `mas` namespace.
+
+Examples:
+
+- shared library: `mas.library.standard`
+- sample app: `trip_planner`
+- sample app: `user_emulation_mas_statemachine`
+
+This keeps sample apps shaped like user-owned applications while preserving a
+clean namespace for reusable framework libraries.
+
 ## Architecture
 
-```
+```text
 ┌─────────────────────────────────────────────┐
 │                  mas-lab                     │  Meta-package
 ├─────────────┬────────────┬──────────────────┤
@@ -121,7 +142,7 @@ uv run pytest tests/tutorials/ -v   # Tutorial integration tests (93 tests)
 
 ### Project structure
 
-```
+```text
 mas-lab/
 ├── runtime/              # mas-runtime — agent contracts, plugins, hooks
 ├── ctl/                  # mas-ctl — MAS orchestration, workflows

@@ -10,9 +10,19 @@ as a downstream MCP tool, then rates the response quality.
 
 ---
 
+## Canonical Identifiers
+
+- Packaged URI: `pkg://user_emulation_mas_statemachine/mas.yaml`
+- Source checkout manifest: `ctl/examples/user-emulation-mas-statemachine/mas.yaml`
+
+Use the packaged URI in labs and shared documentation. Use the source checkout
+path when you are running directly from this repository tree.
+
+---
+
 ## Architecture
 
-```
+```text
 consumer (StatefulReact FSM)
     │
     │  QUERY state → generate travel question → call trip_planner tool
@@ -40,7 +50,7 @@ part of `agent-runtime`'s registry.
 
 ## Files
 
-```
+```text
 user-emulation-mas-statemachine/
 ├── mas.yaml                              # MAS manifest (App kind)
 ├── agents/
@@ -83,7 +93,7 @@ mas-ctl run-mas mas-ctl/examples/user-emulation-mas-statemachine/mas.yaml \
 `agent-runtime` resolves `plugin_path` relative to the `agent.yaml` that declares it.
 The plugin file must expose a class that implements the `DesignPatternPlugin` protocol.
 
-```
+```text
 agent.yaml
   └── design_pattern.plugin_path: ../../artifacts/plugins/dp_stateful_react.py
            └── class StatefulReactPlugin(DesignPatternPlugin):

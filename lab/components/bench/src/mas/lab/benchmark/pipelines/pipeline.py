@@ -112,10 +112,10 @@ class PipelineStep(ABC):
 
         # Graph steps are optional — requires mas-lab-graph (rdflib, neo4j)
         try:
-            from mas.lab.graph.steps import NormalizeManifoldStep, NormalizeManifoldBatchStep, Neo4jPushStep, ValidateKGStep, Neo4jAnnotateMetricsStep, NormalizeOtelStep, NormalizeObserveStep, CompareKGStep
+            from mas.lab.graph.steps import NormalizeEventsStep, NormalizeEventsBatchStep, Neo4jPushStep, ValidateKGStep, Neo4jAnnotateMetricsStep, NormalizeOtelStep, NormalizeObserveStep, CompareKGStep
             _graph_steps: dict = {
-                "normalize_manifold":        NormalizeManifoldStep,
-                "normalize_manifold_batch":  NormalizeManifoldBatchStep,
+                "normalize_events":          NormalizeEventsStep,
+                "normalize_events_batch":    NormalizeEventsBatchStep,
                 "normalize_otel":            NormalizeOtelStep,
                 "normalize_observe":         NormalizeObserveStep,
                 "neo4j_push":                Neo4jPushStep,
@@ -268,7 +268,7 @@ class BatchPipelineStep(PipelineStep, ABC):
     .. code-block:: yaml
 
         - name: normalize-all
-          type: normalize_manifold_batch
+          type: normalize_events_batch
           config:
             concurrency: 4
             items:

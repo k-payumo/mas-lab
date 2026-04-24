@@ -51,7 +51,7 @@ class KGStore(Protocol):
 
     def apply_patch(
         self,
-        patch: Any,  # GraphPatch from manifold.py
+        patch: Any,  # GraphPatch from events.py
         ts: Optional[float] = None,
     ) -> None:
         """Absorb one GraphPatch (AddNode | SetAttr | AddEdge ops).
@@ -101,7 +101,7 @@ class KGStore(Protocol):
 
 def _op_to_dict(op: Any) -> Dict[str, Any]:
     """Serialize a single PatchOp to a plain dict (JSON-safe)."""
-    from mas.lab.evaluation.manifold import AddNode, SetAttr, AddEdge
+    from mas.lab.evaluation.events import AddNode, SetAttr, AddEdge
     if isinstance(op, AddNode):
         return {"op": "AddNode", "node_id": op.node_id, "node_type": op.node_type, "attrs": op.attrs}
     if isinstance(op, SetAttr):
@@ -194,7 +194,7 @@ class InMemoryKGStore:
 
     def _apply_single_op(self, op: Any) -> None:
         """Apply one PatchOp in-place (caller must hold _lock)."""
-        from mas.lab.evaluation.manifold import AddNode, SetAttr, AddEdge
+        from mas.lab.evaluation.events import AddNode, SetAttr, AddEdge
         if isinstance(op, AddNode):
             if op.node_id not in self._nodes:
                 self._nodes[op.node_id] = {"node_type": op.node_type, **op.attrs}

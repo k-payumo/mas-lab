@@ -1,13 +1,13 @@
 step:
   type: neo4j_push
   description: >
-    Pushes a MAS property graph (nodes + edges) to a Neo4j database using
-    MERGE semantics — safe to re-run against the same run_id (idempotent).
+    Pushes a MAS property graph (nodes + edges) to a Neo4j database using MERGE
+    semantics — safe to re-run against the same run_id (idempotent).
 
     Artifact resolution order (first source wins):
       1. config.kg_path          — explicit path to a kg.json file on disk
-      2. dependency kg_path      — kg_path written by normalize_manifold step
-      3. dependency nodes/edges  — in-memory graph from normalize_manifold step
+      2. dependency kg_path      — kg_path written by normalize_events step
+      3. dependency nodes/edges  — in-memory graph from normalize_events step
       4. inline normalization    — config.log_path → full normalize pipeline
 
     Connection settings fall back to environment variables so the step works
@@ -19,26 +19,26 @@ step:
       kind: optional_file
       file_pattern: "kg.json"
       description: >
-        Path to a kg.json produced by normalize_manifold.  When provided,
+        Path to a kg.json produced by normalize_events.  When provided,
         nodes/edges are read from this file — no live dependency required.
         Enables manual orchestration: normalize once, push multiple times.
 
     - name: nodes
       kind: optional_data
       from_dependency: true
-      description: In-memory list of graph nodes from a normalize_manifold step.
+      description: In-memory list of graph nodes from a normalize_events step.
 
     - name: edges
       kind: optional_data
       from_dependency: true
-      description: In-memory list of graph edges from a normalize_manifold step.
+      description: In-memory list of graph edges from a normalize_events step.
 
     - name: log_path
       kind: optional_file
       file_pattern: "events.jsonl"
       description: >
         Fallback raw trace.  Used only when no kg_path and no dependency
-        provides nodes/edges; triggers an inline normalize_manifold run.
+        provides nodes/edges; triggers an inline normalize_events run.
 
   outputs:
     - name: nodes_pushed

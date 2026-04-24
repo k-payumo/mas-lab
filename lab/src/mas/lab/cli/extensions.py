@@ -1,44 +1,51 @@
-"""Dynamic CLI extension loader for optional ``mas-lab`` command groups.
+"""Dynamic CLI extension loader for optional ``mas-lab`` components.
 
-Core ``mas-lab`` keeps OSS commands only. Enterprise / optional commands are
+Core ``mas-lab`` keeps OSS commands only. Enterprise / optional features are
 provided by installable packages through entry points.
 
 Entry point contract:
 
-- Group: ``mas.lab.cli.commands``
-- Value: a Click command object (or a zero-arg callable returning one)
+- Group: ``mas.lab.cli.components``
+- Value: a component class (or instance) implementing ``register(app)``
 """
 from __future__ import annotations
 
 import logging
 from importlib.metadata import entry_points
-from typing import Any
+from typing import Any, Protocol
 
 import click
 
 logger = logging.getLogger(__name__)
 
-_EP_GROUP = "mas.lab.cli.commands"
+_EP_GROUP = "mas.lab.cli.components"
 
 
-def _resolve_command(obj: Any) -> click.Command | None:
-    """Resolve an entry-point target into a Click command."""
-    if isinstance(obj, click.Command):
-        return obj
-    if callable(obj):
+class CliComponent(Protocol):
+    """Contract for optional CLI components discovered via entry points."""
+
+    def register(self, app: click.Group) -> str | None:
+        """Register commands on the target app and return a command name."""
+
+
+def _resolve_component(obj: Any) -> CliComponent | None:
+    """Resolve an entry-point target into a CLI component instance."""
+    if isinstance(obj, type):
         try:
             candidate = obj()
         except TypeError:
             return None
-        if isinstance(candidate, click.Command):
+        if hasattr(candidate, "register") and callable(candidate.register):
             return candidate
+    if hasattr(obj, "register") and callable(obj.register):
+        return obj
     return None
 
 
-def register_extension_commands(app: click.Group) -> list[str]:
-    """Load and register optional command groups from entry points.
+def register_extension_components(app: click.Group) -> list[str]:
+    """Load and register optional CLI components from entry points.
 
-    Returns the list of command names registered successfully.
+    Returns the list of command names registered successfully by components.
     """
     registered: list[str] = []
 
@@ -52,22 +59,16 @@ def register_extension_commands(app: click.Group) -> list[str]:
     for ep in selected:
         try:
             target = ep.load()
-            cmd = _resolve_command(target)
-            if cmd is None:
+            component = _resolve_component(target)
+            if component is None:
                 logger.warning(
-                    "Skipping CLI extension '%s': target is not a Click command",
+                    "Skipping CLI extension '%s': target is not a CLI component",
                     ep.name,
                 )
                 continue
-            if cmd.name in app.commands:
-                logger.warning(
-                    "Skipping CLI extension '%s': command '%s' already registered",
-                    ep.name,
-                    cmd.name,
-                )
-                continue
-            app.add_command(cmd)
-            registered.append(cmd.name)
+            command_name = component.register(app)
+            if command_name:
+                registered.append(command_name)
         except Exception as exc:  # pragma: no cover - defensive
             logger.warning("Failed to load CLI extension '%s': %s", ep.name, exc)
 

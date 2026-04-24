@@ -1,0 +1,22 @@
+apiVersion: mas/v1
+kind: Patch
+
+metadata:
+  name: full
+  description: >
+    Full capabilities — toutes les capabilities ON.
+
+    Conditions optimales : mémoire partagée, alignement ontologique,
+    skill routing actif. Référence "idéale" opposée au baseline.
+
+spec:
+  target:
+    kind: MAS
+  patch:
+    capabilities:
+      memory: true
+      ontology_alignment: true
+      skills: true
+      mcp_tools: false
+    telemetry:
+      path: logs/trip_planner_full_events.jsonl

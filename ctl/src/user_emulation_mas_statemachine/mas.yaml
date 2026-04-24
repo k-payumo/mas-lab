@@ -1,0 +1,44 @@
+apiVersion: mas/v1
+kind: App
+
+metadata:
+  name: noa-statemachine
+  display_name: "NOA Statemachine Consumer"
+  description: >
+    Advanced MAS example demonstrating how to integrate a user-developed
+    external design pattern plugin into agent-runtime.
+
+    A single consumer agent uses the StatefulReact plugin — an FSM-based ReAct
+    extension — to alternate between two states: QUERY (generate a travel
+    question and call the trip-planner) and EVAL (rate the response quality).
+    The plugin lives in artifacts/plugins/ and is loaded at runtime by
+    agent-runtime via design_pattern.plugin_path.
+
+    ⚠️  The StatefulReact plugin is NOT production-tested. This example is
+    intentionally labelled "advanced" to illustrate external plugin mechanics.
+
+  version: "0.1.0"
+  default_flavour: local
+  tags:
+    - advanced
+    - external-plugin
+    - stateful-react
+
+spec:
+  capabilities:
+    mcp_tools: true
+    memory: false
+    skills: false
+    ontology_alignment: false
+
+  orchestration:
+    entry: consumer
+    nodes:
+      - id: consumer
+
+test_knowledge:
+  scenarios:
+    - name: travel-query-eval
+      description: >
+        Consumer generates a travel question (QUERY state), calls trip-planner,
+        then evaluates the response quality (EVAL state), and loops.

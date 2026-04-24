@@ -19,7 +19,7 @@
 | [`embed_trajectories`](#embed_trajectories) | Compute OpenAI-compatible embeddings for sessions |
 | [`eval_ioc`](#eval_ioc) | IoC cognitive challenge scoring from a trace |
 | [`eval_mce_batch`](#eval_mce_batch) | MCE session metrics for all runs in a directory tree → `metrics.json` per run |
-| [`normalize_manifold`](#normalize_manifold) | events.jsonl → ontology-annotated kg.json |
+| [`normalize_events`](#normalize_events) | events.jsonl → ontology-annotated kg.json |
 | [`neo4j_push`](#neo4j_push) | kg.json → Neo4j MERGE (idempotent) |
 | [`plot`](#plot) | Declarative plot-lib (spec YAML) or legacy ResultVisualizer |
 | [`plot_trajectory`](#plot_trajectory) | Single trajectory diagram |
@@ -352,7 +352,7 @@ Produces a structured `ioc_scores.json` per run.
   type: eval_ioc
   depends_on: [normalize-baseline-item1]   # gets trace_log from dep
   config:
-    # When depending on normalize_manifold, log_path is auto-resolved
+    # When depending on normalize_events, log_path is auto-resolved
     # Explicit override:
     log_path: "traces/events.jsonl"
     overlay: baseline                       # scenario overlay id
@@ -367,7 +367,7 @@ Produces a structured `ioc_scores.json` per run.
 | `fixture_path` | `str` | null | Path to IoC fixture YAML |
 | `output` | `str` | auto | Output path for `ioc_scores.json` |
 
-**Dep protocol:** receives `data["trace_log"]` from upstream (e.g. `normalize_manifold`)
+**Dep protocol:** receives `data["trace_log"]` from upstream (e.g. `normalize_events`)
 
 **Downstream output:**
 
@@ -462,7 +462,7 @@ and extensible: the `agents` key is reserved for future per-agent metrics.
 
 ---
 
-## `normalize_manifold`
+## `normalize_events`
 
 Normalizes a raw `events.jsonl` trace into:
 
@@ -473,7 +473,7 @@ constants. Validation is built-in (11 checks).
 
 ```yaml
 - name: normalize-baseline-item1
-  type: normalize_manifold
+  type: normalize_events
   config:
     log_path: "../../output/01/baseline/item1/r1/traces/events.jsonl"
     run_id: "baseline__item1__r1"           # human-readable identifier

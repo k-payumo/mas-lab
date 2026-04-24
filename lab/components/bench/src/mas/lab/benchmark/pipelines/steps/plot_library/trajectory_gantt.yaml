@@ -4,7 +4,7 @@ plot:
   title: "Agent Execution Timeline"
   subtitle: "Each bar is one agent span  •  colour = span type"
   description: >
-    Gantt-style timeline of manifold trace spans.  Y-axis shows agent
+    Gantt-style timeline of event-trace spans.  Y-axis shows agent
     identifiers; X-axis is wall-clock time (ms relative to session start).
     Bars represent call durations, coloured by mas_class (LLMCall, ToolCall,
     AgentCall, etc.) so you can immediately see where latency accumulates.

@@ -4,6 +4,7 @@ Step-by-step guides for benchmarking, evaluating, and visualising multi-agent
 systems with `mas-lab`.
 
 > **Setup once** — all tutorials assume:
+>
 > ```bash
 > uv pip install -e agent-runtime -e mas-ctl -e mas-lab   # workspace root
 > # You need benchmark traces before running the pipeline; see
@@ -17,7 +18,7 @@ systems with `mas-lab`.
 | # | Tutorial | Key concept |
 |---|---------|-------------|
 | 01 | [First benchmark run](01-first-benchmark.md) | `mas-lab benchmark run` · trace format |
-| 02 | [Pipeline basics: normalize](02-pipeline-normalize.md) | `normalize_manifold` · `pipeline.yaml` |
+| 02 | [Pipeline basics: normalize](02-pipeline-normalize.md) | `normalize_events` · `pipeline.yaml` |
 
 ---
 

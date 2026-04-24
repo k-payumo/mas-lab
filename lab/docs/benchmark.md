@@ -465,12 +465,12 @@ Show details of a specific run.
 mas-lab benchmark show <benchmark_id>
 mas-lab benchmark show last                         # most recent run
 mas-lab benchmark show <benchmark_id> plots
-mas-lab benchmark show <benchmark_id> manifold-trace
+mas-lab benchmark show <benchmark_id> events-trace
 mas-lab benchmark show <benchmark_id> otel-traces
 mas-lab benchmark show <benchmark_id> --format json
 ```
 
-Available views: `info` (default) · `plots` · `manifold-trace` · `otel-traces`
+Available views: `info` (default) · `plots` · `events-trace` · `otel-traces`
 
 ---
 
@@ -614,7 +614,7 @@ evaluated, structured, visualised artifacts.
 ```
 events.jsonl
     │
-    ├── normalize_manifold  →  kg.json
+    ├── normalize_events  →  kg.json
     │        │
     │        ├── neo4j_push      →  Neo4j (idempotent MERGE)
     │        └── eval_ioc        →  ioc_scores.json
@@ -634,7 +634,7 @@ pipeline:
 
   steps:
     - name: normalize-item1
-      type: normalize_manifold
+      type: normalize_events
       config:
         log_path: "output/01/baseline/item1/r1/traces/events.jsonl"
         run_id:   "baseline__item1__r1"
@@ -672,7 +672,7 @@ See the detailed sub-docs:
 | Sub-document | Contents |
 |--------------|----------|
 | [pipeline.md](pipeline.md) | Architecture, artifact types, `experiment.yaml` + `pipeline.yaml` schemas, full examples |
-| [pipeline-steps.md](pipeline-steps.md) | Reference for all step types: `experiment`, `dataset`, `generate_dataset`, `normalize_manifold`, `neo4j_push`, `eval_ioc`, `annotate_metrics`, `embed`, `plot`, … |
+| [pipeline-steps.md](pipeline-steps.md) | Reference for all step types: `experiment`, `dataset`, `generate_dataset`, `normalize_events`, `neo4j_push`, `eval_ioc`, `annotate_metrics`, `embed`, `plot`, … |
 | [pipeline-processors.md](pipeline-processors.md) | Processor registry, plot library specs (`ioc_radar`, `shapley_bars`, `ablation_heatmap`, `trajectory_gantt`), custom processor API |
 | [cognitive-mas/docs/ioc-eval.md](../../cognitive-mas/docs/ioc-eval.md) | IoC scoring, MCE LLM-as-judge metrics |
 

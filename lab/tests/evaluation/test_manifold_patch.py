@@ -34,7 +34,7 @@ import pytest
 
 # Check if the evaluation module is available
 try:
-    from mas.lab.evaluation.manifold import (
+    from mas.lab.evaluation.events import (
         AddEdge,
         AddNode,
         GraphPatch,

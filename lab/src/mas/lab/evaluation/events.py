@@ -149,7 +149,7 @@ from abc import abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
 
-from mas.runtime.plugins.core_plugins import BasePlugin
+from mas.runtime.contracts.base import BasePlugin
 
 
 # ---------------------------------------------------------------------------

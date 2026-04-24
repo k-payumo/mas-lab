@@ -54,6 +54,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import jsonschema
+from mas.runtime.package_refs import resolve_path_ref
 import yaml
 
 logger = logging.getLogger(__name__)
@@ -171,14 +172,14 @@ def _check_refs(data: Dict[str, Any], kind: str, base_dir: Path) -> List[str]:
     if isinstance(mas_block, dict):
         manifest_ref = mas_block.get("manifest")
         if manifest_ref:
-            p = base_dir / manifest_ref
+            p = resolve_path_ref(str(manifest_ref), base_dir)
             if not p.is_file():
                 violations.append(
                     f"mas.manifest = {manifest_ref!r} — file not found: {p}"
                 )
         configs_ref = mas_block.get("configs_dir")
         if configs_ref:
-            p = base_dir / configs_ref
+            p = resolve_path_ref(str(configs_ref), base_dir)
             if not p.is_dir():
                 violations.append(
                     f"mas.configs_dir = {configs_ref!r} — directory not found: {p}"

@@ -8,12 +8,12 @@ agent-runtime execution engine:
 
 Modules
 -------
-manifold        OntologyContract, Kind, obs_event(), JsonlNormalizer, OtelNormalizer,
+events          OntologyContract, Kind, obs_event(), JsonlNormalizer, OtelNormalizer,
                 GraphPatch, AddNode, SetAttr, AddEdge, PatchOp, PatchBuffer
 eval_contract   EvalContract ABC, MetricSpec, MetricValue, load_eval_plugin_class
-obs_event       Re-exports from manifold (convenience aliases)
+obs_event       Re-exports from events (convenience aliases)
 """
-from mas.lab.evaluation.manifold import (  # noqa: F401
+from mas.lab.evaluation.events import (  # noqa: F401
     Kind,
     obs_event,
     OntologyContract,

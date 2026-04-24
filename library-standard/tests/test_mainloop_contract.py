@@ -237,7 +237,7 @@ class TestRoutingPluginInSupervisor:
 
 class TestDPFactory:
     def test_supervisor_not_in_dp_registry(self):
-        from mas.runtime.core.dp_factory import DPFactory
+        from mas.runtime.contracts.dp_factory import DPFactory
         assert "supervisor" not in DPFactory._REGISTRY, (
             "SupervisorDP should be removed from DPFactory — it is now a MainLoopContract"
         )

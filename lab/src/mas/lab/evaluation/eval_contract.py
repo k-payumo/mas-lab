@@ -204,7 +204,7 @@ class EvalContract(BasePlugin):
         """
         import json
         from pathlib import Path
-        from mas.lab.evaluation.manifold import JsonlNormalizer
+        from mas.lab.evaluation.events import JsonlNormalizer
 
         adapter = JsonlNormalizer()
         text = Path(path).read_text(encoding="utf-8", errors="replace")
@@ -232,7 +232,7 @@ class EvalContract(BasePlugin):
         """
         import json
         from pathlib import Path
-        from mas.lab.evaluation.manifold import OtelNormalizer
+        from mas.lab.evaluation.events import OtelNormalizer
 
         adapter = OtelNormalizer()
         raw = json.loads(Path(path).read_text(encoding="utf-8"))

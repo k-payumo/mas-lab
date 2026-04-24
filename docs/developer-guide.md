@@ -8,6 +8,47 @@ This guide documents development conventions across all MAS libraries in this re
 - Keep cross-package contracts explicit and versioned.
 - Prefer declarative configuration over imperative wiring.
 
+## Developer Quickstart
+
+Use this repo when you are developing the OSS base layer itself.
+
+```bash
+uv sync --all-packages
+uv run pytest runtime/tests/ -v
+uv run pytest lab/tests/ -v
+```
+
+If you are only consuming the framework, prefer versioned package installs and
+the user guide instead of editable multi-package development.
+
+## Package Naming Rules
+
+- Apps are top-level packages outside the `mas` namespace.
+- Shared libraries stay under `mas.*`.
+- Shared library assets stay under `mas.library.*`.
+
+Examples:
+
+- app package: `trip_planner`
+- app package: `user_emulation_mas_statemachine`
+- library package: `mas.library.standard`
+
+Rationale:
+
+- apps should look like user-owned applications
+- libraries should remain clearly reusable framework surface
+- `pkg://` refs stay short and stable for labs and shared docs
+
+## New OSS Sample Pattern
+
+When adding a new OSS sample:
+
+1. Author the sample in `ctl/examples/<slug>/` for source-checkout usability.
+2. Package it in `ctl/src/<python_package>/` as a top-level package.
+3. Expose a canonical packaged URI such as `pkg://<python_package>/mas.yaml`.
+4. Show both the packaged URI and the source checkout path in the sample README.
+5. Do not place sample apps under `mas.*` or `mas.library.*`.
+
 ## Cross-library changes
 
 When changing shared contracts:

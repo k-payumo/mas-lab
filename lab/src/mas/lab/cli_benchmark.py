@@ -11,7 +11,7 @@ Usage:
     mas-lab benchmark show last                          # Show last run
     mas-lab benchmark show last plots                    # Last run's plot paths
     mas-lab benchmark show <benchmark_id> plots          # List plot file paths
-    mas-lab benchmark show <benchmark_id> manifold-trace # List manifold trace paths
+    mas-lab benchmark show <benchmark_id> events-trace # List event trace paths
     mas-lab benchmark show <benchmark_id> otel-traces    # List OTel trace paths
     
 Example:
@@ -1938,7 +1938,7 @@ async def run_mas_benchmark(
             # v2 artifact bridge: map step type + in/out artifacts to config
             # keys expected by existing step implementations.
             _V2_STEP_CONFIG_DEFAULTS: dict = {
-                "normalize_manifold": lambda ctx, scope: {
+                "normalize_events": lambda ctx, scope: {
                     "log_path": ctx.get("events_jsonl", ""),
                     "dry_run": False,
                 },
@@ -2684,8 +2684,8 @@ def _show_plots(metadata, run_dir: Path) -> int:
     return 0
 
 
-def _show_manifold_traces(run_dir: Path) -> int:
-    """List per-run manifold trace files (traces/events.jsonl)."""
+def _show_events_traces(run_dir: Path) -> int:
+    """List per-run event trace files (traces/events.jsonl)."""
     runs_dir = run_dir / "runs"
     if not runs_dir.exists():
         print(f"No runs directory found at: {runs_dir}")
@@ -2693,10 +2693,10 @@ def _show_manifold_traces(run_dir: Path) -> int:
 
     traces = sorted(runs_dir.glob("*/traces/events.jsonl"))
     if not traces:
-        print(f"No manifold traces found under: {runs_dir}")
+        print(f"No event traces found under: {runs_dir}")
         return 1
 
-    print(f"Manifold traces ({len(traces)} run(s)):")
+    print(f"Event traces ({len(traces)} run(s)):")
     for t in traces:
         rel = t.relative_to(run_dir)
         size = t.stat().st_size
@@ -2751,8 +2751,8 @@ def show_command(args) -> int:
     if what == "plots":
         return _show_plots(metadata, run_dir)
 
-    if what == "manifold-trace":
-        return _show_manifold_traces(run_dir)
+    if what == "events-trace":
+        return _show_events_traces(run_dir)
 
     if what == "otel-traces":
         return _show_otel_traces(run_dir)
@@ -3434,8 +3434,8 @@ Examples:
         "what",
         nargs="?",
         default="info",
-        choices=["info", "plots", "manifold-trace", "otel-traces"],
-        help="What to show: info (default), plots, manifold-trace, otel-traces"
+        choices=["info", "plots", "events-trace", "otel-traces"],
+        help="What to show: info (default), plots, events-trace, otel-traces"
     )
     show_parser.add_argument(
         "--verbose", "-v",

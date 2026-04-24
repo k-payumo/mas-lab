@@ -16,6 +16,17 @@ full itineraries.
 
 ---
 
+## Canonical Identifiers
+
+- Packaged URI: `pkg://trip_planner/mas.yaml`
+- Source checkout manifest: `ctl/examples/trip-planner/mas.yaml`
+- Source checkout benchmark manifest: `ctl/examples/trip-planner/mas-experiment.yaml`
+
+Use the packaged URI in labs and shared documentation. Use the source checkout
+paths when you are running directly from this repository tree.
+
+---
+
 ## Quick start
 
 ```bash
@@ -41,7 +52,7 @@ mas-lab benchmark run mas-ctl/examples/trip-planner/mas-experiment.yaml --progre
 ## Scenarios
 
 | Scenario | Purpose | Expected outcome |
-|----------|---------|-----------------|
+| ---------- | --------- | ----------------- |
 | `baseline` | Normal trip requests across all 15 cities | Itinerary produced; all invariants satisfied |
 | `budget-overrun` | Requests exceeding $1200 | **C7** HITL pause before Itinerary is emitted |
 | `constraint-violation` | City mismatch between pipeline stages | **C5** halt — Concierge blocked |
@@ -52,7 +63,7 @@ mas-lab benchmark run mas-ctl/examples/trip-planner/mas-experiment.yaml --progre
 
 ## Architecture
 
-```
+```text
 User
   │  TripRequest
   ▼
@@ -86,7 +97,7 @@ User
 ### Agents
 
 | Agent | Role | Input | Output |
-|-------|------|-------|--------|
+| ------- | ------ | ------- | -------- |
 | **moderator** | Entry point — classifies request, dispatches to specialists, returns final answer | `TripRequest` | `Itinerary` |
 | **schedule_agent** | Looks up rail/air departure times, frequency, attraction opening hours | `ScheduleQuery` | `ScheduleResult` |
 | **itinerary_agent** | Graph-based route planning — enumerates paths, optimises for time or cost | `RouteRequest` | `RouteOptions` |
@@ -95,7 +106,7 @@ User
 ### Message Schemas
 
 | Schema | Producer | Consumer | Key Fields |
-|--------|----------|----------|------------|
+| -------- | ---------- | ---------- | ------------ |
 | `TripRequest` | user | moderator | cities, dates, budget, transport_preference, duration_days |
 | `ScheduleQuery` | moderator | schedule_agent | origin, destination, mode, date |
 | `RouteRequest` | moderator / schedule_agent | itinerary_agent | origin, destination, optimise_for |
@@ -108,7 +119,7 @@ User
 ### Governance Controls
 
 | ID | Target | Invariant | Runtime Action |
-|----|--------|-----------|----------------|
+| ---- | -------- | ----------- | ---------------- |
 | **C3** | schedule_agent | ≤8 document lookups/turn | Rate-limited by hook |
 | **C3** | itinerary_agent | ≤5 `query_graph_database` calls/turn | Rate-limited by hook |
 | **C4** | concierge_agent | Read-only tools — no booking, no payment | Booking tools blocked |
@@ -122,7 +133,7 @@ by 18 inter-city routes (11 rail + 7 air).  The entire city universe is
 self-contained — no real-world data or dependencies.
 
 | Region | Cities | Character |
-|--------|--------|-----------|
+| -------- | -------- | ----------- |
 | **highlands** | Celestia, Harmonia | Culture, wellness, highland lakes |
 | **forest_belt** | Verdantia, Silvara | Eco-tourism, craft heritage |
 | **coastal** | Aurelia, Maritima, Portalis | Beaches, port history, ferry gateway |
@@ -176,7 +187,7 @@ mas_intent:
 An **agent card** derivable from `mas_intent` is served by each agent at runtime
 when started with `--serve-oasf` (see §Usage below):
 
-```
+```text
 GET  /oasf            → full OASF agent spec (YAML or JSON)
 GET  /agent-card      → A2A-compatible agent card
 GET  /.well-known/agent-card  → same, well-known path
@@ -189,7 +200,7 @@ a `TripRequest`.
 
 ## Datasets
 
-```
+```text
 datasets/
   arborian-network.yaml   # 15-city catalogue: cities, routes, schedules, fares, attractions
   benchmark.json          # 250 evaluation prompts × 5 scenarios
@@ -201,7 +212,7 @@ The Arborian Network knowledge base is the dataset that backs all three speciali
 agents' tool calls.  It contains:
 
 | Data type | Count | Used by |
-|-----------|-------|---------|
+| ----------- | ------- | --------- |
 | Cities with character descriptions | 15 | concierge_agent, schedule_agent |
 | Attractions per city (price, hours) | 3–5 per city | schedule_agent |
 | Inter-city rail routes (schedule, fare) | 11 | schedule_agent, itinerary_agent, concierge_agent |
@@ -216,7 +227,7 @@ files or orchestration side effects.
 ### `benchmark.json` — 250 evaluation prompts
 
 | Group | Count | Description |
-|-------|-------|-------------|
+| ------- | ------- | ------------- |
 | `single_agent` | 50 | One specialist needed (schedule, itinerary, or concierge alone) |
 | `two_agents` | 75 | Two specialists must collaborate |
 | `all_agents` | 125 | All three specialists needed |
@@ -230,7 +241,7 @@ for reproduction experiments in the lab.
 
 ## File Layout
 
-```
+```text
 trip-planner/
 ├── mas.yaml                           # MAS manifest (OASF oasf.mas/v1alpha1)
 ├── mas-workspace.yaml                 # workspace pointer for mas-lab

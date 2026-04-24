@@ -11,7 +11,7 @@ Storage layout (under the benchmark output directory)::
             run_info.json      ← run metadata
             trajectory.json    ← extracted by this step (per-run artefact)
             traces/
-              events.jsonl     ← manifold trace (all agents, all events)
+              events.jsonl     ← event trace (all agents, all events)
               agents/          ← per-agent event files written by this step
                 moderator.jsonl
                 ...
@@ -48,7 +48,7 @@ def _write_agent_logs(trace_path: Path) -> dict[str, int]:
     """Split ``events.jsonl`` into per-agent JSONL files.
 
     Writes ``{trace_path.parent}/agents/{agent_id}.jsonl`` for each agent
-    found in the manifold trace.  Returns a mapping of agent_id → event count.
+    found in the event trace.  Returns a mapping of agent_id → event count.
 
     The per-agent files are the same events as ``events.jsonl`` — just
     filtered.  They are safe to regenerate deterministically.
@@ -227,7 +227,7 @@ class ExtractTrajectoriesStep(PipelineStep):
             record = extractor.extract()
             new_records[run_id] = record
 
-            # Split events.jsonl into per-agent files alongside the manifold trace.
+            # Split events.jsonl into per-agent files alongside the event trace.
             if trace_path and Path(trace_path).exists():
                 try:
                     agent_counts = _write_agent_logs(Path(trace_path))

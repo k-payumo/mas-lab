@@ -153,7 +153,7 @@ class ProcessorStep(PipelineStep):
                 continue
             if "artifact" in dep_out.data:
                 return dep_out.data["artifact"]
-            # NormalizeManifoldStep emits kg_path / trace_path — wrap
+            # NormalizeEventsStep emits kg_path / trace_path — wrap
             for path_key in ("kg_path", "normalized_trace_path", "trace_path", "log_path"):
                 if path_key in dep_out.data:
                     _path = dep_out.data[path_key]

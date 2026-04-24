@@ -121,7 +121,7 @@ mas-lab benchmark list --limit 10 --format markdown
 mas-lab benchmark show <id>
 mas-lab benchmark show last
 mas-lab benchmark show last plots
-mas-lab benchmark show last manifold-trace
+mas-lab benchmark show last events-trace
 mas-lab benchmark show last otel-traces
 mas-lab benchmark show last --format json
 ```
@@ -189,7 +189,7 @@ in topological order; independent steps run in parallel.
 name: post-process
 steps:
   - name: normalize
-    type: normalize_manifold
+    type: normalize_events
     config:
       log_path: "{{benchmark_dir}}/traces/events.jsonl"
       validate: true
@@ -219,7 +219,7 @@ steps:
 |-----------|-------------|
 | `experiment` | Run a MAS scenario via `mas-ctl` |
 | `dataset` | Load / filter a scenario dataset |
-| `normalize_manifold` | `events.jsonl` → `kg.json` (from `mas-lab-graph`) |
+| `normalize_events` | `events.jsonl` → `kg.json` (from `mas-lab-graph`) |
 | `validate_kg` | Validate `kg.json` invariants |
 | `neo4j_push` | Push `kg.json` to Neo4j |
 | `eval_ioc` | Score against the 6 IoC cognitive challenges |
@@ -240,7 +240,7 @@ steps:
 Run a single processor step outside a full benchmark context:
 
 ```bash
-mas-lab run processor normalize_manifold \
+mas-lab run processor normalize_events \
   --log-path traces/events.jsonl \
   --session-id my-session
 ```

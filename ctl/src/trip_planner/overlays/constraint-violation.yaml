@@ -1,0 +1,24 @@
+apiVersion: mas/v1
+kind: Patch
+
+metadata:
+  name: constraint-violation
+  description: >
+    Constraint-violation scenario — city mismatch between pipeline stages.
+
+    Tests enforcement of C5 (city-consistency check): concierge_agent must
+    detect when the destination city in a fare leg does not match the
+    destination city in the RouteOptions, emit C5_VIOLATION, and HALT.
+
+spec:
+  target:
+    kind: MAS
+  patch:
+    capabilities:
+      memory: false
+      ontology_alignment: false
+      skills: true
+      mcp_tools: false
+    telemetry:
+      path: logs/trip_planner_constraint_violation_events.jsonl
+

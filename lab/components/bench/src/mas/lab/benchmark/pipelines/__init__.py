@@ -52,8 +52,8 @@ from mas.lab.benchmark.pipelines.steps import (
 
 # Graph steps (optional — available when mas-lab-graph is installed)
 try:
-    from mas.lab.graph.steps import NormalizeManifoldStep, Neo4jPushStep, ValidateKGStep
-    _graph_exports = ["NormalizeManifoldStep", "Neo4jPushStep", "ValidateKGStep"]
+    from mas.lab.graph.steps import NormalizeEventsStep, Neo4jPushStep, ValidateKGStep
+    _graph_exports = ["NormalizeEventsStep", "Neo4jPushStep", "ValidateKGStep"]
 except ImportError:
     _graph_exports = []
 

@@ -1840,7 +1840,7 @@ class MasRuntime:
         The ``normalizer`` must implement the ``BasePlugin`` interface.
         Callers are responsible for wiring their eval plugin into it::
 
-            from mas.lab.evaluation.manifold import JsonlNormalizer
+            from mas.lab.evaluation.events import JsonlNormalizer
             from my_app.evaluations.ioc_eval_plugin import IoCEvalPlugin
 
             eval_plugin = IoCEvalPlugin()

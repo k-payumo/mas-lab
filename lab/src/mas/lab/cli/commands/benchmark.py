@@ -120,7 +120,7 @@ def list_cmd(status: str | None, experiment: Path | None, limit: int, fmt: str, 
 @group.command("show")
 @click.argument("benchmark_id")
 @click.argument("what", default="info",
-                type=click.Choice(["info", "plots", "manifold-trace", "otel-traces"]),
+                type=click.Choice(["info", "plots", "events-trace", "otel-traces"]),
                 required=False)
 @click.option("-o", "--output-dir", type=Path, default=None)
 @click.option("--format", "fmt",
@@ -133,7 +133,7 @@ def show_cmd(benchmark_id: str, what: str, output_dir: Path | None, fmt: str, ve
     BENCHMARK_ID can be a full/short UUID or the special alias "last" to show
     the most recent run.
 
-    WHAT can be one of: info (default), plots, manifold-trace, otel-traces.
+    WHAT can be one of: info (default), plots, events-trace, otel-traces.
     """
     from mas.lab.cli_benchmark import show_command
 

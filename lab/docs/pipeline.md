@@ -21,7 +21,7 @@ benchmark run experiment.yaml
                                │
     pipeline.yaml ─────────────┤
           ↓                    ↓
-    normalize_manifold      extract_trajectories
+    normalize_events        extract_trajectories
           ↓                    ↓
     neo4j_push          annotate_metrics / embed
           ↓                    ↓
@@ -60,7 +60,7 @@ mas-lab benchmark step restart <benchmark_id> normalize-item1
 | Document | Contents |
 |----------|----------|
 | **[pipeline.md](pipeline.md)** (this file) | Architecture, YAML schemas, quickstart |
-| **[pipeline-steps.md](pipeline-steps.md)** | Step type reference (experiment, dataset, normalize_manifold, neo4j_push, eval_ioc, annotate_metrics, embed, plot, …) |
+| **[pipeline-steps.md](pipeline-steps.md)** | Step type reference (experiment, dataset, normalize_events, neo4j_push, eval_ioc, annotate_metrics, embed, plot, …) |
 | **[pipeline-processors.md](pipeline-processors.md)** | Processor registry, plot library specs (ioc_radar, shapley_bars, ablation_heatmap, trajectory_gantt) |
 | **[cognitive-mas/docs/ioc-eval.md](../../cognitive-mas/docs/ioc-eval.md)** | Evaluation functions: IoC scoring, MCE metrics, MASTraceProvider, eval-output |
 
@@ -192,7 +192,7 @@ pipeline:
 
     # ── Step definition ───────────────────────────────────────────────────
     - name: normalize-item1           # unique step identifier
-      type: normalize_manifold        # step type (see pipeline-steps.md)
+      type: normalize_events          # step type (see pipeline-steps.md)
       phase: pre                      # optional: "pre" = runs before main loop
       depends_on: []                  # list of step names (empty = no deps)
       config:                         # type-specific config dict
@@ -243,7 +243,7 @@ pipeline:
   steps:
 
     - name: normalize-item1
-      type: normalize_manifold
+      type: normalize_events
       config:
         log_path: "../../output/01/baseline/item1/r1/traces/events.jsonl"
         run_id: baseline__item1__r1

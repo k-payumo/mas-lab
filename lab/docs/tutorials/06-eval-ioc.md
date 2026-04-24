@@ -5,6 +5,7 @@ a set of geometry-based metrics that measure reliability, cost, and quality
 without requiring an LLM judge.
 
 > **Prerequisites:**
+>
 > - `mas-lab` installed: `uv pip install -e mas-lab` from the workspace root
 > - At least one `events.jsonl` trace (see
 >   [01 — First benchmark run](01-first-benchmark.md))
@@ -81,13 +82,13 @@ The comparison table adds a `Δ` column with directional indicators (↓ good /
 
 ## 3. In a pipeline YAML
 
-`eval_ioc` must follow a `normalize_manifold` step (which builds the
+`eval_ioc` must follow a `normalize_events` step (which builds the
 ontology-annotated knowledge graph needed for geometric scoring).
 
 ```yaml
 steps:
   - name: normalize
-    type: normalize_manifold
+    type: normalize_events
     config:
       log_path: "<path-to-events.jsonl>"
       run_id: my-run

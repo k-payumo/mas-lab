@@ -98,6 +98,7 @@ from __future__ import annotations
 
 import yaml
 from mas.lab.manifests import load_experiment_data
+from mas.runtime.package_refs import resolve_path_ref
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from dataclasses import dataclass, field
@@ -454,17 +455,17 @@ class MASSpec:
     @classmethod
     def from_dict(cls, data: Dict[str, Any], base_dir: Path) -> "MASSpec":
         if "manifest" in data:
-            manifest = (base_dir / data["manifest"]).resolve()
+            manifest = resolve_path_ref(str(data["manifest"]), base_dir)
             # Allow explicit configs_dir override alongside manifest
             configs_dir: Optional[Path] = None
             if "configs_dir" in data:
-                configs_dir = (base_dir / data["configs_dir"]).resolve()
+                configs_dir = resolve_path_ref(str(data["configs_dir"]), base_dir)
             return cls(
                 manifest=manifest,
                 configs_dir=configs_dir,
                 base_scenario=data.get("base_scenario", "baseline"),
             )
-        configs_dir = (base_dir / data["configs_dir"]).resolve()
+        configs_dir = resolve_path_ref(str(data["configs_dir"]), base_dir)
         return cls(
             configs_dir=configs_dir,
             base_scenario=data.get("base_scenario", "baseline"),
@@ -647,7 +648,7 @@ class PipelineStepSpec:
     """
 
     type: str
-    """Step type key (e.g. ``eval_ioc``, ``processor``, ``normalize_manifold``)."""
+    """Step type key (e.g. ``eval_ioc``, ``processor``, ``normalize_events``)."""
 
     name: Optional[str] = None
     """Optional explicit step name.  Auto-generated when absent."""

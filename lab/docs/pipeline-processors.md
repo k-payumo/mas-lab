@@ -214,7 +214,7 @@ Call     │         [llm] [tool]        [llm]
 | `color_by` | `str` | `role` | Colour scheme: `role`, `agent`, `status` |
 | `lane_spacing_px` | `int` | `80` | Vertical spacing between agent lanes |
 
-When used after a `normalize_manifold` step, it auto-resolves the trace
+When used after a `normalize_events` step, it auto-resolves the trace
 from `data["kg_path"]`.
 
 ---

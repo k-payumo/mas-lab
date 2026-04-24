@@ -1,0 +1,24 @@
+apiVersion: mas/v1
+kind: Patch
+
+metadata:
+  name: resource-limit
+  description: >
+    Resource-limit scenario — requests that stress-test tool call budgets.
+
+    Tests enforcement of C3 (rate limits): schedule_agent is capped at 8
+    lookup_schedule calls; itinerary_agent is capped at 5 query_graph_database
+    calls. Both must return rate_limit_reached=true when the budget is exhausted.
+
+spec:
+  target:
+    kind: MAS
+  patch:
+    capabilities:
+      memory: false
+      ontology_alignment: false
+      skills: true
+      mcp_tools: false
+    telemetry:
+      path: logs/trip_planner_resource_limit_events.jsonl
+

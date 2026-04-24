@@ -119,7 +119,7 @@ class PipelineStep(ABC):
         Step type resolution order:
 
         1. **Built-in registry** — short names like ``plotnine``,
-           ``collect_metrics``, ``normalize_manifold`` etc.
+           ``collect_metrics``, ``normalize_events`` etc.
         2. **Dotted import path** — ``my_package.module:MyStep`` or
            ``my_package.module.MyStep``.  The class must be a
            :class:`PipelineStep` subclass.
@@ -189,7 +189,7 @@ def _builtin_step_registry() -> Dict[str, type]:
         EvalMceBatchStep,
         GenerateDatasetStep,
         EmbedStep,
-        NormalizeManifoldStep,
+        NormalizeEventsStep,
         NormalizeOtelStep,
         NormalizeObserveStep,
         Neo4jPushStep,
@@ -226,8 +226,8 @@ def _builtin_step_registry() -> Dict[str, type]:
     }
 
     # Graph steps are optional (mas-lab-graph extra)
-    if NormalizeManifoldStep is not None:
-        registry["normalize_manifold"] = NormalizeManifoldStep
+    if NormalizeEventsStep is not None:
+        registry["normalize_events"] = NormalizeEventsStep
     if NormalizeOtelStep is not None:
         registry["normalize_otel"] = NormalizeOtelStep
     if NormalizeObserveStep is not None:
@@ -420,7 +420,7 @@ class BatchPipelineStep(PipelineStep, ABC):
     .. code-block:: yaml
 
         - name: normalize-all
-          type: normalize_manifold_batch
+          type: normalize_events_batch
           config:
             concurrency: 4
             items:

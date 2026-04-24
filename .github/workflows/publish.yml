@@ -38,7 +38,8 @@ on:
         description: "Artifactory PyPI repository URL"
         required: false
         type: string
-        default: "https://artifactory.devhub-cloud.cisco.com/artifactory/api/pypi/outshift-pypi"
+        default: "https://artifactory.devhub-cloud.cisco.com/artifactory/api/pypi/outsh\
+          ift-pypi"
   push:
     tags:
       - "v*"
@@ -49,7 +50,10 @@ permissions:
 
 env:
   GITHUB_PYPI_REPOSITORY_URL: https://pypi.pkg.github.com/${{ github.repository_owner }}/
-  ARTIFACTORY_PYPI_REPOSITORY_URL: ${{ github.event.inputs.artifactory_repository_url || 'https://artifactory.devhub-cloud.cisco.com/artifactory/api/pypi/outshift-pypi' }}
+  ARTIFACTORY_PYPI_REPOSITORY_URL: ${{
+    github.event.inputs.artifactory_repository_url ||
+    'https://artifactory.devhub-cloud.cisco.com/artifactory/api/pypi/outshift-pypi'
+    }}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -144,7 +148,8 @@ jobs:
           echo "target=${TARGET}" >> "$GITHUB_OUTPUT"
 
       - name: Publish to GitHub Packages (PyPI)
-        if: steps.check.outputs.should_publish == 'true' && steps.publish_target.outputs.target == 'github'
+        if: steps.check.outputs.should_publish == 'true' &&
+          steps.publish_target.outputs.target == 'github'
         env:
           TWINE_USERNAME: ${{ github.actor }}
           TWINE_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
@@ -154,7 +159,8 @@ jobs:
             ${{ matrix.path }}/dist/*
 
       - name: Validate Artifactory credentials
-        if: steps.check.outputs.should_publish == 'true' && steps.publish_target.outputs.target == 'artifactory'
+        if: steps.check.outputs.should_publish == 'true' &&
+          steps.publish_target.outputs.target == 'artifactory'
         env:
           ARTIFACTORY_USERNAME: ${{ secrets.ARTIFACTORY_USERNAME }}
           ARTIFACTORY_PASSWORD: ${{ secrets.ARTIFACTORY_PASSWORD }}
@@ -173,7 +179,8 @@ jobs:
           fi
 
       - name: Publish to Artifactory (PyPI)
-        if: steps.check.outputs.should_publish == 'true' && steps.publish_target.outputs.target == 'artifactory'
+        if: steps.check.outputs.should_publish == 'true' &&
+          steps.publish_target.outputs.target == 'artifactory'
         env:
           TWINE_USERNAME: ${{ secrets.ARTIFACTORY_USERNAME }}
           TWINE_PASSWORD: ${{ secrets.ARTIFACTORY_PASSWORD }}

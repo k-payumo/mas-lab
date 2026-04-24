@@ -23,8 +23,14 @@ Homepage = "https://github.com/outshift-open/mas-lab"
 [project.scripts]
 mas-ctl = "mas.ctl.cli:app"
 
+[tool.hatch.build]
+include = [
+  "src/trip_planner/**",
+  "src/user_emulation_mas_statemachine/**",
+]
+
 [tool.hatch.build.targets.wheel]
-packages = ["src/mas"]
+packages = ["src/mas", "src/trip_planner", "src/user_emulation_mas_statemachine"]
 
 [tool.hatch.build.targets.sdist]
 exclude = [

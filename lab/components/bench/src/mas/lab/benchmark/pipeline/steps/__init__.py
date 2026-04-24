@@ -29,16 +29,16 @@ from mas.lab.benchmark.pipeline.steps.to_dataframe           import ToDataFrameS
 from mas.lab.benchmark.pipeline.steps.join_dataframe         import JoinDataFrameStep
 
 try:
-    from mas.lab.graph.steps.normalize_manifold import NormalizeManifoldStep
-    from mas.lab.graph.steps.normalize_otel     import NormalizeOtelStep
-    from mas.lab.graph.steps.normalize_observe  import NormalizeObserveStep
-    from mas.lab.graph.steps.neo4j_push         import Neo4jPushStep
+    from mas.lab.graph.steps.normalize_events import NormalizeEventsStep
+    from mas.lab.graph.steps.normalize_otel   import NormalizeOtelStep
+    from mas.lab.graph.steps.normalize_observe import NormalizeObserveStep
+    from mas.lab.graph.steps.neo4j_push       import Neo4jPushStep
     _graph_available = True
 except ImportError:
-    NormalizeManifoldStep = None  # type: ignore[assignment,misc]
-    NormalizeOtelStep     = None  # type: ignore[assignment,misc]
-    NormalizeObserveStep  = None  # type: ignore[assignment,misc]
-    Neo4jPushStep         = None  # type: ignore[assignment,misc]
+    NormalizeEventsStep = None  # type: ignore[assignment,misc]
+    NormalizeOtelStep = None  # type: ignore[assignment,misc]
+    NormalizeObserveStep = None  # type: ignore[assignment,misc]
+    Neo4jPushStep = None  # type: ignore[assignment,misc]
     _graph_available = False
 
 __all__ = [
@@ -62,7 +62,7 @@ __all__ = [
     "EvalBatchStep",
     "ToDataFrameStep",
     "JoinDataFrameStep",
-    "NormalizeManifoldStep",
+    "NormalizeEventsStep",
     "NormalizeOtelStep",
     "NormalizeObserveStep",
     "Neo4jPushStep",

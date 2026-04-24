@@ -34,7 +34,7 @@ Usage in experiment YAML::
 
       steps:
         - name: normalize
-          type: normalize_manifold
+          type: normalize_events
           scope: run
           config:
             kg: "@resource:shared-kg"   # reference to test-scoped KG
