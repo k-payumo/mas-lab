@@ -10,7 +10,7 @@ import json
 import logging
 
 from mas.runtime.contracts.dp_contract import DesignPatternContract, DPState, DPAction, DPPhase
-from .core_plugins import TypeDPlugin
+from ..core_plugins import TypeDPlugin
 
 logger = logging.getLogger(__name__)
 

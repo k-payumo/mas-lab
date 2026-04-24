@@ -17,7 +17,7 @@ spec:
       module: mas.runtime.tools.calculator_tool
     web-search:
       kind: python
-      module: mas.library.standard.sample.web_search_tool
+      module: mas.library.standard.tools.web_search_tool
     memory-search:
       kind: python
       module: mas.runtime.tools.memory_search_tool

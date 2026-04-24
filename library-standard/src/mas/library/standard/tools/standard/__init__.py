@@ -1,4 +1,4 @@
-"""mas.library.standard.standard — production-ready ToolContract implementations."""
+"""Production-grade tools grouped under mas.library.standard.tools.standard."""
 
 from .filesystem import FilesystemTool
 from .git import GitTool

@@ -39,5 +39,5 @@ spec:
 
   impl:
     kind: python
-    module_path: mas.library.standard.sample.verify_fact_tool
+    module_path: mas.library.standard.tools.verify_fact_tool
     class_name: VerifyFactTool

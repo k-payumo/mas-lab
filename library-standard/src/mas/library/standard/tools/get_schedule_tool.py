@@ -3,7 +3,7 @@
 Loaded by schedule-agent via:
     tools:
       - name: get_schedule
-        module_path: "mas.library.standard.sample.get_schedule_tool"
+        module_path: "mas.library.standard.tools.get_schedule_tool"
         params:
           dataset_path: "../../datasets/arborian-network.yaml"
 """

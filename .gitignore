@@ -14,3 +14,5 @@ build/
 node_modules/
 *.log
 .hypothesis/
+compliance-report.json
+COMPLIANCE_REPORT.md

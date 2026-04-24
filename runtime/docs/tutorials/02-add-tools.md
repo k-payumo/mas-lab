@@ -29,7 +29,7 @@ spec:
         tools:
           - module_path: mas.runtime.tools.calculator_tool
             class_name: CalculatorTool
-          - module_path: mas.library.standard.sample.verify_fact_tool
+          - module_path: mas.library.standard.tools.verify_fact_tool
             class_name: VerifyFactTool
 
   system_prompt: |

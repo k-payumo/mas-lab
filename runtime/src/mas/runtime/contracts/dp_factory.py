@@ -15,15 +15,15 @@ _log = logging.getLogger(__name__)
 
 def _build_default_registry() -> Dict[str, Type[DesignPatternContract]]:
     """Lazily import DP classes from the standard library to avoid circular imports."""
-    from mas.library.standard.plugins.dp_cot import ChainOfThoughtDP
-    from mas.library.standard.plugins.dp_cot_native import CoTNativeDP
-    from mas.library.standard.plugins.dp_react import ReactDP
-    from mas.library.standard.plugins.dp_plan_execute import PlanExecuteDP
-    from mas.library.standard.plugins.dp_tree_of_thoughts import TreeOfThoughtsDP
-    from mas.library.standard.plugins.dp_accumulator import AccumulatorDP
-    from mas.library.standard.plugins.dp_verifier import VerifierDP
-    from mas.library.standard.plugins.dp_society_of_thought import SocietyOfThoughtDP
-    from mas.library.standard.plugins.dp_introspection import IntrospectionDP
+    from mas.library.standard.plugins.design_patterns.dp_cot import ChainOfThoughtDP
+    from mas.library.standard.plugins.design_patterns.dp_cot_native import CoTNativeDP
+    from mas.library.standard.plugins.design_patterns.dp_react import ReactDP
+    from mas.library.standard.plugins.design_patterns.dp_plan_execute import PlanExecuteDP
+    from mas.library.standard.plugins.design_patterns.dp_tree_of_thoughts import TreeOfThoughtsDP
+    from mas.library.standard.plugins.design_patterns.dp_accumulator import AccumulatorDP
+    from mas.library.standard.plugins.design_patterns.dp_verifier import VerifierDP
+    from mas.library.standard.plugins.design_patterns.dp_society_of_thought import SocietyOfThoughtDP
+    from mas.library.standard.plugins.design_patterns.dp_introspection import IntrospectionDP
 
     return {
         "cot": ChainOfThoughtDP,

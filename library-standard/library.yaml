@@ -18,27 +18,27 @@ plugins:
 
   # ── Design Patterns ──────────────────────────────────────────────
   design-patterns:
-    - module: dp_react
+    - module: design_patterns.dp_react
       class: ReactDP
-    - module: dp_cot
+    - module: design_patterns.dp_cot
       class: ChainOfThoughtDP
-    - module: dp_cot_native
+    - module: design_patterns.dp_cot_native
       class: CoTNativeDP
-    - module: dp_accumulator
+    - module: design_patterns.dp_accumulator
       class: AccumulatorDP
-    - module: dp_event_loop
+    - module: design_patterns.dp_event_loop
       class: EventLoopDP
-    - module: dp_introspection
+    - module: design_patterns.dp_introspection
       class: IntrospectionDP
-    - module: dp_plan_execute
+    - module: design_patterns.dp_plan_execute
       class: PlanExecuteDP
-    - module: dp_society_of_thought
+    - module: design_patterns.dp_society_of_thought
       class: SocietyOfThoughtDP
-    - module: dp_tree_of_thoughts
+    - module: design_patterns.dp_tree_of_thoughts
       class: TreeOfThoughtsDP
-    - module: dp_verifier
+    - module: design_patterns.dp_verifier
       class: VerifierDP
-    - module: dp_phase_tracing
+    - module: design_patterns.dp_phase_tracing
       class: DPPhaseTracingPlugin
 
   # ── Context ──────────────────────────────────────────────────────

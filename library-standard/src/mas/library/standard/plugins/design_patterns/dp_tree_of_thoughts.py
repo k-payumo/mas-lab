@@ -12,7 +12,7 @@ from mas.runtime.contracts.dp_contract import (
     DPAction,
     DPPhase
 )
-from .core_plugins import TypeDPlugin
+from ..core_plugins import TypeDPlugin
 
 
 class TreeOfThoughtsDP(TypeDPlugin, DesignPatternContract):

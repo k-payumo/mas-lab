@@ -133,7 +133,7 @@ class TestContractFramework:
         print(f"   - {len(boundary_tests)} boundary tests")
         print(f"   - {len(fuzz_tests)} fuzzing tests")
     
-    def test_improved_pii_hook(self):
+    def test_improved_pii_hook(self, tmp_path: Path):
         """
         Test an improved PII hook that handles edge cases.
         
@@ -191,10 +191,12 @@ class TestContractFramework:
         print(f"\n✅ Improved hook passed: {report.passed} / {report.total_tests}")
         print(f"📊 Success rate: {report.success_rate:.1f}%")
         
-        # Generate compliance report
-        reporter.generate_json_report([report], Path("compliance-report.json"))
-        reporter.generate_markdown_report([report], Path("COMPLIANCE_REPORT.md"))
-        print("\n📄 Reports generated: compliance-report.json, COMPLIANCE_REPORT.md")
+        # Generate compliance report under pytest tmp dir (never repo root)
+        json_report = tmp_path / "compliance-report.json"
+        md_report = tmp_path / "COMPLIANCE_REPORT.md"
+        reporter.generate_json_report([report], json_report)
+        reporter.generate_markdown_report([report], md_report)
+        print(f"\n📄 Reports generated: {json_report}, {md_report}")
 
 
 if __name__ == "__main__":

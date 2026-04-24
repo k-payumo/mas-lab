@@ -35,7 +35,7 @@ try:
 except ImportError:  # pragma: no cover
     _OTEL_AVAILABLE = False
 
-from .core_plugins import BasePlugin
+from ..core_plugins import BasePlugin
 
 
 class DPPhaseTracingPlugin(BasePlugin):

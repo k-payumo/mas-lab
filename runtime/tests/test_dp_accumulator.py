@@ -24,7 +24,7 @@ from mas.runtime.contracts.dp_contract import (
     DPPhase,
     DPState,
 )
-from mas.library.standard.plugins.dp_accumulator import AccumulatorDP, Signal
+from mas.library.standard.plugins.design_patterns.dp_accumulator import AccumulatorDP, Signal
 
 
 # ---------------------------------------------------------------------------

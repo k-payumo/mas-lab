@@ -27,9 +27,9 @@ from mas.runtime.contracts.dp_contract import (
     DPViolation,
     validate_dp_contract
 )
-from mas.library.standard.plugins.dp_react import ReactDP
-from mas.library.standard.plugins.dp_plan_execute import PlanExecuteDP
-from mas.library.standard.plugins.dp_tree_of_thoughts import TreeOfThoughtsDP
+from mas.library.standard.plugins.design_patterns.dp_react import ReactDP
+from mas.library.standard.plugins.design_patterns.dp_plan_execute import PlanExecuteDP
+from mas.library.standard.plugins.design_patterns.dp_tree_of_thoughts import TreeOfThoughtsDP
 
 
 # ============================================================================

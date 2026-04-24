@@ -5,7 +5,9 @@ This guide describes how to extend `mas-library-standard` safely.
 ## Module map
 
 - Plugins: `src/mas/library/standard/plugins/`
+- Design patterns: `src/mas/library/standard/plugins/design_patterns/`
 - Tools: `src/mas/library/standard/tools/`
+- Production tools: `src/mas/library/standard/tools/standard/`
 - Tests: `tests/`
 
 ## Naming conventions

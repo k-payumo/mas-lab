@@ -38,7 +38,7 @@ design_patterns:
     shortcuts: [ react ]
     variants:
       builtin:
-        module: mas.library.standard.plugins.dp_react
+        module: mas.library.standard.plugins.design_patterns.dp_react
         class: ReactDP
         version: "1.0.0"
 
@@ -49,10 +49,9 @@ design_patterns:
     shortcuts: [ cot, chain_of_thought ]
     variants:
       builtin:
-        module: mas.library.standard.plugins.dp_cot
+        module: mas.library.standard.plugins.design_patterns.dp_cot
         class: ChainOfThoughtDP
         version: "1.0.0"
-
   mas.dp.cot_native:
     description: >
       Native CoT — leverages the LLM provider's built-in chain-of-thought (e.g.
@@ -61,7 +60,7 @@ design_patterns:
     shortcuts: [ cot_native ]
     variants:
       builtin:
-        module: mas.library.standard.plugins.dp_cot_native
+        module: mas.library.standard.plugins.design_patterns.dp_cot_native
         class: CoTNativeDP
         version: "1.0.0"
 
@@ -73,7 +72,7 @@ design_patterns:
     shortcuts: [ plan_execute ]
     variants:
       builtin:
-        module: mas.library.standard.plugins.dp_plan_execute
+        module: mas.library.standard.plugins.design_patterns.dp_plan_execute
         class: PlanExecuteDP
         version: "1.0.0"
 
@@ -85,7 +84,7 @@ design_patterns:
     shortcuts: [ tot, tree_of_thoughts ]
     variants:
       builtin:
-        module: mas.library.standard.plugins.dp_tree_of_thoughts
+        module: mas.library.standard.plugins.design_patterns.dp_tree_of_thoughts
         class: TreeOfThoughtsDP
         version: "1.0.0"
 
@@ -97,7 +96,7 @@ design_patterns:
     shortcuts: [ verifier ]
     variants:
       builtin:
-        module: mas.library.standard.plugins.dp_verifier
+        module: mas.library.standard.plugins.design_patterns.dp_verifier
         class: VerifierDP
         version: "1.0.0"
 
@@ -109,7 +108,7 @@ design_patterns:
     shortcuts: [ sot, society_of_thought, debate ]
     variants:
       builtin:
-        module: mas.library.standard.plugins.dp_society_of_thought
+        module: mas.library.standard.plugins.design_patterns.dp_society_of_thought
         class: SocietyOfThoughtDP
         version: "1.0.0"
 
@@ -121,7 +120,7 @@ design_patterns:
     shortcuts: [ accumulator, accumulate, collector ]
     variants:
       builtin:
-        module: mas.library.standard.plugins.dp_accumulator
+        module: mas.library.standard.plugins.design_patterns.dp_accumulator
         class: AccumulatorDP
         version: "1.0.0"
 
@@ -133,7 +132,7 @@ design_patterns:
     shortcuts: [ introspection, introspect, self_diagnose ]
     variants:
       builtin:
-        module: mas.library.standard.plugins.dp_introspection
+        module: mas.library.standard.plugins.design_patterns.dp_introspection
         class: IntrospectionDP
         version: "1.0.0"
 

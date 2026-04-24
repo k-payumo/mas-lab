@@ -31,7 +31,7 @@ from mas.runtime.contracts.dp_phase_machine import (
     get_builtin_phase_machine,
     react_phase_machine,
 )
-from mas.library.standard.plugins.dp_accumulator import AccumulatorDP, Signal
+from mas.library.standard.plugins.design_patterns.dp_accumulator import AccumulatorDP, Signal
 
 
 # ---------------------------------------------------------------------------

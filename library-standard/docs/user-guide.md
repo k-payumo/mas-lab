@@ -22,14 +22,14 @@ uv pip install -e library-standard
 2. Reference plugin/tool module paths in agent manifest.
 3. Activate optional overlays/flavours per environment.
 
-## Built-in demo tools
+## Shared tutorial tools
 
 - `WebSearchTool`
 - `VerifyFactTool`
 - `GetAttractionsTool`
 - `GetScheduleTool`
 
-Use these for tutorials, demos, and integration smoke tests.
+Use these for tutorials and integration smoke tests. App-specific samples should live in labs/apps, not in this library.
 
 ## Common tasks
 

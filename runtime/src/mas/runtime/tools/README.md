@@ -2,8 +2,8 @@
 
 Core tools shipped with agent-runtime.
 
-Sample / demo tools live in `mas.library.standard.sample`.
-Production-ready standard tools live in `mas.library.standard.standard`.
+Shared tutorial/demo tools live in `mas.library.standard.tools`.
+Production-ready standard tools live in `mas.library.standard.tools.standard`.
 
 ## Core Tools
 

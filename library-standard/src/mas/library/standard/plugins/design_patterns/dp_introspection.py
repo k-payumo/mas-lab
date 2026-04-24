@@ -138,7 +138,7 @@ from mas.runtime.contracts.dp_contract import (
     DPPhase,
     DPState,
 )
-from .core_plugins import TypeDPlugin
+from ..core_plugins import TypeDPlugin
 
 logger = logging.getLogger(__name__)
 

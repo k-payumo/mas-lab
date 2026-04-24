@@ -1,6 +1,6 @@
 """Agent tools package — standard library tools shipped with agent-runtime.
 
-Sample/demo tools live in ``mas.library.standard.sample``.
+Shared tutorial/demo tools live in ``mas.library.standard.tools``.
 """
 
 from .calculator_tool import CalculatorTool
@@ -31,7 +31,7 @@ def resolve_standard_tool(name: str) -> dict[str, str] | None:
 
     Resolution order:
       1. ``mas.runtime.tools.{name}_tool``
-      2. ``mas.library.standard.sample.{name}_tool``
+      2. ``mas.library.standard.tools.{name}_tool``
 
     Returns a ``{module, class_name}`` dict or ``None``.
     """
@@ -40,7 +40,7 @@ def resolve_standard_tool(name: str) -> dict[str, str] | None:
 
     module_stem = f"{name}_tool"
 
-    for package in ("mas.runtime.tools", "mas.library.standard.sample"):
+    for package in ("mas.runtime.tools", "mas.library.standard.tools"):
         module_path = f"{package}.{module_stem}"
         try:
             mod = importlib.import_module(module_path)
