@@ -47,6 +47,32 @@ class PipelineConfig:
         )
 
 
+# ---------------------------------------------------------------------------
+# Step Type Registry (extensible via register_step_type)
+# ---------------------------------------------------------------------------
+
+_CUSTOM_STEP_TYPES: Dict[str, type] = {}
+"""Custom step types registered by labs/libraries via register_step_type()."""
+
+
+def register_step_type(step_type: str, step_class: type) -> None:
+    """Register a custom step type for use in pipelines.
+    
+    Called by labs to register their own steps that aren't in the core
+    outshift-open library. Example::
+    
+        from mas.lab.benchmark.pipelines.pipeline import register_step_type
+        from my_lab.steps import MyCustomStep
+        
+        register_step_type("my_custom_step", MyCustomStep)
+    
+    Args:
+        step_type: The ``type:`` string used in pipeline YAML
+        step_class: The PipelineStep subclass to instantiate
+    """
+    _CUSTOM_STEP_TYPES[step_type] = step_class
+
+
 class PipelineStep(ABC):
     """Base class for pipeline steps."""
     
@@ -127,32 +153,38 @@ class PipelineStep(ABC):
             _graph_steps = {}
 
         step_type = data["type"]
-        step_classes = {
-            "dataset": DatasetStep,
-            "experiment": ExperimentStep,
-            "analysis": AnalysisStep,
-            "plot": PlotStep,
-            "plot_trajectory": PlotTrajectoryStep,
-            "plot_trajectory_batch": PlotTrajectoryBatchStep,
-            "plot_multilevel_trajectory": PlotMultilevelTrajectoryStep,
-            "plot_multilevel_trajectory_batch": PlotMultilevelTrajectoryBatchStep,
-            "plot_communication_flow": PlotCommunicationFlowStep,
-            "metric": MetricStep,
-            "eval_ioc": EvalIoCStep,
-            "eval_mce_batch": EvalMceBatchStep,
-            "list_neo4j_sessions": ListNeo4jSessionsStep,
-            "list_clickhouse_sessions": ListClickhouseSessionsStep,
-            "eval_mce_neo4j_batch": EvalMceNeo4jBatchStep,
-            "extract_trajectories": ExtractTrajectoriesStep,
-            "annotate_metrics": AnnotateMetricsStep,
-            "generate_dataset": GenerateDatasetStep,
-            "embed_trajectories": EmbedStep,
-            **_graph_steps,
-        }
         
-        step_class = step_classes.get(step_type)
+        # First check custom registered types (labs can register their own steps)
+        if step_type in _CUSTOM_STEP_TYPES:
+            step_class = _CUSTOM_STEP_TYPES[step_type]
+        else:
+            # Fall back to core step classes
+            step_classes = {
+                "dataset": DatasetStep,
+                "experiment": ExperimentStep,
+                "analysis": AnalysisStep,
+                "plot": PlotStep,
+                "plot_trajectory": PlotTrajectoryStep,
+                "plot_trajectory_batch": PlotTrajectoryBatchStep,
+                "plot_multilevel_trajectory": PlotMultilevelTrajectoryStep,
+                "plot_multilevel_trajectory_batch": PlotMultilevelTrajectoryBatchStep,
+                "plot_communication_flow": PlotCommunicationFlowStep,
+                "metric": MetricStep,
+                "eval_ioc": EvalIoCStep,
+                "eval_mce_batch": EvalMceBatchStep,
+                "list_neo4j_sessions": ListNeo4jSessionsStep,
+                "list_clickhouse_sessions": ListClickhouseSessionsStep,
+                "eval_mce_neo4j_batch": EvalMceNeo4jBatchStep,
+                "extract_trajectories": ExtractTrajectoriesStep,
+                "annotate_metrics": AnnotateMetricsStep,
+                "generate_dataset": GenerateDatasetStep,
+                "embed_trajectories": EmbedStep,
+                **_graph_steps,
+            }
+            step_class = step_classes.get(step_type)
+        
         if not step_class:
-            raise ValueError(f"Unknown step type: {step_type}")
+            raise ValueError(f"Unknown step type: {step_type} (did you forget to register it?)")
         
         return step_class(
             name=data["name"],

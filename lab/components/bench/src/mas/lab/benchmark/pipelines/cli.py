@@ -13,6 +13,7 @@ import sys
 import asyncio
 import argparse
 import logging
+import importlib.util
 from pathlib import Path
 
 from mas.lab.benchmark.pipelines import Pipeline, PipelineExecutor
@@ -25,8 +26,50 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+def _load_lab_custom_steps(pipeline_config_path: Path) -> None:
+    """Auto-load custom step types from the lab directory.
+    
+    Searches the pipeline config directory and its parent directories
+    for a ``register_steps.py`` module and imports it to auto-register
+    custom step types with the pipeline factory.
+    
+    This enables labs to define custom steps locally without modifying
+    the core mas-lab pipeline registry.
+    """
+    search_dir = pipeline_config_path.parent
+    max_levels = 5  # Don't search too far up the tree
+    
+    for _ in range(max_levels):
+        register_file = search_dir / "register_steps.py"
+        if register_file.exists():
+            try:
+                # Load the module dynamically
+                spec = importlib.util.spec_from_file_location(
+                    "register_steps_local", register_file
+                )
+                if spec and spec.loader:
+                    module = importlib.util.module_from_spec(spec)
+                    sys.modules["register_steps_local"] = module
+                    spec.loader.exec_module(module)
+                    logger.debug(f"[Pipeline] Loaded custom steps from {register_file}")
+                    return
+            except Exception as e:
+                logger.warning(f"[Pipeline] Could not load {register_file}: {e}")
+                return
+        
+        # Check parent directory
+        search_dir = search_dir.parent
+        if search_dir == search_dir.parent:  # Reached filesystem root
+            break
+
+
 def cmd_run(args):
     """Run pipeline."""
+    config_path = Path(args.config).resolve()
+    
+    # Auto-load custom steps from lab directory
+    _load_lab_custom_steps(config_path)
+    
     pipeline = Pipeline.from_yaml(args.config)
     executor = PipelineExecutor(pipeline)
     
@@ -47,6 +90,11 @@ def cmd_run(args):
 
 def cmd_plan(args):
     """Show execution plan."""
+    config_path = Path(args.config).resolve()
+    
+    # Auto-load custom steps from lab directory
+    _load_lab_custom_steps(config_path)
+    
     pipeline = Pipeline.from_yaml(args.config)
     executor = PipelineExecutor(pipeline)
     
@@ -69,6 +117,11 @@ def cmd_plan(args):
 
 def cmd_show(args):
     """Show pipeline structure."""
+    config_path = Path(args.config).resolve()
+    
+    # Auto-load custom steps from lab directory
+    _load_lab_custom_steps(config_path)
+    
     pipeline = Pipeline.from_yaml(args.config)
     
     print(f"Pipeline: {pipeline.config.name} v{pipeline.config.version}")
@@ -93,6 +146,11 @@ def cmd_show(args):
 
 def cmd_validate(args):
     """Validate pipeline configuration."""
+    config_path = Path(args.config).resolve()
+    
+    # Auto-load custom steps from lab directory
+    _load_lab_custom_steps(config_path)
+    
     try:
         pipeline = Pipeline.from_yaml(args.config)
         print(f"✓ Pipeline valid: {pipeline.config.name}")
