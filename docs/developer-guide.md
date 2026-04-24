@@ -63,7 +63,7 @@ When changing shared contracts:
 
 - User-facing behavior: document in user guides.
 - Extension and internals: document in developer guides.
-- Keep matrix `docs/libraries.md` up to date when adding/removing libraries.
+- Keep matrix [docs/libraries.md](libraries.md) up to date when adding/removing libraries.
 
 ## Release readiness checklist
 

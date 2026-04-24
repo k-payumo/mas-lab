@@ -56,11 +56,11 @@ mas-lab benchmark show <benchmark_id>
 
 ## Recommended docs
 
-- `docs/index.md`
-- `docs/experiment-schema.md`
-- `docs/pipeline-schema.md`
-- `docs/benchmark.md`
-- `docs/api-reference.md`
+- [index.md](index.md)
+- [experiment-schema.md](experiment-schema.md)
+- [pipeline-schema.md](pipeline-schema.md)
+- [benchmark.md](benchmark.md)
+- [api-reference.md](api-reference.md)
 
 ## Troubleshooting
 

@@ -6,6 +6,7 @@ Comprehensive documentation for designing, running, and analyzing experiments wi
 
 | I want to… | Start here |
 | --- | --- |
+| Run any lab with a common workflow | [labs-quickstart.md](labs-quickstart.md) |
 | Run my first experiment | [Getting started](#getting-started) → [tutorials/](tutorials/) |
 | Understand experiment structure | [experiment-schema.md](experiment-schema.md) |
 | Write a pipeline for post-processing | [developer-guide.md](developer-guide.md#pipeline-design) |
@@ -33,6 +34,13 @@ uv pip install mas-lab
 ---
 
 ## Core Documentation
+
+### Lab Onboarding
+
+| Document | For |
+| --- | --- |
+| [labs-quickstart.md](labs-quickstart.md) | Common workflow: run, inspect outputs, SDK/notebook follow-up |
+| [labs-going-further.md](labs-going-further.md) | Extension workflow: custom scenarios, processors, and plots |
 
 ### Experiment Design
 

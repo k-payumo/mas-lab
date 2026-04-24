@@ -10,9 +10,11 @@ evaluating multi-agent systems powered by LLMs.
 
 ## Start Here
 
-- OSS users (base features): `docs/user-guide.md`
-- OSS developers (runtime/ctl/lab internals): `docs/developer-guide.md`
-- Library-level docs map: `docs/libraries.md`
+- Run a lab or first experiment: [lab/docs/labs-quickstart.md](lab/docs/labs-quickstart.md)
+- Tutorials (agent → MAS → pipelines): [docs/tutorials/README.md](docs/tutorials/README.md)
+- Workspace consumption and distribution: [docs/user-guide.md](docs/user-guide.md)
+- Framework internals and development: [docs/developer-guide.md](docs/developer-guide.md)
+- Library matrix: [docs/libraries.md](docs/libraries.md)
 
 ## Quick Start
 
@@ -102,27 +104,25 @@ mas-lab check mas.yaml -v
 
 ## Tutorials
 
-See [docs/tutorials/](docs/tutorials/) for hands-on guides:
+See [docs/tutorials/README.md](docs/tutorials/README.md) for the full tutorial list.
 
 ## Documentation Hub
 
 - Workspace user guide: [docs/user-guide.md](docs/user-guide.md)
 - Workspace developer guide: [docs/developer-guide.md](docs/developer-guide.md)
 - Library matrix (user/dev docs per library): [docs/libraries.md](docs/libraries.md)
-
-1. **[Building an Agent](docs/tutorials/01-building-an-agent/)** — From YAML manifest to a working QA agent with tools, skills, and memory
-2. **[Creating a MAS](docs/tutorials/02-creating-a-mas/)** — Compose a multi-agent trip planner with declarative manifests and topology overlays
-3. **[Analysis & Pipelines](docs/tutorials/03-plugins-and-observability/)** — Trace collection, benchmark pipelines, design-pattern comparison, and evaluation
+- Lab quickstart: [lab/docs/labs-quickstart.md](lab/docs/labs-quickstart.md)
+- Lab docs hub: [lab/docs/index.md](lab/docs/index.md)
 
 ## Extensions
 
 Additional capabilities (evaluation, graph export, demo UI, etc.) are available as separate extension packages in this ecosystem:
 
 ```bash
-pip install mas-lab-full    # All extensions
-pip install mas-lab-eval    # Evaluation & metrics
-pip install mas-lab-demo    # Interactive demo UI
-pip install mas-lab-graph   # Ontology normalization & Neo4j export
+uv pip install mas-lab-full    # All extensions
+uv pip install mas-lab-eval    # Evaluation & metrics
+uv pip install mas-lab-demo    # Interactive demo UI
+uv pip install mas-lab-graph   # Ontology normalization & Neo4j export
 ```
 
 ## Development

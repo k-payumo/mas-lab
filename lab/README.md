@@ -92,6 +92,8 @@ See **[docs/tutorials/README.md](docs/tutorials/README.md)** for the full learni
 | Document | Description |
 | -------- | ----------- |
 | [docs/user-guide.md](docs/user-guide.md) | End-to-end user guide for running experiments and analyzing outputs |
+| [docs/labs-quickstart.md](docs/labs-quickstart.md) | Common quickstart for any lab: run, inspect outputs, follow up with SDK/notebooks |
+| [docs/labs-going-further.md](docs/labs-going-further.md) | Extension guide: custom scenarios, steps, processors, and plots |
 
 ### Benchmark
 

@@ -10,7 +10,7 @@ This guide explains how to use the MAS Lab workspace as a composed distribution 
 - `mas-library-standard`
 - `mas-library-lab`
 
-See full matrix: `docs/libraries.md`.
+See full matrix: [docs/libraries.md](libraries.md).
 
 ## OSS User Quickstart
 
@@ -167,6 +167,7 @@ personal workspace composition.
 
 ## Where to go next
 
-- Per-library user guides listed in `docs/libraries.md`
-- Runtime docs hub: `runtime/docs/index.md`
-- Lab docs hub: `lab/docs/index.md`
+- Per-library user guides listed in [docs/libraries.md](libraries.md)
+- Runtime docs hub: [runtime/docs/index.md](../runtime/docs/index.md)
+- Lab docs hub: [lab/docs/index.md](../lab/docs/index.md)
+- Lab quickstart: [lab/docs/labs-quickstart.md](../lab/docs/labs-quickstart.md)

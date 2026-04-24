@@ -27,6 +27,16 @@ paths when you are running directly from this repository tree.
 
 ---
 
+## Common Lab Quickstart
+
+For the generic workflow used across labs (run, inspect outputs, SDK/notebook
+follow-up, and reference docs), see:
+
+- [labs-quickstart](../../../lab/docs/labs-quickstart.md)
+- [labs-going-further](../../../lab/docs/labs-going-further.md)
+
+---
+
 ## Quick start
 
 ```bash
