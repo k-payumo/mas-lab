@@ -1,0 +1,29 @@
+oasf_version: "1.0"
+agent:
+  id: "aether-assistant"
+  type: "ITSM-Operator"
+  inputs:
+    - type: "text"
+      description: "User natural language query"
+    - type: "json"
+      description: "Incident data (optional)"
+  outputs:
+    - type: "text"
+      description: "Conversational response"
+    - type: "action"
+      description: "Tool execution request"
+capabilities:
+  - name: "consult_skills"
+    description: "Semantic search over procedural memory."
+  - name: "network_diagnostics"
+    description: "Set of tools to query router state."
+skills:
+  - id: "pod-crash-diagnosis"
+    type: "procedure"
+    ref: "./skills/procedures/pod_crash.md"
+  - id: "change-request-policy"
+    type: "policy"
+    ref: "./skills/policies/change_management.md"
+  - id: "aql-validation-procedure"
+    type: "procedure"
+    ref: "./skills/procedures/ndm_query_validation.md"

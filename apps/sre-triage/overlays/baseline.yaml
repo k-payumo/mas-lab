@@ -1,0 +1,31 @@
+apiVersion: mas/v1
+kind: Patch
+
+metadata:
+  name: baseline
+  description: >
+    Baseline cognitif — toutes les capabilities OFF.
+
+    Référence "naïve" : les agents opèrent sans mémoire partagée,
+    sans alignement ontologique, et sans skill routing.
+    Expose naturellement les 6 challenges IoC.
+
+    Design rationale :
+    - memory: false → pas d'état épisodique partagé → C1 common-ground
+    - ontology_alignment: false → terminologie non normalisée → C2
+    - skills: false → pas de RAG sur procédures → C3 + C4
+    - tools: set minimalr (pas de query_db ni get_service_health par défaut)
+
+spec:
+  target:
+    kind: MAS
+  patch:
+    params:
+      incident_fixture: datasets/incidents/payment-async-timeout.yaml
+    capabilities:
+      memory: false
+      ontology_alignment: false
+      skills: false
+      mcp_tools: false
+    telemetry:
+      path: ~/mas-data/sre-triage/logs/baseline/

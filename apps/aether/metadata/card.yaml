@@ -1,0 +1,21 @@
+name: Aether Assistant
+version: 1.0.0
+description: >
+  A conversational AI assistant specialized in Network Operations, 
+  Incident Management, and Routing Protocol analysis.
+author: Aether Team
+license: MIT
+capabilities:
+  - communication
+  - reasoning
+  - tool_use
+governance:
+  allowed_tools:
+    - consult_skills
+    - get_pod_logs
+    - check_bgp_status
+  required_approvals:
+    - execute_change_request
+safety:
+  data_privacy: "PII must be redacted in logs."
+  fail_safe: "If tool fails 3 times, escalate to human."

@@ -1,0 +1,27 @@
+apiVersion: mas/v1
+kind: Patch
+
+metadata:
+  name: parallel-dispatch
+  description: >
+    Parallel dispatch — active le fan-out parallèle des tool calls.
+
+    Configure le MAS SRE pour émettre plusieurs appels d'outils simultanés
+    depuis le même agent (même start_ts, barrière fork/join).  Utilisé pour
+    valider le rendu ParallelGroup dans le visualiseur de trajectoires
+    multiniveaux.
+
+spec:
+  target:
+    kind: MAS
+  patch:
+    params:
+      incident_fixture: datasets/incidents/payment-async-timeout.yaml
+    capabilities:
+      memory: true
+      ontology_alignment: false
+      skills: false
+      mcp_tools: false
+      parallel_dispatch: true
+    telemetry:
+      path: ~/mas-data/sre-triage/logs/parallel-dispatch/

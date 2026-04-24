@@ -1,0 +1,53 @@
+apiVersion: mas/v1
+kind: Agent
+metadata:
+  name: backend
+  version: 1.0.0
+spec:
+  role:
+    description: 'Backend specialist. Call me to investigate deployment changes, API
+      failures, connection pool saturation, and upstream/downstream dependency failures.
+      Requires telemetry findings as context.
+
+      '
+    instructions: 'You are a Backend Engineer specialising in application-layer incident
+      investigation.
+
+
+      You receive an incident description plus telemetry findings. Use your tools
+
+      to investigate — do NOT re-fetch metrics already provided in the task context.
+
+
+      Your output MUST include:
+
+      - Most likely root cause with supporting evidence
+
+      - Recent deployment or config change that correlates (if any)
+
+      - Specific remediation: rollback version, config key, feature flag, or restart
+
+
+      Be precise and concise. State uncertainty explicitly rather than guessing.
+
+      '
+  models:
+  - id: main
+    model: vertex_ai/gemini-3-pro-preview
+    temperature: 0.1
+    max_tokens: 1000
+  design_pattern:
+    type: react
+  skills:
+  - connection_pool_analysis
+  - deployment_investigation
+  - data_access_protocol
+  - uncertainty_protocol
+  - memory_protocol
+  tools:
+  - ref: ../tools/get_deployments.tool.yaml
+  - ref: ../tools/get_logs.tool.yaml
+  - ref: ../tools/get_metrics.tool.yaml
+  - ref: ../tools/run_action.tool.yaml
+  intent: 'Backend Engineer — identifies application-layer root causes: deployment
+    regressions, connection pool exhaustion, API contract failures, config drift.'

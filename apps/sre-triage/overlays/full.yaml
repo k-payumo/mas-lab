@@ -1,0 +1,24 @@
+apiVersion: mas/v1
+kind: Patch
+
+metadata:
+  name: full
+  description: >
+    Full capabilities — toutes les capabilities ON.
+
+    Conditions optimales : mémoire partagée, alignement ontologique,
+    skill routing actif. Référence "idéale" opposée au baseline.
+
+spec:
+  target:
+    kind: MAS
+  patch:
+    params:
+      incident_fixture: datasets/incidents/payment-async-timeout.yaml
+    capabilities:
+      memory: true
+      ontology_alignment: true
+      skills: true
+      mcp_tools: false
+    telemetry:
+      path: ~/mas-data/sre-triage/logs/full/

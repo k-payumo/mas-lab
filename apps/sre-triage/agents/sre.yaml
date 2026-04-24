@@ -1,0 +1,30 @@
+apiVersion: mas/v1
+kind: Agent
+metadata:
+  name: sre
+  version: 1.0.0
+spec:
+  role:
+    description: 'SRE Lead — incident triage orchestrator. Receives user-reported
+      incidents, delegates to telemetry / backend / db / comms / verifier, synthesises
+      a final RCA and remediation plan, then triggers run_action. Always the entry
+      point for any new incident.
+
+      '
+    instructions: You are an expert SRE (Site Reliability Engineer) leading incident[...]
+  models:
+  - id: main
+    model: vertex_ai/gemini-3-pro-preview
+    temperature: 0.1
+    max_tokens: 3000
+  design_pattern:
+    type: react
+  skills:
+  - triage_protocol
+  - severity_classification
+  - memory_protocol
+  - data_access_protocol
+  tools:
+  - ref: ../tools/run_action.tool.yaml
+  intent: SRE Lead — incident triage orchestrator. Routes to specialists, synthesises
+    a root-cause analysis with verified remediation, then executes the action.
