@@ -419,7 +419,7 @@ mas-lab plot multilevel-trajectory logs/events.jsonl --format html -o output/tra
 
 > **In Tutorial 3** you'll learn how to automate this: define experiments,
 > run benchmarks over datasets, build reusable analysis pipelines, and
-> compare scenarios with MCEv2 evaluation.
+> compare scenarios with MCEv1 evaluation.
 
 ---
 
@@ -466,4 +466,4 @@ These docs are not required to complete this tutorial:
 
 ## Next
 
-→ [Tutorial 3: Analysis, Pipelines & Evaluation](../03-plugins-and-observability/) — define experiments, run benchmarks, build analysis pipelines, and compare MAS topologies with MCEv2 evaluation.
+→ [Tutorial 3: Analysis, Pipelines & Evaluation](../03-plugins-and-observability/) — define experiments, run benchmarks, build analysis pipelines, and compare MAS topologies with MCEv1 evaluation.

@@ -4,15 +4,12 @@ Provides a curated subset of metrics from the ``mce`` package, using the
 same underlying engine as MCE v2 but with a hand-picked metric list and
 direct per-metric computation via :class:`KGContextExtractor`.
 
-This provider exists for backward compatibility.  Prefer ``mce_v2`` which
-uses the full :class:`~mce.engine.engine.MetricEngine` with all discovered
-metrics.
+This provider is the default public provider for OSS tutorials and examples.
 
 .. note::
 
-   Both ``mce_v1`` and ``mce_v2`` use the same ``mce`` package (v2).
-   The "v1" label is historical: it predates the engine-based approach and
-   computes metrics individually without dependency resolution.
+    ``mce_v1`` uses the ``mce`` package and computes metrics individually
+    without dependency resolution.
 """
 from __future__ import annotations
 

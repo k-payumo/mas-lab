@@ -11,7 +11,7 @@ API key. Tutorials 1–3 build on each other in order.
 | 0 | [Environment Setup](00-environment-setup/) | Install, PATH, model endpoint, API key wiring |
 | 1 | [Building an Agent](01-building-an-agent/) | Agent manifest, tools, skills, memory, CLI, traces |
 | 2 | [Creating a Multi-Agent System](02-creating-a-mas/) | MAS manifest, delegation, topology overlays |
-| 3 | [Analysis, Pipelines & Evaluation](03-plugins-and-observability/) | Experiments, benchmarks, pipelines, MCEv2 evaluation |
+| 3 | [Analysis, Pipelines & Evaluation](03-plugins-and-observability/) | Experiments, benchmarks, pipelines, MCEv1 evaluation |
 
 ## Quick start
 

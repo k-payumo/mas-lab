@@ -54,10 +54,10 @@ _DEFAULT_METRICS = ["goal_success_rate"]
 @click.option("--overlay", default=None, help="Label for display (e.g. inject-C7-backend).")
 @click.option(
     "--engine",
-    type=click.Choice(["mce-v1", "mce-v2", "both"]),
+    type=click.Choice(["mce-v1"]),
     default="mce-v1",
     show_default=True,
-    help="Metric computation engine: mce-v1 (open-source), mce-v2 (internal, richer), both.",
+    help="Metric computation engine: mce-v1.",
 )
 @click.option(
     "--from-kg", "from_kg", is_flag=True, default=False,
@@ -94,7 +94,7 @@ def eval_output_cmd(
     Examples:
       mas-lab eval-output path/to/kg.json --metric goal_success_rate --json
       mas-lab eval-output tutorials/t3-analysis/baseline/item1/r1 --metric groundedness
-      mas-lab eval-output events.jsonl --engine mce-v2 --metric BiasMetric
+    mas-lab eval-output events.jsonl --engine mce-v1 --metric BiasMetric
     """
     # ── Resolve source path ──────────────────────────────────────────────
     from mas.lab.cli.commands.plot import _resolve_source
@@ -149,17 +149,13 @@ def eval_output_cmd(
 
     # ── Compute (dispatch by engine) ─────────────────────────────────────────
     results = []
-    v2_results_dict: dict = {}
-
-    run_v1 = engine in ("mce-v1", "both")
-    run_v2 = engine in ("mce-v2", "both")
+    run_v1 = engine == "mce-v1"
 
     if run_v1:
         for name in metric_names:
             metric_cls = _import_metric(name)
             if metric_cls is None:
-                if not run_v2:
-                    click.echo(f"⚠️  Could not import metric '{name}' (v1) — skipping.", err=True)
+                click.echo(f"⚠️  Could not import metric '{name}' (v1) — skipping.", err=True)
                 continue
             metric = metric_cls()
             resource_id = overlay or trace_path.stem
@@ -170,18 +166,7 @@ def eval_output_cmd(
                 continue
             results.append(result)
 
-    if run_v2:
-        try:
-            from mas.lab.eval.mce_v2.runner import compute_session_metrics_v2
-            v2_results_dict = compute_session_metrics_v2(
-                trace_path=trace_path,
-                metric_names=metric_names,
-                response_agent_id=response_agent,
-            )
-        except ImportError as exc:
-            click.echo(f"⚠️  MCE v2 not available: {exc}", err=True)
-
-    if not results and not v2_results_dict:
+    if not results:
         click.echo("❌  No results — check metric imports and trace content.")
         raise SystemExit(1)
 
@@ -196,21 +181,12 @@ def eval_output_cmd(
         combined = {}
         if results:
             combined["mce_v1"] = [dataclasses.asdict(r) for r in results]
-        if v2_results_dict:
-            combined["mce_v2"] = v2_results_dict
         # Flatten when only one engine is active
         if len(combined) == 1:
             combined = next(iter(combined.values()))
         click.echo(_json.dumps(combined, indent=2, default=_default))
     else:
-        if results:
-            if run_v2 and v2_results_dict:
-                click.echo("\n  ── MCE v1 (open-source) ──")
-            _print_table(results, overlay or trace_path.stem, context)
-        if v2_results_dict:
-            if run_v1 and results:
-                click.echo("\n  ── MCE v2 (internal) ──")
-            _print_v2_table(v2_results_dict, overlay or trace_path.stem)
+        _print_table(results, overlay or trace_path.stem, context)
 
 
 # ---------------------------------------------------------------------------

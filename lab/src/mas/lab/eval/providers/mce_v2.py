@@ -1,4 +1,4 @@
-"""MCE v2 evaluation provider (``mce`` meta-package).
+"""MCE v1 evaluation provider (``mce`` meta-package).
 
 Thin wrapper around :class:`mce.client.worker.MCEWorkerService` with a
 file-based KG data provider.  The MCE engine handles metric discovery,
@@ -18,14 +18,14 @@ from mas.lab.eval.evaluator import EvalProvider, MetricScore
 logger = logging.getLogger(__name__)
 
 
-class MCEv2Provider(EvalProvider):
-    """Evaluation provider backed by MCE v2 (``mce`` meta-package).
+class MCEv1Provider(EvalProvider):
+    """Evaluation provider backed by MCE v1 (``mce`` meta-package).
 
     Delegates to :class:`~mce.engine.engine.MetricEngine` with a
     :class:`KGDataProvider` adapter that reads our ``kg.json`` format.
     """
 
-    name = "mce_v2"
+    name = "mce_v1"
 
     def __init__(self) -> None:
         from mce import MetricEngine  # noqa: F401 — validate importability

@@ -17,7 +17,7 @@ comparing three MAS topologies on the trip planner.
 
 1. **Part A** — Manual trace analysis on a QA agent (CLI commands one by one)
 2. **Part B** — Turning those manual steps into a declarative pipeline
-3. **Part C** — Trip planner experiment: single-agent vs. linear vs. moderator, evaluated with MCEv2 `AnswerRelevancyMetric` and compared in a grouped ggplot2 plot
+3. **Part C** — Trip planner experiment: single-agent vs. linear vs. moderator, evaluated with MCEv1 `AnswerRelevancyMetric` and compared in a grouped ggplot2 plot
 
 ---
 
@@ -158,7 +158,7 @@ The `kg.json` follows the MAS ontology. Each node carries a `block`
 }
 ```
 
-### A.4 — Evaluation (MCEv2)
+### A.4 — Evaluation (MCEv1)
 
 Evaluation measures **answer quality**. The `AnswerRelevancyMetric` uses an
 LLM-as-judge to score how well the agent's response addresses the input:
@@ -535,7 +535,7 @@ experiment:
   description: >
     Compare three MAS topologies (single-agent, linear, moderator) on
     15 trip planner prompts. 3 runs per scenario × 15 items = 135 executions.
-    Evaluated with MCEv2 AnswerRelevancyMetric.
+    Evaluated with MCEv1 AnswerRelevancyMetric.
 
   mas:
     configs_dir: "topologies"
@@ -558,7 +558,7 @@ experiment:
     path: "dataset-topology.json"
 
   evaluation:
-    method: "mce_v2"
+    method: "mce_v1"
     config:
       metrics:
         - AnswerRelevancyMetric
@@ -600,7 +600,7 @@ MAS BENCHMARK COMPLETE — t3-topology-comparison
   Total: 135   OK: 135   Errors: 0
 ```
 
-### C.5 — MCEv2 evaluation
+### C.5 — MCEv1 evaluation
 
 After the benchmark, inspect the run summary and artifacts to compare
 topologies (status, latency, traces, and extracted trajectories):
@@ -625,7 +625,7 @@ Use the generated benchmark output directory to inspect per-run traces and
 status files for each topology.
 
 ```
-Answer Relevancy by Topology (MCEv2, n=3 runs)
+Answer Relevancy by Topology (MCEv1, n=3 runs)
 
   1.0 ┤
       │                                          ┌───────┐
@@ -656,7 +656,7 @@ plot = (
     + geom_boxplot(alpha=0.7)
     + stat_summary(fun_y=np.mean, geom='point', shape='D', size=3)
     + labs(
-        title="Answer Relevancy by Topology (MCEv2, n=3 runs)",
+        title="Answer Relevancy by Topology (MCEv1, n=3 runs)",
         x="Topology",
         y="Answer Relevancy Score"
     )
@@ -714,7 +714,7 @@ trajectory shows a long serial chain of tool calls with no specialization.
 1. **`events.jsonl` is the universal artifact**: every run produces one; all analysis starts here
 2. **Four manual analysis steps**: telemetry show → graph normalize → eval mce → plot trajectory
 3. **Pipelines make analysis reproducible**: same steps in YAML, with dependencies, run automatically
-4. **MCEv2 `AnswerRelevancyMetric`**: LLM-as-judge scores answer quality (0–1 per session)
+4. **MCEv1 `AnswerRelevancyMetric`**: LLM-as-judge scores answer quality (0–1 per session)
 5. **Grouped plots reveal topology differences**: boxplot by scenario with confidence intervals
 6. **Aggregate → drill-down**: start with the comparison plot, then inspect individual trajectories
 

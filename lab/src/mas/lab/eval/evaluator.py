@@ -97,10 +97,7 @@ def _make_provider(name: str) -> EvalProvider:
     elif name == "mce_oss":
         from mas.lab.eval.providers.mce_oss import MCEOSSProvider
         return MCEOSSProvider()
-    # Legacy aliases
-    elif name == "mce_v2":
-        from mas.lab.eval.providers.mce import MCEProvider
-        return MCEProvider()
+    # Legacy alias
     elif name == "mce_v1":
         from mas.lab.eval.providers.mce import MCEProvider
         return MCEProvider()
