@@ -87,13 +87,9 @@ class TestT01BuildingAnAgent:
         merged = merge_agent_overlay(base, tools_ov)
         assert merged["spec"]["models"][0]["model"] == "gpt-4o-mini"
 
-    def test_experiment_yaml_structure(self) -> None:
-        data = _load(_T01 / "experiment.yaml")
-        exp = data["experiment"]
-        assert exp["name"] == "t1-qa-design-patterns"
-        assert "scenarios" in exp
-        assert len(exp["scenarios"]) >= 2
-        assert exp["mas"]["manifest"] == "agent.yaml"
+    def test_t01_is_cli_first_no_experiment_yaml(self) -> None:
+        # Tutorial 01 is intentionally CLI-first; experiment YAML starts at tutorial 03.
+        assert not (_T01 / "experiment.yaml").exists()
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -128,12 +124,9 @@ class TestT02CreatingAMAS:
         assert workflow["entry"] == "moderator"
         assert len(workflow["nodes"]) == 4
 
-    def test_experiment_yaml_structure(self) -> None:
-        data = _load(_T02 / "experiment.yaml")
-        exp = data["experiment"]
-        assert exp["name"] == "t2-trip-planner-intro"
-        assert exp["mas"]["manifest"] == "mas.yaml"
-        assert len(exp["scenarios"]) >= 1
+    def test_t02_is_cli_first_no_experiment_yaml(self) -> None:
+        # Tutorial 02 is intentionally CLI-first; experiment YAML starts at tutorial 03.
+        assert not (_T02 / "experiment.yaml").exists()
 
     # --- Overlay validation ---
 
