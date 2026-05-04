@@ -116,6 +116,8 @@ async def execute_scenario(scenario: Dict[str, Any]) -> Dict[str, Any]:
         else:
             builder = AgentBuilder.from_manifest(base_manifest)
 
+        agent = builder.build()
+
         # Execute task
         start_time = time.time()
         result = agent.handle_task({
