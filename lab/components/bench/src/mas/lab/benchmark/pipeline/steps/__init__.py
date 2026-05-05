@@ -27,7 +27,7 @@ from mas.lab.benchmark.pipeline.steps.plotnine_step          import PlotNineStep
 from mas.lab.benchmark.pipeline.steps.eval_batch             import EvalBatchStep
 from mas.lab.benchmark.pipeline.steps.to_dataframe           import ToDataFrameStep
 from mas.lab.benchmark.pipeline.steps.join_dataframe         import JoinDataFrameStep
-from mas.lab.benchmark.pipeline.steps.locomo                 import LoCoMoCsvEvalStep, LoCoMoIngestStep
+from mas.lab.benchmark.pipeline.steps.locomo                 import LoCoMoCsvEvalStep, LoCoMoIngestStep, LoCoMoMemoryBuildStep
 
 try:
     from mas.lab.graph.steps.normalize_events import NormalizeEventsStep
@@ -69,4 +69,5 @@ __all__ = [
     "Neo4jPushStep",
     "LoCoMoCsvEvalStep",
     "LoCoMoIngestStep",
+    "LoCoMoMemoryBuildStep",
 ]

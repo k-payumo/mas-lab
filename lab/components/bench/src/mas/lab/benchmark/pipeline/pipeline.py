@@ -202,6 +202,7 @@ def _builtin_step_registry() -> Dict[str, type]:
         JoinDataFrameStep,
         LoCoMoCsvEvalStep,
         LoCoMoIngestStep,
+        LoCoMoMemoryBuildStep,
     )
 
     registry: Dict[str, type] = {
@@ -227,6 +228,7 @@ def _builtin_step_registry() -> Dict[str, type]:
         "join_dataframe": JoinDataFrameStep,
         "locomo_csv_eval": LoCoMoCsvEvalStep,
         "locomo_ingest": LoCoMoIngestStep,
+        "locomo_memory_build": LoCoMoMemoryBuildStep,
     }
 
     # Graph steps are optional (mas-lab-graph extra)

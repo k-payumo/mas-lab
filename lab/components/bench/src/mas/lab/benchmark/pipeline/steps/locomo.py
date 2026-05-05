@@ -1,6 +1,6 @@
 """LoCoMo pipeline steps for the benchmark runner.
 
-Two steps are provided:
+Three steps are provided:
 
 LoCoMoCsvEvalStep (phase: post)
     Reads the benchmark output CSV, computes official LoCoMo per-category
@@ -11,6 +11,13 @@ LoCoMoIngestStep (phase: pre)
     ``locomo10.json`` (observations, session summaries, dialog turns)
     **before** the benchmark inference loop runs.  This is the missing
     piece that makes RAG scenarios meaningful.
+
+LoCoMoMemoryBuildStep (phase: pre)
+    Builds memory **organically** by replaying LoCoMo conversations through
+    a memory provider (mem0).  Unlike ``LoCoMoIngestStep`` which uses
+    pre-computed observations, this step feeds raw dialog turns to the
+    provider, which autonomously extracts and stores atomic facts.
+    Required for mem0 scenarios in exp-01 and exp-03.
 
 Registration in experiment YAML::
 
@@ -419,11 +426,15 @@ class LoCoMoIngestStep(PipelineStep):
 
         # Paths
         locomo_source = _resolve(cfg.get("locomo_source", "../../data/locomo10.json"))
-        obs_db = Path(cfg.get("obs_db_path", "~/mas-data/locomo/shared/observations.db")).expanduser()
-        summary_db = Path(cfg.get("summary_db_path", "~/mas-data/locomo/shared/summaries.db")).expanduser()
-        dialog_dir = Path(cfg.get("dialog_store_dir", "~/mas-data/locomo/shared/sessions")).expanduser()
+        _obs_raw = cfg.get("obs_db_path") or "~/mas-data/locomo/shared/observations.db"
+        _sum_raw = cfg.get("summary_db_path") or "~/mas-data/locomo/shared/summaries.db"
+        _dial_raw = cfg.get("dialog_store_dir") or "~/mas-data/locomo/shared/sessions"
+        obs_db = Path(_obs_raw).expanduser()
+        summary_db = Path(_sum_raw).expanduser()
+        dialog_dir = Path(_dial_raw).expanduser()
 
-        ingest_obs = bool(cfg.get("ingest_obs", True))
+        # Accept both ingest_obs and ingest_observations as aliases
+        ingest_obs = bool(cfg.get("ingest_obs", cfg.get("ingest_observations", True)))
         ingest_summaries = bool(cfg.get("ingest_summaries", True))
         ingest_dialog = bool(cfg.get("ingest_dialog", True))
         force = bool(cfg.get("force", False))
@@ -811,3 +822,261 @@ def _ingest_dialog(
             json.dump(session_data, f, indent=2)
 
     return count
+
+
+# ===========================================================================
+# LoCoMoMemoryBuildStep — organic memory construction via mem0
+# ===========================================================================
+
+
+def _format_conv_messages(conv: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Format a LoCoMo conversation as a list of chat messages for mem0.
+
+    Speaker A maps to ``user`` role, speaker B to ``assistant``.
+    Each session is preceded by a system message with the date.
+    """
+    conv_data = conv.get("conversation", {})
+    speaker_a = conv_data.get("speaker_a", "Person A")
+    speaker_b = conv_data.get("speaker_b", "Person B")
+
+    messages: List[Dict[str, Any]] = []
+
+    session_keys = sorted(
+        k for k in conv_data.keys()
+        if k.startswith("session_") and not k.endswith("_date_time")
+        and not k.endswith("_observation")
+    )
+
+    for session_key in session_keys:
+        date_key = f"{session_key}_date_time"
+        date_str = conv_data.get(date_key, "")
+        turns = conv_data.get(session_key, [])
+
+        if date_str:
+            messages.append({
+                "role": "system",
+                "content": f"[Session date: {date_str}]",
+            })
+
+        for turn in turns:
+            speaker = turn.get("speaker", "")
+            text = turn.get("text", "")
+            caption = turn.get("blip_caption", "")
+            content = f"{speaker}: {text}"
+            if caption:
+                content += f" [image: {caption}]"
+            role = "user" if speaker == speaker_a else "assistant"
+            messages.append({"role": role, "content": content})
+
+    return messages
+
+
+class LoCoMoMemoryBuildStep(PipelineStep):
+    """Pre-phase: build memory organically by replaying LoCoMo conversations.
+
+    For memory systems like mem0 that extract facts autonomously during
+    conversation (as opposed to RAG-Observation which uses pre-extracted
+    observations), this step feeds the raw dialog turns to the provider
+    **before** the QA benchmark loop.
+
+    The provider (mem0) uses its internal LLM to extract atomic facts from
+    each conversation and stores them in its vector database, indexed by
+    ``user_id = <conversation_id>``.  After this step, the mem0 store is
+    ready for retrieval during the QA phase.
+
+    Configuration::
+
+        - name: locomo-memory-build
+          type: "mas.lab.benchmark.pipeline.steps.locomo:LoCoMoMemoryBuildStep"
+          phase: pre
+          config:
+            locomo_source: "../../data/locomo10.json"
+            provider_type: "mem0"
+            mem0_config:
+              llm:
+                provider: ollama
+                config:
+                  model: llama3.1:8b
+                  ollama_base_url: "http://localhost:11434"
+              embedder:
+                provider: ollama
+                config:
+                  model: nomic-embed-text
+                  ollama_base_url: "http://localhost:11434"
+              vector_store:
+                provider: qdrant
+                config:
+                  collection_name: locomo_mem0_local
+                  path: "~/.mas/memory/mem0-qdrant-local"
+            state_marker: "~/.mas/memory/.locomo_mem0_local_built"
+            force: false
+            max_conversations: null   # null → all 10
+
+    Notes
+    -----
+    - ``force: true`` deletes the state marker and re-builds from scratch.
+    - mem0 deduplicates facts at write time; re-running without ``force``
+      is safe but slow (the marker avoids unnecessary re-runs).
+    - Each conversation is stored under ``user_id = <sample_id>`` so
+      retrieval can be scoped per conversation during QA.
+    """
+
+    type = "locomo_memory_build"
+
+    async def execute(self, ctx) -> StepOutput:  # type: ignore[override]
+        import os
+
+        cfg = self.config
+        locomo_src = Path(os.path.expanduser(cfg.get("locomo_source", "../../data/locomo10.json")))
+        provider_type = cfg.get("provider_type", "mem0").lower()
+        mem0_cfg = cfg.get("mem0_config") or {}
+        force: bool = bool(cfg.get("force", False))
+        max_conv: Optional[int] = cfg.get("max_conversations") or None
+
+        raw_marker = cfg.get("state_marker") or _derive_marker(mem0_cfg)
+        state_marker = Path(os.path.expanduser(raw_marker)) if raw_marker else None
+
+        if provider_type != "mem0":
+            raise ValueError(
+                f"LoCoMoMemoryBuildStep: unsupported provider_type={provider_type!r}. "
+                "Only 'mem0' is currently supported."
+            )
+
+        # --- Idempotency check ---
+        if state_marker and state_marker.exists() and not force:
+            logger.info(
+                "LoCoMoMemoryBuildStep: state marker %s exists — skipping build (force=false)",
+                state_marker,
+            )
+            print(f"LoCoMoMemoryBuildStep: already built (marker={state_marker}) — skipping.")
+            return StepOutput(data={"skipped": True}, metadata={"state_marker": str(state_marker)})
+
+        if state_marker and force and state_marker.exists():
+            state_marker.unlink()
+            logger.info("LoCoMoMemoryBuildStep: deleted stale marker %s", state_marker)
+
+        # --- Load conversations ---
+        if not locomo_src.exists():
+            raise FileNotFoundError(
+                f"LoCoMoMemoryBuildStep: locomo_source not found: {locomo_src}"
+            )
+        with open(locomo_src, encoding="utf-8") as f:
+            conversations: List[Dict[str, Any]] = json.load(f)
+
+        if max_conv is not None:
+            conversations = conversations[:max_conv]
+
+        logger.info(
+            "LoCoMoMemoryBuildStep: building mem0 memory for %d conversations",
+            len(conversations),
+        )
+        print(f"LoCoMoMemoryBuildStep: building mem0 memory for {len(conversations)} conversations…")
+
+        # --- Resolve mem0 config paths ---
+        resolved_cfg = _resolve_mem0_config(mem0_cfg)
+
+        # --- Run memory build ---
+        counts = _build_mem0_memory(conversations, resolved_cfg)
+
+        # --- Write state marker ---
+        if state_marker:
+            state_marker.parent.mkdir(parents=True, exist_ok=True)
+            state_marker.write_text(
+                json.dumps({
+                    "built_at": time.time(),
+                    "n_conversations": len(conversations),
+                    "n_facts_added": counts["facts_added"],
+                }),
+                encoding="utf-8",
+            )
+            logger.info("LoCoMoMemoryBuildStep: wrote state marker %s", state_marker)
+
+        summary = (
+            f"LoCoMoMemoryBuildStep complete: "
+            f"{len(conversations)} conversations, "
+            f"{counts['facts_added']} facts added, "
+            f"{counts['errors']} errors"
+        )
+        logger.info(summary)
+        print(summary)
+
+        return StepOutput(
+            data=counts,
+            metadata={
+                "provider_type": provider_type,
+                "n_conversations": len(conversations),
+                "state_marker": str(state_marker) if state_marker else None,
+                **counts,
+            },
+        )
+
+
+def _derive_marker(mem0_cfg: Dict[str, Any]) -> str:
+    """Derive a state marker path from the collection name in mem0 config."""
+    try:
+        coll = mem0_cfg["vector_store"]["config"]["collection_name"]
+        return f"~/.mas/memory/.{coll}_built"
+    except (KeyError, TypeError):
+        return "~/.mas/memory/.locomo_mem0_built"
+
+
+def _resolve_mem0_config(cfg: Dict[str, Any]) -> Dict[str, Any]:
+    """Expand ~ in vector_store.config.path if present."""
+    import os
+    import copy
+
+    resolved = copy.deepcopy(cfg)
+    try:
+        p = resolved["vector_store"]["config"]["path"]
+        resolved["vector_store"]["config"]["path"] = os.path.expanduser(p)
+    except (KeyError, TypeError):
+        pass
+    return resolved
+
+
+def _build_mem0_memory(
+    conversations: List[Dict[str, Any]],
+    mem0_cfg: Dict[str, Any],
+) -> Dict[str, int]:
+    """Feed all conversations to mem0 and return fact counts."""
+    try:
+        from mem0 import Memory as Mem0Memory  # type: ignore
+    except ImportError:
+        raise ImportError(
+            "mem0ai is required for LoCoMoMemoryBuildStep. "
+            "Install with: uv add mem0ai"
+        )
+
+    mem0 = Mem0Memory(config=mem0_cfg) if mem0_cfg else Mem0Memory()
+
+    facts_added = 0
+    errors = 0
+
+    for i, conv in enumerate(conversations):
+        conv_id = conv.get("sample_id", f"conv_{i}")
+        messages = _format_conv_messages(conv)
+
+        if not messages:
+            logger.warning("LoCoMoMemoryBuildStep: no messages for conv %s — skipping", conv_id)
+            continue
+
+        logger.info(
+            "LoCoMoMemoryBuildStep: processing conv %s (%d messages)",
+            conv_id, len(messages),
+        )
+        print(f"  [{i+1}/{len(conversations)}] {conv_id}: {len(messages)} messages…", end="", flush=True)
+
+        try:
+            result = mem0.add(messages, user_id=conv_id)
+            n_added = len(result.get("results", [])) if isinstance(result, dict) else 0
+            facts_added += n_added
+            print(f" +{n_added} facts")
+        except Exception as exc:
+            errors += 1
+            logger.error(
+                "LoCoMoMemoryBuildStep: error processing conv %s: %s",
+                conv_id, exc, exc_info=True,
+            )
+            print(f" ERROR: {exc}")
+
+    return {"facts_added": facts_added, "errors": errors}
