@@ -2365,6 +2365,37 @@ class MasRuntime:
                         agent_id, sorted(_fault_caps),
                     )
 
+            # 9. Declarative plugins.
+            #    Reads from two keys for backward compatibility:
+            #      "plugins"     — new format: {type: "module:Class", params: {...}}
+            #                      or          {module_path: "...", class_name: "...", config: {...}}
+            #      "spec_plugins" — legacy ctl/runtime.py format: {module_path, class_name, config}
+            #    Both lists are merged and processed with the same resolution logic.
+            _agent_plugins = list(agent_cfg.get("plugins") or []) + list(agent_cfg.get("spec_plugins") or [])
+            for _pdef in _agent_plugins:
+                if not _pdef.get("enabled", True):
+                    continue
+                _p_mod = _pdef.get("module_path")
+                _p_cls = _pdef.get("class_name")
+                if not _p_mod and _pdef.get("type"):
+                    _type_str = _pdef["type"]
+                    if ":" in _type_str:
+                        _p_mod, _p_cls = _type_str.rsplit(":", 1)
+                if not _p_mod or not _p_cls:
+                    logger.warning("[%s] plugins entry missing module_path/class_name — skipped: %s", agent_id, _pdef)
+                    continue
+                _params = _pdef.get("params") or _pdef.get("config") or {}
+                _p_priority: int = _pdef.get("priority", 80)
+                try:
+                    _plug_mod = importlib.import_module(_p_mod)
+                    _plug_cls = getattr(_plug_mod, _p_cls)
+                    _plug_inst = _plug_cls(**_params)
+                    _plug_name = _pdef.get("name") or _p_cls
+                    agent.register_plugin(_plug_inst, name=_plug_name, priority=_p_priority)
+                    logger.debug("[%s] declarative plugin registered: %s.%s", agent_id, _p_mod, _p_cls)
+                except Exception as _plug_err:
+                    logger.error("[%s] failed to load declarative plugin %s.%s: %s", agent_id, _p_mod, _p_cls, _plug_err)
+
             agents[agent_id] = agent
 
         # --- Second pass: wire delegation for broker / orchestrator agents ---

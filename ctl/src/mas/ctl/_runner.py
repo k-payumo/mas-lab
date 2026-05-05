@@ -679,7 +679,7 @@ def execute_run_mas(
 
     with _maybe_tee_log():
         try:
-            from mas.ctl.runtime import MasRuntime
+            from mas.runtime.runtime import MasRuntime
             runtime = MasRuntime(config, str(base_path), flavour=flavour_obj)
 
             if interactive:
@@ -827,7 +827,7 @@ def _run_openclaw_workspace(
     status = "error"
 
     try:
-        from mas.ctl.runtime import MasRuntime
+        from mas.runtime.runtime import MasRuntime
         runtime = MasRuntime(config, str(base_path), flavour=flavour_obj)
         result = runtime.run(prompt=prompt)
         content = result.get("content", str(result))

@@ -246,7 +246,7 @@ class MASTestRunner:
         try:
             # Import agent-runtime dynamically
             sys.path.insert(0, str(Path(__file__).parents[3] / "agent-runtime" / "src"))
-            from mas.ctl.runtime import MasRuntime
+            from mas.runtime.runtime import MasRuntime
             from mas.runtime.config import load_config_from_dir
 
             # Determine the execution config.

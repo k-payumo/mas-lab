@@ -170,7 +170,7 @@ class MainLoopContract(OrchestrationContract):
         ----------
         runtime:
             Any object satisfying ``MainLoopRuntimeContext`` (e.g.
-            ``mas.ctl.runtime.MasRuntime``).  Use
+            ``mas.runtime.runtime.MasRuntime``).  Use
             ``runtime.bus.send(agent_id, task)`` to dispatch messages.
         task:
             The initial task dict (``{"prompt": "…"}`` or richer).

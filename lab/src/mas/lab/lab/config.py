@@ -197,6 +197,16 @@ def load_scenario_config(
         # inline model: fields) to be loaded in lab / overlay contexts.
         mas_manifest = YAMLMASLoader().load_mas(mas_yaml, validate=False)  # type: ignore[arg-type]
         config = dict(mas_manifest._raw)
+
+        # Inject overlay spec.plugins into each agent in the MAS config so that
+        # MasRuntime._build_agents can load them at runtime.
+        if overlay:
+            _overlay_agent_plugins = overlay.get("spec", {}).get("plugins")
+            if _overlay_agent_plugins and config.get("agents"):
+                for _agent_cfg in config["agents"]:
+                    _existing = list(_agent_cfg.get("plugins") or [])
+                    _agent_cfg["plugins"] = _existing + list(_overlay_agent_plugins)
+
         overlay_spec = overlay.get("spec", {}).get("patch", {}) if overlay else {}
         if "capabilities" in overlay_spec:
             config.setdefault("capabilities", {}).update(overlay_spec["capabilities"])
@@ -669,6 +679,9 @@ class PipelineStepSpec:
     depends_on: List[str] = field(default_factory=list)
     """Names of steps that must complete before this step runs."""
 
+    phase: str = "post"
+    """Execution phase: ``pre`` (before benchmark loop) or ``post`` (after)."""
+
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "PipelineStepSpec":
         return cls(
@@ -678,6 +691,7 @@ class PipelineStepSpec:
             scope=data.get("scope", ""),
             config=data.get("config", {}),
             depends_on=data.get("depends_on", []),
+            phase=data.get("phase", "post"),
         )
 
 

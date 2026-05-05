@@ -1469,8 +1469,7 @@ async def run_mas_benchmark(
     # ------------------------------------------------------------------
     # Execute
     # ------------------------------------------------------------------
-    # mas-ctl owns MasRuntime (orchestration layer, depends on agent-runtime).
-    from mas.ctl.runtime import MasRuntime
+    from mas.runtime.runtime import MasRuntime
     import contextlib
     from mas.lab.benchmark.service_manager import ServiceManager as _ServiceManager
 
@@ -2045,6 +2044,9 @@ async def run_mas_benchmark(
                 _trace_by_sid[_row["scenario"]] = _row.get("trace_path", "")
 
             for step_spec in _inline_pipeline_steps:
+                # Skip pre-phase steps — they were already executed before inference.
+                if getattr(step_spec, "phase", "post") == "pre":
+                    continue
                 # Determine expansion mode:
                 # v2: scope is set to "run", "scenario", "experiment" etc.
                 # v1: per_scenario=True means per-scenario expansion.

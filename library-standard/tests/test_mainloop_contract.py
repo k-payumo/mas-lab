@@ -253,7 +253,7 @@ class TestBuildMainLoop:
     @pytest.fixture
     def bare_runtime(self):
         """A MasRuntime instance with __init__ patched out safely via patch.object."""
-        from mas.ctl.runtime import MasRuntime
+        from mas.runtime.runtime import MasRuntime
         with patch.object(MasRuntime, "__init__", lambda self, *a, **kw: None):
             rt = MasRuntime.__new__(MasRuntime)
             yield rt

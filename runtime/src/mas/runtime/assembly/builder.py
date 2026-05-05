@@ -1257,6 +1257,7 @@ class AgentBuilder:
 
         # 7. Declarative plugins from spec.plugins
         #    Each entry: {name?, module_path, class_name, config?, priority?, enabled?}
+        #    Also accepts OpenClaw-style: {type: "module.path:ClassName", params: {...}}
         #    Entries with enabled: false are skipped.
         import importlib as _importlib
         for _pdef in (spec.get("plugins") or []):
@@ -1264,6 +1265,15 @@ class AgentBuilder:
                 continue
             _p_mod_path = _pdef.get("module_path")
             _p_cls_name = _pdef.get("class_name")
+            # Normalize OpenClaw-style "type: module:ClassName" + "params: {}" format
+            if (not _p_mod_path or not _p_cls_name) and _pdef.get("type"):
+                _type_str = _pdef["type"]
+                if ":" in _type_str:
+                    _p_mod_path, _p_cls_name = _type_str.rsplit(":", 1)
+                    # "params" maps to "config" in the standard format
+                    if not _pdef.get("config") and _pdef.get("params"):
+                        _pdef = dict(_pdef)
+                        _pdef["config"] = _pdef.get("params", {})
             if not _p_mod_path or not _p_cls_name:
                 logger.warning(
                     "spec.plugins entry missing module_path/class_name — skipped: %s",

@@ -228,7 +228,7 @@ class InfraManager:
     def run(self, config: Dict[str, Any], config_dir: Path, scenario: str) -> None:
         """Run the MAS in autonomous mode inside a daemon thread."""
         from mas.ctl._runner import load_flavour_manifest
-        from mas.ctl.runtime import MasRuntime
+        from mas.runtime.runtime import MasRuntime
         from mas.lab.lab.config import load_scenario_config
 
         try:

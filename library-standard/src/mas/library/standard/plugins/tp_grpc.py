@@ -45,7 +45,7 @@ USAGE — client (GRPCTransportPlugin)
 USAGE — server (GRPCAgentServer)
 ──────────────────────────────────
     from mas.library.standard.plugins.tp_grpc import GRPCAgentServer
-    from mas.ctl.runtime import MasRuntime
+    from mas.runtime.runtime import MasRuntime
 
     runtime = MasRuntime(config, config_path, flavour=flavour)
     agent = runtime.agents["sre"]

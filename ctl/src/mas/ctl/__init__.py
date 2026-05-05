@@ -21,7 +21,7 @@ Programmatic entry points::
     )
 
     # Low-level: direct runtime construction.
-    from mas.ctl.runtime import MasRuntime
+    from mas.runtime.runtime import MasRuntime
 
     runtime = MasRuntime(config, "path/to/mas.yaml", flavour=flavour_obj)
     result  = runtime.run(prompt="Your question")
