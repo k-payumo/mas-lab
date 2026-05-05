@@ -9,18 +9,17 @@ concerns on purpose; this plugin connects them.
 
 How it works
 ------------
-1. ``on_pre_llm_call`` — extracts the current user query from ``messages[]``
-   for semantic retrieval (RAG).
-2. ``collect_context`` — calls ``memory.read_memory(type, {limit, search})``,
-   formats the result, and returns a ``ContextPart.memory(...)`` item.
+``collect_context(request)`` is called by the assembler once per turn.
+``request.query`` carries the current user message, so semantic retrieval
+works without any ``on_pre_llm_call`` step or ``_pending_query`` side-channel.
+The plugin calls ``memory.read_memory(type, {limit, search})`` and returns a
+``ContextPart.memory(...)`` item.
 
-Registration order matters
----------------------------
-Register ``MemoryContextPlugin`` **before** ``ContextAssemblerPlugin`` so that:
-
-    a. Step 1 (query extraction) runs before the assembler
-    b. When the assembler fires ``collect_context`` on all registered plugins,
-       the query is already cached for retrieval.
+Registration order
+------------------
+No ordering constraint relative to ``ContextAssemblerPlugin``.
+The assembler passes ``CollectContextRequest(query=<last_user_turn>)``
+directly to every plugin's ``collect_context()`` call.
 
 Example usage
 -------------
