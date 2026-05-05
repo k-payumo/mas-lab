@@ -64,6 +64,8 @@ class EvalProvider(ABC):
 # ---------------------------------------------------------------------------
 
 _PROVIDER_ORDER = ["mce", "mce_oss"]
+# Note: "locomo" is not in auto-discovery — it requires explicit provider="locomo"
+# since it reads a different data format (locomo_qa_gt.json vs KG metrics).
 
 
 def get_provider(name: str = "auto") -> EvalProvider:
@@ -101,6 +103,9 @@ def _make_provider(name: str) -> EvalProvider:
     elif name == "mce_v1":
         from mas.lab.eval.providers.mce import MCEProvider
         return MCEProvider()
+    elif name == "locomo":
+        from mas.lab.eval.providers.locomo import LoCoMoProvider
+        return LoCoMoProvider()
     else:
         raise ValueError(f"Unknown eval provider: {name!r}")
 
