@@ -981,18 +981,37 @@ def _compute_run_hash(
     Excluded (organisational, not computational):
       - experiment name / scenario ID / benchmark ID
       - timestamps / API keys / random seeds
+
+    Cache key semantics — effective model:
+      The cache key uses the *effective* model name: if the flavour declares a
+      model it takes priority (it overrides the agent manifest model at runtime);
+      otherwise the primary agent's manifest model is used.  This mirrors the
+      resolution order in MasRuntime._build_agents / AgentBuilder and ensures
+      the cache key always reflects what is actually sent to the LLM, preventing
+      stale cache hits when the same endpoint is used with different models.
     """
     import hashlib
     import json
 
     manifest = _materialize_config(config, base_path)
 
+    # Resolve the effective model: flavour model > agent manifest model.
+    # This must match the runtime resolution in MasRuntime._build_agents so
+    # the cache key is based on the compiled, fully-resolved configuration.
+    _flavour_model = flavour_info.get("model", "") or ""
+    if not _flavour_model:
+        # Fall back to the primary agent's model from spec.models / llm_model.
+        _agents = config.get("agents", [])
+        if _agents:
+            _flavour_model = _agents[0].get("llm_model", "") or ""
+    _effective_flavour = {**flavour_info, "model": _flavour_model}
+
     payload = {
         "manifest": manifest,
         "prompt": prompt,
         "item_id": str(item_id),
         "run_idx": run_idx,
-        "flavour": flavour_info,
+        "flavour": _effective_flavour,
     }
     if turns:
         payload["turns"] = turns

@@ -453,7 +453,7 @@ class AgentRuntime(BaseAgent):
         final_key = (hook_data or {}).get("key", key)
         final_query = (hook_data or {}).get("query", kwargs)
         try:
-            result = self.memory_provider.read_memory(final_key, final_query)
+            result = self.memory_provider.read_memory(final_key, **final_query)
         except RuntimeError:
             result = None
         post_data = self.plugins.execute_hooks(
@@ -2045,13 +2045,22 @@ class MasRuntime:
                     api_base=flavour.llm.api_base,
                     api_key=api_key,
                 )
-                # Propagate flavour model into agent config for _resolve_model_params
-                agent_cfg["llm_model"] = flavour.llm.model
+                # Propagate flavour model into agent config for _resolve_model_params.
+                # Agent manifest model (spec.models) takes priority over flavour default —
+                # only set if no model is already declared in the manifest.
+                # This mirrors the AgentBuilder pattern and ensures that switching the
+                # flavour endpoint (e.g. ollama) without a model override does NOT silently
+                # clear the model declared in spec.models (which would break cache keys too).
+                if flavour.llm.model:
+                    agent_cfg["llm_model"] = flavour.llm.model
+                elif not agent_cfg.get("llm_model"):
+                    agent_cfg["llm_model"] = flavour.llm.model
                 agent_cfg["llm_api_base"] = flavour.llm.api_base
                 agent_cfg["llm_temperature"] = flavour.llm.temperature
                 agent_cfg["llm_max_tokens"] = flavour.llm.max_tokens
                 agent.register_plugin(llm_plugin, name="openai_llm", priority=100)
-                logger.debug("[%s] LLM: %s @ %s (flavour=%s)", agent_id, flavour.llm.model, flavour.llm.api_base, flavour.name)
+                _effective_model = agent_cfg.get("llm_model") or flavour.llm.model
+                logger.debug("[%s] LLM: %s @ %s (flavour=%s)", agent_id, _effective_model, flavour.llm.api_base, flavour.name)
             else:
                 # No flavour or flavour has no model — fall back to per-agent config.
                 # Apply infra model name mappings if available.
