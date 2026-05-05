@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional
 from mas.runtime.contracts.base import BasePlugin  # L3->L3
+from mas.runtime.contracts.context_contract import ContextContract, ContextPart, ContextPlacement  # noqa: E402
 
 
 class DPPhase(Enum):
@@ -122,7 +123,7 @@ class AgentExecutor(ABC):
         """Mutable message history (system + conversation so far)."""
 
 
-class DesignPatternContract(ABC, BasePlugin):
+class DesignPatternContract(ABC, ContextContract):
     """
     Contract for implementing agent design patterns.
     
@@ -533,51 +534,47 @@ class DesignPatternContract(ABC, BasePlugin):
         return get_builtin_phase_machine(self.dp_id)
 
     # ------------------------------------------------------------------
-    # Common pre-LLM hook — shared by ALL design patterns
+    # Common context injection — shared by ALL design patterns
     # ------------------------------------------------------------------
 
-    def on_pre_llm_call(self, data: Dict[str, Any], **kwargs) -> Dict[str, Any]:
-        """Inject tool-usage policy + DP-specific instructions into system prompt.
+    def collect_context(
+        self,
+        request: Optional[Any] = None,
+    ) -> List[ContextPart]:
+        """Inject tool-usage policy + DP-specific instructions via SYSTEM_PATTERN.
 
-        This is the **single** place where system-prompt augmentation happens for
-        every design pattern.  Tools are delivered to the model natively via the
-        ``tools=`` API parameter (OpenAI function-calling), so we only need a
-        brief policy statement — not a full text listing.
+        Replaces the former ``on_pre_llm_call`` hook.  The assembler calls
+        this via :meth:`ContextContract.collect_context` and injects the
+        result into the system message in the ``SYSTEM_PATTERN`` band.
 
-        Subclasses must NOT override this method.  To add DP-specific prompting
-        (CoT protocol, plan format, ToT thought format, …) override
+        Subclasses must NOT override this method.  To add DP-specific
+        prompting (CoT protocol, plan format, ToT thought format, …) override
         ``_get_dp_instructions()`` instead.
         """
-        messages = data.get("messages", [])
-        if not messages:
-            return data
-
-        available_tools: list = data.get("available_tools", [])
-        # if available_tools:
-        #     tool_policy = (
-        #         "\n## Tool Usage Policy\n"
-        #         "You have access to tools. Call every required tool BEFORE writing "
-        #         "your final answer. Do NOT produce a final answer until you have "
-        #         "all necessary information from tool results."
-        #     )
-        # else:
-        #     tool_policy = (
-        #         "\nNo tools are available. "
-        #         "Always respond directly with the final answer — "
-        #         "never attempt a tool call."
-        #     )
+        available_tools: List[Dict[str, Any]] = []
+        if request is not None:
+            available_tools = list(request.metadata.get("available_tools") or [])
 
         dp_instructions = self._get_dp_instructions(available_tools)
-        injection =  dp_instructions if dp_instructions else ""
+        if not dp_instructions:
+            return []
 
-        for msg in messages:
-            if msg.get("role") == "system":
-                orig = msg.get("content", "")
-                if injection not in orig:
-                    msg["content"] = f"{orig}\n\n{injection}" if orig else injection
-                break
-
-        return data
+        return [
+            ContextPart(
+                content=dp_instructions,
+                placement=ContextPlacement.SYSTEM_PATTERN,
+                source=self.dp_id or "design_pattern",
+                section_id=f"dp/{(self.dp_id or 'dp').replace(':', '/')}/instructions",
+                priority=10,
+                pinned=True,
+                provenance={
+                    "mechanism": "design_pattern_injection",
+                    "trigger": "dp_registered",
+                    "actor": self.dp_id or "design_pattern",
+                    "source_type": "design_pattern",
+                },
+            )
+        ]
 
     def _get_dp_instructions(self, available_tools: List[Dict[str, Any]]) -> str:
         """Override in subclasses to append DP-specific prompting.

@@ -131,7 +131,7 @@ class TestContextResolverMemory:
 class _MetricsPlugin(ContextContract):
     """Example: computed context using ContextResolver inside collect_context."""
 
-    def collect_context(self) -> List[ContextPart]:
+    def collect_context(self, request=None) -> List[ContextPart]:
         if self.resolver is None:
             return []
         raw = self.resolver.call_tool("fetch_metrics", {"window": "5m"})
@@ -170,7 +170,7 @@ class TestResolverInPlugin:
 
 
 class _SimplePlugin(ContextContract):
-    def collect_context(self) -> List[ContextPart]:
+    def collect_context(self, request=None) -> List[ContextPart]:
         return [ContextPart.system(content="hello", source="test")]
 
 

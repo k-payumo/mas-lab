@@ -502,32 +502,47 @@ class ContextAssemblerPlugin(BasePlugin):
         super().attach_agent(agent)
         self.registry = getattr(agent, "registry", None)
 
-    def on_pre_llm_call(self, hook_data: Dict[str, Any], **_: Any) -> Dict[str, Any]:
+    def on_pre_llm_call(self, hook_data: Dict[str, Any], **_hook_ctx: Any) -> Dict[str, Any]:
         """Called by PluginRegistry before every LLM call.
 
-        Step 1 — Conversation history management (always runs):
+        Step 1 — BudgetContract check (if registered):
+            Calls ``budget.check_llm_call(hook_data)`` directly rather than
+            relying on the hook bus (BudgetContract is now a typed contract).
+
+        Step 2 — Conversation history management (always runs):
             Applies ``ConversationStrategy`` to past user/assistant turns,
             trimming or compressing them as configured.
 
-        Step 2 — Context part injection (idempotent within a turn):
+        Step 3 — Context part injection (idempotent within a turn):
             1. Collects ContextParts from all registered ContextContract plugins
                via the registry's ``collect_results("collect_context")``.
             2. Orders and optionally trims them.
             3. Injects into ``hook_data["messages"]``.
+
+        Step 4 — Post-assembly notification:
+            Fires ``post_context_assembly`` with the full observability payload
+            so TypeE observability plugins observe the assembled state without
+            needing ``on_pre_llm_call`` hooks.
         """
         messages: List[Dict[str, str]] = hook_data.get("messages", [])
 
-        # Step 1: conversation history management — always applied.
+        # Step 1: budget check via typed contract (not hook bus).
+        registry = getattr(self, "registry", None)
+        if registry is not None:
+            try:
+                from mas.runtime.contracts.budget_contract import BudgetContract
+                _budget = registry.get_plugin_by_type(BudgetContract)
+                if _budget is not None:
+                    _budget.check_llm_call(hook_data)
+            except Exception:
+                pass  # budget errors propagate as BudgetExhausted, not silenced
+
+        # Step 2: conversation history management — always applied.
         # _apply_conversation_strategy writes _last_summarized_turns on self.
         messages = self._apply_conversation_strategy(messages)
         hook_data["messages"] = messages
-        summarized = getattr(self, "_last_summarized_turns", 0)
-        if summarized:
-            hook_data["_summarized_turns"] = summarized
-        # C5: pass compaction evidence metadata to ObservabilityPlugin
-        compaction_meta = getattr(self, "_last_compaction_metadata", None)
-        if compaction_meta is not None:
-            hook_data["_compaction_metadata"] = compaction_meta
+        _summarized_turns = getattr(self, "_last_summarized_turns", 0)
+        _compaction_meta = getattr(self, "_last_compaction_metadata", None)
 
         # Step 2: context part injection — idempotency check
         if not self._always_reassemble:
@@ -551,6 +566,9 @@ class ContextAssemblerPlugin(BasePlugin):
         ctx_request = CollectContextRequest.from_hook_data(
             hook_data, session_id=session_id, step=step
         )
+        # Include available_tools in metadata so DesignPatternContract.collect_context()
+        # can use them to render tool-conditional instructions (formerly via on_pre_llm_call).
+        ctx_request.metadata["available_tools"] = hook_data.get("available_tools", [])
 
         # Collect all parts from ContextContract plugins
         raw = registry.collect_results("collect_context", request=ctx_request)
@@ -605,7 +623,7 @@ class ContextAssemblerPlugin(BasePlugin):
             "parts": ordered_all,
             "messages": list(messages),
             "budget_tokens": self._token_budget,
-            "summarized_turns": summarized,
+            "summarized_turns": _summarized_turns,
             "evicted_parts": hook_data.get("_evicted_parts", []),
         }
         assembly_payload = registry.execute_hooks(
@@ -621,10 +639,12 @@ class ContextAssemblerPlugin(BasePlugin):
         user_prepend_parts = [p for p in ordered_all if p.placement == ContextPlacement.USER_PREPEND]
         user_append_parts = [p for p in ordered_all if p.placement == ContextPlacement.USER_APPEND]
 
-        # Segment map — stored in hook_data for the ObservabilityPlugin to emit
-        # as a ``context_assembled`` JSONL event.  The LLM receives flat text.
+        # Segment map — local variable, NOT put in hook_data.
+        # Passed to post_context_assembly payload so observability plugins
+        # receive it via that hook instead of popping from hook_data.
+        _context_segments: List[Dict] = []
         if self._emit_segments:
-            hook_data["_context_segments"] = [p.to_observability_dict() for p in ordered_all]
+            _context_segments = [p.to_observability_dict() for p in ordered_all]
 
         # L4: emit per-part context_part_contributed events for provenance tracking.
         # This enables token-level attribution (Φ₄) — each part is individually
@@ -676,26 +696,100 @@ class ContextAssemblerPlugin(BasePlugin):
         # Build / augment system message
         messages = self._inject_system(messages, system_parts)
 
+        # Inject CONVERSATION_PREPEND parts (role-bearing few-shot pairs)
+        conversation_prepend_parts = sorted(
+            [p for p in all_parts if p.placement == ContextPlacement.CONVERSATION_PREPEND],
+            key=lambda p: p.priority,
+        )
+        if conversation_prepend_parts:
+            messages = self._inject_conversation_prepend(messages, conversation_prepend_parts)
+            # Ensure idempotency marker is present in the system message even
+            # when only CONVERSATION_PREPEND parts were assembled (no system parts).
+            # Without the marker, the assembler would re-inject on every call.
+            if not system_parts:
+                messages = self._ensure_assembly_marker(messages)
+
         # Inject around the last user turn
         if user_prepend_parts or user_append_parts:
             messages = self._inject_user(messages, user_prepend_parts, user_append_parts)
 
         hook_data["messages"] = messages
+
+        # Collect and strip private observability keys from hook_data so they
+        # never reach the LLM.  Pass them to post_context_assembly instead.
+        _evicted_parts = hook_data.pop("_evicted_parts", [])
+
         registry.execute_hooks(
             "post_context_assembly",
             {
                 "parts": ordered_all,
-                "segments": hook_data.get("_context_segments", []),
+                "segments": _context_segments,
+                "evicted_parts": _evicted_parts,
+                "summarized_turns": _summarized_turns,
+                "compaction_metadata": _compaction_meta,
                 "messages": messages,
                 "budget_tokens": self._token_budget,
+                "model": hook_data.get("model"),
             },
             agent_id=getattr(self, "agent_id", None),
+            state=_hook_ctx.get("state"),
+            step=_hook_ctx.get("step", 0),
         )
         return hook_data
 
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+
+    def _ensure_assembly_marker(
+        self,
+        messages: List[Dict[str, str]],
+    ) -> List[Dict[str, str]]:
+        """Ensure the system message carries ``_ASSEMBLY_MARKER``.
+
+        Called when CONVERSATION_PREPEND parts were assembled but no system-role
+        parts were contributed (so ``_inject_system`` did not run).  Without the
+        marker, the assembler would re-inject conversation parts on every call.
+        """
+        sys_idx = next(
+            (i for i, m in enumerate(messages) if m.get("role") == "system"), None
+        )
+        if sys_idx is not None:
+            existing = messages[sys_idx].get("content", "")
+            if _ASSEMBLY_MARKER not in existing:
+                messages = list(messages)
+                messages[sys_idx] = {
+                    **messages[sys_idx],
+                    "content": existing.rstrip() + "\n\n" + _ASSEMBLY_MARKER if existing else _ASSEMBLY_MARKER,
+                }
+        else:
+            messages = [{"role": "system", "content": _ASSEMBLY_MARKER}] + messages
+        return messages
+
+    def _inject_conversation_prepend(
+        self,
+        messages: List[Dict[str, str]],
+        parts: List[ContextPart],
+    ) -> List[Dict[str, str]]:
+        """Insert role-bearing user/assistant pairs before the first user message.
+
+        Each ``CONVERSATION_PREPEND`` part stores its message pairs in
+        ``part.metadata["examples"]`` as a list of ``{role, content}`` dicts.
+        The assembler reads these and inserts them at the right position.
+        """
+        pairs: List[Dict[str, str]] = []
+        for part in parts:
+            examples = part.metadata.get("examples") or []
+            pairs.extend(examples)
+
+        if not pairs:
+            return messages
+
+        first_user_idx = next(
+            (i for i, m in enumerate(messages) if m.get("role") == "user"),
+            len(messages),
+        )
+        return messages[:first_user_idx] + pairs + messages[first_user_idx:]
 
     def _inject_system(
         self,

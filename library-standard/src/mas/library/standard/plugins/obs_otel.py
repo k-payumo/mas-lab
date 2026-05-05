@@ -318,11 +318,11 @@ class MasOtelPlugin(BasePlugin):
             attrs["mas.tool.output.truncated"] = True
         self._close_hook_span(self._tool_spans, status=status, extra_attributes=attrs)
 
-    def on_pre_llm_call(self, data=None, **context) -> None:
-        """Open an LLMCall span from the standard hook payload."""
-        model = (data or {}).get("model") if isinstance(data, dict) else None
-        model = model or context.get("model") or "unknown"
-        messages = (data or {}).get("messages") if isinstance(data, dict) else None
+    def on_post_context_assembly(self, data=None, **context) -> None:
+        """Open an LLMCall span after context assembly."""
+        payload = data or {}
+        model = payload.get("model") or context.get("model") or "unknown"
+        messages = payload.get("messages")
         if messages is None:
             messages = context.get("messages")
         serialized_messages, truncated = self._encode_payload(messages, limit=4000)

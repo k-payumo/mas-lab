@@ -59,7 +59,8 @@ class DPPhaseTracingPlugin(BasePlugin):
     # Capture current_phase as from_phase BEFORE the LLM generates an action.
     # ------------------------------------------------------------------
 
-    def on_pre_llm_call(self, data: Any, **kwargs: Any) -> None:
+    def on_post_context_assembly(self, data: Any, **kwargs: Any) -> None:
+        """Capture FSM from_phase after context assembly (before LLM decides)."""
         if not _OTEL_AVAILABLE:
             return
         span = _otel_trace.get_current_span()
@@ -84,8 +85,8 @@ class DPPhaseTracingPlugin(BasePlugin):
             "dp.phase.transition",
             {
                 "dp.from_phase": phase_str,
-                "dp.to_phase": "DECIDE",   # pre_llm_call = arrival at DECIDE state
-                "dp.trigger": "pre_llm_call",
+                "dp.to_phase": "DECIDE",
+                "dp.trigger": "post_context_assembly",
                 "dp.step": step,
                 "dp.agent_id": agent_id,
                 "dp.dp_id": dp_id,

@@ -30,7 +30,7 @@ class _Agent(BaseAgent):
 
 class _TwoPartProvider(ContextContract):
     """Provider that contributes two context parts."""
-    def collect_context(self):
+    def collect_context(self, request=None):
         return [
             ContextPart(
                 content="First part",
@@ -164,7 +164,7 @@ class TestContextPartContributed:
 
         # Provider with many parts to trigger eviction
         class _BigProvider(ContextContract):
-            def collect_context(self):
+            def collect_context(self, request=None):
                 return [
                     ContextPart(content="x" * 1000, source="big", section_id=f"big/{i}")
                     for i in range(20)

@@ -240,34 +240,19 @@ class ObservabilityPlugin(BasePlugin):
     # LLM Call Hooks
     # ============================================================
     
-    def on_pre_llm_call(self, data=None, **context):
-        """Record LLM call initiation.
+    def on_post_context_assembly(self, data=None, **context):
+        """Record LLM call initiation after context assembly.
 
-        If the ContextAssemblerPlugin stored a segment map in
-        ``data["_context_segments"]``, emit it as a ``context_assembled``
-        event BEFORE the plain ``llm_call_start`` event and strip the key
-        so it is never forwarded to the LLM.
-
-        Processing classification (§3.20.3):
-        After closing the ``prompt_engineering`` ProcessingCall span, analyse
-        the assembled segments and emits **sibling** ProcessingCall spans for
-        each specific transformation that occurred:
-
-        - ``memory_injection``    — segments injected by a memory/skill plugin
-        - ``ontology_injection``  — pinned semantic/ontology segments
-        - ``context_compression`` — parts evicted by MaxTokenStrategy
-        - ``context_paging``      — turns compressed by SummarizingConversation
-
-        All extra spans are point-in-time (same start/end timestamp) and share
-        the same parent_call_id as ``prompt_engineering``.
-        OTel backends (ioa_observe_plugin) only read ``data["messages"]`` and
-        are unaffected — they continue to see flat text.
+        Receives the structured post_context_assembly payload from the assembler:
+        ``segments``, ``evicted_parts``, ``summarized_turns``, ``compaction_metadata``.
+        No side-channel popping needed — this data is already extracted by the
+        assembler before the hook fires.
         """
         if isinstance(data, dict):
-            segments       = data.pop("_context_segments", None)
-            evicted_parts  = data.pop("_evicted_parts", None)
-            summarized_turns = data.pop("_summarized_turns", 0)
-            compaction_meta = data.pop("_compaction_metadata", None)
+            segments         = data.get("segments")
+            evicted_parts    = data.get("evicted_parts")
+            summarized_turns = data.get("summarized_turns", 0)
+            compaction_meta  = data.get("compaction_metadata")
             if segments is not None:
                 self._emit_event({
                     "kind":         "context_assembled",

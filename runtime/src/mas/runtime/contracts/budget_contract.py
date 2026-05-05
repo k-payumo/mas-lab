@@ -146,16 +146,19 @@ class BudgetContract(GovernanceContract, BasePlugin):
 
     Hook integration
     ----------------
-    This contract provides four hooks consumed by the runtime loop::
+    This contract provides lifecycle methods called explicitly by the runtime::
 
-        on_pre_llm_call(prompt, **kw)   → check token/cost/call budget
-        on_post_llm_call(prompt, response, **kw)  → deduct from budget
-        on_pre_tool_call(tool_name, arguments, **kw) → check tool-call budget
-        get_usage() → BudgetUsage       → query current counters
-        is_exhausted() → bool           → quick check
+        check_llm_call(prompt, **kw)           → check token/cost/call budget
+        record_llm_call(prompt, response, **kw) → deduct from budget
+        on_pre_tool_call(tool_name, args, **kw) → check tool-call budget (hook)
+        get_usage() → BudgetUsage              → query current counters
+        is_exhausted() → bool                  → quick check
 
-    The hooks follow the standard BasePlugin naming convention so the runtime
-    dispatches them automatically without any extra wiring.
+    ``check_llm_call`` and ``record_llm_call`` are invoked directly by the
+    runtime (not via the hook bus) to ensure correct ordering: check fires
+    after context assembly, record fires immediately after the LLM response.
+    ``on_pre_tool_call`` remains a governance hook (blocking, fires before
+    each tool execution).
     """
 
     contract_id = "budget"
@@ -163,16 +166,20 @@ class BudgetContract(GovernanceContract, BasePlugin):
     # ---- abstract -------------------------------------------------------
 
     @abstractmethod
-    def on_pre_llm_call(self, prompt: Any, **kwargs: Any) -> Optional[Any]:
-        """Called before each LLM API call.
+    def check_llm_call(self, prompt: Any, **kwargs: Any) -> Optional[Any]:
+        """Check budget before each LLM API call.
 
+        Called directly by the runtime after context assembly.
         Returns:
             ``None`` to proceed, or raises ``BudgetExhausted``.
         """
 
     @abstractmethod
-    def on_post_llm_call(self, prompt: Any, response: Any, **kwargs: Any) -> None:
-        """Called after each LLM API call.  Deduct token/cost usage."""
+    def record_llm_call(self, prompt: Any, response: Any, **kwargs: Any) -> None:
+        """Record token/cost usage after each LLM API call.
+
+        Called directly by the runtime after the LLM response is received.
+        """
 
     @abstractmethod
     def on_pre_tool_call(

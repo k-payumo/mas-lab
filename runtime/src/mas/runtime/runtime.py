@@ -404,6 +404,18 @@ class AgentRuntime(BaseAgent):
             final_max_tokens,
             tools=tools,
         )
+        # Record budget usage via typed contract (not hook bus).
+        try:
+            from mas.runtime.contracts.budget_contract import BudgetContract
+            _budget = self.plugins.get_plugin_by_type(BudgetContract)
+            if _budget is not None:
+                _budget.record_llm_call(
+                    (hook_data or {}).get("messages", messages),
+                    response,
+                    **hook_context,
+                )
+        except Exception:
+            pass
         post_data = {
             "content": response.content,
             "usage": response.usage,
@@ -918,6 +930,15 @@ class AgentRuntime(BaseAgent):
                         tools=_native_tools,
                         _hooks_applied=True,
                     )
+                    # Record budget usage via typed contract (not hook bus).
+                    # check_llm_call was already fired by ctx_assembler above.
+                    try:
+                        from mas.runtime.contracts.budget_contract import BudgetContract
+                        _budget_loop = self.plugins.get_plugin_by_type(BudgetContract)
+                        if _budget_loop is not None:
+                            _budget_loop.record_llm_call(final_messages, response, **hook_context)
+                    except Exception:
+                        pass
                 content = response.content
                 step_usage = response.usage
                 # Build a readable one-liner: prepend "[tool_calls: …]" when the

@@ -363,6 +363,7 @@ class ContextPlacement(str, Enum):
     USER_PREPEND = "user_prepend"
     USER_APPEND = "user_append"
     ASSISTANT = "assistant"
+    CONVERSATION_PREPEND = "conversation_prepend"  # role-bearing {role,content} pairs before first user msg
 
 
 # Render order: placements that end up in the system message,

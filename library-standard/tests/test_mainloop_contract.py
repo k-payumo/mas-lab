@@ -179,7 +179,7 @@ class TestSupervisorParseError:
 
 class TestRoutingPluginInSupervisor:
     def test_filter_does_not_mutate_original_data(self):
-        """on_pre_llm_call must return a new dict, not mutate the input."""
+        """filter_delegation_tools must return a new list, not mutate the input."""
         from mas.library.standard.plugins.routing_plugin import RoutingPlugin
         # Supervisor mode: entry agent gets empty edge set → strip all delegates
         filt = RoutingPlugin(edges={"coordinator": frozenset()}, agent_id="coordinator")
@@ -188,15 +188,14 @@ class TestRoutingPluginInSupervisor:
             {"name": "delegate_to_sre"},
         ]
         data = {"available_tools": original_tools, "other_key": "unchanged"}
-        result = filt.on_pre_llm_call(data)
-        # Original must be untouched
+        filtered = filt.filter_delegation_tools("coordinator", original_tools)
+        # Original data dict and tool list must be untouched
         assert data["available_tools"] is original_tools
         assert len(data["available_tools"]) == 2
-        # Result must be a new dict with the filter applied
-        assert result is not data
-        assert len(result["available_tools"]) == 1
-        assert result["available_tools"][0]["name"] == "search_web"
-        assert result["other_key"] == "unchanged"
+        # Filtered result must be a new list with the delegate removed
+        assert filtered is not original_tools
+        assert len(filtered) == 1
+        assert filtered[0]["name"] == "search_web"
 
     def test_filter_deregistered_after_run(self):
         """The routing plugin must be deregistered when run() completes."""

@@ -125,38 +125,3 @@ class RoutingPlugin(RoutingContract):
             hide_forbidden_tools=hide_forbidden_tools,
             agent_id=agent_id,
         )
-
-    # ----------------------------------------------------------------
-    # Hook-bus integration: on_pre_llm_call
-    # ----------------------------------------------------------------
-    # The hook bus fires ``on_pre_llm_call`` before each LLM invocation.
-    # We intercept here to strip forbidden delegation tools from the
-    # ``available_tools`` list — same behaviour as the old
-    # ``_DelegationToolFilter`` but topology-aware.
-
-    def on_pre_llm_call(self, data: Dict[str, Any], **_kwargs: Any) -> Dict[str, Any]:
-        """Filter delegation tools from the LLM context (hook-bus compatible).
-
-        Falls back to blanket stripping when ``agent_id`` is unknown or
-        when routing is in permissive mode with ``hide_forbidden_tools=True``
-        and the plugin is registered on a supervisor-mode orchestrator
-        (i.e. all delegation should go through JSON routing, not tools).
-        """
-        if self.is_permissive and not self._agent_id:
-            return data
-
-        tools: List[Dict] = data.get("available_tools", [])
-        if not tools:
-            return data
-
-        agent_id = self._agent_id or _kwargs.get("agent_id", "")
-        filtered = self.filter_delegation_tools(agent_id, tools)
-
-        if len(filtered) != len(tools):
-            logger.debug(
-                "[RoutingPlugin] stripped %d delegation tool(s) for agent %s",
-                len(tools) - len(filtered),
-                agent_id,
-            )
-
-        return {**data, "available_tools": filtered}

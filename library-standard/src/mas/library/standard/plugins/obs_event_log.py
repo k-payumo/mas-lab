@@ -84,12 +84,12 @@ class EventLogPlugin(BasePlugin):
 
     # -- LLM calls --
 
-    def on_pre_llm_call(self, data: Optional[Dict] = None, **ctx: Any) -> Optional[Dict]:
+    def on_post_context_assembly(self, data: Optional[Dict] = None, **ctx: Any) -> None:
         self._call_start = time.time()
-        model = (data or {}).get("model", "?")
-        n_msgs = len((data or {}).get("messages", []))
-        self._log("🤖", _BLUE, f"llm call → {model} ({n_msgs} messages)")
-        return data
+        messages = (data or {}).get("messages", [])
+        n_msgs = len(messages)
+        model = ctx.get("model") or (data or {}).get("model", "?")
+        self._log("🤖", _BLUE, f"llm call → {model} ({n_msgs} messages assembled)")
 
     def on_post_llm_call(self, data: Optional[Dict] = None, **ctx: Any) -> Optional[Dict]:
         elapsed = (time.time() - self._call_start) * 1000 if self._call_start else 0

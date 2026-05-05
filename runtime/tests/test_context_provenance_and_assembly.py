@@ -19,7 +19,7 @@ class _Agent(BaseAgent):
 
 
 class _Provider(ContextContract):
-    def collect_context(self):
+    def collect_context(self, request=None):
         return [
             ContextPart(
                 content="remember this",

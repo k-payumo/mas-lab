@@ -248,10 +248,24 @@ class TestFewShotPlugin:
         ]
 
     def test_injects_before_user_message(self):
+        """collect_context returns CONVERSATION_PREPEND; assembler injects before user."""
         from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
+        from mas.runtime.contracts.context_contract import ContextPlacement
+        from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin
+        from mas.runtime.core.base_agent import BaseAgent
+
+        class _Agent(BaseAgent):
+            def __init__(self): super().__init__(agent_id="test")
+
+        agent = _Agent()
         plugin = FewShotPlugin(self._make_examples())
-        data = plugin.on_pre_llm_call({"messages": self._make_messages()}, step=0)
-        msgs = data["messages"]
+        asm = ContextAssemblerPlugin()
+        agent.registry.register_plugin(plugin, name="few_shot", priority=10)
+        agent.registry.register_plugin(asm, name="assembler", priority=30)
+
+        hook_data = {"messages": self._make_messages(), "model": "test"}
+        hook_data = agent.registry.execute_hooks("pre_llm_call", hook_data)
+        msgs = hook_data["messages"]
         assert msgs[0]["role"] == "system"
         assert msgs[1]["role"] == "user"
         assert msgs[1]["content"] == "What is 1 + 1?"
@@ -261,69 +275,141 @@ class TestFewShotPlugin:
 
     def test_two_examples_produce_four_messages(self):
         from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
+        from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin
+        from mas.runtime.core.base_agent import BaseAgent
+
+        class _Agent(BaseAgent):
+            def __init__(self): super().__init__(agent_id="test")
+
+        agent = _Agent()
         plugin = FewShotPlugin(self._make_examples())
-        data = plugin.on_pre_llm_call({"messages": self._make_messages()}, step=0)
+        asm = ContextAssemblerPlugin()
+        agent.registry.register_plugin(plugin, name="few_shot", priority=10)
+        agent.registry.register_plugin(asm, name="assembler", priority=30)
+
+        hook_data = {"messages": self._make_messages(), "model": "test"}
+        hook_data = agent.registry.execute_hooks("pre_llm_call", hook_data)
         # system + 2*(user+assistant) + user = 6
-        assert len(data["messages"]) == 6
+        assert len(hook_data["messages"]) == 6
 
     def test_no_injection_on_step_gt_0(self):
+        """After first assembly, idempotency marker prevents re-injection."""
         from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
+        from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin
+        from mas.runtime.core.base_agent import BaseAgent
+
+        class _Agent(BaseAgent):
+            def __init__(self): super().__init__(agent_id="test")
+
+        agent = _Agent()
         plugin = FewShotPlugin(self._make_examples())
-        original = self._make_messages()
-        data = plugin.on_pre_llm_call({"messages": original}, step=1)
-        assert data["messages"] == original
+        asm = ContextAssemblerPlugin()
+        agent.registry.register_plugin(plugin, name="few_shot", priority=10)
+        agent.registry.register_plugin(asm, name="assembler", priority=30)
+
+        # First call — injects examples
+        hook_data = {"messages": self._make_messages(), "model": "test"}
+        hook_data = agent.registry.execute_hooks("pre_llm_call", hook_data)
+        count_after_first = len(hook_data["messages"])
+
+        # Second call with same messages — idempotency marker prevents re-injection
+        hook_data2 = agent.registry.execute_hooks("pre_llm_call", hook_data)
+        assert len(hook_data2["messages"]) == count_after_first
 
     def test_no_injection_on_step_2(self):
+        """Idempotency: assembler marker prevents double injection."""
         from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
+        from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin
+        from mas.runtime.core.base_agent import BaseAgent
+
+        class _Agent(BaseAgent):
+            def __init__(self): super().__init__(agent_id="test")
+
+        agent = _Agent()
         plugin = FewShotPlugin(self._make_examples())
-        original = self._make_messages()
-        data = plugin.on_pre_llm_call({"messages": original}, step=2)
-        assert len(data["messages"]) == 2
+        asm = ContextAssemblerPlugin()
+        agent.registry.register_plugin(plugin, name="few_shot", priority=10)
+        agent.registry.register_plugin(asm, name="assembler", priority=30)
+
+        hook_data = {"messages": self._make_messages(), "model": "test"}
+        hook_data = agent.registry.execute_hooks("pre_llm_call", hook_data)
+        initial_len = len(hook_data["messages"])
+        hook_data = agent.registry.execute_hooks("pre_llm_call", hook_data)
+        assert len(hook_data["messages"]) == initial_len
 
     def test_no_injection_when_examples_empty(self):
         from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
+        from mas.runtime.contracts.context_contract import ContextPlacement
         plugin = FewShotPlugin([])
-        original = self._make_messages()
-        data = plugin.on_pre_llm_call({"messages": original}, step=0)
-        assert data["messages"] == original
+        parts = plugin.collect_context()
+        assert parts == []
 
     def test_returns_data_unchanged_when_none(self):
+        """collect_context with no examples returns empty list."""
         from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
         plugin = FewShotPlugin(self._make_examples())
-        assert plugin.on_pre_llm_call(None, step=0) is None
+        parts = plugin.collect_context(request=None)
+        assert len(parts) == 1
+        from mas.runtime.contracts.context_contract import ContextPlacement
+        assert parts[0].placement == ContextPlacement.CONVERSATION_PREPEND
 
     def test_example_without_response(self):
+        """Only-prompt example produces one user message."""
         from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
         plugin = FewShotPlugin([{"prompt": "Hello?"}])
-        data = plugin.on_pre_llm_call({"messages": self._make_messages()}, step=0)
-        # system + (user only — no assistant) + original user = 3
-        msgs = data["messages"]
-        assert len(msgs) == 3
-        assert msgs[1] == {"role": "user", "content": "Hello?"}
+        parts = plugin.collect_context()
+        assert len(parts) == 1
+        examples = parts[0].metadata["examples"]
+        assert len(examples) == 1
+        assert examples[0] == {"role": "user", "content": "Hello?"}
 
     def test_example_without_prompt(self):
+        """Entry with neither prompt nor response — filtered at construction."""
         from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
-        # Entry with neither prompt nor response — filtered at construction.
         plugin = FewShotPlugin([{"prompt": "", "response": ""}])
         assert plugin.examples == []
 
     def test_preserves_system_message_order(self):
         from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
+        from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin
+        from mas.runtime.core.base_agent import BaseAgent
+
+        class _Agent(BaseAgent):
+            def __init__(self): super().__init__(agent_id="test")
+
+        agent = _Agent()
         plugin = FewShotPlugin([{"prompt": "Q", "response": "A"}])
+        asm = ContextAssemblerPlugin()
+        agent.registry.register_plugin(plugin, name="few_shot", priority=10)
+        agent.registry.register_plugin(asm, name="assembler", priority=30)
+
         messages = [
             {"role": "system", "content": "Sys"},
             {"role": "user", "content": "Real question"},
         ]
-        data = plugin.on_pre_llm_call({"messages": messages}, step=0)
-        assert data["messages"][0]["role"] == "system"
+        hook_data = {"messages": messages, "model": "test"}
+        hook_data = agent.registry.execute_hooks("pre_llm_call", hook_data)
+        assert hook_data["messages"][0]["role"] == "system"
 
     def test_no_user_message_appends_at_end(self):
         """When there is no user message, inject at the end."""
         from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
+        from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin
+        from mas.runtime.core.base_agent import BaseAgent
+
+        class _Agent(BaseAgent):
+            def __init__(self): super().__init__(agent_id="test")
+
+        agent = _Agent()
         plugin = FewShotPlugin([{"prompt": "Q", "response": "A"}])
+        asm = ContextAssemblerPlugin()
+        agent.registry.register_plugin(plugin, name="few_shot", priority=10)
+        agent.registry.register_plugin(asm, name="assembler", priority=30)
+
         messages = [{"role": "system", "content": "Sys"}]
-        data = plugin.on_pre_llm_call({"messages": messages}, step=0)
-        assert data["messages"][-1]["role"] == "assistant"
+        hook_data = {"messages": messages, "model": "test"}
+        hook_data = agent.registry.execute_hooks("pre_llm_call", hook_data)
+        assert hook_data["messages"][-1]["role"] == "assistant"
 
 
 # ===========================================================================

@@ -140,8 +140,8 @@ class BudgetPlugin(BudgetContract):
 
     # ---- BudgetContract abstract ----------------------------------------
 
-    def on_pre_llm_call(self, prompt: Any, **kwargs: Any) -> Optional[Any]:
-        """Block LLM call if token, cost, or LLM-call budget is exceeded."""
+    def check_llm_call(self, prompt: Any, **kwargs: Any) -> Optional[Any]:
+        """Check budget before LLM call (called directly by runtime after assembly)."""
         if self._max_llm_calls and self._llm_calls >= self._max_llm_calls:
             self._handle("llm_calls", self._llm_calls, self._max_llm_calls)
         if self._max_tokens and (self._tokens_in + self._tokens_out) >= self._max_tokens:
@@ -150,8 +150,8 @@ class BudgetPlugin(BudgetContract):
             self._handle("cost_usd", self._cost_usd, self._max_cost_usd)
         return None  # proceed
 
-    def on_post_llm_call(self, prompt: Any, response: Any, **kwargs: Any) -> None:
-        """Deduct token/cost from the response usage metadata."""
+    def record_llm_call(self, prompt: Any, response: Any, **kwargs: Any) -> None:
+        """Record token/cost usage after LLM response (called directly by runtime)."""
         self._llm_calls += 1
         n_in, n_out = self._extract_usage(response)
         self._tokens_in += n_in

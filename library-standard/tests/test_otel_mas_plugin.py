@@ -101,7 +101,7 @@ class TestMasOtelPluginHookMode:
         monkeypatch.setattr(otel_module, "trace", FakeTraceAPI())
 
         plugin.on_pre_execution(data={"prompt": "hello"}, agent_id="agent-a", run_id="run-1")
-        plugin.on_pre_llm_call(data={"model": "gpt-4", "messages": [{"role": "user", "content": "hello"}]}, temperature=0.2)
+        plugin.on_post_context_assembly(data={"model": "gpt-4", "messages": [{"role": "user", "content": "hello"}]}, temperature=0.2)
         plugin.on_post_llm_call(data={"content": "world"}, tokens_used={"prompt_tokens": 11, "completion_tokens": 7, "total_tokens": 18}, finish_reason="stop")
         plugin.on_pre_tool_call(data={"arguments": {"q": "x"}}, tool_name="search", tool_category="data")
         plugin.on_post_tool_call(data={"result": "ok"}, tool_name="search", status="success")

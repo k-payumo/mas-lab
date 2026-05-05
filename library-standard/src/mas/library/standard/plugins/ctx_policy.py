@@ -75,11 +75,10 @@ class ContextPolicyPlugin(GovernanceContract, ContextContract):
     """Concrete governance plugin enforcing context freshness policy.
 
     Implements both ``GovernanceContract`` (SECURITY phase, priority 3) and
-    ``ContextContract``.  Violations detected in ``on_pre_llm_call`` are
-    cached as ``_pending_markers`` and emitted as a pinned ``ContextPart``
-    via ``collect_context()``, which the assembler renders into the final
-    system message.  This avoids direct ``messages[]`` mutation which would
-    be overwritten when the assembler rebuilds the system message.
+    ``ContextContract``.  All violation detection and marker generation runs
+    inside ``collect_context(request)`` where ``request.messages`` provides
+    the assembled messages for key-presence checks.  No ``_pending_markers``
+    side-channel; no ``on_pre_llm_call`` hook needed.
 
     Parameters
     ----------
@@ -115,9 +114,6 @@ class ContextPolicyPlugin(GovernanceContract, ContextContract):
         self._per_agent = per_agent or {}
         self._shared_context = shared_context
         self._violations: List[Dict[str, Any]] = []
-        # Markers computed in on_pre_llm_call (SECURITY phase) and emitted
-        # as a ContextPart in collect_context() (TRANSFORMATION phase).
-        self._pending_markers: List[str] = []
 
     @classmethod
     def from_config(cls, config: Dict[str, Any], **kwargs: Any) -> "ContextPolicyPlugin":
@@ -215,32 +211,34 @@ class ContextPolicyPlugin(GovernanceContract, ContextContract):
                         )
 
     # ----------------------------------------------------------------
-    # Hook-bus integration: on_pre_llm_call
+    # ----------------------------------------------------------------
+    # ContextContract: detect violations and emit markers in one pass
     # ----------------------------------------------------------------
 
-    def on_pre_llm_call(self, data: Dict[str, Any], **_kwargs: Any) -> Dict[str, Any]:
-        """Enforce context policy before LLM dispatch (SECURITY phase, priority 3).
+    def collect_context(
+        self,
+        request: Optional[CollectContextRequest] = None,
+    ) -> List[ContextPart]:
+        """Detect missing/stale context keys and return warning markers.
 
-        Detects missing/stale keys and either raises ``PolicyViolation``
-        (when configured to reject) or caches markers in ``_pending_markers``
-        for ``collect_context()`` to emit as a pinned ContextPart.
+        Receives ``request.messages`` from the assembler, checks key presence,
+        and returns a pinned ``SYSTEM_HEADER`` ContextPart when violations are
+        found.  Raises ``PolicyViolation`` when the policy is configured to
+        reject rather than warn.
 
-        Does NOT mutate ``data["messages"]`` — markers are injected via
-        the ContextContract path so the assembler renders them in the
-        correct position without risk of being overwritten.
+        No ``on_pre_llm_call`` hook or ``_pending_markers`` side-channel needed:
+        the assembler passes the live messages via ``CollectContextRequest``.
         """
-        self._pending_markers = []  # reset each turn
-        agent_id = getattr(self, "agent_id", "") or _kwargs.get("agent_id", "")
+        agent_id = getattr(self, "agent_id", "")
         if not agent_id or agent_id not in self._per_agent:
-            return data
+            return []
 
         agent_policy = self._per_agent[agent_id]
         requirements = agent_policy.get("required_context_keys", [])
         if not requirements:
-            return data
+            return []
 
-        # Collect available context keys from messages content
-        messages = data.get("messages", [])
+        messages = (request.messages if request is not None else [])
         available_text = " ".join(
             m.get("content", "") for m in messages
             if isinstance(m.get("content"), str)
@@ -251,11 +249,6 @@ class ContextPolicyPlugin(GovernanceContract, ContextContract):
             key = req.get("key", "")
             if not key:
                 continue
-
-            # Simple heuristic: check if the key name appears in context
-            # This works because context parts use the key name as a section header
-            # or in structured key=value format.  More precise checking would
-            # require integration with SharedContextContract.
             if key not in available_text:
                 source = req.get("source", "unknown")
                 violation = {
@@ -265,50 +258,27 @@ class ContextPolicyPlugin(GovernanceContract, ContextContract):
                     "source": source,
                 }
                 self._violations.append(violation)
-
                 if self._on_missing == "reject":
                     raise PolicyViolation(
                         contract_id=self.contract_id,
                         reason=f"Required context key '{key}' missing for agent '{agent_id}'",
                         details=violation,
                     )
-
                 markers.append(f"[MISSING: {key} — expected from {source}]")
                 logger.warning(
                     "ContextPolicy: agent %s missing required key '%s' (source: %s)",
                     agent_id, key, source,
                 )
 
-        # Cache markers for collect_context() — do NOT mutate messages[] here.
-        # The assembler will render them as a pinned ContextPart.
-        self._pending_markers = markers
-        return data
-
-    # ----------------------------------------------------------------
-    # ContextContract: emit markers as a pinned context part
-    # ----------------------------------------------------------------
-
-    def collect_context(
-        self,
-        request: Optional[CollectContextRequest] = None,
-    ) -> List[ContextPart]:
-        """Return policy warning markers as a pinned SYSTEM_HEADER ContextPart.
-
-        Called by the assembler (TRANSFORMATION phase) after ``on_pre_llm_call``
-        has run (SECURITY phase).  Uses ``_pending_markers`` set during the
-        security check — no side-channel, no direct messages[] mutation.
-
-        Returns an empty list when no violations were detected.
-        """
-        if not self._pending_markers:
+        if not markers:
             return []
-        marker_block = "## Context Policy Warnings\n" + "\n".join(self._pending_markers)
+        marker_block = "## Context Policy Warnings\n" + "\n".join(markers)
         return [
             ContextPart.system(
                 content=marker_block,
                 source="context_policy",
                 pinned=True,
-                priority=0,  # render first in SYSTEM_HEADER band
+                priority=0,
                 provenance={
                     "mechanism": "governance_check",
                     "trigger": "policy_violation",

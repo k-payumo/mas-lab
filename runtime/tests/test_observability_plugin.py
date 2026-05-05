@@ -113,8 +113,8 @@ class TestObservabilityPluginBasic:
         agent = MockAgent()
         agent.registry.register_plugin(plugin, "observability", priority=0)
         
-        # Simulate LLM call
-        agent.registry.execute_hooks("pre_llm_call", model="gpt-4", messages=[{"role": "user", "content": "test"}])
+        # Simulate LLM call (obs now listens to post_context_assembly for start)
+        agent.registry.execute_hooks("post_context_assembly", {"model": "gpt-4", "messages": [{"role": "user", "content": "test"}]})
         time.sleep(0.01)  # Simulate API latency
         agent.registry.execute_hooks("post_llm_call", data={"response": "Hello"}, tokens_used=50)
         
@@ -216,8 +216,9 @@ class TestObservabilityPluginAdvanced:
         agent.registry.register_plugin(plugin, "observability", priority=0)
         
         # Nested operations: execution > llm_call > tool_call
+        # obs now captures llm_call_start via post_context_assembly (after assembly)
         agent.registry.execute_hooks("pre_execution")
-        agent.registry.execute_hooks("pre_llm_call", model="gpt-4")
+        agent.registry.execute_hooks("post_context_assembly", {"model": "gpt-4", "messages": []})
         agent.registry.execute_hooks("pre_tool_call", tool_name="search")
         agent.registry.execute_hooks("post_tool_call", data={"results": []}, tool_name="search")
         agent.registry.execute_hooks("post_llm_call", data={"response": "Done"})

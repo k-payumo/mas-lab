@@ -2,7 +2,9 @@
 Chain of Thought (CoT) Design Pattern Plugin.
 
 This pattern breaks reasoning into sequential steps before taking action.
-Fully self-contained plugin that uses hooks for prompt injection.
+Injects CoT protocol instructions as a SYSTEM_PATTERN context part via
+``collect_context()`` (ContextContract) rather than mutating messages[]
+directly via ``on_pre_llm_call``.
 """
 
 from dataclasses import dataclass
@@ -11,18 +13,20 @@ import json
 import logging
 
 from mas.runtime.contracts.dp_contract import DesignPatternContract, DPState, DPAction, DPPhase
+from mas.runtime.contracts.context_contract import ContextContract, ContextPart, ContextPlacement
 
 logger = logging.getLogger(__name__)
 
 
-class CoTNativeDP(DesignPatternContract):
+class CoTNativeDP(DesignPatternContract, ContextContract):
     """
     Chain of Thought (CoT) pattern.
-    
-    Uses hooks:
-    - on_pre_llm_call: Inject CoT protocol instructions
+
+    Uses contracts:
+    - collect_context(): Contribute CoT protocol instructions via SYSTEM_PATTERN
+      placement (no direct messages[] mutation needed)
     - next_action: Parse structured responses and manage phase transitions
-    
+
     Phases:
     1. PLAN: Generate a step-by-step plan
     2. DECIDE: Execute reasoning for the current step
@@ -30,73 +34,43 @@ class CoTNativeDP(DesignPatternContract):
     """
     
     def __init__(self, max_steps: int = 5):
+        DesignPatternContract.__init__(self)
+        ContextContract.__init__(self)
         self.max_steps = max_steps
-        
+
     @property
     def dp_id(self) -> str:
         return "dp:cot:native"
-    
-    def on_pre_llm_call(self, data: Dict[str, Any], **kwargs) -> Dict[str, Any]:
-        """Hook: Inject CoT instructions into system prompt before LLM call."""
-        messages = data.get("messages", [])
-        
-        if not messages:
-            return data
-        
-        # Find system message and augment it
-        cot_instructions = """
-=== CHAIN OF THOUGHT REASONING PROTOCOL ===
 
-CRITICAL: Respond with ONLY ONE JSON object at a time. Wait for the next prompt before continuing.
+    # ------------------------------------------------------------------
+    # ContextContract: inject CoT instructions as SYSTEM_PATTERN part
+    # ------------------------------------------------------------------
 
-Step 1 - PLANNING PHASE:
-First, respond with ONLY this JSON plan:
-```json
-{
-  "type": "plan",
-  "plan": ["step 1 description", "step 2 description", "step 3 description"]
-}
-```
+    def collect_context(
+        self,
+        request: Optional[Any] = None,
+    ) -> List[ContextPart]:
+        """Return CoT protocol instructions as a SYSTEM_PATTERN context part.
 
-Step 2+ - REASONING PHASES (one at a time):
-For each step, respond with ONLY:
-```json
-{
-  "type": "next_step",
-  "content": "Your reasoning for this specific step"
-}
-```
-
-If you need a tool:
-```json
-{
-  "type": "tool",
-  "tool_name": "tool_to_use",
-  "arguments": {"param": "value"}
-}
-```
-
-FINAL STEP (only after all steps complete):
-```json
-{
-  "type": "final",
-  "content": "Your complete answer"
-}
-```
-
-DO NOT provide multiple JSON objects in one response. ONE step at a time.
-"""
-        
-        for msg in messages:
-            if msg.get("role") == "system":
-                original_content = msg.get("content", "")
-                if original_content:
-                    msg["content"] = f"{original_content}\n\n{cot_instructions}"
-                else:
-                    msg["content"] = cot_instructions
-                break
-        
-        return data
+        The assembler injects this into the system message in the SYSTEM_PATTERN
+        band (priority 10-19), before tools and memory sections.
+        """
+        return [
+            ContextPart(
+                content=self.get_system_prompt_additions(),
+                placement=ContextPlacement.SYSTEM_PATTERN,
+                source="dp:cot:native",
+                section_id="dp/cot/protocol",
+                priority=10,
+                pinned=True,
+                provenance={
+                    "mechanism": "design_pattern_injection",
+                    "trigger": "dp_registered",
+                    "actor": "dp:cot:native",
+                    "source_type": "design_pattern",
+                },
+            )
+        ]
     
     def get_system_prompt_additions(self) -> str:
         """Inject Chain of Thought instructions into system prompt."""
