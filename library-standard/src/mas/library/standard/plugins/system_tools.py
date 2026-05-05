@@ -83,7 +83,8 @@ class MemoryReadTool(ToolContract):
 
         result = self._memory_provider.read_memory(
             args.source,
-            {"query": args.query, "limit": args.limit},
+            search=args.query,
+            limit=args.limit,
         )
         return {"status": "ok", "source": args.source, **result}
 

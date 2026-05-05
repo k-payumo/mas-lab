@@ -15,6 +15,7 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from ..contracts import ToolContract
+from ..contracts.memory_contract import MemoryContract
 
 logger = logging.getLogger(__name__)
 
@@ -25,20 +26,30 @@ DEFAULT_MAX_SNIPPET_CHARS = 700
 class MemorySearchTool(ToolContract):
     """Search the agent's semantic memory for relevant information.
 
-    Requires a ``SemanticMemoryPlugin`` instance to be injected at
-    construction time or via ``set_memory_plugin()``.
+    Accepts any :class:`~mas.runtime.contracts.memory_contract.MemoryContract`
+    backend at construction.  Uses the stable ``read_memory("semantic", {...})``
+    contract path exclusively — the single supported interface.  Backends
+    that want to return richer results (scores, citations) should do so by
+    overriding ``read_memory("semantic", ...)`` directly; there is no
+    out-of-band ``search()`` path.
     """
 
     def __init__(
         self,
-        memory_plugin: Optional[Any] = None,
+        memory: Optional[MemoryContract] = None,
         citation_formatter: Optional[Any] = None,
     ) -> None:
-        self._memory = memory_plugin
+        if memory is not None and not isinstance(memory, MemoryContract):
+            raise TypeError(
+                f"MemorySearchTool requires a MemoryContract, got {type(memory).__name__}. "
+                "Pass a MemoryProviderPlugin or any other MemoryContract implementation."
+            )
+        self._memory = memory
         self._formatter = citation_formatter
 
-    def set_memory_plugin(self, plugin: Any) -> None:
-        self._memory = plugin
+    # Keep legacy setter name for backward compatibility with existing wiring code
+    def set_memory_plugin(self, memory: MemoryContract) -> None:
+        self._memory = memory
 
     def set_citation_formatter(self, formatter: Any) -> None:
         self._formatter = formatter
@@ -81,17 +92,26 @@ class MemorySearchTool(ToolContract):
             return {"error": "query parameter is required"}
 
         if self._memory is None:
-            return {"error": "memory plugin not configured"}
+            return {"error": "memory not configured"}
 
         max_results = int(kwargs.get("max_results", 6))
         sources = kwargs.get("sources")
 
         try:
-            results = self._memory.search(
-                query=query,
-                max_results=max_results,
-                sources=sources,
-            )
+            kw: Dict[str, Any] = {"search": query, "limit": max_results}
+            if sources:
+                kw["sources"] = sources
+            raw = self._memory.read_memory("semantic", **kw)
+            # Normalise to list[{text, source, score}] for uniform downstream handling
+            items = raw.get("items", []) if isinstance(raw, dict) else []
+            results = [
+                {
+                    "text": item.get("content", ""),
+                    "source": item.get("source", ""),
+                    "score": item.get("score", 0.0),
+                }
+                for item in items
+            ]
         except Exception as exc:
             logger.debug("Memory search failed", exc_info=True)
             return {"error": f"search failed: {exc}"}
@@ -121,14 +141,14 @@ class MemorySearchTool(ToolContract):
 class MemoryGetTool(ToolContract):
     """Read a specific memory file by path.
 
-    Requires a ``MemoryProviderPlugin`` instance for read_memory calls.
+    Accepts any :class:`~mas.runtime.contracts.memory_contract.MemoryContract` backend.
     """
 
-    def __init__(self, memory_plugin: Optional[Any] = None) -> None:
-        self._memory = memory_plugin
+    def __init__(self, memory: Optional[MemoryContract] = None) -> None:
+        self._memory = memory
 
-    def set_memory_plugin(self, plugin: Any) -> None:
-        self._memory = plugin
+    def set_memory_plugin(self, memory: MemoryContract) -> None:
+        self._memory = memory
 
     def get_name(self) -> str:
         return "memory_get"
@@ -160,7 +180,7 @@ class MemoryGetTool(ToolContract):
             return {"error": "memory plugin not configured"}
 
         try:
-            result = self._memory.read_memory("semantic", {"search": key, "limit": 1})
+            result = self._memory.read_memory("semantic", search=key, limit=1)
             items = result.get("items", [])
             if not items:
                 return {"error": f"no document found for key: {key}"}
@@ -173,14 +193,15 @@ class MemoryGetTool(ToolContract):
 class MemoryStoreTool(ToolContract):
     """Store a fact or preference in the agent's long-term memory.
 
-    Requires a ``SemanticMemoryPlugin`` instance with ``index_document()``.
+    Accepts any :class:`~mas.runtime.contracts.memory_contract.MemoryContract` backend
+    that supports ``write_memory()``.
     """
 
-    def __init__(self, memory_plugin: Optional[Any] = None) -> None:
-        self._memory = memory_plugin
+    def __init__(self, memory: Optional[MemoryContract] = None) -> None:
+        self._memory = memory
 
-    def set_memory_plugin(self, plugin: Any) -> None:
-        self._memory = plugin
+    def set_memory_plugin(self, memory: MemoryContract) -> None:
+        self._memory = memory
 
     def get_name(self) -> str:
         return "memory_store"

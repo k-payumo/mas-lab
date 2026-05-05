@@ -211,7 +211,7 @@ from .content_types import (
     make_multimodal,
     merge_content,
 )
-from .context_contract import ContextContract, ContextPart, ContextPlacement, ContextResolver
+from .context_contract import ContextContract, ContextPart, ContextPlacement, ContextResolver, CollectContextRequest
 from .delegation_contract import (
     DelegationContract,
     LocalAgentDelegate,
@@ -337,6 +337,7 @@ __all__ = [
     "ContextPart",
     "ContextPlacement",
     "ContextResolver",
+    "CollectContextRequest",
     "DesignPatternContract",
     "DPState",
     "DPAction",

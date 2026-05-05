@@ -43,6 +43,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from mas.runtime.contracts.base import GovernanceContract, PolicyViolation
+from mas.runtime.contracts.context_contract import CollectContextRequest, ContextContract, ContextPart
 
 logger = logging.getLogger(__name__)
 
@@ -70,8 +71,15 @@ def _parse_duration(s: str) -> Optional[float]:
     return value
 
 
-class ContextPolicyPlugin(GovernanceContract):
+class ContextPolicyPlugin(GovernanceContract, ContextContract):
     """Concrete governance plugin enforcing context freshness policy.
+
+    Implements both ``GovernanceContract`` (SECURITY phase, priority 3) and
+    ``ContextContract``.  Violations detected in ``on_pre_llm_call`` are
+    cached as ``_pending_markers`` and emitted as a pinned ``ContextPart``
+    via ``collect_context()``, which the assembler renders into the final
+    system message.  This avoids direct ``messages[]`` mutation which would
+    be overwritten when the assembler rebuilds the system message.
 
     Parameters
     ----------
@@ -107,6 +115,9 @@ class ContextPolicyPlugin(GovernanceContract):
         self._per_agent = per_agent or {}
         self._shared_context = shared_context
         self._violations: List[Dict[str, Any]] = []
+        # Markers computed in on_pre_llm_call (SECURITY phase) and emitted
+        # as a ContextPart in collect_context() (TRANSFORMATION phase).
+        self._pending_markers: List[str] = []
 
     @classmethod
     def from_config(cls, config: Dict[str, Any], **kwargs: Any) -> "ContextPolicyPlugin":
@@ -208,12 +219,17 @@ class ContextPolicyPlugin(GovernanceContract):
     # ----------------------------------------------------------------
 
     def on_pre_llm_call(self, data: Dict[str, Any], **_kwargs: Any) -> Dict[str, Any]:
-        """Enforce context policy before LLM dispatch.
+        """Enforce context policy before LLM dispatch (SECURITY phase, priority 3).
 
-        Inspects the context parts or messages to determine which keys are
-        available, then applies the per-agent policy.  Injects gap/stale
-        markers into the messages when configured.
+        Detects missing/stale keys and either raises ``PolicyViolation``
+        (when configured to reject) or caches markers in ``_pending_markers``
+        for ``collect_context()`` to emit as a pinned ContextPart.
+
+        Does NOT mutate ``data["messages"]`` — markers are injected via
+        the ContextContract path so the assembler renders them in the
+        correct position without risk of being overwritten.
         """
+        self._pending_markers = []  # reset each turn
         agent_id = getattr(self, "agent_id", "") or _kwargs.get("agent_id", "")
         if not agent_id or agent_id not in self._per_agent:
             return data
@@ -263,28 +279,44 @@ class ContextPolicyPlugin(GovernanceContract):
                     agent_id, key, source,
                 )
 
-        # Inject markers into the system message if any
-        if markers:
-            marker_block = "\n\n## Context Policy Warnings\n" + "\n".join(markers)
-            injected = False
-            new_messages = []
-            for m in messages:
-                if m.get("role") == "system" and not injected:
-                    new_messages.append({
-                        **m,
-                        "content": m.get("content", "") + marker_block,
-                    })
-                    injected = True
-                else:
-                    new_messages.append(m)
-
-            if not injected and new_messages:
-                # No system message — prepend one
-                new_messages.insert(0, {"role": "system", "content": marker_block.strip()})
-
-            return {**data, "messages": new_messages}
-
+        # Cache markers for collect_context() — do NOT mutate messages[] here.
+        # The assembler will render them as a pinned ContextPart.
+        self._pending_markers = markers
         return data
+
+    # ----------------------------------------------------------------
+    # ContextContract: emit markers as a pinned context part
+    # ----------------------------------------------------------------
+
+    def collect_context(
+        self,
+        request: Optional[CollectContextRequest] = None,
+    ) -> List[ContextPart]:
+        """Return policy warning markers as a pinned SYSTEM_HEADER ContextPart.
+
+        Called by the assembler (TRANSFORMATION phase) after ``on_pre_llm_call``
+        has run (SECURITY phase).  Uses ``_pending_markers`` set during the
+        security check — no side-channel, no direct messages[] mutation.
+
+        Returns an empty list when no violations were detected.
+        """
+        if not self._pending_markers:
+            return []
+        marker_block = "## Context Policy Warnings\n" + "\n".join(self._pending_markers)
+        return [
+            ContextPart.system(
+                content=marker_block,
+                source="context_policy",
+                pinned=True,
+                priority=0,  # render first in SYSTEM_HEADER band
+                provenance={
+                    "mechanism": "governance_check",
+                    "trigger": "policy_violation",
+                    "actor": "context_policy",
+                    "source_type": "governance",
+                },
+            )
+        ]
 
     # ----------------------------------------------------------------
     # Evidence

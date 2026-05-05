@@ -127,40 +127,41 @@ class MemoryContract(CapabilityContract):
     Subclasses MUST implement read_memory() and write_memory().
     """
     
-    def read_memory(self, memory_type: str, query: Dict[str, Any]) -> Dict[str, Any]:
+    def read_memory(self, memory_type: str, **kwargs) -> Dict[str, Any]:
         """Read from memory store.
-        
+
         Args:
             memory_type: Type of memory ("episodic", "semantic", "procedural")
-            query: Query parameters:
-                {
-                    "agent_id": str (optional),
-                    "session_id": str (optional),
-                    "limit": int (optional),
-                    "filters": dict (optional),
-                    "search": str (optional, for semantic search)
-                }
-        
+            **kwargs: Query parameters (all optional):
+                search (str):      full-text / semantic search query
+                limit (int):       max results to return
+                agent_id (str):    filter by agent
+                session_id (str):  filter by session
+                filters (dict):    backend-specific filter expression
+                memory_id (str):   retrieve a single item by id
+                sources (list):    filter by source path prefixes
+
         Returns:
-            Memory query result:
-            {
-                "status": "ok" | "error",
-                "items": [
-                    {
-                        "key": "memory_id",
-                        "content": <data>,
-                        "metadata": {
-                            "created_at": <timestamp>,
-                            "created_by": <agent_id>,
-                            "version": <int>
-                        }
-                    },
-                    ...
-                ],
-                "count": int,
-                "has_more": bool
-            }
-        
+            Memory query result::
+
+                {
+                    "status": "ok" | "error",
+                    "items": [
+                        {
+                            "key": "memory_id",
+                            "content": <data>,
+                            "metadata": {
+                                "created_at": <timestamp>,
+                                "created_by": <agent_id>,
+                                "version": <int>
+                            }
+                        },
+                        ...
+                    ],
+                    "count": int,
+                    "has_more": bool
+                }
+
         Raises:
             NotImplementedError: Must be implemented by subclass
         """
@@ -276,7 +277,7 @@ class DummyMemoryStore(MemoryContract):
         super().__init__()
         self.verbose = verbose
 
-    def read_memory(self, memory_type: str, query: Dict[str, Any]) -> Dict[str, Any]:
+    def read_memory(self, memory_type: str, **kwargs) -> Dict[str, Any]:
         """Always returns an empty result set."""
         return {"status": "ok", "items": [], "count": 0, "has_more": False}
 

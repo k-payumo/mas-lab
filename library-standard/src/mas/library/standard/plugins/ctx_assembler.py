@@ -75,6 +75,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from .core_plugins import BasePlugin
 from mas.runtime.contracts.context_contract import (
+    CollectContextRequest,
     ContextPart,
     ContextPlacement,
     _SYSTEM_PLACEMENTS_ORDER,
@@ -539,8 +540,20 @@ class ContextAssemblerPlugin(BasePlugin):
             # No registry available (unit test), nothing to collect
             return hook_data
 
+        # Build a typed request so ContextContract plugins receive query,
+        # session_id, and step without capturing state via _pending_query.
+        session_id = ""
+        step = 0
+        agent = getattr(self, "agent", None)
+        if agent is not None:
+            session_id = getattr(agent, "session_id", "") or ""
+            step = hook_data.get("step", 0)
+        ctx_request = CollectContextRequest.from_hook_data(
+            hook_data, session_id=session_id, step=step
+        )
+
         # Collect all parts from ContextContract plugins
-        raw = registry.collect_results("collect_context")
+        raw = registry.collect_results("collect_context", request=ctx_request)
         if raw and isinstance(raw[0], ContextPart):
             all_parts_raw = list(raw)
         else:

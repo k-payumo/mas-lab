@@ -78,6 +78,79 @@ from mas.runtime.contracts.memory_contract import (  # noqa: F401
 )
 
 
+# ---------------------------------------------------------------------------
+# CollectContextRequest — typed call-site context for collect_context()
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class CollectContextRequest:
+    """Structured request passed to :meth:`ContextContract.collect_context`.
+
+    Eliminates the ``_pending_query`` anti-pattern where plugins had to
+    capture the user query in ``on_pre_llm_call`` as instance state and
+    consume it later in ``collect_context``.
+
+    The assembler builds one request per turn from the live ``messages[]``
+    list and passes it to every ``collect_context()`` call.  Plugins that
+    need the query simply read ``request.query``; those that don't can ignore
+    the argument (the default signature ``collect_context(self, request=None)``
+    keeps backward compatibility).
+
+    Attributes
+    ----------
+    query:
+        Last user message content — the natural-language input driving
+        retrieval for this turn.  Empty string if no user message exists yet.
+    session_id:
+        The agent's current session identifier.  Useful for session-scoped
+        memory retrieval (e.g. episodic stores keyed by session).
+    step:
+        The current Mealy step index within this turn.  0 on the first call.
+    messages:
+        Full ``messages[]`` list as it was before context assembly.  Plugins
+        that need more than the last user turn (e.g. multi-turn context
+        summarisers) can inspect this.  Treat as read-only.
+    metadata:
+        Arbitrary call-site metadata passed through from the assembler
+        (e.g. ``agent_id``, ``run_id``, security annotations from TypeC hooks).
+    """
+
+    query: str = ""
+    session_id: str = ""
+    step: int = 0
+    messages: List[Dict[str, Any]] = field(default_factory=list)
+    metadata: Dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_hook_data(
+        cls,
+        hook_data: Dict[str, Any],
+        *,
+        session_id: str = "",
+        step: int = 0,
+    ) -> "CollectContextRequest":
+        """Build a request from a pre_llm_call hook_data dict."""
+        messages: List[Dict[str, Any]] = hook_data.get("messages", [])
+        query = ""
+        for msg in reversed(messages):
+            if msg.get("role") == "user":
+                query = msg.get("content", "")
+                if isinstance(query, list):
+                    # multimodal: extract text parts
+                    query = " ".join(
+                        p.get("text", "") for p in query if isinstance(p, dict)
+                    )
+                break
+        return cls(
+            query=query,
+            session_id=session_id,
+            step=step,
+            messages=list(messages),
+            metadata=dict(hook_data.get("_metadata", {})),
+        )
+
+
 @dataclass
 class ContextProvenance:
     """Structured provenance for a context contribution."""
@@ -529,8 +602,22 @@ class ContextContract(BasePlugin):
                 )]
     """
 
-    def collect_context(self) -> List[ContextPart]:
+    def collect_context(
+        self,
+        request: Optional["CollectContextRequest"] = None,
+    ) -> List[ContextPart]:
         """Return the list of context parts this plugin contributes.
+
+        Parameters
+        ----------
+        request:
+            Typed call-site context for this turn: current user query,
+            session_id, step index, and full messages list.  Plugins that
+            need the query should read ``request.query`` instead of capturing
+            it via a ``_pending_query`` side-channel.
+
+            ``None`` is passed only in unit-test contexts where the assembler
+            is absent.  Production code should always receive a request.
 
         Returns an empty list by default (opt-in).
         """
@@ -555,6 +642,9 @@ class ContextContract(BasePlugin):
         self._resolver = resolver
         return resolver
 
-    def on_collect_context(self) -> List[ContextPart]:
+    def on_collect_context(
+        self,
+        request: Optional["CollectContextRequest"] = None,
+    ) -> List[ContextPart]:
         """Hook handler: delegate to ``collect_context()``."""
-        return self.collect_context()
+        return self.collect_context(request)

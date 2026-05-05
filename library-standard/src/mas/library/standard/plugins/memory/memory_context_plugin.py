@@ -44,6 +44,7 @@ import time as _time
 from typing import Any, Dict, List, Optional
 
 from mas.runtime.contracts.context_contract import (
+    CollectContextRequest,
     ContextContract,
     ContextPart,
     RetentionPolicy,
@@ -93,34 +94,19 @@ class MemoryContextPlugin(ContextContract):
         self._section_header = section_header or f"## Retrieved Memory ({memory_type})"
         self._pinned = pinned
         self._retention_policy = retention_policy or RetentionPolicy()
-        self._pending_query: Optional[str] = None
-
-    # ------------------------------------------------------------------
-    # Hook: capture current user query for semantic retrieval
-    # ------------------------------------------------------------------
-
-    def on_pre_llm_call(
-        self, hook_data: Dict[str, Any], **kwargs: Any
-    ) -> Dict[str, Any]:
-        """Extract the last user message content for use in semantic search.
-
-        This runs before the assembler calls ``collect_context()``, so the
-        query is available when retrieval happens (provided this plugin is
-        registered before ``ContextAssemblerPlugin``).
-        """
-        messages: List[Dict[str, str]] = hook_data.get("messages", [])
-        for msg in reversed(messages):
-            if msg.get("role") == "user":
-                self._pending_query = msg.get("content", "")
-                break
-        return hook_data  # never modifies messages directly
 
     # ------------------------------------------------------------------
     # ContextContract: retrieve and format memory as a ContextPart
     # ------------------------------------------------------------------
 
-    def collect_context(self) -> List[ContextPart]:
+    def collect_context(
+        self,
+        request: Optional[CollectContextRequest] = None,
+    ) -> List[ContextPart]:
         """Retrieve memories and return them as a single SYSTEM_MEMORY part.
+
+        Uses ``request.query`` (the current user turn) for semantic search
+        when provided.  No longer requires a ``_pending_query`` side-channel.
 
         Returns an empty list if no items are found or retrieval fails
         (memory failure must not crash the agent).
@@ -128,12 +114,12 @@ class MemoryContextPlugin(ContextContract):
         if self._memory is None:
             return []
 
-        query: Dict[str, Any] = {"limit": self._top_k}
-        if self._pending_query:
-            query["search"] = self._pending_query
+        kw: Dict[str, Any] = {"limit": self._top_k}
+        if request is not None and request.query:
+            kw["search"] = request.query
 
         try:
-            result = self._memory.read_memory(self._memory_type, query)
+            result = self._memory.read_memory(self._memory_type, **kw)
         except NotImplementedError:
             logger.debug(
                 "MemoryContextPlugin(%s): read_memory not implemented — skipping",

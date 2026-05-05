@@ -7,6 +7,21 @@ The examples are inserted as user/assistant message pairs **after** the system
 message and **before** the actual user query.  This mimics the standard
 few-shot prompting pattern used by OpenAI, Anthropic, and compatible APIs.
 
+Structural note — why this plugin does NOT use ContextContract
+--------------------------------------------------------------
+Few-shot examples are role-bearing message objects (``{role: user}``,
+``{role: assistant}``), not system-role text sections.  ``ContextContract``
+and the ``ContextAssemblerPlugin`` only manage system-message content and
+user-message wrappers (``USER_PREPEND`` / ``USER_APPEND`` placements).
+They cannot inject conversation-role message objects into the middle of the
+history.
+
+This plugin is therefore a deliberate structural exception: it injects
+directly into ``messages[]`` at step 0 only (idempotent), before the
+assembler runs.  It must be registered with a lower priority number than
+``ContextAssemblerPlugin`` (i.e. earlier in the pipeline) so the assembler
+sees the examples as part of the existing history.
+
 Architecture
 ------------
 - Loaded by :func:`AgentBuilder.from_manifest` (section 5b) when the agent
