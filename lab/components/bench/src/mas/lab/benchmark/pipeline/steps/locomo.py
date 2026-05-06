@@ -432,6 +432,9 @@ class LoCoMoIngestStep(PipelineStep):
         obs_db = Path(_obs_raw).expanduser()
         summary_db = Path(_sum_raw).expanduser()
         dialog_dir = Path(_dial_raw).expanduser()
+        # agent_id must match the agent manifest metadata.name so that
+        # FileSessionStore resolves the correct path during inference.
+        dialog_agent_id = cfg.get("dialog_agent_id", "qa")
 
         # Accept both ingest_obs and ingest_observations as aliases
         ingest_obs = bool(cfg.get("ingest_obs", cfg.get("ingest_observations", True)))
@@ -513,11 +516,15 @@ class LoCoMoIngestStep(PipelineStep):
 
         # --- Ingest dialog turns ---
         if ingest_dialog:
-            if not force and dialog_dir.exists() and any(dialog_dir.iterdir()):
-                logger.info("LoCoMoIngestStep: dialog store exists at %s — skipping (force=false)", dialog_dir)
+            # Check specifically for the FileWorkspace-format sessions directory.
+            # Old flat-file sessions ({dialog_dir}/conv-*.json) are ignored; only
+            # the workspace layout ({dialog_dir}/agents/{agent_id}/sessions/) counts.
+            _agent_sessions_dir = dialog_dir / "agents" / dialog_agent_id / "sessions"
+            if not force and _agent_sessions_dir.exists() and any(_agent_sessions_dir.iterdir()):
+                logger.info("LoCoMoIngestStep: dialog sessions exist at %s — skipping (force=false)", _agent_sessions_dir)
             else:
                 dialog_dir.mkdir(parents=True, exist_ok=True)
-                counts["dialog_turns"] = _ingest_dialog(conversations, dialog_dir)
+                counts["dialog_turns"] = _ingest_dialog(conversations, dialog_dir, agent_id=dialog_agent_id)
                 logger.info(
                     "LoCoMoIngestStep: ingested %d dialog turns → %s",
                     counts["dialog_turns"], dialog_dir,
@@ -765,8 +772,17 @@ def _ingest_summaries(
 def _ingest_dialog(
     conversations: List[Dict[str, Any]],
     store_dir: Path,
+    agent_id: str = "qa",
 ) -> int:
-    """Write dialog turns as session JSON files for FileSessionStore."""
+    """Write dialog turns as session JSON files for FileSessionStore.
+
+    Sessions are written in FileWorkspace-compatible layout:
+        {store_dir}/agents/{agent_id}/sessions/{conv_id}/messages.json
+
+    The ``agent_id`` must match the agent manifest ``metadata.name`` so that
+    ``FileSessionStore.load_session(agent_id, session_id)`` resolves to the
+    correct path.
+    """
     count = 0
     store_dir.mkdir(parents=True, exist_ok=True)
 
@@ -806,11 +822,13 @@ def _ingest_dialog(
                 })
                 count += 1
 
-        # Write as a session JSON file that FileSessionStore can read
-        session_file = store_dir / f"{conv_id}.json"
+        # Write in FileWorkspace-compatible layout:
+        # {store_dir}/agents/{agent_id}/sessions/{conv_id}/messages.json
+        session_file = store_dir / "agents" / agent_id / "sessions" / conv_id / "messages.json"
+        session_file.parent.mkdir(parents=True, exist_ok=True)
         session_data = {
             "session_id": conv_id,
-            "agent_id": "locomo_qa",
+            "agent_id": agent_id,
             "messages": all_messages,
             "metadata": {
                 "speaker_a": speaker_a,

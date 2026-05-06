@@ -120,10 +120,16 @@ async def execute_scenario(scenario: Dict[str, Any]) -> Dict[str, Any]:
 
         # Execute task
         start_time = time.time()
-        result = agent.handle_task({
+        # Pass session_id if available in item metadata (e.g. LoCoMo conversation_id)
+        # so that session-aware plugins (FileSessionStore) load the right context.
+        _task_session_id = item.metadata.get("session_id") or item.metadata.get("conversation_id")
+        _task = {
             "prompt": item.prompt,  # Use attribute, not subscript
-            "task_id": f"{scenario_key}_{item.id}_run{run_id}"
-        })
+            "task_id": f"{scenario_key}_{item.id}_run{run_id}",
+        }
+        if _task_session_id:
+            _task["session_id"] = _task_session_id
+        result = agent.handle_task(_task)
         latency_ms = (time.time() - start_time) * 1000
         
         # Extract response — prefer "content" (AgentRuntime key), fall back to "response"
