@@ -64,7 +64,7 @@ class FileBackend(PersistenceBackend):
     """
 
     def __init__(self, root_dir: str) -> None:
-        self._root = Path(root_dir)
+        self._root = Path(os.path.expanduser(root_dir))
         self._locks: Dict[str, threading.Lock] = {}
 
     def _path(self, key: str) -> Path:

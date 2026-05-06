@@ -114,8 +114,14 @@ class MemoryContextPlugin(ContextContract):
             return []
 
         kw: Dict[str, Any] = {"limit": self._top_k}
-        if request is not None and request.query:
-            kw["search"] = request.query
+        if request is not None:
+            if request.query:
+                kw["search"] = request.query
+            if request.session_id:
+                kw["session_id"] = request.session_id
+            agent_id = request.metadata.get("agent_id")
+            if agent_id:
+                kw["agent_id"] = agent_id
 
         try:
             result = self._memory.read_memory(self._memory_type, **kw)

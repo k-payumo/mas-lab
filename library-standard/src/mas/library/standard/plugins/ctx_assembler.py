@@ -557,12 +557,11 @@ class ContextAssemblerPlugin(BasePlugin):
 
         # Build a typed request so ContextContract plugins receive query,
         # session_id, and step without capturing state via _pending_query.
-        session_id = ""
-        step = 0
-        agent = getattr(self, "agent", None)
-        if agent is not None:
-            session_id = getattr(agent, "session_id", "") or ""
-            step = hook_data.get("step", 0)
+        # session_id is passed as a hook_ctx kwarg by the runtime (runtime.py:830);
+        # getattr(agent, "session_id") is incorrect because AgentRuntime has no
+        # such attribute — the session is tracked as an ExecutionSession object.
+        session_id = _hook_ctx.get("session_id") or ""
+        step = _hook_ctx.get("step", 0)
         ctx_request = CollectContextRequest.from_hook_data(
             hook_data, session_id=session_id, step=step
         )

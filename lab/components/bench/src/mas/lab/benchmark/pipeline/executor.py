@@ -6,9 +6,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 from dataclasses import dataclass, field
+
+try:
+    import yaml as _yaml
+except ImportError:  # pragma: no cover
+    _yaml = None  # type: ignore[assignment]
 from datetime import datetime
 
 from mas.lab.benchmark.pipeline.pipeline import Pipeline, PipelineStep, StepOutput
@@ -76,7 +82,27 @@ class ExecutionContext:
 
     scope_context: ScopeContext = field(default_factory=ScopeContext)
     """Current position in the experiment hierarchy (for resource resolution)."""
-    
+
+    workspace_data: Optional[Path] = None
+    """Workspace-wide data root (for SHARED-scope artifacts).
+
+    Resolved from env var ``MAS_DATA``, experiment config ``workspace_data``,
+    or ``~/mas-data`` as the default.  Steps must not hardcode paths for
+    shared resources; use :class:`~mas.lab.benchmark.pipeline.resources.Artifact`
+    with ``scope=Scope.SHARED`` and call ``artifact.resolve_path(ctx)`` instead.
+    """
+
+    lab_name: str = ""
+    """Name of the lab, used to derive the SHARED-scope subdirectory."""
+
+    lab_data_dir: Optional[Path] = None
+    """Directory containing static input datasets bundled with the lab.
+
+    Derived from the lab root's ``data/`` subdirectory when a ``lab.yaml``
+    file is found in parent directories.  Steps should use this instead of
+    relative paths like ``../../data/`` in their config.
+    """
+
     def get_dependency_output(self, step_name: str) -> Dict[str, Any]:
         """Get output data from a dependency step."""
         if step_name not in self.step_outputs:
@@ -151,6 +177,42 @@ class ExecutionResult:
         return "\n".join(lines)
 
 
+def _find_lab_meta(
+    config_path: Optional[Path],
+    override_name: str = "",
+) -> tuple[str, Optional[Path]]:
+    """Walk parent directories to find ``lab.yaml`` and extract lab metadata.
+
+    Returns ``(lab_name, lab_data_dir)`` where *lab_data_dir* is the
+    ``data/`` subdirectory of the lab root, or ``None`` if not found.
+    """
+    if config_path is None:
+        return override_name, None
+
+    candidate = config_path.resolve().parent
+    for _ in range(6):  # max 6 levels up
+        lab_yaml = candidate / "lab.yaml"
+        if lab_yaml.exists():
+            name = override_name
+            if not name and _yaml is not None:
+                try:
+                    with open(lab_yaml, encoding="utf-8") as fh:
+                        data = _yaml.safe_load(fh) or {}
+                    name = (data.get("lab") or {}).get("name", "")
+                except Exception:
+                    pass
+            if not name:
+                # Fallback: strip .lab suffix from directory name
+                name = candidate.name.removesuffix(".lab")
+            data_dir = candidate / "data"
+            return name, (data_dir if data_dir.is_dir() else None)
+        candidate = candidate.parent
+
+    # Not found — best-effort from directory name
+    fallback_name = override_name or config_path.parent.parent.name.removesuffix(".lab")
+    return fallback_name, None
+
+
 class PipelineExecutor:
     """Executes pipelines with dependency resolution and caching."""
     
@@ -161,11 +223,25 @@ class PipelineExecutor:
         resource_registry: Optional[ResourceRegistry] = None,
         scope_context: Optional[ScopeContext] = None,
         progress: bool = False,
+        workspace_data: Optional[Path] = None,
+        lab_name: str = "",
     ):
         self.pipeline = pipeline
         self.resource_registry = resource_registry
         self.progress = progress
         self.scope_context = scope_context or ScopeContext()
+        # workspace_data: prefer explicit arg, then MAS_DATA env var, then default
+        if workspace_data is not None:
+            self.workspace_data: Optional[Path] = workspace_data
+        elif os.environ.get("MAS_DATA"):
+            self.workspace_data = Path(os.environ["MAS_DATA"]).expanduser()
+        else:
+            self.workspace_data = Path("~/mas-data").expanduser()
+
+        # Derive lab_name and lab_data_dir by finding lab.yaml in parent dirs
+        self.lab_name, self.lab_data_dir = _find_lab_meta(
+            pipeline.config_path, override_name=lab_name
+        )
         
         # Determine output directory
         if output_dir is None:
@@ -224,6 +300,9 @@ class PipelineExecutor:
             dry_run=dry_run,
             resource_registry=self.resource_registry,
             scope_context=self.scope_context,
+            workspace_data=self.workspace_data,
+            lab_name=self.lab_name,
+            lab_data_dir=self.lab_data_dir,
         )
         
         # Determine which steps need to rerun

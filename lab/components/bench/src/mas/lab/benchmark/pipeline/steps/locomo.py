@@ -51,6 +51,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import os
 import re
 import sqlite3
 import string
@@ -61,8 +62,22 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from mas.lab.benchmark.pipeline.pipeline import PipelineStep, StepOutput
+from mas.lab.benchmark.pipeline.resources import Artifact, Scope
 
 logger = logging.getLogger(__name__)
+
+
+def _semantic_db_path(collection_name: str) -> Path:
+    """Return the filesystem path for a semantic memory collection.
+
+    Uses the same convention as ``OpenClawSemanticMemory`` so that both the
+    ingest step and the inference plugin always reference the same file without
+    either needing a hardcoded path in their configs.
+
+    Convention: ``~/.mas/memory/{collection_name}.db``
+    """
+    return Path(os.path.expanduser("~/.mas/memory")) / f"{collection_name}.db"
+
 
 # ---------------------------------------------------------------------------
 # Optional provider import
@@ -380,7 +395,7 @@ class LoCoMoCsvEvalStep(PipelineStep):
 class LoCoMoIngestStep(PipelineStep):
     """Pre-phase step: ingest LoCoMo conversations into memory stores.
 
-    Reads pre-computed data from ``locomo10.json`` and populates the memory
+    Reads pre-computed data from the LoCoMo dataset and populates the memory
     stores used by RAG scenarios **before** the benchmark inference loop.
 
     The step supports three ingest modes (all enabled by default):
@@ -388,14 +403,20 @@ class LoCoMoIngestStep(PipelineStep):
       - ``summaries``    — session-level summaries → semantic DB
       - ``dialog``       — raw dialog turns → FileSessionStore
 
+    **Path resolution — no paths in config:**
+
+    - Dialog sessions (SHARED artifact): ``<workspace_data>/<lab>/shared/sessions/``
+      where ``workspace_data`` comes from ``MAS_DATA`` env var (default ``~/mas-data``).
+    - Semantic DBs: ``~/.mas/memory/locomo_observations.db`` and
+      ``~/.mas/memory/locomo_summaries.db`` — same convention as
+      ``OpenClawSemanticMemory(collection_name=…)`` so both sides always agree.
+    - Dataset source: resolved from ``ctx.lab_data_dir / "locomo10.json"`` (the
+      lab's ``data/`` directory), no path needed in experiment config.
+
     Config:
-        locomo_source (str):    path to locomo10.json
-        obs_db_path (str):      path for observations SQLite DB
-                                (default: ~/mas-data/locomo/shared/observations.db)
-        summary_db_path (str):  path for summaries SQLite DB
-                                (default: ~/mas-data/locomo/shared/summaries.db)
-        dialog_store_dir (str): path for dialog session store directory
-                                (default: ~/mas-data/locomo/shared/sessions)
+        dialog_agent_id (str):  agent manifest name (``metadata.name``), used as
+                                the session store sub-directory.  Must match the
+                                runtime agent_id. (default: ``qa``)
         ingest_obs (bool):      ingest observations (default: true)
         ingest_summaries (bool): ingest session summaries (default: true)
         ingest_dialog (bool):   ingest dialog turns (default: true)
@@ -408,6 +429,18 @@ class LoCoMoIngestStep(PipelineStep):
 
     type = "locomo_ingest"
 
+    # ---------------------------------------------------------------------------
+    # Artifact declarations — paths are fully derived from ExecutionContext.
+    # No hardcoded directories anywhere in this class.
+    #
+    # DIALOG uses the SHARED-scope Artifact system (workspace_data + lab_name).
+    # Semantic DBs (OBS_DB, SUMMARY_DB) use _semantic_db_path() to mirror the
+    # OpenClawSemanticMemory convention (~/.mas/memory/{collection}.db) so both
+    # the ingest step and the inference plugin resolve to the same file without
+    # any path in their configs.
+    # ---------------------------------------------------------------------------
+    DIALOG = Artifact("sessions", format="session_store", scope=Scope.SHARED)
+
     def outputs_exist(self, output_dir: Path) -> bool:
         # Let force config decide
         return False
@@ -415,35 +448,37 @@ class LoCoMoIngestStep(PipelineStep):
     async def execute(self, ctx: Any) -> StepOutput:
         cfg = self.config
 
-        pipeline_config_path: Optional[Path] = getattr(
-            getattr(ctx, "pipeline", None), "config_path", None
-        )
-        exp_dir: Path = pipeline_config_path.parent if pipeline_config_path else Path(".")
+        # --- Resolve input dataset ---
+        # Prefer ctx.lab_data_dir (set by PipelineExecutor from lab.yaml),
+        # fall back to relative path from experiment dir for legacy configs.
+        lab_data: Optional[Path] = getattr(ctx, "lab_data_dir", None)
+        if lab_data and (lab_data / "locomo10.json").exists():
+            locomo_source = lab_data / "locomo10.json"
+        else:
+            pipeline_config_path: Optional[Path] = getattr(
+                getattr(ctx, "pipeline", None), "config_path", None
+            )
+            exp_dir: Path = pipeline_config_path.parent if pipeline_config_path else Path(".")
+            # Legacy fallback — kept for backward compat; remove once all labs migrated
+            _src_raw = cfg.get("locomo_source", "../../data/locomo10.json")
+            _src = Path(_src_raw).expanduser()
+            locomo_source = (_src if _src.is_absolute() else (exp_dir / _src)).resolve()
 
-        def _resolve(raw: str) -> Path:
-            p = Path(raw).expanduser()
-            return (exp_dir / p).resolve() if not p.is_absolute() else p.resolve()
+        # --- Resolve output artifact paths via ctx ---
+        obs_db     = _semantic_db_path("locomo_observations")
+        summary_db = _semantic_db_path("locomo_summaries")
+        dialog_dir = self.DIALOG.resolve_path(ctx)
 
-        # Paths
-        locomo_source = _resolve(cfg.get("locomo_source", "../../data/locomo10.json"))
-        _obs_raw = cfg.get("obs_db_path") or "~/mas-data/locomo/shared/observations.db"
-        _sum_raw = cfg.get("summary_db_path") or "~/mas-data/locomo/shared/summaries.db"
-        _dial_raw = cfg.get("dialog_store_dir") or "~/mas-data/locomo/shared/sessions"
-        obs_db = Path(_obs_raw).expanduser()
-        summary_db = Path(_sum_raw).expanduser()
-        dialog_dir = Path(_dial_raw).expanduser()
-        # agent_id must match the agent manifest metadata.name so that
-        # FileSessionStore resolves the correct path during inference.
+        # dialog_agent_id: not a path — it's the agent's runtime identity
         dialog_agent_id = cfg.get("dialog_agent_id", "qa")
 
-        # Accept both ingest_obs and ingest_observations as aliases
-        ingest_obs = bool(cfg.get("ingest_obs", cfg.get("ingest_observations", True)))
+        ingest_obs       = bool(cfg.get("ingest_obs", cfg.get("ingest_observations", True)))
         ingest_summaries = bool(cfg.get("ingest_summaries", True))
-        ingest_dialog = bool(cfg.get("ingest_dialog", True))
-        force = bool(cfg.get("force", False))
+        ingest_dialog    = bool(cfg.get("ingest_dialog", True))
+        force            = bool(cfg.get("force", False))
 
-        embed_api_base = cfg.get("embed_api_base", "http://localhost:11434/v1")
-        embed_model = cfg.get("embed_model", "nomic-embed-text")
+        embed_api_base  = cfg.get("embed_api_base", "http://localhost:11434/v1")
+        embed_model     = cfg.get("embed_model", "nomic-embed-text")
         embed_batch_size = int(cfg.get("embed_batch_size", 8))
 
         if not locomo_source.exists():
@@ -516,9 +551,6 @@ class LoCoMoIngestStep(PipelineStep):
 
         # --- Ingest dialog turns ---
         if ingest_dialog:
-            # Check specifically for the FileWorkspace-format sessions directory.
-            # Old flat-file sessions ({dialog_dir}/conv-*.json) are ignored; only
-            # the workspace layout ({dialog_dir}/agents/{agent_id}/sessions/) counts.
             _agent_sessions_dir = dialog_dir / "agents" / dialog_agent_id / "sessions"
             if not force and _agent_sessions_dir.exists() and any(_agent_sessions_dir.iterdir()):
                 logger.info("LoCoMoIngestStep: dialog sessions exist at %s — skipping (force=false)", _agent_sessions_dir)

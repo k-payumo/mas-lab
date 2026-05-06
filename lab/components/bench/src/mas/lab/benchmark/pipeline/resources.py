@@ -46,7 +46,9 @@ The executor resolves these references before calling ``step.execute()``.
 from __future__ import annotations
 
 import logging
+from abc import abstractmethod
 from enum import IntEnum
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 from dataclasses import dataclass, field
 
@@ -56,11 +58,17 @@ logger = logging.getLogger(__name__)
 class Scope(IntEnum):
     """Pipeline scope levels, ordered widest → narrowest.
 
-    Integer ordering means ``Scope.EXPERIMENT < Scope.RUN`` — a wider scope
+    Integer ordering means ``Scope.SHARED < Scope.RUN`` — a wider scope
     has a smaller value.  A resource declared at scope S is visible to any
     step whose execution scope is ≥ S.
+
+    ``SHARED`` is special: it lives outside any single experiment run,
+    in a workspace-wide data directory (e.g. ``~/mas-data/<lab>/shared/``).
+    Use it for pre-built indexes, ingested corpora, or any resource whose
+    construction cost should not be repeated per experiment.
     """
 
+    SHARED = -1
     EXPERIMENT = 0
     SCENARIO = 1
     TEST = 2
@@ -69,6 +77,129 @@ class Scope(IntEnum):
     @classmethod
     def from_str(cls, s: str) -> "Scope":
         return cls[s.upper()]
+
+
+# ---------------------------------------------------------------------------
+# Artifact — a named file produced or consumed by a pipeline step
+# ---------------------------------------------------------------------------
+
+#: Canonical file extensions for artifact formats.
+_FORMAT_EXT: Dict[str, str] = {
+    "json": "json",
+    "csv": "csv",
+    "sqlite": "db",
+    "session_store": "",   # directory, no extension
+    "png": "png",
+    "svg": "svg",
+    "parquet": "parquet",
+    "txt": "txt",
+}
+
+
+@dataclass
+class Artifact:
+    """A named file (or directory) produced or consumed by a pipeline step.
+
+    The artifact's path on disk is fully derived from its name, format, and
+    scope — no hardcoded paths anywhere.  Given an :class:`ExecutionContext`,
+    call :meth:`resolve_path` to get the concrete filesystem path.
+
+    Path derivation::
+
+        SHARED      → <workspace_data>/<lab>/shared/<name>.<ext>
+        EXPERIMENT  → <output_dir>/<name>.<ext>
+        SCENARIO    → <output_dir>/scenario/<scenario>/<name>.<ext>
+        TEST        → <output_dir>/test/<test>/<name>.<ext>
+        RUN         → <output_dir>/run/<run>/<name>.<ext>
+
+    Artifacts with ``format="session_store"`` are directories (no extension).
+    """
+
+    name: str
+    """Logical name of the artifact (used as filename stem)."""
+
+    format: str
+    """Serialization format: ``json``, ``csv``, ``sqlite``, ``session_store``, …"""
+
+    scope: Scope = Scope.EXPERIMENT
+    """Scope that determines the base directory."""
+
+    def resolve_path(self, ctx: Any) -> Path:  # ctx: ExecutionContext
+        """Return the concrete path for this artifact given *ctx*.
+
+        ``ctx`` must have:
+        - ``output_dir: Path``
+        - ``scope_context: ScopeContext``
+        - ``workspace_data: Optional[Path]`` (for SHARED scope)
+        - ``lab_name: str`` (for SHARED scope)
+        """
+        ext = _FORMAT_EXT.get(self.format, self.format)
+        filename = self.name if not ext else f"{self.name}.{ext}"
+
+        if self.scope == Scope.SHARED:
+            workspace_data: Optional[Path] = getattr(ctx, "workspace_data", None)
+            lab_name: str = getattr(ctx, "lab_name", "")
+            if workspace_data is None:
+                raise RuntimeError(
+                    f"Artifact '{self.name}' is SHARED but ctx.workspace_data is not set. "
+                    "Set MAS_DATA env var or workspace_data in the experiment config."
+                )
+            base = workspace_data / lab_name / "shared"
+        elif self.scope == Scope.EXPERIMENT:
+            base = ctx.output_dir
+        elif self.scope == Scope.SCENARIO:
+            base = ctx.output_dir / "scenario" / ctx.scope_context.scenario
+        elif self.scope == Scope.TEST:
+            base = ctx.output_dir / "test" / ctx.scope_context.test
+        else:  # RUN
+            base = ctx.output_dir / "run" / ctx.scope_context.run
+
+        # session_store is a directory — return the directory path itself
+        if self.format == "session_store":
+            return base / self.name
+        return base / filename
+
+    def exists(self, ctx: Any) -> bool:
+        """True if the artifact already exists on disk."""
+        return self.resolve_path(ctx).exists()
+
+
+class Resource(Artifact):
+    """An :class:`Artifact` that is long-lived, appendable, and resumable.
+
+    Resources differ from plain artifacts in two ways:
+
+    1. They default to ``Scope.SHARED`` — their contents should survive
+       across experiment runs so they are not rebuilt unnecessarily.
+    2. They support explicit :meth:`serialize` / :meth:`deserialize` so
+       the pipeline can resume an interrupted build instead of restarting.
+
+    Subclass and implement :meth:`serialize` / :meth:`deserialize` for
+    concrete resource types (SQLite observation store, session store, …).
+    """
+
+    scope: Scope = Scope.SHARED
+
+    @abstractmethod
+    def serialize(self, path: Path) -> None:
+        """Persist current state to *path*."""
+
+    @abstractmethod
+    def deserialize(self, path: Path) -> None:
+        """Restore state from *path*."""
+
+    def resume_or_build(self, ctx: Any, *, force: bool = False) -> bool:
+        """Try to restore from disk; return True if loaded, False if build needed.
+
+        When ``force=True`` skips the disk check and signals a fresh build.
+        """
+        if force:
+            return False
+        path = self.resolve_path(ctx)
+        if path.exists():
+            self.deserialize(path)
+            return True
+        return False
 
 
 @dataclass
