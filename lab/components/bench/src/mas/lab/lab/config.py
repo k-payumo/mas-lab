@@ -214,16 +214,22 @@ def load_scenario_config(
         mas_manifest = YAMLMASLoader().load_mas(mas_yaml, validate=False)  # type: ignore[arg-type]
         config = dict(mas_manifest._raw)
 
-        # Inject overlay spec.plugins into each agent in the MAS config so that
+        # Inject overlay plugins into each agent in the MAS config so that
         # MasRuntime._build_agents can load them at runtime.
+        # Supports both:
+        #   spec.plugins         (direct overlay format)
+        #   spec.patch.plugins   (kind:Patch format used by locomo mem0 overlays)
+        overlay_spec = overlay.get("spec", {}).get("patch", {}) if overlay else {}
         if overlay:
-            _overlay_agent_plugins = overlay.get("spec", {}).get("plugins")
+            _overlay_agent_plugins = (
+                overlay.get("spec", {}).get("plugins")
+                or overlay_spec.get("plugins")
+            )
             if _overlay_agent_plugins and config.get("agents"):
                 for _agent_cfg in config["agents"]:
                     _existing = list(_agent_cfg.get("plugins") or [])
                     _agent_cfg["plugins"] = _existing + list(_overlay_agent_plugins)
 
-        overlay_spec = overlay.get("spec", {}).get("patch", {}) if overlay else {}
         if "capabilities" in overlay_spec:
             config.setdefault("capabilities", {}).update(overlay_spec["capabilities"])
         if "telemetry" in overlay_spec:
