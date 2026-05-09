@@ -18,7 +18,7 @@ from typing import Any, Dict
 import yaml
 
 from mas.runtime.manifest.composition import merge_agent_overlay
-from mas.runtime.manifest.validator import OverlayManifestValidator
+from mas.runtime.manifest.validator import AgentSeparationValidator, OverlayManifestValidator
 
 
 def load_manifest(
@@ -38,8 +38,13 @@ def load_manifest(
     if isinstance(data, dict):
         # Detect kind: overlays may not declare a top-level kind
         kind = str(data.get("kind", "")).lower()
-        if kind in ("agent", ""):
-            # Partial agent overlay — check for access/model leakage
+        if kind == "agent":
+            # Base agent manifest — only forbid access/infra leakage (api_base,
+            # api_key_env, provider), not model names which are valid here.
+            AgentSeparationValidator.validate(data, source=str(path), strict=validate)
+        elif kind in ("overlay", ""):
+            # Partial overlay — forbid model names and access config so they
+            # don't bleed from overlays into agent specs.
             OverlayManifestValidator.validate(data, source=str(path), strict=validate)
     return data
 

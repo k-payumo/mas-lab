@@ -43,6 +43,14 @@ def apply_merge_patch(target: Any, patch: Any) -> Any:
 def merge_agent_overlay(base: Dict[str, Any], overlay: Dict[str, Any]) -> Dict[str, Any]:
     """Merge an agent overlay into a base manifest.
 
+    Supports two overlay formats:
+    - Standard agent overlay: ``spec.<key>`` at the top level of spec.
+    - MAS patch format (``kind: Patch``): overlay payload lives under
+      ``spec.patch`` instead of directly in ``spec``.  In this case
+      ``spec.patch`` is promoted to be the effective overlay spec before
+      merging, so all the usual merge rules (plugins append, capabilities
+      deep-merge, etc.) still apply.
+
     This keeps the overlay semantics in one reusable library function rather than
     scattering them across CLI-oriented orchestration code.
     """
@@ -51,6 +59,10 @@ def merge_agent_overlay(base: Dict[str, Any], overlay: Dict[str, Any]) -> Dict[s
         return merged
 
     overlay_spec = overlay["spec"]
+    # MAS patch format (kind: Patch): payload is under spec.patch, not spec directly.
+    # Promote spec.patch to be the effective overlay spec so all merge rules apply.
+    if "patch" in overlay_spec and isinstance(overlay_spec["patch"], dict):
+        overlay_spec = overlay_spec["patch"]
     base_spec = merged.setdefault("spec", {})
 
     if "design_pattern" in overlay_spec:
