@@ -1810,8 +1810,17 @@ async def run_mas_benchmark(
                             _agent.register_plugin(_ep, name=_ename, priority=_epri)
                     # Reset per-run ephemeral state (counters, in-memory stores)
                     reset_emulation_plugins(_emulation_plugins)
+                    # Pass session_id (= conversation_id) so that session-aware
+                    # memory plugins (MemoryContextPlugin, FileSessionStore) look
+                    # up the right conversation when querying their backends.
+                    _item_session_id = (
+                        item.get("session_id")
+                        or item.get("conversation_id")
+                    )
                     if _turns:
                         return _run_multi_turn(rt, prompt, _turns)
+                    if _item_session_id:
+                        return rt.run_once(prompt=prompt, session_id=_item_session_id)
                     return rt.run_once(prompt=prompt)
 
                 result_dict = await asyncio.to_thread(_do_mas_run)

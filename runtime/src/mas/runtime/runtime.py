@@ -2519,6 +2519,7 @@ class MasRuntime:
         self,
         prompt: str | None = None,
         prompt_ref_id: str | None = None,
+        session_id: str | None = None,
     ) -> Dict[str, Any]:
         """Run the MAS for one user request via the configured MainLoopContract.
 
@@ -2531,15 +2532,18 @@ class MasRuntime:
         if effective_ref is None and prompt is None:
             effective_ref = self.config.get("mas", {}).get("entry_prompt_id", "coord-v1")
         task = self.build_task(prompt, effective_ref)
+        if session_id:
+            task["session_id"] = session_id
         return self.main_loop.run(self, task)
 
     def run_once(
         self,
         prompt: str | None = None,
         prompt_ref_id: str | None = None,
+        session_id: str | None = None,
     ) -> Dict[str, Any]:
         """Backward-compatible alias for ``run()``."""
-        return self.run(prompt=prompt, prompt_ref_id=prompt_ref_id)
+        return self.run(prompt=prompt, prompt_ref_id=prompt_ref_id, session_id=session_id)
 
     def run_autonomous(self, initial_prompt: str | None = None) -> None:
         """Run in autonomous mode — process an optional initial prompt then
