@@ -2417,6 +2417,24 @@ class MasRuntime:
                 except Exception as _plug_err:
                     logger.error("[%s] failed to load declarative plugin %s.%s: %s", agent_id, _p_mod, _p_cls, _plug_err)
 
+            # 9b. Wire MemoryContract → MemoryContextPlugin (and other consumers).
+            # Mirrors _wire_memory_backend() in AgentBuilder so that the MAS path
+            # (where plugins are loaded declaratively from config dicts) also wires
+            # the memory backend into any plugin that has ._memory = None.
+            try:
+                from mas.runtime.contracts.memory_contract import MemoryContract as _MC
+                _all_plugin_instances = [e.instance for e in agent.plugins.get_plugins()]
+                _mem_backend = next((p for p in _all_plugin_instances if isinstance(p, _MC)), None)
+                if _mem_backend is not None:
+                    for _plg in _all_plugin_instances:
+                        if hasattr(_plg, "_memory") and getattr(_plg, "_memory", None) is None:
+                            if not isinstance(_plg, _MC):
+                                _plg._memory = _mem_backend
+                                logger.debug("[%s] wired %s → %s", agent_id,
+                                             type(_plg).__name__, type(_mem_backend).__name__)
+            except Exception as _wire_err:
+                logger.warning("[%s] memory wiring failed: %s", agent_id, _wire_err)
+
             agents[agent_id] = agent
 
         # --- Second pass: wire delegation for broker / orchestrator agents ---
