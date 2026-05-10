@@ -2435,6 +2435,29 @@ class MasRuntime:
             except Exception as _wire_err:
                 logger.warning("[%s] memory wiring failed: %s", agent_id, _wire_err)
 
+            # 9c. Auto-register ContextAssemblerPlugin when ContextContract plugins exist.
+            # Mirrors step S4 in AgentBuilder.build() so that the MAS path also
+            # gets the assembler that collects context parts and injects them into
+            # the prompt before each LLM call.  Without it, MemoryContextPlugin,
+            # DesignPatternPlugin, and other ContextContract implementors are
+            # registered but never invoked for context assembly.
+            try:
+                from mas.runtime.contracts.context_contract import ContextContract as _CC
+                _all_plugin_instances_9c = [e.instance for e in agent.plugins.get_plugins()]
+                _has_assembler = any(
+                    type(p).__name__ == "ContextAssemblerPlugin"
+                    for p in _all_plugin_instances_9c
+                )
+                _has_ctx_providers = any(
+                    isinstance(p, _CC) for p in _all_plugin_instances_9c
+                )
+                if _has_ctx_providers and not _has_assembler:
+                    from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin as _CAP
+                    agent.register_plugin(_CAP(), name="context_assembler", priority=90)
+                    logger.debug("[%s] 9c: auto-registered ContextAssemblerPlugin", agent_id)
+            except Exception as _ctx_err:
+                logger.warning("[%s] context assembler auto-register failed: %s", agent_id, _ctx_err)
+
             agents[agent_id] = agent
 
         # --- Second pass: wire delegation for broker / orchestrator agents ---
