@@ -977,7 +977,15 @@ class LoCoMoMemoryBuildStep(PipelineStep):
         import os
 
         cfg = self.config
-        locomo_src = Path(os.path.expanduser(cfg.get("locomo_source", "../../data/locomo10.json")))
+        _src_raw = cfg.get("locomo_source", "../../data/locomo10.json")
+        _src = Path(_src_raw).expanduser()
+        if not _src.is_absolute():
+            pipeline_config_path: Optional[Path] = getattr(
+                getattr(ctx, "pipeline", None), "config_path", None
+            )
+            exp_dir: Path = pipeline_config_path.parent if pipeline_config_path else Path(".")
+            _src = (exp_dir / _src).resolve()
+        locomo_src = _src
         provider_type = cfg.get("provider_type", "mem0").lower()
         mem0_cfg = cfg.get("mem0_config") or {}
         force: bool = bool(cfg.get("force", False))
@@ -1029,7 +1037,7 @@ class LoCoMoMemoryBuildStep(PipelineStep):
         counts = _build_mem0_memory(conversations, resolved_cfg)
 
         # --- Write state marker ---
-        if state_marker:
+        if state_marker and counts["facts_added"] > 0:
             state_marker.parent.mkdir(parents=True, exist_ok=True)
             state_marker.write_text(
                 json.dumps({
@@ -1040,6 +1048,11 @@ class LoCoMoMemoryBuildStep(PipelineStep):
                 encoding="utf-8",
             )
             logger.info("LoCoMoMemoryBuildStep: wrote state marker %s", state_marker)
+        elif state_marker and counts["facts_added"] == 0:
+            logger.warning(
+                "LoCoMoMemoryBuildStep: 0 facts added — skipping state marker write "
+                "so the build will be retried on next run"
+            )
 
         summary = (
             f"LoCoMoMemoryBuildStep complete: "
@@ -1097,7 +1110,7 @@ def _build_mem0_memory(
             "Install with: uv add mem0ai"
         )
 
-    mem0 = Mem0Memory(config=mem0_cfg) if mem0_cfg else Mem0Memory()
+    mem0 = Mem0Memory.from_config(config_dict=mem0_cfg) if mem0_cfg else Mem0Memory()
 
     facts_added = 0
     errors = 0
@@ -1116,17 +1129,36 @@ def _build_mem0_memory(
         )
         print(f"  [{i+1}/{len(conversations)}] {conv_id}: {len(messages)} messages…", end="", flush=True)
 
-        try:
-            result = mem0.add(messages, user_id=conv_id)
-            n_added = len(result.get("results", [])) if isinstance(result, dict) else 0
-            facts_added += n_added
-            print(f" +{n_added} facts")
-        except Exception as exc:
+        # Feed turn-by-turn (pairs of user+assistant) to avoid context-length errors.
+        # nomic-embed-text and small LLMs have limited context (~2K–8K tokens), so
+        # sending all 400+ messages at once always overflows.
+        n_added = 0
+        conv_errors = 0
+        window = 2  # user + assistant turn pair
+        for j in range(0, len(messages), window):
+            chunk = messages[j:j + window]
+            try:
+                result = mem0.add(chunk, user_id=conv_id)
+                n_added += len(result.get("results", [])) if isinstance(result, dict) else 0
+            except Exception as exc:
+                conv_errors += 1
+                logger.warning(
+                    "LoCoMoMemoryBuildStep: skipping chunk %d for conv %s: %s",
+                    j, conv_id, exc,
+                )
+        if conv_errors:
             errors += 1
-            logger.error(
-                "LoCoMoMemoryBuildStep: error processing conv %s: %s",
-                conv_id, exc, exc_info=True,
-            )
-            print(f" ERROR: {exc}")
+        facts_added += n_added
+        print(f" +{n_added} facts ({conv_errors} chunk errors)")
 
+    # Release migrations_qdrant lock before returning so that subsequent
+    # Memory.from_config() calls (from Mem0MemoryProvider during inference)
+    # can acquire it without conflict (Bug 17 mitigation for build path).
+    try:
+        _mc = getattr(mem0, "_migrations_client", None)
+        if _mc is not None and hasattr(_mc, "close"):
+            _mc.close()
+        mem0._migrations_client = None  # type: ignore[attr-defined]
+    except Exception:
+        pass
     return {"facts_added": facts_added, "errors": errors}
