@@ -49,12 +49,13 @@ import uuid
 from typing import Any, Dict, Optional
 
 from .core_plugins import BasePlugin
+from mas.runtime.contracts import ObservabilityPluginBase
 
 
 logger = logging.getLogger(__name__)
 
 
-class ObservabilityPlugin(BasePlugin):
+class ObservabilityPlugin(ObservabilityPluginBase, BasePlugin):
     """
     Observability plugin that records all agent operations via hooks.
     

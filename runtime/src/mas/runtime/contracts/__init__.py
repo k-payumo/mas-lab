@@ -224,6 +224,7 @@ from .delegation_contract import (
 from .workflow_contract import WorkflowContract
 from .evolution_contract import EvolutionContract, EvolutionRecord
 from .surface_contract import SurfaceAdapter, SurfaceEnvelope
+from .observability_contract import ObservabilityPluginBase, OBSERVABILITY_HOOKS
 # ── Factories (canonical location — shims in core/ for backward compat) ────
 from .dp_factory import DPFactory
 from .cm_factory import CMFactory
@@ -379,7 +380,10 @@ __all__ = [
     "LLMResponse",    # ── Factories ─────────────────────────────────────────────────────
     "DPFactory",
     "CMFactory",
-    "PluginFactory",    # ── Chat ──────────────────────────────────────────────────────────────
+    "PluginFactory",    # ── Observability contract (hook parity enforcement) ──────────────
+    "ObservabilityPluginBase",
+    "OBSERVABILITY_HOOKS",
+    # ── Chat ──────────────────────────────────────────────────────────────
     "ChatContract",
     "ChatMessage",
     "ChatRoom",
