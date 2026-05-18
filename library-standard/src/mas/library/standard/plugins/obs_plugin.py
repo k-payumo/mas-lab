@@ -55,7 +55,7 @@ from mas.runtime.contracts import ObservabilityPluginBase
 logger = logging.getLogger(__name__)
 
 
-class ObservabilityPlugin(ObservabilityPluginBase, BasePlugin):
+class NativeObservabilityPlugin(ObservabilityPluginBase, BasePlugin):
     """
     Observability plugin that records all agent operations via hooks.
     
@@ -1138,4 +1138,7 @@ class ObservabilityPlugin(ObservabilityPluginBase, BasePlugin):
                 event["context_strategy"] = context_strategy
             event.update(extra)
             self._emit_event(event)
-        self._emit_event(event)
+
+
+# Backward-compat alias — existing code may import ObservabilityPlugin.
+ObservabilityPlugin = NativeObservabilityPlugin

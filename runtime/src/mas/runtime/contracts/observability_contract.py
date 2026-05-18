@@ -100,11 +100,11 @@ class ObservabilityPluginBase:
 
     Usage::
 
-        class ObservabilityPlugin(ObservabilityPluginBase, BasePlugin):
+        class NativeObservabilityPlugin(ObservabilityPluginBase, BasePlugin):
             priority = 9000
             ...  # must implement all OBSERVABILITY_HOOKS methods
 
-        class IoapObservePlugin(ObservabilityPluginBase, BasePlugin):
+        class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
             priority = 9000
             ...  # must implement all OBSERVABILITY_HOOKS methods
 

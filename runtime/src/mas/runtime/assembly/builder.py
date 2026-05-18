@@ -1618,19 +1618,19 @@ class AgentBuilder:
             except ImportError:
                 pass
 
-        # --- S6: Ensure ObservabilityPlugin for full event traces ---
+        # --- S6: Ensure NativeObservabilityPlugin for full event traces ---
         _has_obs = any(
-            type(p).__name__ == "ObservabilityPlugin"
+            type(p).__name__ in ("NativeObservabilityPlugin", "ObservabilityPlugin")
             for p in self._plugins
         )
         if not _has_obs:
-            from mas.library.standard.plugins.obs_plugin import ObservabilityPlugin
-            _obs = ObservabilityPlugin(recorder=recorder)
+            from mas.library.standard.plugins.obs_plugin import NativeObservabilityPlugin
+            _obs = NativeObservabilityPlugin(recorder=recorder)
             agent.register_plugin(
                 _obs,
                 name="observability",
                 priority=getattr(_obs, "priority", 9000),
             )
-            logger.debug("S6: auto-registered ObservabilityPlugin")
+            logger.debug("S6: auto-registered NativeObservabilityPlugin")
 
         return agent
