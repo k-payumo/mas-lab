@@ -91,7 +91,7 @@ class ContextFacetProvider(ContextContract):
         self._facets.append(facet)
         self._cached = None
 
-    def collect_context(self) -> List[ContextPart]:
+    def collect_context(self, **_kwargs: Any) -> List[ContextPart]:
         if self._cached is not None:
             return list(self._cached)
 

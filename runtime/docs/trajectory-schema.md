@@ -1,16 +1,13 @@
 # Trajectory & Metric File Schemas
 
-Reference for the two file families produced by every MAS run and the
-`mas-lab eval-ioc` / benchmark pipeline:
+Reference for the file families produced by every MAS run:
 
-1. **Run files** — written by `mas-ctl` / `agent-runtime` under
+1. **Run files** — written by `agent-runtime` under
    `~/.mas/runs/<mas-id>/<timestamp>-<scenario>-<run-id>/`
-2. **Metric files** — written by `EvalIoCStep` (or `mas-lab eval-ioc`) into
+2. **Metric files** — written by the benchmark pipeline into
    the pipeline output directory.
 
-The trip-planner (`mas-ctl/examples/trip-planner/`) is used as the
-concrete example throughout; the schemas are identical for every use case
-(sre-triage, etc.).
+The schemas are identical across use cases.
 
 ---
 
@@ -23,7 +20,7 @@ concrete example throughout; the schemas are identical for every use case
     └── events.jsonl  # Ordered stream of ObsEvents (one JSON object per line)
 ```
 
-`<mas-id>` is the `id` field in `mas.yaml` (e.g. `trip-planner`).  
+`<mas-id>` is the `id` field in `mas.yaml`.
 `<run-id>` is an 8-hex-char UUID prefix generated at runtime.
 
 ---
@@ -38,7 +35,7 @@ Single JSON object.  Written once at the end of the run.
   "run_id": "f52df92b",
 
   // MAS identifier from mas.yaml (.id field).
-  "mas_id": "trip-planner",
+  "mas_id": "sre-triage",
 
   // Scenario name (overlay applied, e.g. "baseline", "full").
   "scenario": "baseline",
@@ -47,7 +44,7 @@ Single JSON object.  Written once at the end of the run.
   "created_at": "2026-02-23T23:24:48.694866+00:00",
 
   // Absolute path to this run folder.
-  "folder": "/Users/augjorda/.mas/runs/trip-planner/20260223-232448-baseline-f52df92b",
+  "folder": "/home/user/.mas/runs/sre-triage/20260223-232448-baseline-f52df92b",
 
   // Runtime environment snapshot.
   "env": {
@@ -64,13 +61,13 @@ Single JSON object.  Written once at the end of the run.
   "prompt": "what trains go from Celestia to Verdantia?",
 
   // Overlay YAML path (relative to workspace root), if any.
-  "overlay_path": "mas-ctl/examples/trip-planner/overlays/baseline.yaml",
+  "overlay_path": "examples/sre-triage/overlays/baseline.yaml",
 
   // Flavour name used for the run.
   "flavour": "local",
 
   // mas.yaml path (relative to workspace root).
-  "mas_yaml": "mas-ctl/examples/trip-planner/mas.yaml",
+  "mas_yaml": "examples/sre-triage/mas.yaml",
 
   // CLI verbosity level.
   "verbosity": 0,
@@ -328,70 +325,22 @@ decisions, checkpoint saves).
 
 ## Multi-level trajectory view
 
-The events above form a **nested interval tree** (see `context-segmentation.md §The Multi-Level Trajectory`).  For the trip-planner:
+The events above form a **nested interval tree** (see `context-segmentation.md §The Multi-Level Trajectory`):
 
 ```
-MAS call:   (no explicit mas_call_start/end in current single-agent mode)
-  Agent:    execution_start(moderator)  ──────────────────────────────────── execution_end(moderator)
+MAS call:
+  Agent:    execution_start(coordinator)  ───────────────────────────────── execution_end(coordinator)
               context_assembled_1 + llm_call_start_1  ── llm_call_end_1
-              tool_call_start(delegate_to_schedule_agent) ─────────────────── tool_call_end
-                Agent: execution_start(schedule_agent) ──── execution_end(schedule_agent)
+              tool_call_start(delegate_to_worker) ────────────────────────── tool_call_end
+                Agent: execution_start(worker) ──── execution_end(worker)
                   context_assembled_2 + llm_call_start_2  ── llm_call_end_2
-                  tool_call_start(get_schedule) ── tool_call_end(get_schedule)
-              context_assembled_3 + llm_call_start_3  ── llm_call_end_3 (assembly)
+                  tool_call_start(get_data) ── tool_call_end(get_data)
+              context_assembled_3 + llm_call_start_3  ── llm_call_end_3
               user_response
 ```
 
-Each `tool_call_end` at level N provides the EDB facts available to level N-1's
+Each `tool_call_end` at level N provides the facts available to level N-1's
 next `context_assembled` event.
-
----
-
-## `ioc_scores.json` (metric file)
-
-Written by `EvalIoCStep` (benchmark pipeline) or `mas-lab eval-ioc --json`.
-One file per scored trace.
-
-```jsonc
-{
-  // Human-readable label for the run (from --overlay or step config).
-  // Not a metric; used by the comparison formatter.
-  "_source": "jsonl",
-
-  // One key per metric name.  The key space matches IoCEvalPlugin.describe().
-  "<metric_name>": {
-    // Float in [0.0, 1.0] for rate/coverage metrics; raw count for count metrics.
-    "value": 0.857,
-
-    // Numerator of the fraction (null for non-rate metrics).
-    "numerator": 6.0,
-
-    // Denominator of the fraction (null for non-rate metrics).
-    "denominator": 7.0,
-
-    // Human-readable explanation of the metric value for this run.
-    "detail": "6/7 tool calls grounded in context_assembled"
-  },
-
-  // ... one entry per declared MetricSpec ...
-}
-```
-
-Typical metric names from `IoCEvalPlugin.describe()` (sre-triage / trip-planner):
-
-| Metric name | Challenge | Description |
-|---|---|---|
-| `c1_identity_coverage` | C1 | Fraction of LLM calls with `system_agents` segment |
-| `c2_grounding_rate` | C2 | Fraction of assertions traceable to a `tool_call_end` |
-| `c3_reference_completeness` | C3 | Fraction of cited `section_id`s present in `context_assembled` |
-| `c4_assertion_groundedness` | C4 | Fraction of assertions backed by an `assertion`-role segment |
-| `c5_delegation_validity` | C5 | Fraction of delegations to agents in `system_agents` |
-| `c6_context_completeness` | C6 | Fraction of calls with all required `section_id`s |
-| `c7_action_sequencing` | C7 | Fraction of actions after required verifier `tool_call_end` |
-| `o1_task_coverage` | — | Fraction of required agents invoked |
-| `tool_call_count` | — | Raw count of tool calls in the trace |
-| `llm_call_count` | — | Raw count of LLM calls in the trace |
-| `avg_latency_ms` | — | Mean LLM call latency |
 
 ---
 
@@ -440,5 +389,3 @@ an `(e_start, e_end)` pair by `OtelNormalizer.normalize_span()`.
 - `context-segmentation.md` — theory behind segment roles and `context_assembled`
 - `mas-lab/src/mas/lab/evaluation/manifold.py` — `Kind`, `JsonlNormalizer`, `OtelNormalizer`
 - `mas-lab/src/mas/lab/evaluation/eval_contract.py` — `MetricValue`, `MetricSpec`, `EvalContract`
-- `mas-lab/src/mas/lab/eval_ioc_runner.py` — `EvalResult`, `format_ioc_json`
-- `mas-ctl/examples/trip-planner/datasets/benchmark.json` — benchmark dataset

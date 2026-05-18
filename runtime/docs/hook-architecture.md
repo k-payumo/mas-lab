@@ -13,40 +13,44 @@
 
 ---
 
-## Current (WRONG) Implementation
+## Common Anti-Pattern: Direct Plugin Calls (Bypassing Hooks)
 
-### What We Have Now
+### What Goes Wrong
 
 ```python
-# Agent code (current pattern)
+# Agent code (anti-pattern)
 class Agent:
     def __init__(self):
-        self.memory = MemoryPlugin()
-        self.skills = SkillPlugin()
+        self.memory = MyMemoryPlugin()
+        self.tools = MyToolPlugin()
     
     async def execute(self, task):
         # Direct calls - NO HOOKS
-        self.memory.add("user", task)  # ❌ Not traced!
-        result = self.skills.execute("skill_name")  # ❌ Not traced!
-        self.memory.add("assistant", result)  # ❌ Not traced!
+        self.memory.write_memory("session", {"role": "user", "text": task})  # ❌ Not traced!
+        result = self.tools.execute("tool_name")  # ❌ Not traced!
+        self.memory.write_memory("session", {"role": "assistant", "text": result})  # ❌ Not traced!
         return result
 ```
 
-**Problem**: Memory operations, skill executions, and other plugin operations bypass the Mealy machine → **NOT observable by PEP/telemetry**.
+**Problem**: Plugin operations that bypass the hook plane are **not observable** by the
+runtime's recorder or governance contracts.
 
 ---
 
 ## What The Paper Claims
 
 From [Evaluation 01](../paper-agent-runtime-cais26/evaluations/01-interception-pattern.md):
+
 - **H1**: "100% coverage (0 false negatives)"
 - **Claim**: "Runtime provides universal interception"
 
 **Reality**: This 100% coverage ONLY applies to:
+
 - ✅ LLM calls (on_llm_call hook)
 - ✅ Tool calls (on_tool_call hook)
 
 **What's NOT covered**:
+
 - ❌ Memory operations (store, recall)
 - ❌ Skill executions (skill registry)
 - ❌ A2A messages (agent-to-agent communication)
@@ -95,11 +99,13 @@ class MemoryPlugin(BasePlugin):
 ```
 
 **Pros**:
+
 - Universal interception (100% coverage for real)
 - PEP can block any operation
 - Telemetry captures everything
 
 **Cons**:
+
 - Performance overhead (hook invocation per operation)
 - Complex mental model for plugin developers
 
@@ -139,11 +145,13 @@ class Agent:
 ```
 
 **Pros**:
+
 - Simpler plugin API (no hooks required)
 - Lower overhead (hooks only at agent boundaries)
 - State captured holistically (before/after)
 
 **Cons**:
+
 - Cannot intercept individual memory/skill operations
 - PEP sees aggregated state changes, not fine-grained operations
 - Telemetry less detailed
@@ -187,6 +195,7 @@ class MemoryPlugin(BasePlugin):
 ```
 
 **Key Insight**: Not all operations need individual hooks. Only operations that:
+
 1. **Require policy enforcement** (LLM calls, tool calls)
 2. **Are observable externally** (A2A messages, tool execution)
 3. **Modify critical state** (perturbations, governance decisions)
@@ -208,11 +217,13 @@ class MemoryPlugin(BasePlugin):
 ### Why This Is Still Valid
 
 **Mealy Machine Completeness**:
+
 - **Input**: User message, tool results, LLM responses (all hooks)
 - **State**: Agent state (captured at execution boundaries)
 - **Output**: LLM calls, tool calls, messages (all hooks)
 
 **Transitions**: $(q, input) \to (q', output)$ are fully observable:
+
 - **Before**: on_pre_execution captures $q$ (initial state)
 - **During**: on_llm_call, on_tool_call capture outputs
 - **After**: on_post_execution captures $q'$ (final state)
@@ -247,6 +258,7 @@ class MemoryPlugin(BasePlugin):
 ## Conclusion
 
 **User was RIGHT**: If Mealy machine must observe all transitions, then either:
+
 1. ALL operations need hooks (expensive, complex)
 2. OR agent-level hooks capture state boundaries (pragmatic, sufficient)
 

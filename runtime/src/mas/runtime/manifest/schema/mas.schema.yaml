@@ -137,9 +137,15 @@ properties:
               Workflow strategy: - dynamic: broker agent decides delegation
               order dynamically (default) - sequential: automaton walks edges in
               declared order, accumulating context - single: one agent handles
-              everything (no delegation)
-            enum: [ dynamic, sequential, hybrid, single ]
+              everything (no delegation). Custom names are accepted when a
+              plugin field provides the implementation module.
             default: "dynamic"
+          plugin:
+            type: string
+            description: >
+              Filesystem path (absolute or relative to mas.yaml) to a Python
+              module that registers the workflow via
+              WorkflowContract.register_impl().
           entry:
             type: string
             description: "ID of the entry-point agent (first to receive the user request)."

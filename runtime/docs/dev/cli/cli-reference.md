@@ -1,6 +1,6 @@
 # CLI Reference Guide
 
-Complete reference for command-line tools: `agent-runtime`, `mas-lab`, and `mas-ctl`.
+Complete reference for command-line tools: `agent-runtime` and `mas-lab`.
 
 ## agent-runtime CLI
 
@@ -204,130 +204,9 @@ mas-lab demo [use_case] [--port 8080]
 Launch interactive demo for a lab use case.
 
 ```bash
-mas-lab demo trip-planner
-mas-lab demo trip-planner --port 8088
+mas-lab demo sre-triage
+mas-lab demo sre-triage --port 8088
 mas-lab demo  # list available use cases
-```
-
----
-
-## mas-ctl CLI
-
-Multi-agent orchestration and topology management.
-
-### Installation
-
-```bash
-pip install mas-ctl
-# or
-uv pip install mas-ctl
-```
-
-### Main Commands
-
-#### `create` — Deploy a MAS
-
-```bash
-mas-ctl create <topology.yaml> [--namespace <name>]
-```
-
-Deploy a multi-agent system with given topology.
-
-| Option | Type | Description |
-| --- | --- | --- |
-| `<topology.yaml>` | file | MAS topology definition |
-| `--namespace` | string | Deployment namespace (default: `default`) |
-| `--output` | format | Output format: `yaml`, `json` |
-| `--dry-run` | flag | Show what would be deployed |
-
-Examples:
-
-```bash
-# Deploy MAS
-mas-ctl create topology.yaml
-
-# Dry-run
-mas-ctl create topology.yaml --dry-run
-
-# Custom namespace
-mas-ctl create topology.yaml --namespace production
-```
-
-#### `get` — List deployed MAS instances
-
-```bash
-mas-ctl get mas [--namespace <name>]
-```
-
-List all deployed multi-agent systems.
-
-```bash
-mas-ctl get mas
-mas-ctl get mas --namespace production
-```
-
-#### `describe` — Show MAS details
-
-```bash
-mas-ctl describe mas <name> [--namespace <name>]
-```
-
-Show full details of a deployed MAS.
-
-```bash
-mas-ctl describe mas my-system
-```
-
-#### `logs` — View agent logs
-
-```bash
-mas-ctl logs <agent_name> [--namespace <name>] [--tail 50]
-```
-
-Stream agent logs.
-
-```bash
-mas-ctl logs coordinator-agent --tail 100
-```
-
-#### `exec` — Run command in agent
-
-```bash
-mas-ctl exec <agent_name> <command> [--namespace <name>]
-```
-
-Execute command in agent context.
-
-```bash
-mas-ctl exec searcher-agent "search('what is AI?')"
-```
-
-#### `delete` — Remove MAS
-
-```bash
-mas-ctl delete mas <name> [--namespace <name>]
-```
-
-Delete a deployed MAS instance.
-
-```bash
-mas-ctl delete mas my-system
-```
-
-#### `policy` — Manage policies
-
-```bash
-mas-ctl policy apply <policy.yaml> [--namespace <name>]
-mas-ctl policy list [--namespace <name>]
-mas-ctl policy delete <policy_name> [--namespace <name>]
-```
-
-Manage governance policies across agents.
-
-```bash
-mas-ctl policy apply governance.yaml
-mas-ctl policy list
-mas-ctl policy delete tool-allowlist
 ```
 
 ---
@@ -404,24 +283,7 @@ from mas.lab.labs import Lab
 lab = Lab()
 ```
 
-### Deploy and Monitor MAS
-
-```bash
-# Deploy system
-mas-ctl create topology.yaml --namespace production
-
-# Check deployment
-mas-ctl get mas --namespace production
-
-# View logs
-mas-ctl logs coordinator-agent --namespace production --tail 100
-
-# Delete when done
-mas-ctl delete mas search-system --namespace production
-```
-
 For more details, see:
 
 - [agent-runtime API Reference](../api-reference/agent-runtime-api.md)
 - [mas-lab API Reference](../api-reference/mas-lab-api.md)
-- [mas-ctl API Reference](../api-reference/mas-ctl-api.md)

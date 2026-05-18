@@ -64,7 +64,7 @@ class CliSensor(SensorContract):
 
 - send typed payloads with correlation IDs
 - support simple messaging independent of transport details
-- provide a low-friction contract beside richer A2A or SLIM protocols
+- provide a low-friction contract beside richer A2A protocols
 
 ### MessageContract primary methods and parameters
 
@@ -160,32 +160,32 @@ from mas.runtime.contracts import LocalAgentDelegate
 # call sub-agents in-process via handle_task().
 ```
 
-## MainLoopContract
+## WorkflowContract
 
-`MainLoopContract` is the MAS execution topology boundary.
+`WorkflowContract` is the MAS execution topology boundary.
 
-### MainLoopContract purpose
+### WorkflowContract purpose
 
 - choose how agents are invoked for a request
 - keep control-flow topology separate from agent reasoning
-- let the runtime swap simple and supervisor-style loops
+- let the runtime swap dynamic, supervised, and sequential workflows
 
-### MainLoopContract primary methods and parameters
+### WorkflowContract primary methods and parameters
 
 | Method | Parameters | Notes |
 | --- | --- | --- |
-| `register_impl(name, impl_cls)` | loop name and implementation class | Factory registration |
-| `build(name="simple", **kwargs)` | loop name and constructor args | Factory constructor |
+| `register_impl(name, impl_cls)` | workflow name and implementation class | Factory registration |
+| `build(name="dynamic", **kwargs)` | workflow name and constructor args | Factory constructor |
 | `run(runtime, task)` | runtime context and task dict | Core orchestration method |
 | `on_turn_boundary(turn_number, state)` | turn index and `TurnBoundaryState` snapshot | Optional hook called between turns — governance or evaluation can inspect and abort |
 
-### MainLoopContract example
+### WorkflowContract example
 
 ```python
-from mas.runtime.contracts import MainLoopContract
+from mas.runtime.contracts import WorkflowContract
 
-# loop = MainLoopContract.build("simple")
-# result = loop.run(runtime, {"prompt": "triage this incident"})
+# wf = WorkflowContract.build("dynamic")
+# result = wf.run(runtime, {"prompt": "triage this incident"})
 ```
 
 ## Messaging and orchestration call path
@@ -193,7 +193,7 @@ from mas.runtime.contracts import MainLoopContract
 ```text
 SensorContract.pull() or emit_event()
   -> SessionContract.load_session()
-  -> MainLoopContract.run()
+  -> WorkflowContract.run()
   -> DelegationContract.list_tools() and collect_context()
   -> MessageContract.send_message() or TransportContract.send()
 ```

@@ -79,22 +79,22 @@ def patch_langchain_with_governance(registry: PluginRegistry):
     original_call = AgentExecutor._call
     
     def governed_call(self, inputs, run_manager=None):
-        # Pre-execution hooks (SECURITY phase)
-        registry.execute_hooks("pre_execution", inputs, phase="SECURITY")
+        # Pre-execution hooks
+        registry.execute_hooks("pre_execution", inputs)
         
         # Original agent logic
         result = original_call(self, inputs, run_manager)
         
-        # Post-execution hooks (AUDIT phase)
-        registry.execute_hooks("post_execution", result, phase="AUDIT")
+        # Post-execution hooks
+        registry.execute_hooks("post_execution", result)
         
         return result
     
     AgentExecutor._call = governed_call
 
-# Usage in existing app (2 lines added)
-from mas.runtime import GovernancePlugin, AuditPlugin
-registry = PluginRegistry([GovernancePlugin(), AuditPlugin()])
+# Usage in existing app
+from mas.runtime import PluginRegistry
+registry = PluginRegistry([MyGovernancePlugin(), MyAuditPlugin()])
 patch_langchain_with_governance(registry)
 # Existing app code runs unchanged below
 ```
@@ -107,7 +107,7 @@ patch_langchain_with_governance(registry)
 
 ```python
 # governed_agent.py
-from mas.runtime import PluginRegistry, GovernancePlugin
+from mas.runtime import PluginRegistry
 from langchain.agents import AgentExecutor
 
 class GovernedAgentExecutor(AgentExecutor):
@@ -118,20 +118,20 @@ class GovernedAgentExecutor(AgentExecutor):
         self.registry = PluginRegistry(plugins or [])
     
     def _call(self, inputs, run_manager=None):
-        # Execute SECURITY phase plugins first
-        self.registry.execute_hooks("pre_execution", inputs, phase="SECURITY")
+        # Pre-execution hooks
+        self.registry.execute_hooks("pre_execution", inputs)
         
         # Original agent logic
         result = super()._call(inputs, run_manager)
         
-        # Execute AUDIT phase plugins
-        self.registry.execute_hooks("post_execution", result, phase="AUDIT")
+        # Post-execution hooks
+        self.registry.execute_hooks("post_execution", result)
         
         return result
 
 # Usage (replace one line in existing app)
 # OLD: agent = AgentExecutor(...)
-# NEW: agent = GovernedAgentExecutor(..., plugins=[GovernancePlugin()])
+# NEW: agent = GovernedAgentExecutor(..., plugins=[MyGovernancePlugin()])
 ```
 
 **Pros**: Clean abstraction, testable, framework-idiomatic  
@@ -167,14 +167,12 @@ class MyAgent(AgentExecutor):
         # - Message routing (agent-to-agent)
         # - Event streaming
         # - Task lifecycle management
-        # - SLIM protocol compliance
         pass
 ```
 
 **What A2A SDK Provides Beyond Main Loop:**
 
 1. **Agent-to-Agent Communication** (`AetherA2AClient`):
-   - SLIM protocol implementation
    - Message routing across network
    - Streaming responses
    - Correlation tracking
@@ -239,6 +237,7 @@ def get_tools_for_tenant(a2aclient, mcp_client):
 **Our Runtime Alternative:**
 
 We *could* reimplement this with our own tool calling abstraction, but LlamaIndex already provides:
+
 - Battle-tested tool schema validation
 - MCP client implementation
 - Extensive tool library ecosystem
@@ -287,6 +286,7 @@ See `agent-runtime/src/mas/runtime/llamaindex_tools_plugin.py` (created below).
 3. **Validation-Focused**: We only need Mealy properties for *validation* (deterministic governance), not for *execution*. The runtime enforces Mealy constraints via contract invariants.
 
 **However**, an explicit `MealyMachine` class is valuable for:
+
 - Formal verification
 - Trace validation
 - Documentation
@@ -297,12 +297,14 @@ See `agent-runtime/src/mas/runtime/mealy_machine.py` (created below) for the ref
 ### When to Use Explicit vs Implicit Mealy Model
 
 **Use Explicit MealyMachine class:**
+
 - Trace validation in CI/CD
 - Formal verification of governance policies
 - Property-based testing
 - Academic/research contexts
 
 **Use Implicit model (existing runtime):**
+
 - Production deployments
 - Performance-critical paths
 - Integration with diverse frameworks
@@ -323,6 +325,7 @@ Both models provide the same guarantees; the explicit class makes properties *te
 | **Explicit Mealy class** | Validation, formal verification |
 
 The runtime architecture separates:
+
 - **Execution substrate** (frameworks provide main loop)
 - **Coordination protocol** (A2A SDK for MAS)
 - **Tool infrastructure** (LlamaIndex for calling)

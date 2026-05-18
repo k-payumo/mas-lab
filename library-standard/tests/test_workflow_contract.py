@@ -1,9 +1,8 @@
-"""Tests for MainLoopContract, SimpleMainLoop, and SupervisorMainLoop.
+"""Tests for WorkflowContract, DynamicWorkflow, and SupervisedWorkflow.
 
-Promoted from /tmp/test_mainloop.py after the SupervisorDP → MainLoopContract
-refactor (Feb 2026).  Run with:
+Run with:
 
-    cd agent-runtime && ../.venv/bin/python -m pytest tests/test_mainloop_contract.py -v
+    cd agent-runtime && ../.venv/bin/python -m pytest tests/test_workflow_contract.py -v
 """
 from __future__ import annotations
 
@@ -16,13 +15,13 @@ from mas.runtime.contracts.base import (
     OrchestrationContract,
     ContractRegistry,
 )
-from mas.runtime.contracts.mainloop_contract import MainLoopContract
-from mas.runtime.contracts import MainLoopContract as MainLoopContractExported
+from mas.runtime.contracts.workflow_contract import WorkflowContract
+from mas.runtime.contracts import WorkflowContract as WorkflowContractExported
 from mas.runtime.contracts import OrchestrationContract as OrchestrationContractExported
 from mas.runtime.contracts import RoutingContract
-from mas.library.standard.plugins.mainloop_simple import SimpleMainLoop
-from mas.library.standard.plugins.mainloop_supervisor import (
-    SupervisorMainLoop,
+from mas.library.standard.plugins.workflow_dynamic import DynamicWorkflow
+from mas.library.standard.plugins.workflow_supervised import (
+    SupervisedWorkflow,
     _extract_routing_decision,
 )
 
@@ -32,19 +31,19 @@ from mas.library.standard.plugins.mainloop_supervisor import (
 # ---------------------------------------------------------------------------
 
 class TestInheritance:
-    def test_simple_is_main_loop_contract(self):
-        assert issubclass(SimpleMainLoop, MainLoopContract)
+    def test_dynamic_is_workflow_contract(self):
+        assert issubclass(DynamicWorkflow, WorkflowContract)
 
-    def test_supervisor_is_main_loop_contract(self):
-        assert issubclass(SupervisorMainLoop, MainLoopContract)
+    def test_supervised_is_workflow_contract(self):
+        assert issubclass(SupervisedWorkflow, WorkflowContract)
 
-    def test_main_loop_contract_is_orchestration_contract(self):
-        """MainLoopContract is an OrchestrationContract, not a CapabilityContract."""
-        assert issubclass(MainLoopContract, OrchestrationContract)
+    def test_workflow_contract_is_orchestration_contract(self):
+        """WorkflowContract is an OrchestrationContract, not a CapabilityContract."""
+        assert issubclass(WorkflowContract, OrchestrationContract)
 
-    def test_main_loop_contract_is_not_capability_contract(self):
-        """The loop is a scheduler, not a resource boundary."""
-        assert not issubclass(MainLoopContract, CapabilityContract)
+    def test_workflow_contract_is_not_capability_contract(self):
+        """The workflow is a scheduler, not a resource boundary."""
+        assert not issubclass(WorkflowContract, CapabilityContract)
 
     def test_routing_contract_is_governance_contract(self):
         from mas.runtime.contracts.base import GovernanceContract
@@ -56,48 +55,48 @@ class TestInheritance:
 # ---------------------------------------------------------------------------
 
 class TestRegistry:
-    def test_main_loop_registered(self):
-        assert ContractRegistry.get("main_loop") is MainLoopContract
+    def test_workflow_registered(self):
+        assert ContractRegistry.get("workflow") is WorkflowContract
 
     def test_routing_registered(self):
         assert ContractRegistry.get("routing") is RoutingContract
 
     def test_init_export(self):
-        """MainLoopContract exported from contracts/__init__.py."""
-        assert MainLoopContractExported is MainLoopContract
+        """WorkflowContract exported from contracts/__init__.py."""
+        assert WorkflowContractExported is WorkflowContract
 
     def test_orchestration_contract_exported(self):
         assert OrchestrationContractExported is OrchestrationContract
 
-    def test_main_loop_not_in_all_capability(self):
-        """MainLoopContract must not appear in the capability list."""
+    def test_workflow_not_in_all_capability(self):
+        """WorkflowContract must not appear in the capability list."""
         cap_ids = [c.contract_id for c in ContractRegistry.all_capability()]
-        assert "main_loop" not in cap_ids
+        assert "workflow" not in cap_ids
 
 
 # ---------------------------------------------------------------------------
-# MainLoopContract._REGISTRY and build()
+# WorkflowContract._REGISTRY and build()
 # ---------------------------------------------------------------------------
 
-class TestMainLoopFactory:
-    def test_simple_registered(self):
-        assert MainLoopContract._REGISTRY.get("simple") is SimpleMainLoop
+class TestWorkflowFactory:
+    def test_dynamic_registered(self):
+        assert WorkflowContract._REGISTRY.get("dynamic") is DynamicWorkflow
 
-    def test_supervisor_registered(self):
-        assert MainLoopContract._REGISTRY.get("supervisor") is SupervisorMainLoop
+    def test_supervised_registered(self):
+        assert WorkflowContract._REGISTRY.get("supervised") is SupervisedWorkflow
 
-    def test_build_simple(self):
-        loop = MainLoopContract.build("simple")
-        assert isinstance(loop, SimpleMainLoop)
+    def test_build_dynamic(self):
+        wf = WorkflowContract.build("dynamic")
+        assert isinstance(wf, DynamicWorkflow)
 
-    def test_build_supervisor_with_kwargs(self):
-        loop = MainLoopContract.build("supervisor", max_rounds=3)
-        assert isinstance(loop, SupervisorMainLoop)
-        assert loop._max_rounds == 3
+    def test_build_supervised_with_kwargs(self):
+        wf = WorkflowContract.build("supervised", max_rounds=3)
+        assert isinstance(wf, SupervisedWorkflow)
+        assert wf._max_rounds == 3
 
     def test_build_unknown_raises(self):
-        with pytest.raises(ValueError, match="Unknown main_loop"):
-            MainLoopContract.build("nonexistent_loop_xyz")
+        with pytest.raises(ValueError, match="Unknown workflow"):
+            WorkflowContract.build("nonexistent_workflow_xyz")
 
 
 # ---------------------------------------------------------------------------
@@ -141,10 +140,10 @@ class TestExtractRoutingDecision:
 # parse_error exit_reason
 # ---------------------------------------------------------------------------
 
-class TestSupervisorParseError:
+class TestSupervisedParseError:
     def test_parse_error_sets_exit_reason(self):
         """When LLM output has no routing JSON, response must carry exit_reason='parse_error'."""
-        loop = SupervisorMainLoop(max_rounds=3)
+        wf = SupervisedWorkflow(max_rounds=3)
 
         mock_agent = MagicMock()
         mock_runtime = MagicMock()
@@ -153,12 +152,12 @@ class TestSupervisorParseError:
         # Bus returns a response with no routing JSON
         mock_runtime.bus.send.return_value = {"content": "I think the problem is in the DB."}
 
-        result = loop.run(mock_runtime, {"prompt": "What is wrong?"})
+        result = wf.run(mock_runtime, {"prompt": "What is wrong?"})
         assert result.get("exit_reason") == "parse_error"
 
     def test_explicit_done_has_no_parse_error(self):
         """An explicit {type: done} must NOT produce exit_reason='parse_error'."""
-        loop = SupervisorMainLoop(max_rounds=3)
+        wf = SupervisedWorkflow(max_rounds=3)
 
         mock_agent = MagicMock()
         mock_runtime = MagicMock()
@@ -168,7 +167,7 @@ class TestSupervisorParseError:
             "content": '{"type":"done","content":"Fixed."}'
         }
 
-        result = loop.run(mock_runtime, {"prompt": "Fix it"})
+        result = wf.run(mock_runtime, {"prompt": "Fix it"})
         assert result.get("exit_reason") is None
         assert result["content"] == "Fixed."
 
@@ -177,11 +176,11 @@ class TestSupervisorParseError:
 # RoutingPlugin — no mutation, topology-aware filtering, cleanup on exit
 # ---------------------------------------------------------------------------
 
-class TestRoutingPluginInSupervisor:
+class TestRoutingPluginInSupervised:
     def test_filter_does_not_mutate_original_data(self):
         """filter_delegation_tools must return a new list, not mutate the input."""
         from mas.library.standard.plugins.routing_plugin import RoutingPlugin
-        # Supervisor mode: entry agent gets empty edge set → strip all delegates
+        # Supervised mode: entry agent gets empty edge set → strip all delegates
         filt = RoutingPlugin(edges={"coordinator": frozenset()}, agent_id="coordinator")
         original_tools = [
             {"name": "search_web"},
@@ -199,7 +198,7 @@ class TestRoutingPluginInSupervisor:
 
     def test_filter_deregistered_after_run(self):
         """The routing plugin must be deregistered when run() completes."""
-        loop = SupervisorMainLoop(max_rounds=2)
+        wf = SupervisedWorkflow(max_rounds=2)
 
         mock_agent = MagicMock()
         mock_agent.unregister_plugin = MagicMock(return_value=True)
@@ -210,12 +209,12 @@ class TestRoutingPluginInSupervisor:
             "content": '{"type":"done","content":"ok"}'
         }
 
-        loop.run(mock_runtime, {"prompt": "test"})
-        mock_agent.unregister_plugin.assert_called_once_with(loop._FILTER_NAME)
+        wf.run(mock_runtime, {"prompt": "test"})
+        mock_agent.unregister_plugin.assert_called_once_with(wf._FILTER_NAME)
 
     def test_filter_deregistered_on_exception(self):
         """The routing plugin must be deregistered even when run() raises."""
-        loop = SupervisorMainLoop(max_rounds=1)
+        wf = SupervisedWorkflow(max_rounds=1)
 
         mock_agent = MagicMock()
         mock_agent.unregister_plugin = MagicMock(return_value=True)
@@ -226,8 +225,8 @@ class TestRoutingPluginInSupervisor:
         mock_runtime.bus.send.side_effect = RuntimeError("network failure")
 
         with pytest.raises(RuntimeError, match="network failure"):
-            loop.run(mock_runtime, {"prompt": "test"})
-        mock_agent.unregister_plugin.assert_called_once_with(loop._FILTER_NAME)
+            wf.run(mock_runtime, {"prompt": "test"})
+        mock_agent.unregister_plugin.assert_called_once_with(wf._FILTER_NAME)
 
 
 # ---------------------------------------------------------------------------
@@ -238,16 +237,16 @@ class TestDPFactory:
     def test_supervisor_not_in_dp_registry(self):
         from mas.runtime.contracts.dp_factory import DPFactory
         assert "supervisor" not in DPFactory._REGISTRY, (
-            "SupervisorDP should be removed from DPFactory — it is now a MainLoopContract"
+            "SupervisorDP should be removed from DPFactory — it is now a WorkflowContract"
         )
 
 
 # ---------------------------------------------------------------------------
-# _build_main_loop (runtime integration, patched safely)
+# _build_workflow (runtime integration, patched safely)
 # ---------------------------------------------------------------------------
 
-class TestBuildMainLoop:
-    """Tests MasRuntime._build_main_loop() via patch.object (safe fixture)."""
+class TestBuildWorkflow:
+    """Tests MasRuntime._build_workflow() via patch.object (safe fixture)."""
 
     @pytest.fixture
     def bare_runtime(self):
@@ -257,28 +256,28 @@ class TestBuildMainLoop:
             rt = MasRuntime.__new__(MasRuntime)
             yield rt
 
-    def test_simple_loop(self, bare_runtime):
-        config = {"mas": {"main_loop": "simple", "entry_agent": "coordinator"}, "agents": []}
+    def test_dynamic_workflow(self, bare_runtime):
+        config = {"mas": {"workflow": "dynamic", "entry_agent": "coordinator"}, "agents": []}
         bare_runtime.config = config
-        loop = bare_runtime._build_main_loop(config)
-        assert isinstance(loop, SimpleMainLoop)
+        wf = bare_runtime._build_workflow(config)
+        assert isinstance(wf, DynamicWorkflow)
 
-    def test_supervisor_loop_with_max_rounds(self, bare_runtime):
-        config = {"mas": {"main_loop": "supervisor", "main_loop_config": {"max_rounds": 5}}}
+    def test_supervised_workflow_with_max_rounds(self, bare_runtime):
+        config = {"mas": {"workflow": "supervised", "workflow_config": {"max_rounds": 5}}}
         bare_runtime.config = config
-        loop = bare_runtime._build_main_loop(config)
-        assert isinstance(loop, SupervisorMainLoop)
-        assert loop._max_rounds == 5
+        wf = bare_runtime._build_workflow(config)
+        assert isinstance(wf, SupervisedWorkflow)
+        assert wf._max_rounds == 5
 
-    def test_default_is_simple(self, bare_runtime):
-        """Absent main_loop key → SimpleMainLoop."""
+    def test_default_is_dynamic(self, bare_runtime):
+        """Absent workflow key → DynamicWorkflow."""
         config = {"mas": {}, "agents": []}
         bare_runtime.config = config
-        loop = bare_runtime._build_main_loop(config)
-        assert isinstance(loop, SimpleMainLoop)
+        wf = bare_runtime._build_workflow(config)
+        assert isinstance(wf, DynamicWorkflow)
 
     def test_unknown_name_raises_value_error(self, bare_runtime):
-        config = {"mas": {"main_loop": "nonexistent_xyz"}}
+        config = {"mas": {"workflow": "nonexistent_xyz"}}
         bare_runtime.config = config
-        with pytest.raises(ValueError, match="Unknown main_loop"):
-            bare_runtime._build_main_loop(config)
+        with pytest.raises(ValueError, match="Unknown workflow"):
+            bare_runtime._build_workflow(config)

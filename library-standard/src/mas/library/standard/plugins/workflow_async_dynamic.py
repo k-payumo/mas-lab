@@ -1,6 +1,6 @@
-"""AsyncSimpleMainLoop — concurrent sub-agent dispatch.
+"""AsyncDynamicWorkflow — concurrent sub-agent dispatch.
 
-Like ``SimpleMainLoop`` but uses ``asyncio`` for non-blocking transport.
+Like ``DynamicWorkflow`` but uses ``asyncio`` for non-blocking transport.
 When the entry agent issues multiple ``delegate_to_*`` tool calls in a
 single LLM turn, they are dispatched concurrently via ``asyncio.gather()``
 instead of sequentially.
@@ -10,7 +10,7 @@ Latency improvement:  sequential = sum(latencies)
 
 Usage::
 
-    main_loop: async_simple    # in agent.yaml or flavour overlay
+    workflow: async_dynamic    # in agent.yaml or flavour overlay
 """
 from __future__ import annotations
 
@@ -18,14 +18,14 @@ import asyncio
 import logging
 from typing import Any, Dict
 
-from mas.runtime.contracts.mainloop_contract import MainLoopContract, MainLoopRuntimeContext
+from mas.runtime.contracts.workflow_contract import WorkflowContract, WorkflowRuntimeContext
 from .core_plugins import TypeAPlugin
 
 logger = logging.getLogger(__name__)
 
 
-class AsyncSimpleMainLoop(TypeAPlugin, MainLoopContract):
-    """Async main loop — enables concurrent sub-agent fan-out.
+class AsyncDynamicWorkflow(TypeAPlugin, WorkflowContract):
+    """Async workflow — enables concurrent sub-agent fan-out.
 
     Behaviour:
     1. Sends task to the entry agent via ``bus.send()`` (sync, first turn).
@@ -33,14 +33,14 @@ class AsyncSimpleMainLoop(TypeAPlugin, MainLoopContract):
        in one LLM turn, it can use ``bus.send_async()`` + ``gather()`` for
        concurrent dispatch.
 
-    The loop itself runs in an asyncio event loop.  If no loop is running
+    The workflow itself runs in an asyncio event loop.  If no loop is running
     (CLI context), one is created transparently.
     """
 
-    plugin_id: str = "main_loop:async_simple@v1"
-    implements = ["main_loop"]
+    plugin_id: str = "workflow:async_dynamic@v1"
+    implements = ["workflow"]
 
-    def run(self, runtime: MainLoopRuntimeContext, task: Dict[str, Any]) -> Dict[str, Any]:
+    def run(self, runtime: WorkflowRuntimeContext, task: Dict[str, Any]) -> Dict[str, Any]:
         """Entry point — delegates to the async implementation."""
         try:
             loop = asyncio.get_running_loop()
@@ -58,18 +58,18 @@ class AsyncSimpleMainLoop(TypeAPlugin, MainLoopContract):
             return asyncio.run(self._run_async(runtime, task))
 
     async def _run_async(
-        self, runtime: MainLoopRuntimeContext, task: Dict[str, Any]
+        self, runtime: WorkflowRuntimeContext, task: Dict[str, Any]
     ) -> Dict[str, Any]:
         """Async implementation — uses ``send_async`` for the entry agent."""
         entry_agent = runtime.config.get("mas", {}).get("entry_agent", "coordinator")
         bus = runtime.bus
 
         if hasattr(bus, "send_async"):
-            logger.debug("[async_main_loop] dispatching to %s via send_async", entry_agent)
+            logger.debug("[async_dynamic_workflow] dispatching to %s via send_async", entry_agent)
             return await bus.send_async(entry_agent, task)
         else:
             # Fallback: wrap sync send in a thread
-            logger.debug("[async_main_loop] fallback to sync send for %s", entry_agent)
+            logger.debug("[async_dynamic_workflow] fallback to sync send for %s", entry_agent)
             return await asyncio.to_thread(bus.send, entry_agent, task)
 
     async def gather_delegations(
@@ -101,7 +101,7 @@ class AsyncSimpleMainLoop(TypeAPlugin, MainLoopContract):
         for i, r in enumerate(results):
             if isinstance(r, Exception):
                 agent_id = delegations[i]["agent_id"]
-                logger.error("[async_main_loop] delegation to %s failed: %s", agent_id, r)
+                logger.error("[async_dynamic_workflow] delegation to %s failed: %s", agent_id, r)
                 final.append({
                     "status": "error",
                     "agent_id": agent_id,
@@ -112,5 +112,5 @@ class AsyncSimpleMainLoop(TypeAPlugin, MainLoopContract):
         return final
 
 
-# Register so _build_main_loop can find it by name.
-MainLoopContract.register_impl("async_simple", AsyncSimpleMainLoop)
+# Register so _build_workflow can find it by name.
+WorkflowContract.register_impl("async_dynamic", AsyncDynamicWorkflow)

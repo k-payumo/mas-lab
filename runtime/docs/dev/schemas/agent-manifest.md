@@ -72,7 +72,7 @@ Each plugin is a contract implementation loaded at runtime.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `module_path` | string | ✅ | Python module path to plugin class (e.g., `mas.runtime.plugins.memory_plugin.MemoryPlugin`) |
+| `module_path` | string | ✅ | Python module path to plugin class (e.g., `my_plugins.latency_plugin.LatencyPlugin`) |
 | `enabled` | bool | ❌ | If `false`, plugin is skipped. Default: `true` |
 | `config` | object | ❌ | Plugin-specific configuration (plugin defines schema) |
 

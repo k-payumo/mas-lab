@@ -354,34 +354,6 @@ spec:
 
 ---
 
-## Usage
-
-### Deploy MAS
-
-```bash
-mas-ctl create topology.yaml
-```
-
-### Validate
-
-```bash
-mas-ctl validate topology.yaml
-```
-
-### Get Status
-
-```bash
-mas-ctl get mas search-system
-```
-
-### Scale Specific Agent
-
-```bash
-mas-ctl scale agent searcher --replicas 5
-```
-
----
-
 ## Design Patterns
 
 ### Pipeline Topology
@@ -450,5 +422,4 @@ topology:
 
 For more:
 
-- [mas-ctl API Reference](../api-reference/mas-ctl-api.md)
 - [Agent Manifest Schema](agent-manifest.md)

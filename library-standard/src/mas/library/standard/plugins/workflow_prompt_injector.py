@@ -72,7 +72,7 @@ class WorkflowPromptInjector(ContextContract):
     # ContextContract
     # ------------------------------------------------------------------
 
-    def collect_context(self) -> List[ContextPart]:
+    def collect_context(self, **_kwargs: Any) -> List[ContextPart]:
         """Return an agent-directory ContextPart for the system prompt."""
         if not self._delegates:
             return []

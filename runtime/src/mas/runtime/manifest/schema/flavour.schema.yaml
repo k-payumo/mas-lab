@@ -73,12 +73,17 @@ properties:
     properties:
       llm:
         type: object
-        additionalProperties: true
+        additionalProperties: false
         description: >
-          Optional LLM runtime parameters. NOTE: api_base and model are NOT
-          declared here — they belong in infra/v1 (LLMProxy.spec.proxy and
-          spec.models) and are merged at load time via --infra-ref / workspace
-          infra_refs.
+          Optional LLM runtime parameters.
+
+          FORBIDDEN: 'model' and 'api_base' must NOT appear here.
+            - model    → belongs in kind: Agent (spec.models[*].model)
+            - api_base → belongs in infra/v1 LLMProxy (resolved from --infra-ref
+                         or workspace infra_refs), or in spec.providers[*].api_base
+
+          A flavour that includes either field will be rejected by the
+          FlavourSeparationValidator at load time.
         properties:
           provider:
             type: string

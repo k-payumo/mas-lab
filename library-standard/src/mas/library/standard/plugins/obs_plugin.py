@@ -13,29 +13,24 @@ a constructor argument; it is never passed throughout the codebase.
 All operations are observable by implementing hook methods; this plugin can be
 disabled or swapped without changing any agent code.
 
-ProcessingCall telemetry — automatic classification
+ProcessingCall telemetry — per-source actor spans
 ----------------------------------------------------
-Every LLM call emits one or more ``processing_call_start``/``processing_call_end``
-pairs with a ``processing_type`` field classifying which context transformation
-occurred.  **Plugin developers do not need to emit these events.**
+Every LLM call emits one ``processing_call_start``/``processing_call_end``
+pair **per contributing plugin** (actor), plus optional context-manager spans
+for eviction/paging.  **Plugin developers do not need to emit these events.**
 
-The classification is derived automatically from metadata already set by the
-``ContextAssemblerPlugin``:
+The classification is derived automatically from the ``actor`` field in
+each ``ContextPart``'s provenance, grouped by the ``ObservabilityPlugin``
+in its ``on_post_context_assembly`` hook:
 
-    _context_segments   → role + pinned fields     → memory_injection,
-                                                      ontology_injection
-    _evicted_parts      → list of evicted ContextParts → context_compression
-    _summarized_turns   → int from ConversationStrategy → context_paging
-    (always)            → prompt_engineering span, one per execution
+    DefaultContextPlugin    → processing_type="system_prompt"
+    ContextFacet            → processing_type="skill_catalog"
+    MemoryContextPlugin     → processing_type="memory"
+    (MaxTokenStrategy)      → processing_type="context_compression"
+    (SummarizingConversation) → processing_type="context_paging"
 
-For a plugin to receive the correct ``processing_type`` on its contributions,
-it only needs to set the right ``role`` and ``pinned`` fields on the
-``ContextPart`` objects it returns from ``on_collect_context()``:
-
-    role ∈ {"memory", "episodic", …}            → memory_injection
-    role ∈ {"ontology", …} and pinned=True       → ontology_injection
-    (MaxTokenStrategy evicts a part)             → context_compression (auto)
-    (SummarizingConversation compresses history) → context_paging (auto)
+For a plugin to appear as its own processing node in the trajectory, it
+only needs to set the ``actor`` field on its ``ContextProvenance``.
 
 See ``docs/CONTEXT_SEGMENTATION.md`` §ProcessingCall Telemetry for the full
 table and event schema.
@@ -101,10 +96,6 @@ class ObservabilityPlugin(BasePlugin):
         # Maps execution call_id → its parent_call_id so that on_post_execution
         # can include the correct parent link in the execution_end event.
         self._exec_parent_ids: dict[str, str | None] = {}
-        # Stack of processing_call_ids opened in on_pre_execution and waiting
-        # to be closed by the first on_pre_llm_call (or on_post_execution as
-        # fallback).  One entry per nesting level of agent execution.
-        self._pending_processing_call_ids: list[str] = []
         self.agent_id = "unknown"  # Will be overridden in attach_agent()
 
     def _emit_event(self, event: Dict[str, Any]) -> None:
@@ -183,41 +174,11 @@ class ObservabilityPlugin(BasePlugin):
             "worker_pid": _os.getpid(),
             "durable_backend": context.get("durable_backend", "in_memory"),
         })
-        # Open a ProcessingCall span covering context-assembly / prompt-injection.
-        # Closed by the first on_pre_llm_call in this execution (or by
-        # on_post_execution as a fallback for tool-only agents).
-        pc_call_id = str(uuid.uuid4())
-        self._call_id_stack.append(pc_call_id)
-        self._pending_processing_call_ids.append(pc_call_id)
-        self._emit_event({
-            "kind": "processing_call_start",
-            "agent_id": self.agent_id,
-            "timestamp": ts,
-            "call_id": pc_call_id,
-            "parent_call_id": call_id,
-            "processing_name": "context_assembly",
-            "processing_type": "prompt_engineering",
-            "input": input_prompt,
-        })
+        # Per-source ProcessingCall spans are emitted later by
+        # on_post_context_assembly — one per contributing plugin/actor.
 
     def on_post_execution(self, data=None, **context):
         """Record end of agent execution."""
-        # Fallback: close any ProcessingCall that was never closed by on_pre_llm_call
-        # (e.g. tool-only agents that never invoke the LLM).
-        if self._pending_processing_call_ids:
-            pc_call_id = self._pending_processing_call_ids.pop()
-            if pc_call_id in self._call_id_stack:
-                self._call_id_stack.remove(pc_call_id)
-            ts = time.time()
-            self._emit_event({
-                "kind": "processing_call_end",
-                "agent_id": self.agent_id,
-                "timestamp": ts,
-                "call_id": pc_call_id,
-                "latency_ms": None,
-                "processing_name": "context_assembly",
-                "status": "success",
-            })
         call_id = self._exec_call_ids.pop() if self._exec_call_ids else None
         if call_id and call_id in self._call_id_stack:
             self._call_id_stack.remove(call_id)
@@ -288,61 +249,25 @@ class ObservabilityPlugin(BasePlugin):
         # Parent call_id for sibling ProcessingCalls = current execution call.
         parent_call_id_for_pc = self._exec_call_ids[-1] if self._exec_call_ids else None
 
-        # Close the prompt_engineering ProcessingCall span opened in on_pre_execution.
-        if self._pending_processing_call_ids:
-            pc_call_id = self._pending_processing_call_ids.pop()
-            if pc_call_id in self._call_id_stack:
-                self._call_id_stack.remove(pc_call_id)
-            ts_pc_end = time.time()
-            _seg_count = len(segments) if segments else 0
-            _tok_count = sum(s.get("tokens") or 0 for s in segments) if segments else 0
-            _pe_output = (
-                f"{_seg_count} segments · {_tok_count} tok"
-                if _seg_count else "assembled"
-            )
-            self._emit_event({
-                "kind":            "processing_call_end",
-                "agent_id":        self.agent_id,
-                "timestamp":       ts_pc_end,
-                "call_id":         pc_call_id,
-                "latency_ms":      None,
-                "processing_name": "context_assembly",
-                "status":          "success",
-                "output":          _pe_output,
-            })
-
-        # Emit sibling ProcessingCall spans for each transformation that occurred.
-        # All are point-in-time (start == end) since they happened inside the
-        # ContextAssemblerPlugin before this hook ran.
-        _MEMORY_ROLES   = {"memory", "episodic", "long_term", "short_term", "working_memory"}
-        _ONTOLOGY_ROLES = {"ontology", "semantic", "schema", "ontology_injection"}
+        # ------------------------------------------------------------------
+        # Emit per-source ProcessingCall spans — one per contributing actor.
+        #
+        # Instead of a single englobing prompt_engineering span, each
+        # context-writing plugin appears as its own processing node so the
+        # trajectory shows *who* mutated the context and *how many* parts
+        # each injected.  All spans are point-in-time (start == end) since
+        # they happened inside ContextAssemblerPlugin before this hook ran.
+        # ------------------------------------------------------------------
 
         ts_now = time.time()
 
-        def _emit_pc(processing_type: str, processing_name: str, extra: Optional[dict] = None) -> None:
+        def _emit_pc(
+            processing_type: str,
+            processing_name: str,
+            summary: str,
+            extra: Optional[dict] = None,
+        ) -> None:
             cid = str(uuid.uuid4())
-            # Build a human-readable input summary from the extra fields.
-            _ex = extra or {}
-            if processing_type == "memory_injection":
-                _n = len(_ex.get("sections") or [])
-                _t = _ex.get("tokens") or 0
-                _summary = f"{_n} section{'s' if _n != 1 else ''} · {_t} tok"
-            elif processing_type == "ontology_injection":
-                _n = len(_ex.get("sections") or [])
-                _summary = f"{_n} section{'s' if _n != 1 else ''}"
-            elif processing_type == "context_compression":
-                _n = len(_ex.get("evicted_sections") or [])
-                _t = _ex.get("evicted_tokens") or 0
-                _summary = f"{_n} evicted · {_t} tok"
-            elif processing_type == "context_paging":
-                _n = _ex.get("summarized_turns") or 0
-                _summary = f"{_n} turn{'s' if _n != 1 else ''} summarized"
-            elif processing_type == "context_injection":
-                _keys = _ex.get("keys") or []
-                _n = len(_keys)
-                _summary = f"{_n} key{'s' if _n != 1 else ''}: {', '.join(_keys)}" if _keys else "context injected"
-            else:
-                _summary = processing_type
             ev: dict = {
                 "kind":            "processing_call_start",
                 "agent_id":        self.agent_id,
@@ -351,12 +276,11 @@ class ObservabilityPlugin(BasePlugin):
                 "parent_call_id":  parent_call_id_for_pc,
                 "processing_name": processing_name,
                 "processing_type": processing_type,
-                "input":           _summary,
+                "input":           summary,
             }
             if extra:
                 ev.update(extra)
-                # Restore input after update (extra may not have it)
-                ev["input"] = _summary
+                ev["input"] = summary  # restore after update
             self._emit_event(ev)
             self._emit_event({
                 "kind":            "processing_call_end",
@@ -366,50 +290,69 @@ class ObservabilityPlugin(BasePlugin):
                 "latency_ms":      0,
                 "processing_name": processing_name,
                 "status":          "success",
-                "output":          _summary,
+                "output":          summary,
             })
 
-        # Emit a sibling ProcessingCall if the orchestrator injected shared context.
-        # ``state.delegated_context`` is set by the runtime in handle_task() and
-        # carries the dict forwarded through DelegationContract.call_tool().
+        # Delegated context (from orchestrator via DelegationContract).
         _state = context.get("state")
         _delegated_ctx: dict = getattr(_state, "delegated_context", {}) or {}
         if _delegated_ctx:
+            _keys = list(_delegated_ctx.keys())
+            _n = len(_keys)
             _emit_pc(
                 "context_injection",
                 "delegation_context",
-                {"keys": list(_delegated_ctx.keys())},
+                f"{_n} key{'s' if _n != 1 else ''}: {', '.join(_keys)}",
+                {"keys": _keys},
             )
 
+        # Group retained segments by actor and emit one ProcessingCall per group.
         if segments:
-            has_memory   = any(
-                s.get("role") in _MEMORY_ROLES or s.get("source") == "memory"
-                for s in segments
-            )
-            has_ontology = any(
-                s.get("pinned") and s.get("role") in _ONTOLOGY_ROLES
-                for s in segments
-            )
-            if has_memory:
-                mem_segs = [s["section_id"] for s in segments
-                            if s.get("role") in _MEMORY_ROLES or s.get("source") == "memory"]
-                _emit_pc("memory_injection", "memory_injection",
-                         {"sections": mem_segs,
-                          "tokens": sum(s.get("tokens") or 0 for s in segments
-                                        if s.get("role") in _MEMORY_ROLES or s.get("source") == "memory")})
-            if has_ontology:
-                onto_segs = [s["section_id"] for s in segments
-                             if s.get("pinned") and s.get("role") in _ONTOLOGY_ROLES]
-                _emit_pc("ontology_injection", "ontology_injection", {"sections": onto_segs})
+            from collections import defaultdict as _defaultdict
+            actor_groups: dict[str, list[dict]] = _defaultdict(list)
+            for seg in segments:
+                prov = seg.get("provenance") or {}
+                actor = prov.get("actor") or seg.get("source", "unknown")
+                actor_groups[actor].append(seg)
 
+            for actor, segs in actor_groups.items():
+                n = len(segs)
+                tokens = sum(s.get("tokens") or 0 for s in segs)
+                # Derive processing_type from the group's common source_type.
+                source_types = {
+                    (s.get("provenance") or {}).get("source_type", "")
+                    for s in segs
+                }
+                processing_type = (
+                    source_types.pop() if len(source_types) == 1
+                    else "context_injection"
+                )
+                _emit_pc(
+                    processing_type,
+                    actor,
+                    f"{n} injection{'s' if n != 1 else ''} · {tokens} tok",
+                    {"segments": segs, "tokens": tokens},
+                )
+
+        # Context-manager actions: eviction and paging.
         if evicted_parts:
-            _emit_pc("context_compression", "context_compression",
-                     {"evicted_sections": [p["section_id"] for p in evicted_parts],
-                      "evicted_tokens":   sum(p.get("tokens") or 0 for p in evicted_parts)})
+            _n = len(evicted_parts)
+            _t = sum(p.get("tokens") or 0 for p in evicted_parts)
+            _emit_pc(
+                "context_compression",
+                "context_manager",
+                f"{_n} evicted · {_t} tok",
+                {"evicted_sections": [p.get("section_id", "") for p in evicted_parts],
+                 "evicted_tokens": _t},
+            )
 
         if summarized_turns and summarized_turns > 0:
-            _emit_pc("context_paging", "context_paging",
-                     {"summarized_turns": summarized_turns})
+            _emit_pc(
+                "context_paging",
+                "context_manager",
+                f"{summarized_turns} turn{'s' if summarized_turns != 1 else ''} summarized",
+                {"summarized_turns": summarized_turns},
+            )
 
         # messages live in `data` (the hook's first positional argument),
         # but also accept messages passed as a bare kwarg for compatibility.
@@ -703,7 +646,7 @@ class ObservabilityPlugin(BasePlugin):
         Reads from the canonical ``AgentCommunicationEvent`` payload in *data*.
         When ``message_type='delegation'`` emits a ``routing`` event capturing the
         from/to/task triple — the minimal data needed to reconstruct the agent
-        topology from the JSONL trace without requiring ``SupervisorMainLoop``.
+        topology from the JSONL trace without requiring ``SupervisedWorkflow``.
 
         **Tracing propagation** — this hook enriches the mutable *data* dict
         with ``parent_exec_call_id`` set to the delegating agent's current
@@ -987,6 +930,8 @@ class ObservabilityPlugin(BasePlugin):
         *,
         source: str = "",
         mechanism: str = "",
+        retrieval: str = "",
+        decision: str = "",
         cause: str = "",
         cause_type: str = "",
         token_estimate: int = 0,
@@ -995,6 +940,7 @@ class ObservabilityPlugin(BasePlugin):
         section_id: str = "",
         call_id: str = "",
         part_id: str = "",
+        enrichments: dict | None = None,
         **extra,
     ) -> None:
         """Emit a context part contribution event (L4).
@@ -1007,6 +953,10 @@ class ObservabilityPlugin(BasePlugin):
             "agent_id": self.agent_id,
             "timestamp": time.time(),
             "source": source,
+            # New ontology fields (primary)
+            "retrieval": retrieval or "static",
+            "decision": decision or "system:deterministic",
+            # Legacy (backward compat)
             "mechanism": mechanism,
             "cause": cause,
             "cause_type": cause_type,
@@ -1018,6 +968,8 @@ class ObservabilityPlugin(BasePlugin):
             event["part_id"] = part_id
         if eviction_reason:
             event["eviction_reason"] = eviction_reason
+        if enrichments:
+            event["enrichments"] = enrichments
         if call_id:
             event["call_id"] = call_id
         elif self._call_id_stack:

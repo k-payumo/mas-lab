@@ -1,6 +1,7 @@
 # 02 — Add Tools
 
-Equip your agent with callable tools using `ToolContract` and `SkillPlugin`.
+Equip your agent with callable tools by implementing `ToolContract` and wiring
+it via a plugin.
 
 > **Prerequisites:** Complete [01 — Hello agent](01-hello-agent.md).
 
@@ -9,55 +10,14 @@ Equip your agent with callable tools using `ToolContract` and `SkillPlugin`.
 ## What you will learn
 
 - `ToolContract` — the interface every tool implements
-- `SkillPlugin` — the plugin that registers tools and injects them into the LLM context
+- How to write a plugin that registers tools and injects them into the LLM context
 - How the LLM decides *when* to call a tool (function-calling / tool-use)
-- How to add a built-in tool vs. a custom tool
 
 ---
 
-## 1. Add SkillPlugin to the manifest
+## 1. Implement a tool
 
-Extend `agent.yaml` from tutorial 01:
-
-```yaml
-spec:
-  plugins:
-    - name: skills
-      module_path: mas.runtime.plugins.skill_plugin
-      class_name: SkillPlugin
-      config:
-        tools:
-          - module_path: mas.runtime.tools.calculator_tool
-            class_name: CalculatorTool
-          - module_path: mas.library.standard.tools.verify_fact_tool
-            class_name: VerifyFactTool
-
-  system_prompt: |
-    You are a helpful assistant with access to tools.
-    Use the calculator for maths and verify_fact to check statements.
-```
-
-`SkillPlugin` auto-generates the tool schemas and adds them to every LLM call,
-so the model knows which tools exist and what arguments each one accepts.
-
----
-
-## 2. Run with tools
-
-```bash
-mas-runtime run-agent agent.yaml \
-  --flavour flavours/local.yaml \
-  --prompt "What is 2347 × 89? And is it true that Paris is in Germany?"
-```
-
-The trace will now contain `tool_call` and `tool_result` events alongside the
-normal `llm_call_*` events.
-
----
-
-## 3. Write a custom tool
-
-Any class implementing `ToolContract` is accepted:
+Any class implementing `ToolContract` is accepted as a tool:
 
 ```python
 # my_tools/word_count_tool.py
@@ -75,36 +35,81 @@ class WordCountTool(ToolContract):
         return ToolResult(result=str(count))
 ```
 
-Register it in the manifest:
+## 2. Wire tools via a plugin
+
+The runtime does not ship a built-in tool-dispatch plugin.  You wire your tools
+by implementing a plugin that injects tool schemas before each LLM call and
+dispatches tool calls at execution time.  See
+[06 — Write a custom plugin](06-custom-plugin.md) for the full plugin authoring
+guide.
+
+A minimal tool-aware plugin skeleton:
+
+```python
+from mas.runtime.contracts import PluginContract, PluginContext, ToolContract
+from typing import list
+
+class MyToolPlugin(PluginContract):
+    def __init__(self, config: dict) -> None:
+        self.tools: list[ToolContract] = [WordCountTool()]
+
+    def on_pre_llm_call(self, ctx: PluginContext) -> PluginContext:
+        # Inject tool schemas so the LLM knows which tools are available
+        ctx["tools"] = [t.schema() for t in self.tools]
+        return ctx
+
+    def on_post_llm_call(self, ctx: PluginContext) -> PluginContext:
+        # Dispatch any tool call the LLM requested
+        tool_call = ctx.get("tool_call")
+        if tool_call:
+            tool = next(t for t in self.tools if t.name == tool_call["name"])
+            ctx["tool_result"] = tool.execute(**tool_call["arguments"])
+        return ctx
+```
+
+Register it in `agent.yaml`:
 
 ```yaml
-- module_path: my_tools.word_count_tool
-  class_name: WordCountTool
+spec:
+  plugins:
+    - name: tools
+      module_path: my_tools.my_tool_plugin
+      class_name: MyToolPlugin
+
+  system_prompt: |
+    You are a helpful assistant with access to tools.
 ```
+
+---
+
+## 3. Write a custom tool
+
+Any class implementing `ToolContract` is accepted as a tool (shown in step 1
+above).  Register it in your plugin's tool list.
 
 ---
 
 ## 4. An overlay for tools
 
-You can add or remove tools at runtime without editing the base manifest,
-using an overlay file:
+You can add tools at runtime without editing the base manifest by using an
+overlay that adds or replaces a plugin's config:
 
 ```yaml
-# overlays/add-filesystem-tools.yaml
+# overlays/add-tools.yaml
 spec:
   plugins:
-    - name: skills
+    - name: tools
       config:
-        tools:
-          - module_path: mas.runtime.tools.file_read_tool
-            class_name: FileReadTool
+        extra_tools:
+          - module_path: mas.runtime.tools.calculator_tool
+            class_name: CalculatorTool
 ```
 
 ```bash
 mas-runtime run-agent agent.yaml \
   --flavour flavours/local.yaml \
-  --overlay overlays/add-filesystem-tools.yaml \
-  --prompt "How many lines are in README.md?"
+  --overlay overlays/add-tools.yaml \
+  --prompt "What is 2347 × 89?"
 ```
 
 ---
@@ -114,14 +119,15 @@ mas-runtime run-agent agent.yaml \
 | Concept | Description |
 |---------|-------------|
 | `ToolContract` | Python Protocol: `name`, `description`, `parameters`, `execute()` |
-| `SkillPlugin` | Registers tools, generates LLM schemas, dispatches calls |
-| Overlay | Adds / overrides tools without forking the base manifest |
+| Tool plugin | A `PluginContract` that injects schemas pre-LLM and dispatches calls post-LLM |
+| Overlay | Adds / overrides plugin config without forking the base manifest |
 
 ---
 
 ## Reference
 
 - [contracts-reference.md](../contracts-reference.md) — full contract catalogue
+- [06 — Write a custom plugin](06-custom-plugin.md) — full plugin authoring guide
 - [build-an-agent §4 Libraries](../../examples/build-an-agent/README.md#4-libraries----built-in-and-external-tools)
 
 ## Next steps

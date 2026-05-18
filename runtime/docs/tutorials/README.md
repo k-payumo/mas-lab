@@ -6,6 +6,7 @@ progressive examples that start from a blank slate and grow toward advanced
 features.
 
 > **Setup once** — all tutorials assume:
+>
 > ```bash
 > uv pip install -e agent-runtime        # from workspace root
 > cp agent-runtime/examples/build-an-agent/flavours/local.yaml flavours/local.yaml
@@ -22,8 +23,8 @@ features.
 | # | Tutorial | Key concept |
 |---|---------|-------------|
 | 01 | [Hello agent](01-hello-agent.md) | Minimal manifest · `mas-runtime run-agent` |
-| 02 | [Add tools](02-add-tools.md) | `ToolContract` · `SkillPlugin` · tool registry |
-| 03 | [Memory](03-memory.md) | `MemoryPlugin` · session vs persistent memory |
+| 02 | [Add tools](02-add-tools.md) | `ToolContract` · tool plugin |
+| 03 | [Memory](03-memory.md) | `MemoryContract` · session vs persistent memory |
 
 These three tutorials build on each other.  Complete them in order.
 
@@ -40,13 +41,6 @@ These three tutorials build on each other.  Complete them in order.
 |---|---------|-------------|
 | 06 | [Write a custom plugin](06-custom-plugin.md) | `PluginContract` · hooks · `on_pre_llm_call` |
 | 07 | [Instrumentation & telemetry](07-instrumentation.md) | OpenTelemetry spans · trace export |
-
-### Level 4 — Multi-agent systems
-
-Once you are comfortable with a single agent, the `mas-ctl` tutorials show how
-to connect several together:
-
-→ **[mas-ctl tutorials](../../mas-ctl/docs/tutorials/README.md)**
 
 ---
 

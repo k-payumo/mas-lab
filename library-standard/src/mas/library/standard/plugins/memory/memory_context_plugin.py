@@ -238,10 +238,20 @@ class MemoryContextPlugin(ContextContract):
                 pinned=self._pinned,
                 metadata=freshness_metadata,
                 provenance={
-                    "mechanism": "memory_read",
+                    "retrieval": "semantic_search",
+                    "decision": "system:relevance",
+                    "mechanism": "rag",
                     "trigger": "runtime_default",
                     "actor": "memory_context_plugin",
                     "source_type": "memory",
+                    "source_id": f"memory_context_plugin/{self._memory_type}",
+                    "via": "collect_context",
+                    "enrichments": {
+                        "retrieve.query": kw.get("search", ""),
+                        "retrieve.k": self._top_k,
+                        "retrieve.results": len(items),
+                        "retrieve.retained": len(retained_lines),
+                    },
                     "annotations": {
                         "oldest_created_at": oldest_ts,
                         "newest_created_at": newest_ts,

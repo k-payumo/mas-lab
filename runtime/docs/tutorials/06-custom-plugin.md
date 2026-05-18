@@ -122,10 +122,10 @@ hook invocation is recorded as a separate event.
 
 ## Reference
 
-- [plugin-hooks.md](../plugin-hooks.md) — complete hook list with payloads
+- [plugin-hooks.md](../plugin-hooks.md) — hook interface and execution order
 - [contracts-reference.md](../contracts-reference.md) — all contracts
-- Design-pattern plugins in `agent-runtime/src/mas/runtime/plugins/dp_*.py`
+- Design-pattern plugins in `src/mas/runtime/plugins/dp_*.py`
 
 ## Next steps
 
-→ **[mas-ctl tutorials](../../mas-ctl/docs/tutorials/README.md)** — connect your agent to a multi-agent system
+→ **[07 — Instrumentation & telemetry](07-instrumentation.md)** — OpenTelemetry spans and trace export

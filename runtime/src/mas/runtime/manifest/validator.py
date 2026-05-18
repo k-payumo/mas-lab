@@ -477,6 +477,21 @@ class FlavourSeparationValidator(SeparationValidator):
                     "spec.llm.api_key contains a raw secret — use api_key_env "
                     "to reference the env-var NAME instead (e.g. api_key_env: OPENAI_API_KEY)"
                 )
+            # model belongs in kind: Agent (spec.models[*].model), NOT in a Flavour.
+            if _is_set(llm.get("model")):
+                violations.append(
+                    "spec.llm.model is a model-selection concern — it must live in "
+                    "kind: Agent (spec.models[*].model), NOT in a Flavour. "
+                    "Remove 'model' from this flavour file."
+                )
+            # api_base belongs in infra/v1 or spec.providers[*].api_base.
+            if _is_set(llm.get("api_base")):
+                violations.append(
+                    "spec.llm.api_base is an infrastructure concern — it must live in "
+                    "an infra/v1 LLMProxy manifest (resolved via --infra-ref or "
+                    "workspace infra_refs), or in spec.providers[*].api_base. "
+                    "Remove 'api_base' from spec.llm in this flavour file."
+                )
         # infra_refs / infra_ref belong in workspace defaults or CLI --infra-ref,
         # not inside the flavour file (composability & reusability).
         if spec.get("infra_refs"):

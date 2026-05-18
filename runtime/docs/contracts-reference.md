@@ -24,7 +24,7 @@ The runtime uses three top-level contract families.
 | Family | Meaning | Examples |
 | --- | --- | --- |
 | Capability | What the runtime can access or expose | `ToolContract`, `ModelAccessContract`, `SessionContract` |
-| Orchestration | How control flows across agents | `MainLoopContract` |
+| Orchestration | How control flows across agents | `WorkflowContract` |
 | Governance | What is permitted | `BudgetContract`, `SandboxContract`, `TBACContract`, `RoutingContract` |
 
 For the taxonomy rationale, see [dev/contracts/taxonomy.md](dev/contracts/taxonomy.md).
@@ -37,7 +37,7 @@ The current developer reference covers these contract groups.
 | --- | --- |
 | Models, prompts, tools, memory | [dev/contracts/model-and-tools.md](dev/contracts/model-and-tools.md) |
 | Sessions, execution checkpoints, shared context, prompt context | [dev/contracts/state-and-context.md](dev/contracts/state-and-context.md) |
-| Sensors, messaging, transport, delegation, main loop | [dev/contracts/messaging-and-orchestration.md](dev/contracts/messaging-and-orchestration.md) |
+| Sensors, messaging, transport, delegation, workflow | [dev/contracts/messaging-and-orchestration.md](dev/contracts/messaging-and-orchestration.md) |
 | Control and recorder surfaces | [dev/contracts/execution-control-and-observability.md](dev/contracts/execution-control-and-observability.md) |
 | Budget, sandbox, TBAC, routing | [dev/contracts/governance.md](dev/contracts/governance.md) |
 | Design-pattern lifecycle | [dev/contracts/design-patterns.md](dev/contracts/design-patterns.md) |
@@ -81,7 +81,7 @@ Runtime
 ```text
 SensorContract.pull() or emit_event()
   -> SessionContract.load_session()
-  -> MainLoopContract.run()
+  -> WorkflowContract.run()
   -> DelegationContract.list_tools() and collect_context()
   -> MessageContract.send_message() or TransportContract.send()
 ```

@@ -48,12 +48,48 @@ class FlowType(str, Enum):
     """Explicit DAG — every transition is defined via WorkflowEdge.
     Used for predictable business processes (order status, approval chains)."""
 
+    GRAPH = "graph"
+    """Heterogeneous graph — each node declares its own dispatch mode
+    (sequential, parallel, llm, supervised).  Subsumes all other flow types."""
+
     HYBRID = "hybrid"
     """Mix of dynamic reasoning and explicit human-approval nodes.
     The flow pauses at HUMAN nodes until external approval is received."""
 
     SINGLE = "single"
     """One agent, no delegation.  Used as a control baseline in experiments."""
+
+    CUSTOM = "custom"
+    """Lab-local workflow plugin — execution model is defined entirely by
+    a Python module referenced via ``workflow.plugin`` in the MAS manifest."""
+
+    @classmethod
+    def _missing_(cls, value: object) -> "FlowType":
+        """Map unrecognised workflow type strings to CUSTOM.
+
+        This allows lab-local plugins to register any workflow name
+        (e.g. ``physics_research``) without extending the enum.
+        """
+        obj = cls.CUSTOM
+        obj._value_ = value  # type: ignore[attr-defined]
+        return obj
+
+
+class DispatchMode(str, Enum):
+    """How a node dispatches to its outgoing edges."""
+
+    SEQUENTIAL = "sequential"
+    """Execute eligible children one by one in topological order (default)."""
+
+    PARALLEL = "parallel"
+    """Fan-out: execute all eligible children concurrently via asyncio.gather."""
+
+    LLM = "llm"
+    """The node's LLM decides which child(ren) to route to."""
+
+    SUPERVISED = "supervised"
+    """External loop: re-invoke this node after each child finishes,
+    until it signals DONE via JSON routing block."""
 
 
 class NodeRole(str, Enum):
@@ -168,6 +204,18 @@ class WorkflowNode:
 
     role: NodeRole = NodeRole.SPECIALIST
     """Semantic role."""
+
+    dispatch: DispatchMode = DispatchMode.SEQUENTIAL
+    """How this node dispatches to its children (outgoing edges).
+
+    - ``sequential``: execute children one by one in topological order (default).
+    - ``parallel``:   fan-out all eligible children concurrently.
+    - ``llm``:        the node's LLM picks which child(ren) to invoke.
+    - ``supervised``: external loop — re-invoke this node after each child.
+
+    Only used when ``flow_type == GRAPH``.  Ignored for legacy flow types
+    (DYNAMIC, SEQUENTIAL, etc.) which apply a uniform strategy.
+    """
 
     delegates_to: List[str] = field(default_factory=list)
     """IDs of agent nodes this node can delegate to.
@@ -286,6 +334,7 @@ class WorkflowSpec:
                 id=nd["id"],
                 agent_id=nd.get("agent", nd["id"]),
                 role=NodeRole(nd.get("role", "specialist")),
+                dispatch=DispatchMode(nd.get("dispatch", "sequential")),
                 delegates_to=nd.get("delegates_to", []),
                 config=nd.get("config", {}),
             ))

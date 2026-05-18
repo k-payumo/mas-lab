@@ -5,22 +5,22 @@ runtime drives agent interactions, turn management, and task dispatch.
 
 Unlike capability contracts (resource boundaries) and governance
 contracts (policy enforcement), the orchestration contract defines
-the loop driver itself — the active scheduling strategy.
+the workflow driver itself — the active scheduling strategy.
 
 Registered contract IDs
 ────────────────────────
-  main_loop → MainLoopContract   (execution topology: single-shot, supervisor, …)
+  workflow → WorkflowContract   (execution topology: dynamic, supervised, sequential, …)
 
 Key distinction
 ────────────────
   CapabilityContract   → resource boundary   (POSIX syscall surface)
   OrchestrationContract → control-flow topology  (scheduler / dispatch policy)
 
-MainLoopContract is NOT a resource; it is the loop driver above resources.
+WorkflowContract is NOT a resource; it is the workflow driver above resources.
 """
 
-from mas.runtime.contracts.mainloop_contract import MainLoopContract
+from mas.runtime.contracts.workflow_contract import WorkflowContract
 
 __all__ = [
-    "MainLoopContract",
+    "WorkflowContract",
 ]

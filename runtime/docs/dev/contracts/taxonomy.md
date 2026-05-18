@@ -11,7 +11,7 @@ correct boundary for a new runtime feature.
 | Family | Meaning | Typical question | Examples |
 | --- | --- | --- | --- |
 | Capability | What the runtime can access or expose | What operation is available? | `ToolContract`, `ModelAccessContract`, `SessionContract` |
-| Orchestration | How control flows across agents | How are agents invoked and stitched together? | `MainLoopContract` |
+| Orchestration | How control flows across agents | How are agents invoked and stitched together? | `WorkflowContract` |
 | Governance | What is allowed | Is this operation permitted right now? | `BudgetContract`, `SandboxContract`, `TBACContract` |
 
 The split matters because it keeps runtime surfaces composable:

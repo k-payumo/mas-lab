@@ -19,8 +19,7 @@ AutoGen, and LlamaIndex — without modifying application code.
 ## Stack position
 
 ```
-agent-runtime  ←  single agent : contracts + plugins + hooks
-mas-ctl        ←  multi-agent  : topology + lifecycle + policies
+agent-runtime  ←  single agent : contracts + hooks + plugin interface
 mas-lab        ←  evaluation   : benchmarks + demo UI
 ```
 
@@ -116,26 +115,21 @@ mas-runtime run-agent agent.yaml --interactive
 | **Control** | Execution flow — pause, abort, checkpoint |
 | **Recorder** | Observability — OpenTelemetry spans, trace-id hierarchy |
 
-### Three hook categories
+### Four hook points
 
-| Hook | Scope | Examples |
-|------|-------|---------|
-| `pre_agent_communication` | Inter-agent | A2A messages, broadcasts |
-| `pre_agent_action` | Agent-infra | Tool calls, API calls |
-| `pre_agent_state_update` | Intra-agent | Memory, ontology writes |
+| Hook | When it fires | Typical use |
+|------|--------------|-------------|
+| `on_pre_llm_call` | Before LLM call | Inject context, enforce budget |
+| `on_post_llm_call` | After LLM call | Audit, redact, measure latency |
+| `on_pre_tool_call` | Before tool execution | Validate args, sandbox check |
+| `on_post_tool_call` | After tool execution | Audit, transform result |
 
-### Plugin families
+The runtime ships the hook infrastructure and contract interfaces only.
+Concrete plugin implementations are provided by your code or by a plugin library.
 
-| Family | Plugins |
-|--------|---------|
-| **Governance** | `GovernancePlugin` · `GuardrailPlugin` · `RateLimitPlugin` · `ContentFilterPlugin` · `AuthPlugin` |
-| **Observability** | `MasOtelPlugin` · `SpanRecorder` · `AuditPlugin` |
-| **State & Memory** | `StateManagerPlugin` · `MemoryPlugin` · `RedisMemoryPlugin` · `LocalRedisMemoryPlugin` |
-| **Skills & Tools** | `SkillPlugin` · `LlamaIndexSkillPlugin` · `LlamaIndexToolPlugin` |
-| **A2A communication** | `A2APlugin` · `SLIMTransportPlugin` · `HTTPTransportPlugin` · `MailboxTransportPlugin` |
-| **Reasoning** | `DSPyPlugin` · `TreeOfThoughtsPlugin` · `LocalPlanningPlugin` |
-| **Testing** | `BiasedPerturbationPlugin` · `DriftingPerturbationPlugin` · `FailurePerturbationPlugin` · `LatencyPerturbationPlugin` |
-| **Design patterns** | CoT · ReAct · Reflection · Tree-of-Thoughts · Reflexion *(loaded via manifest overlay)* |
+### Design patterns
+
+CoT · ReAct · Reflection · Tree-of-Thoughts · Reflexion *(loaded via manifest overlay)*
 
 ---
 
@@ -159,8 +153,8 @@ See **[docs/tutorials/README.md](docs/tutorials/README.md)** for the full learni
 | # | Tutorial | Key concept |
 |---|---------|-------------|
 | 01 | [Hello agent](docs/tutorials/01-hello-agent.md) | Minimal manifest · `mas-runtime run-agent` |
-| 02 | [Add tools](docs/tutorials/02-add-tools.md) | `ToolContract` · `SkillPlugin` |
-| 03 | [Memory](docs/tutorials/03-memory.md) | `MemoryPlugin` · session vs persistent |
+| 02 | [Add tools](docs/tutorials/02-add-tools.md) | `ToolContract` · tool plugin |
+| 03 | [Memory](docs/tutorials/03-memory.md) | `MemoryContract` · session vs persistent |
 | 04 | [Design patterns](docs/tutorials/04-design-patterns.md) | CoT / ReAct / Reflection via overlays |
 | 05 | [Flavours](docs/tutorials/05-flavours.md) | local / mock / benchmark environments |
 | 06 | [Custom plugin](docs/tutorials/06-custom-plugin.md) | `PluginContract` · hooks |
@@ -220,7 +214,4 @@ uv run pytest tests/ --cov=src/mas/runtime --cov-report=html
 
 | Package | Role |
 |---------|------|
-| [`mas-ctl/`](../mas-ctl/) | Multi-agent orchestration (the `kubectl` for agents) |
 | [`mas-lab/`](../mas-lab/) | Benchmarking, evaluation, demo UI |
-| [`cognitive-mas/`](../cognitive-mas/) | Example MAS applications (SRE triage, trip planner, …) |
-| [`papers/agent-runtime-cais26/`](../papers/agent-runtime-cais26/) | CAIS 2026 paper artifacts |

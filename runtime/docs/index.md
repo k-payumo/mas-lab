@@ -54,8 +54,8 @@ See **[docs/tutorials/README.md](tutorials/README.md)** for the full learning pa
 | # | Tutorial | Key concept |
 | --- | --- | --- |
 | 01 | [Hello agent](tutorials/01-hello-agent.md) | Minimal manifest · `agent-runtime run-agent` |
-| 02 | [Add tools](tutorials/02-add-tools.md) | `ToolContract` · `SkillPlugin` |
-| 03 | [Memory](tutorials/03-memory.md) | `MemoryPlugin` · session vs persistent |
+| 02 | [Add tools](tutorials/02-add-tools.md) | `ToolContract` · tool plugin |
+| 03 | [Memory](tutorials/03-memory.md) | `MemoryContract` · session vs persistent |
 | 04 | [Design patterns](tutorials/04-design-patterns.md) | CoT / ReAct / Reflection via overlays |
 | 05 | [Flavours](tutorials/05-flavours.md) | local / mock / benchmark environments |
 | 06 | [Custom plugin](tutorials/06-custom-plugin.md) | `PluginContract` · hooks · `on_pre_llm_call` |
@@ -67,8 +67,8 @@ Also see **[examples/build-an-agent/](../examples/build-an-agent/README.md)** �
 | Task | Where |
 | --- | --- |
 | Wrap an existing LangChain app | [architecture-instrumentation.md](architecture-instrumentation.md) §1 |
-| Add custom governance (tool allowlist) | `GovernancePlugin` in [contracts-reference.md](contracts-reference.md) §2 |
-| Emit custom OTel spans | `MasOtelPlugin` + `SpanRecorder` in [contracts-reference.md](contracts-reference.md) §3 |
+| Add custom governance (tool allowlist) | Implement `TBACContract` or `SandboxContract` — see [contracts-reference.md](contracts-reference.md) |
+| Emit custom OTel spans | `RecorderContract` + `SpanRecorder` — see [contracts-reference.md](contracts-reference.md) |
 | Use MCP / LlamaIndex tools | [architecture-instrumentation.md](architecture-instrumentation.md) §2 |
 
 ### FAQ
@@ -144,7 +144,6 @@ Complete reference for all CLI tools:
 
 - `agent-runtime` — Single agent execution with manifests
 - `mas-lab` — Experiment benchmarking and analysis
-- `mas-ctl` — Multi-agent orchestration and deployment
 
 ### Framework architecture (deep dives)
 

@@ -34,7 +34,7 @@ Contract taxonomy
     │   └── DesignPatternContract(reasoning pattern realizability)
     │
     ├── OrchestrationContract   — HOW control flows between agents
-    │   └── MainLoopContract     (execution topology: single-shot, supervisor loop…)
+    │   └── WorkflowContract     (execution topology: dynamic, supervised, sequential…)
     │
     └── GovernanceContract      — POLICY over capabilities
         ├── BudgetContract       (token / cost / call-rate ceilings)

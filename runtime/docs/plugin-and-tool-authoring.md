@@ -343,6 +343,7 @@ tool.execute(operation="stat", path="notes/todo.txt")
 ```
 
 **Security:**
+
 - All paths are resolved relative to the workspace root.
 - **Path traversal is blocked**: `../../etc/passwd` → error.
 - Governed by `SandboxContract` (`governed_by=["sandbox"]`).
@@ -362,6 +363,7 @@ tool.execute(command="python -c 'print(2+2)'")
 ```
 
 **Security:**
+
 - **Blocked commands**: `rm`, `sudo`, `su`, `chmod`, `chown`, `mkfs`, `dd`, `shutdown`,
   `reboot`, `mount`, `iptables`, and others.
 - **Output limit**: 500 KB truncation.
@@ -415,7 +417,7 @@ ContractBase
 │   └── EvolutionContract   (evolution)      ← NEW
 │
 ├── OrchestrationContract  — HOW control flows
-│   └── MainLoopContract    (main_loop)
+│   └── WorkflowContract    (workflow)
 │
 └── GovernanceContract      — POLICY over capabilities
     ├── BudgetContract      (budget)
@@ -566,6 +568,7 @@ token-level attribution — you can trace exactly why each token is in the
 prompt.
 
 **Retained part event:**
+
 ```json
 {
     "kind": "context_part_contributed",
@@ -583,6 +586,7 @@ prompt.
 ```
 
 **Evicted part event:**
+
 ```json
 {
     "kind": "context_part_contributed",
@@ -633,6 +637,7 @@ Distinguishes governance denial from technical errors.
 ```
 
 Contrast with `hook_error` (technical failure):
+
 ```json
 {
     "kind": "hook_error",
@@ -741,11 +746,10 @@ uv pip install -e "agent-runtime[all]"
 | `all` | All of the above |
 | `test` | `pytest`, `pytest-asyncio`, `hypothesis`, `jinja2` |
 
-### Full workspace install
+### Install
 
 ```bash
-cd mas-framework
-uv pip install -e agent-runtime -e mas-ctl -e mas-lab
+uv pip install -e agent-runtime -e mas-lab
 ```
 
 ---

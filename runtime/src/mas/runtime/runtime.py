@@ -331,7 +331,17 @@ class AgentRuntime(BaseAgent):
         pattern_framework = config.get("pattern_framework", "")
         if pattern_framework and pattern_framework != "orchestrator":
             from mas.runtime.contracts.dp_factory import DPFactory
-            dp = DPFactory.create(pattern_framework)  # raises ValueError on unknown
+            # External DP plugin: load from dp_plugin_path before creating.
+            _dp_plugin_path = config.get("dp_plugin_path")
+            if _dp_plugin_path:
+                from pathlib import Path as _Path
+                _agent_dir = _Path(config.get("_agent_dir", "."))
+                _dp_resolved = _Path(_dp_plugin_path)
+                if not _dp_resolved.is_absolute():
+                    _dp_resolved = (_agent_dir / _dp_resolved).resolve()
+                DPFactory.register_from_path(str(_dp_resolved), pattern_framework)
+            _dp_params = config.get("pattern_params", {})
+            dp = DPFactory.create(pattern_framework, **(_dp_params or {}))  # raises ValueError on unknown
             self.register_plugin(dp)
 
     def register_plugin(self, instance: Any, name: str = "", priority: int = 100) -> None:
@@ -1844,8 +1854,8 @@ class MasRuntime:
         for agent in self.agents.values():
             agent.a2a_bus = self.bus
 
-        # Main-loop contract — execution topology (simple vs supervisor…)
-        self.main_loop = self._build_main_loop(config)
+        # Workflow contract — execution topology (dynamic vs supervised…)
+        self.workflow = self._build_workflow(config)
 
     def is_enabled(self, key: str, default: bool = False) -> bool:
         capabilities = self.config.get("capabilities", {})
@@ -2118,7 +2128,20 @@ class MasRuntime:
             if pattern_framework != "orchestrator":
                 from mas.runtime.contracts.dp_factory import DPFactory
                 try:
-                    pattern = DPFactory.create(pattern_framework)
+                    # External DP plugin: load from dp_plugin_path before creating.
+                    _dp_plugin_path = agent_cfg.get("dp_plugin_path")
+                    if _dp_plugin_path:
+                        _agent_dir = Path(agent_cfg.get("_agent_dir", str(base_dir)))
+                        _dp_resolved = Path(_dp_plugin_path)
+                        if not _dp_resolved.is_absolute():
+                            _dp_resolved = (_agent_dir / _dp_resolved).resolve()
+                        logger.warning(
+                            "[%s] Loading external design pattern plugin '%s' from %s",
+                            agent_id, pattern_framework, _dp_resolved,
+                        )
+                        DPFactory.register_from_path(str(_dp_resolved), pattern_framework)
+                    _dp_params = agent_cfg.get("pattern_params", {})
+                    pattern = DPFactory.create(pattern_framework, **(_dp_params or {}))
                     agent.register_plugin(pattern, name=f"pattern_{pattern_framework}", priority=50)
                 except Exception as dp_exc:
                     logger.error(
@@ -2408,7 +2431,33 @@ class MasRuntime:
                 _params = _pdef.get("params") or _pdef.get("config") or {}
                 _p_priority: int = _pdef.get("priority", 80)
                 try:
-                    _plug_mod = importlib.import_module(_p_mod)
+                    # Support two forms for module_path:
+                    #   1) Python import path: "pkg.module"
+                    #   2) Filesystem path:    "../plugins/my_plugin.py"
+                    # For filesystem paths we resolve relative to the agent YAML directory
+                    # so lab-local plugins work without packaging/installing extra modules.
+                    _is_file_path = (
+                        _p_mod.endswith(".py")
+                        or "/" in _p_mod
+                        or _p_mod.startswith(".")
+                    )
+                    if _is_file_path:
+                        _agent_dir = Path(agent_cfg.get("_agent_dir", str(base_dir)))
+                        _module_path = Path(_p_mod)
+                        if not _module_path.is_absolute():
+                            _module_path = (_agent_dir / _module_path).resolve()
+                        if not _module_path.exists():
+                            raise FileNotFoundError(f"Plugin module not found: {_module_path}")
+
+                        _unique = f"mas_runtime_dynamic_plugin_{agent_id}_{_p_cls}_{abs(hash(str(_module_path)))}"
+                        _spec = importlib.util.spec_from_file_location(_unique, str(_module_path))
+                        if _spec is None or _spec.loader is None:
+                            raise ImportError(f"Cannot load module spec from {_module_path}")
+                        _plug_mod = importlib.util.module_from_spec(_spec)
+                        _spec.loader.exec_module(_plug_mod)
+                    else:
+                        _plug_mod = importlib.import_module(_p_mod)
+
                     _plug_cls = getattr(_plug_mod, _p_cls)
                     _plug_inst = _plug_cls(**_params)
                     _plug_name = _pdef.get("name") or _p_cls
@@ -2507,9 +2556,16 @@ class MasRuntime:
 
                     # Register WorkflowPromptInjector as separate context
                     # provider for the "Available Agents" directory.
-                    WorkflowPromptInjector = PluginFactory.resolve_class(
-                        "mas.plugin.prompt.workflow_injector"
-                    )
+                    try:
+                        WorkflowPromptInjector = PluginFactory.resolve_class(
+                            "mas.plugin.prompt.workflow_injector"
+                        )
+                    except Exception:
+                        # Fallback: import concrete class directly so MAS can still
+                        # wire delegation context even if the URN registry is stale.
+                        from mas.library.standard.plugins.workflow_prompt_injector import (  # noqa: PLC0415
+                            WorkflowPromptInjector,
+                        )
                     broker.register_plugin(
                         WorkflowPromptInjector(agent_infos=agent_infos),
                         name="delegation_context",
@@ -2526,35 +2582,71 @@ class MasRuntime:
 
         return agents
 
-    def _build_main_loop(
+    def _build_workflow(
         self,
         config: Dict[str, Any],
-    ) -> "MainLoopContract":
-        """Instantiate the configured MainLoopContract plugin.
+    ) -> "WorkflowContract":
+        """Instantiate the configured WorkflowContract plugin.
 
-        Reads ``config["mas"]["main_loop"]`` (default ``"simple"``).  Accepts
-        an extra ``config["mas"]["main_loop_config"]`` dict that is passed as
+        Reads ``config["mas"]["workflow"]`` (default ``"dynamic"``).  Accepts
+        an extra ``config["mas"]["workflow_config"]`` dict that is passed as
         keyword arguments to the constructor.
 
-        Implementations are discovered via ``MainLoopContract._REGISTRY``,
+        Implementations are discovered via ``WorkflowContract._REGISTRY``,
         which each plugin populates at import time via
-        ``MainLoopContract.register_impl(name, cls)``.  We import the two
+        ``WorkflowContract.register_impl(name, cls)``.  We import the
         built-in plugins here to ensure they are registered before calling
-        ``build()``; third-party implementations must be imported by the
-        caller before constructing ``MasRuntime``.
+        ``build()``.
+
+        Local workflow plugins can be loaded from the filesystem by adding
+        a ``workflow.plugin`` key in the MAS manifest::
+
+            workflow:
+              type: physics_research
+              plugin: ./plugins/physics_research_workflow.py
+              entry: orchestrator
+
+        The plugin file must call ``WorkflowContract.register_impl(name, cls)``
+        at module scope.
         """
-        from mas.runtime.contracts.mainloop_contract import MainLoopContract
+        from mas.runtime.contracts.workflow_contract import WorkflowContract
         # Import and explicitly register built-in implementations.
         # Explicit register_impl calls make the dependency obvious and prevent
         # a maintainer from silently removing these as "unused imports".
-        SimpleMainLoop = PluginFactory.resolve_class("mas.plugin.mainloop.simple")
-        SupervisorMainLoop = PluginFactory.resolve_class("mas.plugin.mainloop.supervisor")
-        MainLoopContract.register_impl("simple", SimpleMainLoop)
-        MainLoopContract.register_impl("supervisor", SupervisorMainLoop)
+        DynamicWorkflow = PluginFactory.resolve_class("mas.plugin.workflow.dynamic")
+        SupervisedWorkflow = PluginFactory.resolve_class("mas.plugin.workflow.supervised")
+        WorkflowContract.register_impl("dynamic", DynamicWorkflow)
+        WorkflowContract.register_impl("supervised", SupervisedWorkflow)
 
-        name = config.get("mas", {}).get("main_loop", "simple")
-        kwargs = config.get("mas", {}).get("main_loop_config") or {}
-        return MainLoopContract.build(name, **kwargs)
+        # Load local workflow plugin from filesystem if specified.
+        workflow_spec = config.get("workflow", {})
+        if isinstance(workflow_spec, dict):
+            plugin_path_str = workflow_spec.get("plugin")
+            if plugin_path_str:
+                plugin_path = Path(plugin_path_str)
+                if not plugin_path.is_absolute():
+                    plugin_path = (self.base_dir / plugin_path).resolve()
+                if plugin_path.exists():
+                    import importlib.util
+                    _unique = f"mas_workflow_plugin_{abs(hash(str(plugin_path)))}"
+                    _spec = importlib.util.spec_from_file_location(_unique, str(plugin_path))
+                    if _spec and _spec.loader:
+                        _mod = importlib.util.module_from_spec(_spec)
+                        _spec.loader.exec_module(_mod)
+                        logger.info("[workflow] loaded local plugin from %s", plugin_path)
+                    else:
+                        logger.warning("[workflow] cannot load module spec from %s", plugin_path)
+                else:
+                    logger.warning("[workflow] plugin file not found: %s", plugin_path)
+
+        # Workflow name: prefer workflow.type (YAML manifest), fall back to
+        # mas.workflow (legacy JSON config) for backward-compat.
+        name = (
+            (workflow_spec.get("type") if isinstance(workflow_spec, dict) else None)
+            or config.get("mas", {}).get("workflow", "dynamic")
+        )
+        kwargs = config.get("mas", {}).get("workflow_config") or {}
+        return WorkflowContract.build(name, **kwargs)
 
     def run(
         self,
@@ -2562,11 +2654,11 @@ class MasRuntime:
         prompt_ref_id: str | None = None,
         session_id: str | None = None,
     ) -> Dict[str, Any]:
-        """Run the MAS for one user request via the configured MainLoopContract.
+        """Run the MAS for one user request via the configured WorkflowContract.
 
-        The execution topology (single-shot vs supervisor loop, etc.) is
-        determined by ``config["mas"]["main_loop"]`` — not by which DP the
-        orchestrator uses.  Any DP works with any main-loop.
+        The execution topology (dynamic vs supervised, etc.) is
+        determined by ``config["mas"]["workflow"]`` — not by which DP the
+        orchestrator uses.  Any DP works with any workflow.
         """
         # Only apply the entry_prompt_id default when no direct prompt is given.
         effective_ref = prompt_ref_id
@@ -2575,7 +2667,7 @@ class MasRuntime:
         task = self.build_task(prompt, effective_ref)
         if session_id:
             task["session_id"] = session_id
-        return self.main_loop.run(self, task)
+        return self.workflow.run(self, task)
 
     def run_once(
         self,

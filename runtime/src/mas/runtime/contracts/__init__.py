@@ -41,12 +41,12 @@ CAPABILITY CONTRACTS  (contracts/capability/)
 ─────────────────────────────────────────────────────────────────────────────
 ORCHESTRATION CONTRACTS
 ─────────────────────────────────────────────────────────────────────────────
-  "main_loop"     MainLoopContract      Execution topology (single-shot, supervisor…)
+  "workflow"    WorkflowContract      Execution topology (dynamic, supervised, sequential…)
 
   Key distinction from CapabilityContract:
     CapabilityContract  → resource boundary (POSIX syscall surface)
     OrchestrationContract → control-flow topology (scheduler / dispatch policy)
-  MainLoopContract is NOT a resource; it is the loop driver above resources.
+  WorkflowContract is NOT a resource; it is the workflow driver above resources.
 
 ─────────────────────────────────────────────────────────────────────────────
 GOVERNANCE CONTRACTS  (contracts/governance/)
@@ -211,13 +211,17 @@ from .content_types import (
     make_multimodal,
     merge_content,
 )
-from .context_contract import ContextContract, ContextPart, ContextPlacement, ContextResolver, CollectContextRequest
+from .context_contract import (
+    ContextContract, ContextPart, ContextPlacement, ContextResolver,
+    CollectContextRequest, ContextProvenance, ProvenanceOp,
+    RetrievalMethod, DecisionAuthority,
+)
 from .delegation_contract import (
     DelegationContract,
     LocalAgentDelegate,
     A2AAgentDelegate,
 )
-from .mainloop_contract import MainLoopContract
+from .workflow_contract import WorkflowContract
 from .evolution_contract import EvolutionContract, EvolutionRecord
 from .surface_contract import SurfaceAdapter, SurfaceEnvelope
 # ── Factories (canonical location — shims in core/ for backward compat) ────
@@ -311,7 +315,7 @@ __all__ = [
     "LocalAgentDelegate",
     "A2AAgentDelegate",
     # ── Orchestration contracts ────────────────────────────────────────────
-    "MainLoopContract",
+    "WorkflowContract",
     # ── Evolution (L8) ─────────────────────────────────────────────────────
     "EvolutionContract",
     "EvolutionRecord",

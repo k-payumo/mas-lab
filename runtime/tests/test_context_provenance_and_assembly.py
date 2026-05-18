@@ -28,7 +28,7 @@ class _Provider(ContextContract):
                 role="memory",
                 section_id="memory/item-1",
                 provenance={
-                    "mechanism": "memory_read",
+                    "mechanism": "rag",
                     "trigger": "dp_intent",
                     "actor": "dp",
                     "source_type": "memory",
@@ -49,7 +49,7 @@ class _ContextGate:
                 role="instruction",
                 section_id="policy/header",
                 provenance={
-                    "mechanism": "runtime_injection",
+                    "mechanism": "inject",
                     "trigger": "policy",
                     "actor": "policy",
                     "source_type": "policy",
@@ -61,11 +61,12 @@ class _ContextGate:
 
 
 def test_context_part_serializes_provenance_dimensions():
+    # Stochastic path: LLM called memory_search() at runtime → mechanism="tool_call"
     part = ContextPart.memory(
         content="fact",
         section_id="memory/f1",
         provenance={
-            "mechanism": "memory_read",
+            "mechanism": "tool_call",
             "trigger": "llm_tool_call",
             "actor": "llm",
         },
@@ -74,7 +75,7 @@ def test_context_part_serializes_provenance_dimensions():
     payload = part.to_observability_dict()
 
     assert payload["role"] == "memory"
-    assert payload["provenance"]["mechanism"] == "memory_read"
+    assert payload["provenance"]["mechanism"] == "tool_call"
     assert payload["provenance"]["trigger"] == "llm_tool_call"
     assert payload["provenance"]["actor"] == "llm"
     assert payload["provenance"]["source_id"] == "memory/f1"

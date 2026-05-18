@@ -106,8 +106,8 @@ def _build_effective_view(manifest_path: Path, flavour_arg: str | None) -> dict[
         },
         "workflow": _serialize_workflow(workflow),
         "orchestration": {
-            "main_loop": mas_manifest._raw.get("mas", {}).get("main_loop", "simple"),
-            "main_loop_config": mas_manifest._raw.get("mas", {}).get("main_loop_config") or {},
+            "workflow": mas_manifest._raw.get("mas", {}).get("workflow", "dynamic"),
+            "workflow_config": mas_manifest._raw.get("mas", {}).get("workflow_config") or {},
         },
         "policy": {
             "declared": mas_manifest._raw.get("mas", {}).get("policy")

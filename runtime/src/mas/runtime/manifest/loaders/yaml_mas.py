@@ -397,6 +397,10 @@ class YAMLMASLoader(MASManifestLoader):
             # True when spec.design_pattern was explicitly declared (not defaulted).
             "has_design_pattern": bool(design_pattern),
         }
+        # Forward plugin_path so the MAS runtime can load external DPs.
+        _dp_plugin_path = design_pattern.get("plugin_path")
+        if _dp_plugin_path:
+            raw["dp_plugin_path"] = _dp_plugin_path
         # spec.intent or spec.context.intent — application-level purpose.
         _rt_context = spec.get("context")
         _rt_ctx_intent = _rt_context.get("intent", "") if isinstance(_rt_context, dict) else ""

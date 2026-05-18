@@ -1,6 +1,7 @@
 # 03 — Memory
 
-Give your agent short-term session memory and optional long-term persistence.
+Give your agent short-term session memory and optional long-term persistence
+by implementing `MemoryContract` as a plugin.
 
 > **Prerequisites:** Complete [01 — Hello agent](01-hello-agent.md).
 
@@ -8,83 +9,96 @@ Give your agent short-term session memory and optional long-term persistence.
 
 ## What you will learn
 
-- `MemoryPlugin` — in-memory conversation history
-- `RedisMemoryPlugin` — persistent memory across sessions
-- How to control memory scope (session vs. global)
+- `MemoryContract` — the interface that stores and retrieves conversation history
+- How to implement a memory plugin and register it in the manifest
+- How to control memory scope (session vs. persistent)
 
 ---
 
-## 1. Short-term memory with MemoryPlugin
+## 1. The MemoryContract interface
 
-Add to `agent.yaml`:
+```python
+from mas.runtime.contracts import MemoryContract
+
+class MyMemoryPlugin(MemoryContract):
+    def read_memory(self, session_id: str, max_turns: int) -> list[dict]:
+        """Return the last `max_turns` conversation turns for this session."""
+        ...
+
+    def write_memory(self, session_id: str, turn: dict) -> None:
+        """Persist a new conversation turn."""
+        ...
+```
+
+Register it in `agent.yaml`:
 
 ```yaml
 spec:
   plugins:
     - name: memory
-      module_path: mas.runtime.plugins.memory.memory_plugin
-      class_name: MemoryPlugin
+      module_path: my_plugins.my_memory_plugin
+      class_name: MyMemoryPlugin
       config:
-        max_turns: 20          # keep last 20 exchanges in context
-        scope: session         # scoped to one conversation turn
-```
-
-Run a multi-turn conversation:
-
-```bash
-# The agent remembers previous turns within the same session
-mas-runtime run-agent agent.yaml --flavour flavours/local.yaml
-> Hello, my name is Alice.
-> What is my name?       # ← the agent answers "Alice"
+        max_turns: 20
 ```
 
 ---
 
-## 2. Persistent memory with RedisMemoryPlugin
+## 2. In-memory implementation (session-scoped)
 
-Requires a running Redis instance:
+A simple list-based implementation keeps history for the lifetime of the process:
 
-```bash
-docker run -d -p 6379:6379 redis:7-alpine
+```python
+from collections import deque
+from mas.runtime.contracts import MemoryContract
+
+class InMemoryPlugin(MemoryContract):
+    def __init__(self, config: dict) -> None:
+        self._max = config.get("max_turns", 20)
+        self._store: dict[str, deque] = {}
+
+    def read_memory(self, session_id: str, max_turns: int) -> list[dict]:
+        return list(self._store.get(session_id, []))[-max_turns:]
+
+    def write_memory(self, session_id: str, turn: dict) -> None:
+        if session_id not in self._store:
+            self._store[session_id] = deque(maxlen=self._max)
+        self._store[session_id].append(turn)
 ```
-
-Manifest:
-
-```yaml
-spec:
-  plugins:
-    - name: memory
-      module_path: mas.runtime.plugins.redis_memory_plugin
-      class_name: RedisMemoryPlugin
-      config:
-        redis_url_env: REDIS_URL   # e.g. redis://localhost:6379
-        session_id: "alice-001"    # stable identifier → memory persists
-        max_turns: 100
-```
-
-Now memory survives process restarts.  The `session_id` binds the memory to a
-user or conversation thread.
 
 ---
 
-## 3. Memory scope
+## 3. Persistent implementation
 
-| Scope | Behaviour | Plugin |
-|-------|-----------|--------|
-| `session` | Memory lives for one `run-agent` invocation | `MemoryPlugin` |
-| `persistent` | Memory persists across restarts | `RedisMemoryPlugin` |
-| `global` | Shared across agents in a MAS | `RedisMemoryPlugin` with shared `session_id` |
+For memory that survives process restarts, back `read_memory` / `write_memory`
+with any durable store (Redis, SQLite, a vector database, etc.) and keep the
+same `MemoryContract` interface.  Swap one implementation for the other by
+changing two lines in the manifest — the agent code is unchanged.
+
+---
+
+## 4. Memory scope
+
+| Scope | Behaviour | How |
+|-------|-----------|-----|
+| `session` | Memory lives for one `run-agent` invocation | In-process store |
+| `persistent` | Memory persists across restarts | Durable backend (Redis, DB, …) |
+| `global` | Shared across agents in a MAS | Durable backend with shared `session_id` |
 
 ---
 
 ## Summary
 
-- `MemoryPlugin` inserts previous turns as context before each LLM call.
-- `RedisMemoryPlugin` offloads storage to Redis so memory survives crashes.
-- Both plugins implement the same interface — swap one for the other by
-  changing two lines in the manifest.
+- Implement `MemoryContract` to give the runtime a place to store and recall turns.
+- Both in-memory and persistent backends use the same interface — swap by
+  changing the manifest.
 
 ---
+
+## See also
+
+- [contracts-reference.md](../contracts-reference.md) — full contract catalogue
+- [06 — Write a custom plugin](06-custom-plugin.md) — full plugin authoring guide
 
 ## Next steps
 

@@ -18,10 +18,10 @@ body{font-family:'Inter',ui-sans-serif,sans-serif;background:#0f172a;color:#e2e8
   background:#1e293b;color:#f1f5f9;border:1px solid #334155;border-radius:6px;
   padding:.65rem 1rem;font-size:.78rem;line-height:1.55;
   box-shadow:0 8px 24px rgba(0,0,0,.6);z-index:9999;pointer-events:none;white-space:pre-wrap}
-#pinned-panel{display:none;position:fixed;top:60px;right:20px;width:560px;
+#pinned-panel{display:none;position:fixed;top:60px;right:20px;width:680px;
   background:#1e293b;color:#f1f5f9;border:1px solid #475569;border-radius:8px;
   box-shadow:0 16px 48px rgba(0,0,0,.85);z-index:10000;font-size:.78rem;line-height:1.55;
-  resize:both;min-width:320px;min-height:120px;overflow:hidden}
+  resize:both;min-width:420px;min-height:120px;overflow:hidden}
 #pp-header{display:flex;align-items:center;gap:.5rem;padding:.5rem .75rem;
   background:#0f172a;border-bottom:1px solid #334155;border-radius:8px 8px 0 0;
   cursor:move;user-select:none}
@@ -48,6 +48,74 @@ body{font-family:'Inter',ui-sans-serif,sans-serif;background:#0f172a;color:#e2e8
 #tt-sep{border:none;border-top:1px solid #334155;margin:.35rem 0}
 .lpk-cell{display:inline-block;height:22px;cursor:default;box-sizing:border-box}
 .lpk-cell:hover{filter:brightness(1.4)}
+
+/* ── CPR rich card styles ──────────────────────────────────────────────── */
+.cpr-card{font-size:.78rem;line-height:1.55;color:#f1f5f9}
+.cpr-header{display:flex;align-items:center;gap:.5rem;margin-bottom:.6rem}
+.cpr-header .cpr-title{font-weight:700;font-size:.85rem;color:#7dd3fc;flex:1}
+.cpr-header .cpr-badge{font-size:.68rem;font-weight:700;padding:.1rem .42rem;border-radius:3px;
+  letter-spacing:.05em;color:#fff;font-family:ui-monospace,monospace;flex-shrink:0}
+.cpr-summary{color:#94a3b8;font-size:.72rem;margin-bottom:.6rem}
+/* Moodbar */
+.moodbar-sticky{position:sticky;top:0;z-index:5;background:#0f172a;padding-bottom:.4rem}
+.moodbar{display:flex;height:16px;border-radius:4px;overflow:hidden;margin-bottom:.75rem;
+  border:1px solid #334155;position:relative}
+.moodbar .mood-seg{min-width:2px;position:relative;transition:filter .15s;cursor:pointer}
+.moodbar .mood-seg:hover{filter:brightness(1.4)}
+.moodbar .mood-seg.mood-active{filter:brightness(1.6);outline:2px solid #7dd3fc;outline-offset:-1px;z-index:2}
+.moodbar-labels{display:flex;justify-content:space-between;font-size:.65rem;color:#64748b;margin-top:2px;margin-bottom:.6rem}
+/* Moodbar tooltip */
+.mood-tip{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);
+  background:#0f172a;color:#e2e8f0;border:1px solid #475569;border-radius:4px;
+  padding:2px 8px;font-size:.68rem;white-space:nowrap;z-index:10;pointer-events:none;display:none}
+.mood-seg:hover .mood-tip{display:block}
+/* Facet highlight */
+.facet-item.facet-active{background:rgba(125,211,252,.08);border-left-color:#7dd3fc!important}
+/* Card layout with pie chart */
+.cpr-body{display:flex;gap:1rem;align-items:flex-start}
+.cpr-facets{flex:1;min-width:0}
+.cpr-right{flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:.4rem;min-width:140px}
+.cpr-pie-label{font-size:.65rem;color:#64748b;text-align:center}
+.cpr-pie-value{font-size:.85rem;font-weight:700;color:#e2e8f0}
+/* Pie/donut chart */
+.cpr-pie{position:relative;width:120px;height:120px}
+.cpr-pie svg{width:100%;height:100%}
+.cpr-pie-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  text-align:center;pointer-events:none}
+.cpr-pie-center .pct{font-size:1.1rem;font-weight:700;color:#e2e8f0;line-height:1.2}
+.cpr-pie-center .pct-label{font-size:.6rem;color:#64748b}
+/* Pie legend */
+.pie-legend{display:flex;flex-wrap:wrap;gap:.3rem .7rem;margin-top:.3rem}
+.pie-legend-item{display:flex;align-items:center;gap:.25rem;font-size:.65rem;color:#94a3b8}
+.pie-legend-swatch{width:8px;height:8px;border-radius:2px}
+/* Facet list */
+.facet-list{display:flex;flex-direction:column;gap:0}
+.facet-item{border-left:3px solid var(--fc,#64748b);background:rgba(255,255,255,.02);
+  margin:0;transition:background .15s}
+.facet-item:hover{background:rgba(255,255,255,.05)}
+.facet-item+.facet-item{border-top:1px solid #1a2332}
+.facet-head{display:flex;align-items:center;gap:.4rem;padding:.35rem .6rem;cursor:pointer;user-select:none}
+.facet-head::-webkit-details-marker{display:none}
+.facet-head::marker{color:#475569;font-size:.7rem}
+.facet-cat{font-size:.6rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  padding:1px 6px;border-radius:3px;color:#fff;white-space:nowrap}
+.facet-src{font-weight:600;font-size:.75rem;color:#cbd5e1;font-family:ui-monospace,monospace;
+  flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.facet-tok{font-size:.65rem;color:#64748b;white-space:nowrap}
+.facet-prov{font-size:.68rem;color:#a5b4fc;font-family:ui-monospace,monospace;
+  padding:.3rem .6rem .1rem;line-height:1.5}
+.facet-content{margin:0;padding:.3rem .6rem .4rem}
+.facet-content pre{white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,monospace;
+  margin:0;max-height:200px;overflow-y:auto;font-size:.72rem;line-height:1.5;
+  padding:.35rem .5rem;background:rgba(0,0,0,.25);border-radius:4px;color:#cbd5e1}
+.facet-expand{color:#7dd3fc;font-size:.65rem;cursor:pointer;padding:0 .6rem .3rem;user-select:none}
+.facet-expand:hover{text-decoration:underline}
+/* Output section */
+.cpr-output{margin-top:.6rem;border-top:1px solid #334155;padding-top:.5rem}
+.cpr-output-label{font-size:.72rem;color:#64748b;font-weight:600;margin-bottom:.25rem}
+.cpr-output pre{white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,monospace;
+  margin:0;max-height:300px;overflow-y:auto;font-size:.72rem;line-height:1.5;
+  padding:.35rem .5rem;background:rgba(0,0,0,.2);border-radius:4px;color:#cbd5e1}
 </style>
 </head>
 <body>
@@ -242,11 +310,15 @@ function pinHeader(note) {
   if (!note) return '';
   return '<div style="color:#ef4444;font-size:.74rem;font-weight:600;padding:.18rem 0 .35rem 0;border-bottom:1px solid #334155;margin-bottom:.38rem">&#9873; '+escH(note)+'</div>';
 }
-function showTip(e, label, content, callType, excerpt, pinNote) {
+function showTip(e, label, content, callType, excerpt, pinNote, cprData) {
   const tm=callType&&TYPE_BADGE[callType];
   ttT.innerHTML=`<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escH(label)}</span>`
     +(tm?`<span style="flex-shrink:0;background:${tm.color};color:#fff;font-size:.68rem;font-weight:700;padding:.1rem .42rem;border-radius:3px;letter-spacing:.05em;font-family:ui-monospace,monospace">${tm.label}</span>`:'');
-  ttB.innerHTML=pinHeader(pinNote)+hlGap(content, excerpt);
+  if (cprData && cprData.length) {
+    ttB.innerHTML = pinHeader(pinNote) + renderCprTooltip(cprData);
+  } else {
+    ttB.innerHTML=pinHeader(pinNote)+hlGap(content, excerpt);
+  }
   tip.style.display='block';
   const m=16;
   let l=e.clientX+m, t=e.clientY-30;
@@ -255,6 +327,239 @@ function showTip(e, label, content, callType, excerpt, pinNote) {
   tip.style.left=Math.max(4,l)+'px'; tip.style.top=Math.max(4,t)+'px';
 }
 function hideTip() { tip.style.display='none'; }
+
+// ── CPR rich card rendering ──────────────────────────────────────────────
+const CPR_CAT_COLORS = {
+  SYSTEM:'#3b82f6', SKILL:'#22c55e', MEMORY:'#a855f7',
+  TOOL:'#f97316', CONTEXT:'#64748b'
+};
+const CPR_CAT_LABELS = {
+  SYSTEM:'System Prompt', SKILL:'Skill', MEMORY:'Memory',
+  TOOL:'Tool Result', CONTEXT:'Context'
+};
+const MODEL_CTX_WINDOW = {
+  'gpt-4o':128000,'gpt-4o-mini':128000,'gpt-4-turbo':128000,'gpt-4':8192,
+  'gpt-4.1':1048576,'gpt-5':1048576,'gpt-5-mini':1048576,'gpt-5-nano':1048576,
+  'gpt-5-pro':1048576,'gpt-5.1':1048576,'gpt-5.2':1048576,'gpt-5.3':1048576,
+  'gpt-5.4':1048576,'gpt-5.4-pro':1048576,
+  'o3':200000,'o3-mini':200000,'o3-pro':200000,
+  'codex-mini':200000,
+  'gpt-3.5-turbo':16385,
+  'claude-3-opus':200000,'claude-3-sonnet':200000,
+  'claude-sonnet-4-5':200000,'claude-sonnet-4-6':200000,
+  'claude-opus-4-5':200000,'claude-opus-4-6':200000,'claude-opus-4-7':200000,
+  'claude-haiku-4-5':200000,
+  'gemini-2.5-pro':1048576,'gemini-2.5-flash':1048576,'gemini-2.5-flash-lite':1048576,
+  'gemini-2.0-flash':1048576,'gemini-3-pro':1048576,
+  'llama3-3-70b':128000,'llama4-maverick':128000,'llama4-scout':128000,
+  'deepseek-v3':128000,'deepseek-v4':128000,
+  'mistral-large':128000,'ministral':128000,
+  'nova-pro':300000,'nova-2-lite':300000,
+  'nemotron':128000,'kimi-k2':128000,
+};
+function getCtxWindow(model) {
+  if (!model) return 0;
+  const m = model.toLowerCase().replace(/^(azure|vertex_ai|bedrock)\//,'');
+  for (const [k,v] of Object.entries(MODEL_CTX_WINDOW)) {
+    if (m.includes(k)) return v;
+  }
+  return 0;
+}
+
+function renderMoodbar(parts, showLabels) {
+  const total = parts.reduce((s,p)=>s+(p.tokens||0),0) || 1;
+  let html = '<div class="moodbar">';
+  parts.forEach((p, i) => {
+    const pct = Math.max(0.5, (p.tokens||0)/total*100);
+    const col = CPR_CAT_COLORS[p.category]||'#64748b';
+    const lbl = `${p.category}: ${p.source} (${p.tokens} tok)`;
+    html += `<div class="mood-seg" data-idx="${i}" style="width:${pct}%;background:${col}" title="${escH(lbl)}">`;
+    html += `<div class="mood-tip">${escH(lbl)}</div></div>`;
+  });
+  html += '</div>';
+  if (showLabels) {
+    html += '<div class="moodbar-labels"><span>0 tok</span><span>' + total + ' tok</span></div>';
+  }
+  return html;
+}
+
+function renderPieChart(parts, model) {
+  const bycat = {};
+  let totalTok = 0;
+  parts.forEach(p => {
+    const c = p.category || 'CONTEXT';
+    bycat[c] = (bycat[c]||0) + (p.tokens||0);
+    totalTok += (p.tokens||0);
+  });
+  const ctxWin = getCtxWindow(model);
+  const usagePct = ctxWin > 0 ? Math.min(100, totalTok/ctxWin*100) : 0;
+
+  // SVG gauge (single arc showing context window usage)
+  const cx = 60, cy = 65;
+  const R = 48, strokeW = 12;
+  // Arc spans 240° (from 150° to 390° i.e. bottom-left to bottom-right)
+  const arcStart = 150 * Math.PI / 180;
+  const arcSpan  = 240 * Math.PI / 180;
+  const arcEnd   = arcStart + arcSpan;
+  // Background track
+  const bx1 = cx + R*Math.cos(arcStart), by1 = cy + R*Math.sin(arcStart);
+  const bx2 = cx + R*Math.cos(arcEnd),   by2 = cy + R*Math.sin(arcEnd);
+  let svg = `<path d="M${bx1},${by1} A${R},${R} 0 1 1 ${bx2},${by2}" fill="none" stroke="#1e293b" stroke-width="${strokeW}" stroke-linecap="round"/>`;
+  // Filled arc (usage)
+  if (usagePct > 0) {
+    const frac = Math.min(1, usagePct / 100);
+    const fillEnd = arcStart + frac * arcSpan;
+    const fx2 = cx + R*Math.cos(fillEnd), fy2 = cy + R*Math.sin(fillEnd);
+    const large = frac > 0.5 ? 1 : 0;
+    // Color: green < 50%, yellow < 80%, red >= 80%
+    const gaugeCol = usagePct >= 80 ? '#ef4444' : usagePct >= 50 ? '#eab308' : '#22d3ee';
+    svg += `<path d="M${bx1},${by1} A${R},${R} 0 ${large} 1 ${fx2},${fy2}" fill="none" stroke="${gaugeCol}" stroke-width="${strokeW}" stroke-linecap="round"/>`;
+  }
+
+  let html = `<div class="cpr-pie"><svg viewBox="0 0 120 120">${svg}</svg>`;
+  html += '<div class="cpr-pie-center">';
+  html += `<div class="pct">${totalTok} tok</div>`;
+  if (ctxWin > 0) {
+    html += `<div class="pct-label">${usagePct.toFixed(1)}% of ${(ctxWin/1000).toFixed(0)}k</div>`;
+  }
+  html += '</div></div>';
+
+  // Legend (category breakdown as compact badges — moodbar already shows distribution)
+  html += '<div class="pie-legend">';
+  const cats = Object.entries(bycat).sort((a,b)=>b[1]-a[1]);
+  cats.forEach(([cat, tok]) => {
+    const col = CPR_CAT_COLORS[cat]||'#64748b';
+    const pct = ((tok/(totalTok||1))*100).toFixed(0);
+    html += `<div class="pie-legend-item"><div class="pie-legend-swatch" style="background:${col}"></div>${CPR_CAT_LABELS[cat]||cat} ${pct}%</div>`;
+  });
+  html += '</div>';
+  return html;
+}
+
+function renderFacetList(parts) {
+  let html = '<div class="facet-list">';
+  parts.forEach((p, i) => {
+    const col = CPR_CAT_COLORS[p.category]||'#64748b';
+    const catLabel = CPR_CAT_LABELS[p.category]||p.category;
+    const retained = p.retained !== false;
+    const evCls = retained ? '' : ' style="opacity:.5"';
+    // ── L1: Badge row (always visible) ──
+    html += `<details class="facet-item" data-idx="${i}" style="--fc:${col}"${evCls}>`;
+    html += `<summary class="facet-head">`;
+    html += `<span class="facet-cat" style="background:${col}">${escH(catLabel)}</span>`;
+    html += `<span class="facet-src">${escH(p.source)}</span>`;
+    // Show retrieval|decision inline when available
+    const retr = p.retrieval || p.mechanism || '';
+    const dec = p.decision || '';
+    if (retr) html += `<span style="color:#a5b4fc;font-size:.6rem">${escH(retr)}</span>`;
+    if (dec) html += `<span style="color:#818cf8;font-size:.6rem">${escH(dec)}</span>`;
+    html += `<span class="facet-tok">${p.tokens||0} tok</span>`;
+    if (!retained) html += `<span style="color:#fca5a5;font-size:.62rem">evicted</span>`;
+    html += `</summary>`;
+    // ── L2: Provenance chain (first expand level) ──
+    html += '<div class="facet-prov">';
+    // New ontology fields first
+    if (p.retrieval) html += `<div style="color:#a5b4fc"><span style="color:#64748b">retrieval:</span> ${escH(p.retrieval)}</div>`;
+    if (p.decision) html += `<div style="color:#818cf8"><span style="color:#64748b">decision:</span> ${escH(p.decision)}</div>`;
+    // Chain (provenance operations)
+    if (p.chain && p.chain.length) {
+      html += `<div style="margin:.3rem 0 .2rem;color:#64748b;font-size:.62rem">provenance chain:</div>`;
+      p.chain.forEach((op, idx) => {
+        const arrow = idx > 0 ? '→ ' : '';
+        html += `<div style="color:#c4b5fd;padding-left:.5rem">${arrow}${escH(op.op||'')} <span style="color:#64748b">by</span> ${escH(op.agent||'?')}`;
+        if (op.params) html += ` <span style="color:#475569">${escH(JSON.stringify(op.params))}</span>`;
+        html += `</div>`;
+      });
+    }
+    // Legacy fields
+    if (p.sourceType) html += `<div style="color:#94a3b8"><span style="color:#64748b">source_type:</span> ${escH(p.sourceType)}</div>`;
+    if (p.sourceId) html += `<div style="color:#94a3b8"><span style="color:#64748b">source_id:</span> ${escH(p.sourceId)}</div>`;
+    if (p.mechanism) html += `<div style="color:#94a3b8"><span style="color:#64748b">mechanism:</span> ${escH(p.mechanism)}</div>`;
+    if (p.cause) html += `<div style="color:#94a3b8"><span style="color:#64748b">cause:</span> ${escH(p.cause)} <span style="color:#475569">(${escH(p.causeType||'?')})</span></div>`;
+    if (p.trigger) html += `<div style="color:#94a3b8"><span style="color:#64748b">trigger:</span> ${escH(p.trigger)}</div>`;
+    if (p.actor) html += `<div style="color:#94a3b8"><span style="color:#64748b">actor:</span> ${escH(p.actor)}</div>`;
+    if (p.via) html += `<div style="color:#94a3b8"><span style="color:#64748b">via:</span> ${escH(p.via)}</div>`;
+    html += '</div>';
+    // ── L3: Enrichments (second expand level) ──
+    const hasEnrichments = p.enrichments || p.metadata || p.annotations;
+    if (hasEnrichments) {
+      html += '<details style="margin:0 .6rem .3rem"><summary style="color:#64748b;font-size:.62rem;cursor:pointer">enrichments</summary>';
+      html += '<div style="padding:.2rem 0 .3rem;font-family:ui-monospace,monospace;font-size:.68rem;line-height:1.5">';
+      // Enrichments (new ontology — prefixed keys)
+      if (p.enrichments) {
+        Object.entries(p.enrichments).forEach(([k, v]) => {
+          html += `<div style="color:#7dd3fc"><span style="color:#64748b">${escH(k)}:</span> ${escH(String(v))}</div>`;
+        });
+      }
+      // Metadata (facet_source path, memory info)
+      if (p.metadata) {
+        const m = p.metadata;
+        if (m.facet_source) html += `<div style="color:#7dd3fc"><span style="color:#64748b">file:</span> ${escH(m.facet_source)}</div>`;
+        if (m.memory_type) html += `<div style="color:#c084fc"><span style="color:#64748b">memory_type:</span> ${escH(m.memory_type)}</div>`;
+        if (m.items_count != null) html += `<div style="color:#c084fc"><span style="color:#64748b">items:</span> ${m.items_retained != null ? m.items_retained+'/'+m.items_count+' retained' : m.items_count}</div>`;
+        if (m.avg_score != null) html += `<div style="color:#c084fc"><span style="color:#64748b">avg_score:</span> ${m.avg_score}</div>`;
+      }
+      // Annotations
+      if (p.annotations) {
+        const a = p.annotations;
+        if (a.search_query) html += `<div style="color:#f0abfc"><span style="color:#64748b">search_query:</span> "${escH(a.search_query)}"</div>`;
+        if (a.items_count != null) html += `<div style="color:#f0abfc"><span style="color:#64748b">results:</span> ${a.items_count}</div>`;
+        if (a.top_score != null) html += `<div style="color:#f0abfc"><span style="color:#64748b">top_score:</span> ${a.top_score.toFixed(3)}</div>`;
+      }
+      html += '</div></details>';
+    }
+    // Content
+    const content = p.content || '';
+    if (content) {
+      html += `<div class="facet-content"><pre>${escH(content)}</pre></div>`;
+    } else {
+      html += `<div class="facet-content"><pre style="color:#64748b;font-style:italic">(no content captured)</pre></div>`;
+    }
+    html += '</details>';
+  });
+  html += '</div>';
+  return html;
+}
+
+function renderCprCard(parts, model, hoverOut, timeLine) {
+  const totalTok = parts.reduce((s,p)=>s+(p.tokens||0), 0);
+  const nParts = parts.length;
+  const byCat = {};
+  parts.forEach(p => { byCat[p.category] = (byCat[p.category]||0)+1; });
+  const catSummary = Object.entries(byCat).map(([c,n])=>`${CPR_CAT_LABELS[c]||c} ×${n}`).join(', ');
+
+  let html = '<div class="cpr-card">';
+  // Time + summary
+  if (timeLine) html += `<div style="color:#94a3b8;font-size:.72rem;margin-bottom:.4rem">${escH(timeLine)}</div>`;
+  html += `<div class="cpr-summary">${nParts} parts · ${totalTok} tokens · ${catSummary}`;
+  if (model) html += ` · model: ${escH(model)}`;
+  html += '</div>';
+  // Moodbar (sticky wrapper so it stays visible while scrolling facets)
+  html += '<div class="moodbar-sticky">' + renderMoodbar(parts, true) + '</div>';
+  // Body: facets + pie
+  html += '<div class="cpr-body">';
+  html += '<div class="cpr-facets">' + renderFacetList(parts) + '</div>';
+  html += '<div class="cpr-right">' + renderPieChart(parts, model) + '</div>';
+  html += '</div>';
+  // Output
+  if (hoverOut) {
+    html += '<div class="cpr-output"><div class="cpr-output-label">→ LLM Output</div>';
+    html += `<pre>${escH(hoverOut)}</pre></div>`;
+  }
+  html += '</div>';
+  return html;
+}
+
+function renderCprTooltip(parts) {
+  const totalTok = parts.reduce((s,p)=>s+(p.tokens||0), 0);
+  const byCat = {};
+  parts.forEach(p => { byCat[p.category] = (byCat[p.category]||0)+1; });
+  const catSummary = Object.entries(byCat).map(([c,n])=>`${c} ×${n}`).join(', ');
+  let html = renderMoodbar(parts, false);
+  html += `<div style="color:#94a3b8;font-size:.72rem;margin-top:.2rem">${parts.length} parts · ${totalTok} tok · ${catSummary}</div>`;
+  html += `<div style="color:#475569;font-size:.65rem;margin-top:.15rem">Click to inspect prompt</div>`;
+  return html;
+}
 
 // ── Pinned panel ──────────────────────────────────────────────────────────
 const panel=document.getElementById('pinned-panel');
@@ -270,11 +575,17 @@ document.getElementById('pp-header').addEventListener('mousedown',e=>{
 });
 document.addEventListener('mousemove',e=>{if(!_pdragging)return;panel.style.right='auto';panel.style.left=(e.clientX-_pdx)+'px';panel.style.top=(e.clientY-_pdy)+'px';});
 document.addEventListener('mouseup',()=>{_pdragging=false;});
-function pinTip(e,label,content,callType,excerpt,pinNote){
+function pinTip(e,label,content,callType,excerpt,pinNote,cprData,model,hoverOut){
   const tm=callType&&TYPE_BADGE[callType];
   ppTitle.innerHTML=`<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escH(label)}</span>`
     +(tm?`<span style="flex-shrink:0;background:${tm.color};color:#fff;font-size:.68rem;font-weight:700;padding:.1rem .42rem;border-radius:3px;letter-spacing:.05em;font-family:ui-monospace,monospace">${tm.label}</span>`:'');
-  ppBody.innerHTML=pinHeader(pinNote)+hlGap(content,excerpt);
+  if (cprData && cprData.length) {
+    // Extract timeLine from content (first line) — only for transitions (callType set)
+    const timeLine = (callType && content) ? content.split('\n')[0] : '';
+    ppBody.innerHTML = pinHeader(pinNote) + renderCprCard(cprData, model||'', hoverOut||'', timeLine);
+  } else {
+    ppBody.innerHTML=pinHeader(pinNote)+hlGap(content,excerpt);
+  }
   panel.style.display='block';
   panel.style.right='auto';
   const pw=panel.offsetWidth||560, ph2=panel.offsetHeight||300;
@@ -284,6 +595,44 @@ function pinTip(e,label,content,callType,excerpt,pinNote){
   if (t+ph2>window.innerHeight) t=e.clientY-ph2-m;
   panel.style.left=Math.max(4,l)+'px';
   panel.style.top=Math.max(4,t)+'px';
+  // Wire moodbar↔facet bidirectional selection
+  _wireCprInteraction(panel);
+}
+
+function _wireCprInteraction(container) {
+  const segs = container.querySelectorAll('.mood-seg[data-idx]');
+  const facets = container.querySelectorAll('.facet-item[data-idx]');
+  function clearActive() {
+    segs.forEach(s => s.classList.remove('mood-active'));
+    facets.forEach(f => f.classList.remove('facet-active'));
+  }
+  // Click moodbar segment → highlight & scroll to facet
+  segs.forEach(seg => {
+    seg.addEventListener('click', e => {
+      e.stopPropagation();
+      const idx = seg.dataset.idx;
+      clearActive();
+      seg.classList.add('mood-active');
+      const target = container.querySelector(`.facet-item[data-idx="${idx}"]`);
+      if (target) {
+        target.classList.add('facet-active');
+        target.setAttribute('open', '');
+        target.scrollIntoView({behavior:'smooth', block:'nearest'});
+      }
+    });
+  });
+  // Click facet summary → highlight moodbar segment
+  facets.forEach(facet => {
+    const summary = facet.querySelector('.facet-head');
+    if (!summary) return;
+    summary.addEventListener('click', () => {
+      const idx = facet.dataset.idx;
+      clearActive();
+      facet.classList.add('facet-active');
+      const seg = container.querySelector(`.mood-seg[data-idx="${idx}"]`);
+      if (seg) seg.classList.add('mood-active');
+    });
+  });
 }
 
 // ── SVG setup ────────────────────────────────────────────────────────────
@@ -581,8 +930,8 @@ function redraw(xPos) {
         .attr('rx',4).attr('fill',tr.color)
         .attr('stroke','none')
         .style('cursor','pointer')
-        .on('mousemove',e=>showTip(e,tr.label,content,tr.callType)).on('mouseleave',hideTip)
-        .on('click',e=>{e.stopPropagation();pinTip(e,tr.label,content,tr.callType);});
+        .on('mousemove',e=>showTip(e,tr.label,content,tr.callType,null,null,tr.cprData)).on('mouseleave',hideTip)
+        .on('click',e=>{e.stopPropagation();pinTip(e,tr.label,content,tr.callType,null,null,tr.cprData,tr.model,tr.hoverOut);});
       // Label: truncate proportionally to natural column width; hide entirely
       // below 16 px so text never overflows into adjacent state boxes.
       const maxC=Math.max(0,Math.floor((barRight-barLeft)/8));
@@ -761,8 +1110,8 @@ function redraw(xPos) {
       const stRect=ph3.append('rect').attr('x',sx).attr('y',sy).attr('width',SW).attr('height',SH)
         .attr('rx',3).attr('fill',stateFill).attr('stroke',stateStroke).attr('stroke-width',1.5)
         .style('cursor','pointer')
-        .on('mousemove',e=>showTip(e,lbl,hoverContent,null,pinExcerpt,pinNote)).on('mouseleave',hideTip)
-        .on('click',e=>{e.stopPropagation();pinTip(e,lbl,hoverContent,null,pinExcerpt,pinNote);});
+        .on('mousemove',e=>showTip(e,lbl,hoverContent,null,pinExcerpt,pinNote,st.cprData)).on('mouseleave',hideTip)
+        .on('click',e=>{e.stopPropagation();pinTip(e,lbl,hoverContent,null,pinExcerpt,pinNote,st.cprData,st.model||'','');});
       if (st.interrupted||st.isError) stRect.attr('stroke-dasharray','4,3');
       ph3.append('text').attr('x',scx).attr('y',cy+4).attr('text-anchor','middle')
         .attr('font-size',9).attr('font-weight','bold').attr('fill',stateTxt)

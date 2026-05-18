@@ -355,6 +355,7 @@ class ContextFacet:
         content = self.source.resolve(ctx)
         if not content:
             return None
+        _src_desc = self.source.describe()
         return ContextPart(
             content=content,
             placement=self.effective_placement(),
@@ -366,7 +367,15 @@ class ContextFacet:
             metadata={
                 **self.metadata,
                 "facet_id": self.id,
-                "facet_source": self.source.describe(),
+                "facet_source": _src_desc,
+            },
+            provenance={
+                "mechanism": "inject",
+                "trigger": "runtime_default",
+                "actor": "context_facet",
+                "source_type": "skill_catalog" if self.role == "skills" else "facet",
+                "source_id": _src_desc,
+                "via": "collect_context",
             },
         )
 

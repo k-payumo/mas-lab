@@ -109,7 +109,7 @@ builder = builder.with_tool(CustomSearchTool)
 
 ---
 
-#### `with_plugin(plugin_class: type[GovernancePlugin]) -> AgentBuilder`
+#### `with_plugin(plugin_class: type[PluginContract]) -> AgentBuilder`
 
 Add a plugin programmatically.
 
@@ -328,19 +328,14 @@ builder = builder.with_tool(SearchTool)
 Plugins implement one or more contracts:
 
 ```python
-from mas.runtime.contracts import (
-    GovernancePlugin,
-    SkillPlugin,
-    MemoryPlugin,
-    MasOtelPlugin,
-)
+from mas.runtime.contracts import PluginContract
 
-class MyPlugin(GovernancePlugin):
-    """Custom governance enforcement"""
+class MyPlugin(PluginContract):
+    """Custom plugin implementing one or more contracts."""
     
-    async def check_tool_use(self, tool_name: str, input: dict) -> bool:
-        # Return True to allow, False to deny
-        return tool_name in self.allowed_tools
+    def on_pre_llm_call(self, ctx):
+        # Inspect or modify the context before the LLM call
+        return ctx
 ```
 
 See [contracts-reference.md](../../contracts-reference.md) for full contract details.

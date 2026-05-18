@@ -121,8 +121,15 @@ _INSTANT_ICON_DEFAULT = "⊕"
 # Short display labels for each processing_type (§3.20.3).
 _PROC_TYPE_LABEL: dict[str, str] = {
     "prompt_engineering":     "⚙ prompt",
+    "system_prompt":          "⚙ sys",
+    "skill_catalog":          "⚙ skills",
+    "memory":                 "⚙ mem↓",
     "memory_injection":       "⚙ mem↓",
+    "knowledge_base":         "⚙ kb↓",
     "ontology_injection":     "⚙ onto↓",
+    "agents":                 "⚙ agents",
+    "tools":                  "⚙ tools",
+    "context_injection":      "⚙ ctx↓",
     "context_compression":    "⚙ compr",
     "context_paging":         "⚙ page",
     "context_delegation_out": "⚙ ctx→",
@@ -164,6 +171,8 @@ class StateNode:
     is_connector_only: bool = False  # injected for sharedBuckets — rendered as invisible dot (no box)
     is_interrupted: bool = False  # agent had no execution_end — trace was cut while running
     is_error:       bool = False  # execution_end.status was non-success
+    cpr_data:  list = field(default_factory=list)  # CPR parts inherited from preceding ProcessingCall
+    model:     str  = ""  # model name inherited from the LLM call record
 
     def __post_init__(self) -> None:
         if not self.node_id:
@@ -184,6 +193,8 @@ class TransNode:
     hover_in:   str  = ""
     hover_out:  str  = ""
     is_instant: bool = False  # True when call_type=="ProcessingCall" and duration ≈ 0
+    cpr_data:  list = field(default_factory=list)  # structured CPR parts for rich JS rendering
+    model:     str  = ""
 
     @property
     def color(self) -> str:
@@ -259,6 +270,10 @@ def _build_call_records(events: list[dict]) -> list[dict]:
                 "thinking":  "",
                 "processing_name": ev.get("processing_name", "") if call_type == "ProcessingCall" else "",
             }
+            # Preserve per-actor context segments from ProcessingCall events
+            # so the trajectory card can build CPR data directly.
+            if call_type == "ProcessingCall" and ev.get("segments"):
+                record["segments"] = ev["segments"]
             if call_type == "LLMCall" and ev.get("messages"):
                 msgs = ev["messages"]
                 if isinstance(msgs, list) and msgs:
@@ -535,9 +550,9 @@ def _align_record_boundaries(
 
     Modifies records in-place through the shared dicts in ``children_of``.
 
-    Note on processing gaps: when a ``ProcessingCall`` record exists in the
-    call tree (e.g. ``prompt_engineering``), it participates in Rules 1–3 and
-    naturally occupies the gap between the agent boundary and the first
+    Note on processing gaps: when ``ProcessingCall`` records exist in the
+    call tree (e.g. per-actor context injection spans), they participate in
+    Rules 1–3 and naturally occupy the gap between the agent boundary and the first
     substantive call.  When no such record exists the gap is simply absorbed
     by Rule 1/3 — the absence is detectable by the caller via
     ``_make_call_sequence`` returning no ProcessingCall at fragment edges.
@@ -808,24 +823,153 @@ def _collect_annotations(
     return dict(result)
 
 
-def _merge_coinc_processing_calls(seq: list[dict]) -> list[dict]:
-    """Collapse coincident point-in-time ProcessingCall records into one.
+# ── Mechanism colour badges ──────────────────────────────────────────────
 
-    When the runtime emits multiple sibling ProcessingCall spans at the same
-    wall-clock instant (start_ts == end_ts == ts_now), each would produce a
-    separate TransNode anchored between the exact same pair of StateNodes and
-    rendered as perfectly overlapping bars.  This helper groups consecutive
-    ProcessingCalls whose (start_ts, end_ts) pair is within ``_TS_TOL`` of
-    each other into a single synthetic record with a combined label, so each
-    coincident cluster occupies exactly one visual slot in the Calls lane.
+_MECH_BADGE: dict[str, str] = {
+    "inject":    "🔵",
+    "rag":       "🟣",
+    "tool_call": "🟠",
+}
+
+_CAUSE_BADGE_MAP: dict[str, str] = {
+    "deterministic": "⚙",
+    "stochastic":    "🎲",
+    "explicit":      "👤",
+}
+
+
+def _source_category(source: str, mechanism: str = "inject") -> str:
+    """Derive a human-readable category from a CPR source name.
+
+    Category is determined by the **source** (where the data comes from),
+    not the mechanism (how it was retrieved).  RAG is a mechanism, not a source.
     """
+    sl = source.lower()
+    if sl.startswith("memory:") or sl.startswith("mem:"):
+        return "MEMORY"
+    if "skill" in sl or sl.startswith("facet:skill"):
+        return "SKILL"
+    if sl.startswith("context/role"):
+        return "SYSTEM"
+    if sl.startswith("context/intent"):
+        return "SYSTEM"
+    if sl.startswith("context/"):
+        return "SYSTEM"
+    if sl.startswith("tool:") or sl.startswith("tool_result"):
+        return "TOOL"
+    if mechanism == "tool_call":
+        return "TOOL"
+    return "CONTEXT"
+
+
+def _collect_context_provenance(
+    events:  list[dict],
+    records: list[dict],
+) -> dict[str, list[dict]]:
+    """Return ``call_id → [cpr_event, …]`` for L4 context provenance hover enrichment.
+
+    ``context_part_contributed`` events are matched to LLM call records either
+    by explicit ``llm_call_id`` or by timestamp containment.
+    """
+    cpr_events = [e for e in events if e.get("kind") == "context_part_contributed"]
+    if not cpr_events:
+        return {}
+
+    result: dict[str, list[dict]] = defaultdict(list)
+
+    for ev in cpr_events:
+        cid = ev.get("llm_call_id")
+        if cid:
+            result[cid].append(ev)
+            continue
+        # Fallback: timestamp containment — find narrowest LLMCall record
+        ev_ts = float(ev.get("timestamp") or 0)
+        ev_agent = ev.get("agent_id", "")
+        best_rec: Optional[dict] = None
+        best_dur = float("inf")
+        for rec in records:
+            if rec.get("call_type") != "LLMCall":
+                continue
+            if rec.get("agent_id") != ev_agent:
+                continue
+            s = float(rec.get("start_ts") or 0)
+            e = float(rec.get("end_ts") or 0)
+            if s - _TS_TOL <= ev_ts <= e + _TS_TOL and (e - s) < best_dur:
+                best_dur = e - s
+                best_rec = rec
+        if best_rec:
+            result[best_rec["call_id"]].append(ev)
+
+    return dict(result)
+
+
+def _format_cpr_hover(cpr_parts: list[dict]) -> str:
+    """Format context provenance parts into a readable hover-text block.
+
+    Shows each context part with its source, mechanism badge, and the actual
+    content text (up to 300 chars per part).
+    """
+    if not cpr_parts:
+        return ""
+
+    lines: list[str] = ["\n\n📦 Context Assembly:"]
+    total_tokens = 0
+    for part in cpr_parts:
+        source = part.get("source", "?")
+        mechanism = part.get("access_mechanism", "inject")
+        cause_type = part.get("cause_type", "deterministic")
+        tokens = part.get("token_estimate", 0)
+        retained = part.get("retained", True)
+        content = part.get("content", "")
+        placement = part.get("placement", "")
+        mech_badge = _MECH_BADGE.get(mechanism, "⚪")
+        cause_badge = _CAUSE_BADGE_MAP.get(cause_type, "")
+
+        # Source category for clearer labeling
+        cat = _source_category(source, mechanism)
+        status = "" if retained else " ❌evicted"
+
+        lines.append(f"\n  {mech_badge} [{cat}] {source} {cause_badge} {tokens}tok{status}")
+        if placement:
+            lines.append(f"     placement: {placement}")
+
+        # Show actual content — up to 300 chars
+        if content:
+            preview = content[:300].replace("\n", "\n     ")
+            if len(content) > 300:
+                preview += "…"
+            lines.append(f"     ───\n     {preview}")
+        else:
+            lines.append("     (no content captured)")
+
+        total_tokens += tokens
+
+    lines.append(f"\n  ── {len(cpr_parts)} parts · {total_tokens} tokens total")
+    return "\n".join(lines)
+
+
+def _stagger_coinc_processing_calls(seq: list[dict]) -> list[dict]:
+    """Stagger coincident point-in-time ProcessingCall records with small offsets.
+
+    When the runtime emits multiple per-actor ProcessingCall spans at the same
+    wall-clock instant (start_ts == end_ts == ts_now), they would share the
+    same StateNode boundaries and render as overlapping bars.  This helper
+    gives each coincident ProcessingCall a tiny sequential offset so that each
+    occupies its own visual slot in the Calls lane:
+
+        PC1: (ts, ts+δ), PC2: (ts+δ, ts+2δ), …
+
+    The stagger increment (1ms) is well below human perception but large
+    enough to create distinct StateNode keys.
+    """
+    _STAGGER_DUR = 0.001  # 1ms per processing call
     if not seq:
         return seq
     result: list[dict] = []
     i = 0
     while i < len(seq):
         crec = seq[i]
-        # Only merge point-in-time ProcessingCalls (start ≈ end).
+        # Only stagger point-in-time ProcessingCalls (start ≈ end).
         if (
             crec.get("call_type") == "ProcessingCall"
             and abs(crec["end_ts"] - crec["start_ts"]) <= _TS_TOL
@@ -844,16 +988,22 @@ def _merge_coinc_processing_calls(seq: list[dict]) -> list[dict]:
                     j += 1
                 else:
                     break
-            if len(group) == 1:
-                result.append(crec)
+            # Stagger each member with a small time offset.
+            for idx, rec in enumerate(group):
+                staggered = dict(rec)
+                staggered["start_ts"] = ts + idx * _STAGGER_DUR
+                staggered["end_ts"]   = ts + (idx + 1) * _STAGGER_DUR
+                result.append(staggered)
+            # Snap the next record's start_ts so it doesn't overlap the
+            # staggered group (the original was aligned to the pre-stagger ts).
+            _group_end = ts + len(group) * _STAGGER_DUR
+            if j < len(seq):
+                nxt_copy = dict(seq[j])
+                nxt_copy["start_ts"] = _group_end
+                result.append(nxt_copy)
+                i = j + 1
             else:
-                merged         = dict(crec)
-                labels         = [r.get("label", "") for r in group]
-                merged["label"] = " · ".join(l for l in labels if l)
-                merged["input"]  = "\n---\n".join(r.get("input",  "") for r in group if r.get("input"))
-                merged["output"] = "\n---\n".join(r.get("output", "") for r in group if r.get("output"))
-                result.append(merged)
-            i = j
+                i = j
         else:
             result.append(crec)
             i += 1
@@ -902,6 +1052,9 @@ def _build_dag(
     # L2/L3 XAI annotation map: call_id → list of short summary strings
     ann_map: dict[str, list[str]] = _collect_annotations(events, records)
 
+    # L4 context provenance: context_part_contributed → per-call_id summary
+    cpr_map: dict[str, list[dict]] = _collect_context_provenance(events, records)
+
     def state(ts: float, hover: str = "", level: str = "") -> StateNode:
         """Fetch or create the StateNode at *ts* (exact timestamp key).
 
@@ -931,7 +1084,7 @@ def _build_dag(
     mas_records    = sorted([r for r in records if r["level"] == "mas"],
                             key=lambda r: r["start_ts"])
     agent_sequence = _make_agent_sequence(records, children_of, parent_of)
-    call_sequence  = _merge_coinc_processing_calls(
+    call_sequence  = _stagger_coinc_processing_calls(
         _make_call_sequence(agent_sequence, children_of)
     )
 
@@ -1035,6 +1188,86 @@ def _build_dag(
             # Clear output if it's just a status marker or a processing type name
             if _hover_out in ("", "assembled") or _hover_out in _PROC_TYPE_LABEL:
                 _hover_out = ""
+        # Build structured CPR data for rich JS rendering.
+        # For ProcessingCall records that carry their own ``segments`` (per-actor
+        # spans emitted by ObservabilityPlugin), build CPR from those segments
+        # directly instead of from the cpr_map (which maps LLMCall call_ids).
+        _rec_segments = rec.get("segments") if ct == "ProcessingCall" else None
+        if _rec_segments:
+            _cpr_structured: list[dict] = []
+            for _s in _rec_segments:
+                _prov = _s.get("provenance") or {}
+                _psrc = _s.get("source", "?")
+                _pmech = _prov.get("mechanism", "inject")
+                _entry: dict = {
+                    "source": _psrc,
+                    "category": _source_category(_psrc, _pmech),
+                    "mechanism": _pmech,
+                    "retrieval": _prov.get("retrieval", ""),
+                    "decision": _prov.get("decision", ""),
+                    "causeType": _prov.get("cause_type", "deterministic"),
+                    "cause": _prov.get("cause", "?"),
+                    "tokens": _s.get("tokens") or 0,
+                    "retained": True,
+                    "placement": _s.get("placement", ""),
+                    "content": _s.get("content", ""),
+                    "sourceType": _prov.get("source_type", ""),
+                    "sourceId": _prov.get("source_id", ""),
+                    "trigger": _prov.get("trigger", ""),
+                    "actor": _prov.get("actor", ""),
+                    "via": _prov.get("via", ""),
+                }
+                _ann = _prov.get("annotations")
+                if _ann:
+                    _entry["annotations"] = _ann
+                _meta = _s.get("metadata")
+                if _meta:
+                    _entry["metadata"] = _meta
+                _enrich = _prov.get("enrichments")
+                if _enrich:
+                    _entry["enrichments"] = _enrich
+                _chain = _prov.get("chain")
+                if _chain:
+                    _entry["chain"] = _chain
+                _cpr_structured.append(_entry)
+            _cpr_raw = []  # no legacy CPR hover for per-actor spans
+        else:
+            _cpr_raw = cpr_map.get(_cid, [])
+            _cpr_structured = []
+            for _p in _cpr_raw:
+                _psrc = _p.get("source", "?")
+                _pmech = _p.get("access_mechanism", "inject")
+                _entry: dict = {
+                    "source": _psrc,
+                    "category": _source_category(_psrc, _pmech),
+                    "mechanism": _pmech,
+                    "retrieval": _p.get("retrieval", ""),
+                    "decision": _p.get("decision", ""),
+                    "causeType": _p.get("cause_type", "deterministic"),
+                    "cause": _p.get("cause", "?"),
+                    "tokens": _p.get("token_estimate", 0),
+                    "retained": _p.get("retained", True),
+                    "placement": _p.get("placement", ""),
+                    "content": _p.get("content", ""),
+                    "sourceType": _p.get("source_type", ""),
+                    "sourceId": _p.get("source_id", ""),
+                    "trigger": _p.get("trigger", ""),
+                    "actor": _p.get("actor", ""),
+                    "via": _p.get("via", ""),
+                }
+                _ann = _p.get("annotations")
+                if _ann:
+                    _entry["annotations"] = _ann
+                _meta = _p.get("metadata")
+                if _meta:
+                    _entry["metadata"] = _meta
+                _enrich = _p.get("enrichments")
+                if _enrich:
+                    _entry["enrichments"] = _enrich
+                _chain = _p.get("chain")
+                if _chain:
+                    _entry["chain"] = _chain
+                _cpr_structured.append(_entry)
         return TransNode(
             node_id=node_id,
             call_type=ct,
@@ -1044,11 +1277,13 @@ def _build_dag(
             level=lane_level,
             agent_id=rec.get("agent_id", ""),
             seq=next_seq(),
-            hover_in=(call_id_prefix + base_in + hint + _provenance_block(rec, ct)).strip(),
+            hover_in=(call_id_prefix + base_in + hint
+                      + _format_cpr_hover(_cpr_raw)
+                      + _provenance_block(rec, ct)).strip(),
             hover_out=_hover_out,
-            # ProcessingCall is a real bar in the chain (own state pair) — not instant.
-            # Only calls whose start≈end AND whose type is not ProcessingCall are instant.
             is_instant=(ct not in ("AgentCall", "Session", "MASCall", "ProcessingCall") and abs(e - s) <= _TS_TOL),
+            cpr_data=_cpr_structured,
+            model=_model,
         )
 
     lanes: list[LaneDef] = []
@@ -1167,19 +1402,40 @@ def _build_dag(
             elems.append(trans(crec, lane_level="call", node_id=f"tr-call-{j}",
                                end_ts=end_ts))
             own_out  = crec.get("output", "")
-            # ProcessingCall outputs are often just the processing-type name (e.g.
-            # "prompt_engineering") or "assembled" — not real content.  Strip them
-            # so they don't pollute the global state hover (which falls back from
-            # the agents lane when hoverByLane["agents"] is empty).
-            if ct_j == "ProcessingCall" and (
-                own_out in _PROC_TYPE_LABEL or own_out in ("", "assembled")
-            ):
+            # ProcessingCall outputs are operation summaries ("3 injections · 51
+            # tok") — they belong on the transition bar, not on the following
+            # state.  Clear them so the state can show cumulative context instead.
+            if ct_j == "ProcessingCall":
                 own_out = ""
             next_inp = call_sequence[j + 1].get("input", "") if j + 1 < len(call_sequence) else ""
             end_hover = own_out or next_inp
             st_end = state(end_ts, end_hover, "call")
             st_end.hover_by_lane["calls"] = end_hover
             elems.append(st_end)
+
+        # ── Forward-accumulate CPR data on intermediate states ──────────
+        # Each state after a ProcessingCall shows the *cumulative* context
+        # assembled up to that point (all parts from preceding PCs).  The
+        # LLMCall's CPR data is the full set; we use it for the last state
+        # and build partial sets for earlier ones.
+        _accum_cpr: list[dict] = []
+        # Find the model from the first LLMCall in this sequence (needed for
+        # context window % display on all states).
+        _model_for_states: str = ""
+        for el in elems:
+            if isinstance(el, TransNode) and el.call_type == "LLMCall" and el.model:
+                _model_for_states = el.model
+                break
+        for el in elems:
+            if isinstance(el, TransNode):
+                if el.call_type == "ProcessingCall" and el.cpr_data:
+                    _accum_cpr = _accum_cpr + el.cpr_data
+                elif el.call_type == "LLMCall":
+                    _model_for_states = el.model
+            elif isinstance(el, StateNode) and _accum_cpr and not el.cpr_data:
+                el.cpr_data = list(_accum_cpr)
+                el.model = _model_for_states
+
         call_lane.sequence = elems
         lanes.append(call_lane)
 
@@ -1200,6 +1456,14 @@ def _build_dag(
     thinking_records = _synthesize_thinking_records(records)
     thinking_sub_tss: list[float] = []   # intermediate state ts values (for letter labels)
 
+    # Build a map from LLM call_id → staggered start_ts so the thinking lane
+    # anchors at the correct (post-stagger) timestamp.
+    _staggered_llm_starts: dict[str, float] = {
+        r["call_id"]: r["start_ts"]
+        for r in call_sequence
+        if r.get("call_type") == "LLMCall"
+    }
+
     if thinking_records:
         thinking_lane = LaneDef("thinking", "thinking", "Thinking")
         telems: list = []
@@ -1207,9 +1471,15 @@ def _build_dag(
         prev_agent_id: str | None = None
 
         for k, trec in enumerate(sorted(thinking_records, key=lambda r: r["start_ts"])):
-            ts_start = trec["start_ts"]
-            ts_think_end = trec["end_ts"] if trec.get("end_ts", 0) > 0 else t_max
-            ts_llm_end   = trec.get("_llm_end_ts") or t_max
+            # Use staggered LLM call start_ts (parent_call_id points to the
+            # LLMCall) so the thinking lane aligns with the call lane visually.
+            _parent_cid = trec.get("parent_call_id", "")
+            ts_start = _staggered_llm_starts.get(_parent_cid, trec["start_ts"])
+            # Adjust thinking end proportionally to the staggered start.
+            _orig_start = trec["start_ts"]
+            _offset = ts_start - _orig_start
+            ts_think_end = (trec["end_ts"] if trec.get("end_ts", 0) > 0 else t_max) + _offset
+            ts_llm_end   = (trec.get("_llm_end_ts") or t_max)
 
             if prev_ts is None:
                 # First thinking record — lane anchors at the LLM call (ts_start)
@@ -1881,9 +2151,13 @@ def _build_chart_data(
                     "gapMarker":     el.ts in gap_ts_set,
                     "pinNote":       _pin.get("note")    or None,
                     "pinExcerpt":    _pin.get("excerpt") or None,
+                    **({
+                        "cprData": el.cpr_data,
+                        "model":   el.model,
+                    } if el.cpr_data else {}),
                 })
             elif isinstance(el, TransNode):
-                seq.append({
+                _td: dict[str, Any] = {
                     "type":     "trans",
                     "callType": el.call_type,
                     "label":    el.label,
@@ -1894,7 +2168,12 @@ def _build_chart_data(
                     "hoverIn":  el.hover_in,
                     "hoverOut": el.hover_out,
                     "isInstant": el.is_instant,
-                })
+                }
+                if el.cpr_data:
+                    _td["cprData"] = el.cpr_data
+                if el.model:
+                    _td["model"] = el.model
+                seq.append(_td)
         lanes_json.append({
             "laneId":   lane.lane_id,
             "level":    lane.level,

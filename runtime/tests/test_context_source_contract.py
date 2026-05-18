@@ -271,7 +271,7 @@ class TestContextResolverRecorder:
         event = recorder.emit.call_args[0][0]
         assert event["kind"] == "deterministic_tool_call"
         assert event["tool_name"] == "calc"
-        assert event["mechanism"] == "context_resolver"
+        assert event["access_mechanism"] == "rag"
         assert event["agent_id"] == "test-agent"
 
     def test_query_memory_emits_event(self):
@@ -290,7 +290,7 @@ class TestContextResolverRecorder:
         event = recorder.emit.call_args[0][0]
         assert event["kind"] == "deterministic_memory_query"
         assert event["items_returned"] == 1
-        assert event["mechanism"] == "context_resolver"
+        assert event["access_mechanism"] == "rag"
 
     def test_no_recorder_no_error(self):
         """Without a recorder, call_tool/query_memory still work."""

@@ -223,13 +223,14 @@ agent = builder.build()
 
 ## Governance Integration
 
-Tools can enforce governance through plugins:
+Tools can be governed by implementing the `TBACContract` or `SandboxContract`
+(see [contracts-reference.md](../../contracts-reference.md#governance)):
 
 ```python
-from mas.runtime.contracts import GovernancePlugin
+from mas.runtime.contracts import TBACContract
 
-class ToolAllowlist(GovernancePlugin):
-    async def check_tool_use(self, tool_name: str, input: dict) -> bool:
+class ToolAllowlist(TBACContract):
+    def check_tool_in_task(self, tool_name: str, task_id: str) -> bool:
         allowed = ["calculator", "web_search"]
         return tool_name in allowed
 ```

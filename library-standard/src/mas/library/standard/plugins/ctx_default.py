@@ -85,12 +85,19 @@ class DefaultContextPlugin(ContextContract):
                 ordered.append(k)
         return ordered
 
-    def collect_context(self) -> List[ContextPart]:
+    def collect_context(self, **_kwargs: Any) -> List[ContextPart]:
         parts: List[ContextPart] = []
         for priority, key in enumerate(self._ordered_keys()):
             text = self._resolve_value(self._sections[key])
             if not text:
                 continue
+            # Determine source_id: if the value is a file reference, use the path;
+            # otherwise attribute it to the agent manifest.
+            _raw = str(self._sections[key])
+            if _raw.startswith("./") or _raw.startswith("/"):
+                _src_id = str((self._manifest_dir / _raw).resolve())
+            else:
+                _src_id = f"manifest:{self._manifest_dir.name}"
             parts.append(
                 ContextPart(
                     content=text.strip(),
@@ -101,6 +108,14 @@ class DefaultContextPlugin(ContextContract):
                     role=key,
                     pinned=True,
                     metadata={"provider": "DefaultContextPlugin"},
+                    provenance={
+                        "mechanism": "inject",
+                        "trigger": "runtime_default",
+                        "actor": "DefaultContextPlugin",
+                        "source_type": "system_prompt",
+                        "source_id": _src_id,
+                        "via": "collect_context",
+                    },
                 )
             )
         if parts:

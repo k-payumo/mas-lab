@@ -79,11 +79,11 @@ class TestObservabilityPluginBasic:
         agent.registry.execute_hooks("post_execution", status="success")
         
         # Verify events emitted:
-        # execution_start, infrastructure_info, processing_call_start,
-        # processing_call_end (fallback — no LLM call in this test),
-        # execution_end
+        # execution_start, infrastructure_info, execution_end
+        # (no prompt_engineering span — per-source spans are emitted
+        # later in on_post_context_assembly)
         events = recorder.get_events()
-        assert len(events) == 5
+        assert len(events) == 3
         
         start_event = events[0]
         assert start_event["kind"] == "execution_start"
@@ -93,15 +93,7 @@ class TestObservabilityPluginBasic:
         infra_event = events[1]
         assert infra_event["kind"] == "infrastructure_info"
 
-        pc_start = events[2]
-        assert pc_start["kind"] == "processing_call_start"
-        assert pc_start["parent_call_id"] == start_event["call_id"]
-
-        pc_end = events[3]
-        assert pc_end["kind"] == "processing_call_end"
-        assert pc_end["call_id"] == pc_start["call_id"]
-
-        end_event = events[4]
+        end_event = events[2]
         assert end_event["kind"] == "execution_end"
         assert end_event["status"] == "success"
     
@@ -226,22 +218,21 @@ class TestObservabilityPluginAdvanced:
         
         # Verify all events captured.
         # Sequence: execution_start, infrastructure_info,
-        # processing_call_start, processing_call_end (closed by
-        # pre_llm_call), llm_call_start, tool_call_start, tool_call_end,
+        # llm_call_start, tool_call_start, tool_call_end,
         # llm_call_end, execution_end
+        # (no prompt_engineering span — per-source spans only emitted when
+        # segments are present in on_post_context_assembly data)
         events = recorder.get_events()
-        assert len(events) == 9
+        assert len(events) == 7
 
         # Verify correct order
         assert events[0]["kind"] == "execution_start"
         assert events[1]["kind"] == "infrastructure_info"
-        assert events[2]["kind"] == "processing_call_start"
-        assert events[3]["kind"] == "processing_call_end"
-        assert events[4]["kind"] == "llm_call_start"
-        assert events[5]["kind"] == "tool_call_start"
-        assert events[6]["kind"] == "tool_call_end"
-        assert events[7]["kind"] == "llm_call_end"
-        assert events[8]["kind"] == "execution_end"
+        assert events[2]["kind"] == "llm_call_start"
+        assert events[3]["kind"] == "tool_call_start"
+        assert events[4]["kind"] == "tool_call_end"
+        assert events[5]["kind"] == "llm_call_end"
+        assert events[6]["kind"] == "execution_end"
     
     def test_inter_agent_communication_hooks(self):
         """Test L9/L8 inter-agent communication observable."""
@@ -340,10 +331,9 @@ class TestObservabilityPluginAdvanced:
         agent.registry.register_plugin(plugin, "observability", priority=0)
         
         # Execute with plugin enabled
-        # pre_execution emits 3 events: execution_start, infrastructure_info,
-        # processing_call_start
+        # pre_execution emits 2 events: execution_start, infrastructure_info
         agent.registry.execute_hooks("pre_execution")
-        assert len(recorder.get_events()) == 3
+        assert len(recorder.get_events()) == 2
         
         # Disable plugin
         agent.registry._plugins[0].enabled = False
@@ -351,7 +341,7 @@ class TestObservabilityPluginAdvanced:
         
         # Execute with plugin disabled
         agent.registry.execute_hooks("post_execution")
-        assert len(recorder.get_events()) == 3  # No new events
+        assert len(recorder.get_events()) == 2  # No new events
     
     def test_multiple_recorders_composable(self):
         """Test multiple observability plugins can coexist."""
@@ -366,13 +356,12 @@ class TestObservabilityPluginAdvanced:
         agent.registry.register_plugin(plugin2, "obs2", priority=10)
         
         # Execute hook
-        # pre_execution emits 3 events: execution_start, infrastructure_info,
-        # processing_call_start
+        # pre_execution emits 2 events: execution_start, infrastructure_info
         agent.registry.execute_hooks("pre_execution")
 
         # Both recorders should capture events
-        assert len(recorder1.get_events()) == 3
-        assert len(recorder2.get_events()) == 3
+        assert len(recorder1.get_events()) == 2
+        assert len(recorder2.get_events()) == 2
 
         # Events should be identical
         assert recorder1.get_events()[0]["kind"] == recorder2.get_events()[0]["kind"]
@@ -422,10 +411,9 @@ class TestObservabilityPluginArchitecture:
         agent.registry.register_plugin(plugin1, "observability", priority=0)
         
         # Execute with recorder1
-        # pre_execution emits 3 events: execution_start, infrastructure_info,
-        # processing_call_start
+        # pre_execution emits 2 events: execution_start, infrastructure_info
         agent.registry.execute_hooks("pre_execution")
-        assert len(recorder1.get_events()) == 3
+        assert len(recorder1.get_events()) == 2
         assert len(recorder2.get_events()) == 0
         
         # Swap to recorder2
@@ -434,7 +422,7 @@ class TestObservabilityPluginArchitecture:
         
         # Execute with recorder2
         agent.registry.execute_hooks("post_execution")
-        assert len(recorder1.get_events()) == 3  # No new events
+        assert len(recorder1.get_events()) == 2  # No new events
         assert len(recorder2.get_events()) == 1  # New event in recorder2
 
     def test_recorder_failures_do_not_break_hook_flow(self):
@@ -451,4 +439,3 @@ class TestObservabilityPluginArchitecture:
 
         assert plugin._call_id_stack == []
         assert plugin._operation_stack == []
-        assert plugin._pending_processing_call_ids == []

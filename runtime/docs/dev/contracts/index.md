@@ -13,13 +13,6 @@ MAS-facing facades.
 
 For taxonomy and selection guidance, start with [taxonomy.md](taxonomy.md).
 
-Preset-specific normative guidance lives in:
-
-- [runtime-presets.md](runtime-presets.md)
-- [oc-architecture.md](oc-architecture.md)
-- [openclaw-preset-requirements.md](openclaw-preset-requirements.md)
-- [oc-preset-checklist.md](oc-preset-checklist.md)
-
 ## Contract inventory
 
 | Contract ID | Class | Category | Purpose | Primary methods | Runtime calls through | Reference |
@@ -39,7 +32,7 @@ Preset-specific normative guidance lives in:
 | `context` | `ContextContract` | Capability | Typed prompt context contribution | `collect_context()` | `collect_context` aggregation | [state-and-context.md](state-and-context.md#contextcontract) |
 | `context_manager` | `ContextManagerContract` | Supporting interface | Conversation-history trimming and summarization | `manage_history()` | Invoked by context assembly / history management | [state-and-context.md](state-and-context.md#contextmanagercontract) |
 | `delegation` | `DelegationContract` | Capability | Expose agents as tools and prompt-visible delegates | `list_tools()`, `call_tool()`, `delegate()`, `collect_context()` | Tool collection, tool execution, context assembly, agent communication hooks | [messaging-and-orchestration.md](messaging-and-orchestration.md#delegationcontract) |
-| `main_loop` | `MainLoopContract` | Orchestration | MAS execution topology boundary | `run()` | Runtime-selected loop driver | [messaging-and-orchestration.md](messaging-and-orchestration.md#mainloopcontract) |
+| `workflow` | `WorkflowContract` | Orchestration | MAS execution topology boundary | `run()` | Runtime-selected workflow driver | [messaging-and-orchestration.md](messaging-and-orchestration.md#workflowcontract) |
 | `budget` | `BudgetContract` | Governance | Token, cost, and call ceilings | `on_pre_llm_call()`, `on_post_llm_call()`, `on_pre_tool_call()`, `get_usage()` | LLM and tool governance hooks | [governance.md](governance.md#budgetcontract) |
 | `sandbox` | `SandboxContract` | Governance | Filesystem, shell, and network isolation | `get_policy()`, `check_path()`, `check_command()`, `check_network()`, `on_pre_tool_call()` | Tool-call chokepoint | [governance.md](governance.md#sandboxcontract) |
 | `tbac` | `TBACContract` | Governance | Task-scoped access control | `authorize_task()`, `check_tool_in_task()`, `check_agent_communication()` | Task start, tool use, and agent communication policy | [governance.md](governance.md#tbaccontract) |
@@ -58,13 +51,6 @@ Preset-specific normative guidance lives in:
 6. [governance.md](governance.md)
 7. [design-patterns.md](design-patterns.md)
 8. [mealy-hooks-and-closure.md](mealy-hooks-and-closure.md)
-9. [operation-control-and-provenance.md](operation-control-and-provenance.md)
-10. [runtime-presets.md](runtime-presets.md)
-11. [oc-architecture.md](oc-architecture.md)
-12. [openclaw-preset-requirements.md](openclaw-preset-requirements.md)
-13. [oc-observability.md](oc-observability.md)
-14. [oc-validation-and-governance.md](oc-validation-and-governance.md)
-15. [oc-preset-checklist.md](oc-preset-checklist.md)
 
 ## Common call paths
 
@@ -94,7 +80,7 @@ Runtime
 ### Delegation and MAS orchestration
 
 ```text
-MainLoopContract.run()
+WorkflowContract.run()
   -> DelegationContract.collect_context()
   -> DelegationContract.list_tools()
   -> RoutingContract.check()

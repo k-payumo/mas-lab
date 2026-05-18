@@ -164,14 +164,18 @@ plugins:
     - module: gov_guard_bundle
       class: GuardBundle
 
-  # ── Mainloop ─────────────────────────────────────────────────────
-  mainloop:
-    - module: mainloop_simple
-      class: SimpleMainLoop
-    - module: mainloop_async
-      class: AsyncSimpleMainLoop
-    - module: mainloop_supervisor
-      class: SupervisorMainLoop
+  # ── Workflow ──────────────────────────────────────────────────────
+  workflow:
+    - module: workflow_dynamic
+      class: DynamicWorkflow
+    - module: workflow_async_dynamic
+      class: AsyncDynamicWorkflow
+    - module: workflow_supervised
+      class: SupervisedWorkflow
+    - module: workflow_sequential
+      class: SequentialWorkflow
+    - module: workflow_graph
+      class: GraphWorkflow
 
   # ── Surface ──────────────────────────────────────────────────────
   surface:

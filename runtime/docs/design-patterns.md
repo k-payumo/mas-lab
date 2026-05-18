@@ -434,13 +434,6 @@ result = dp.next_action(DPPhase.COLLECT, input_data)
 | State storage    | In-process memory                 | External `SessionContract`          |
 | Trigger          | Internal event loop               | External webhook / cron / pub-sub   |
 | Idle cost        | Running process held open         | Zero — no process between signals   |
-| IoC invariant    | C7 via tool graph traversal       | C3/C4 via `signals=[...]` forwarding|
-
-**IoC guarantees**:
-
-- **C3** (evidence forwarding): full buffer forwarded in delegation tool-call arguments
-- **C4** (no blind assertion): agent never promotes without evidence in payload
-- **C7** (single source of truth): buffer lives exclusively in `SessionState`, never duplicated
 
 ---
 
@@ -633,7 +626,7 @@ registry.register("pre_action", PIIRedactionPlugin())
 registry.register("pre_action", CachePlugin())
 
 # 4. Observability (audit everything)
-registry.register("pre_action", AuditPlugin())
+registry.register("pre_action", MyAuditPlugin())
 ```
 
 ### Example: Incorrect Ordering (Anti-Pattern)
@@ -644,7 +637,7 @@ registry.register("pre_action", CachePlugin())      # Caches unsafe data!
 registry.register("pre_action", OASFGuardrailPlugin())  # Blocks AFTER cache
 
 # ❌ BAD: Audit runs before guardrails
-registry.register("pre_action", AuditPlugin())      # Doesn't see blocked actions
+registry.register("pre_action", MyAuditPlugin())      # Doesn't see blocked actions
 registry.register("pre_action", OASFGuardrailPlugin())
 ```
 
