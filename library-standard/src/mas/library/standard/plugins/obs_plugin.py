@@ -97,6 +97,9 @@ class ObservabilityPlugin(BasePlugin):
         # can include the correct parent link in the execution_end event.
         self._exec_parent_ids: dict[str, str | None] = {}
         self.agent_id = "unknown"  # Will be overridden in attach_agent()
+        # Session timing — tracks context preparation duration (openclaw parity).
+        self._exec_start_time: float | None = None
+        self._first_llm_call_emitted: bool = False
 
     def _emit_event(self, event: Dict[str, Any]) -> None:
         """Emit telemetry without letting recorder failures corrupt runtime flow."""
@@ -151,6 +154,8 @@ class ObservabilityPlugin(BasePlugin):
         state = (data or {}).get("state")
         input_prompt = getattr(state, "input_prompt", None) or ""
         ts = time.time()
+        self._exec_start_time = ts
+        self._first_llm_call_emitted = False
         self._emit_event({
             "kind": "execution_start",
             "agent_id": self.agent_id,
@@ -215,6 +220,11 @@ class ObservabilityPlugin(BasePlugin):
             summarized_turns = data.get("summarized_turns", 0)
             compaction_meta  = data.get("compaction_metadata")
             if segments is not None:
+                # Per-role token breakdown (openclaw parity: system/user/tool/memory)
+                _role_tokens: dict = {}
+                for _seg in segments:
+                    _role = _seg.get("role", "unknown")
+                    _role_tokens[_role] = _role_tokens.get(_role, 0) + (_seg.get("tokens") or 0)
                 self._emit_event({
                     "kind":         "context_assembled",
                     "agent_id":     self.agent_id,
@@ -222,6 +232,7 @@ class ObservabilityPlugin(BasePlugin):
                     "segments":     segments,
                     "total_tokens": sum(s.get("tokens") or 0 for s in segments),
                     "segment_count": len(segments),
+                    "tokens_by_role": _role_tokens,
                 })
             # C7: emit COMPACTION trace event with validation outcomes
             if compaction_meta is not None and not getattr(compaction_meta, "skipped", True):
@@ -385,6 +396,15 @@ class ObservabilityPlugin(BasePlugin):
             self._call_id_stack.remove(call_id)
 
         latency = time.time() - start_time if start_time else None
+
+        # Session timing: context_preparation_duration (openclaw parity).
+        # Time from execution_start to first llm_call_end — measures how
+        # long context assembly + prompt construction took.
+        ctx_prep_duration_ms = None
+        if not self._first_llm_call_emitted and self._exec_start_time and start_time:
+            ctx_prep_duration_ms = (start_time - self._exec_start_time) * 1000
+            self._first_llm_call_emitted = True
+
         self._emit_event({
             "kind": "llm_call_end",
             "agent_id": self.agent_id,
@@ -394,6 +414,8 @@ class ObservabilityPlugin(BasePlugin):
             "response": data,
             "tokens_used": context.get("tokens_used"),
             "finish_reason": context.get("finish_reason"),
+            **({"context_preparation_duration_ms": ctx_prep_duration_ms}
+               if ctx_prep_duration_ms is not None else {}),
         })
     
     # ============================================================
