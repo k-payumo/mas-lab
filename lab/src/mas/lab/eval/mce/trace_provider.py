@@ -153,15 +153,22 @@ class MASTraceProvider:
 
         When *response_agent* is ``None``, returns the last ``execution_end``
         output across all agents.
+
+        Fallback: when the targeted *response_agent* output is empty, uses the
+        last non-empty ``execution_end.output`` from any agent.  This handles
+        MAS topologies where the root orchestrator delegates all work but does
+        not synthesize a final text response in its own ``execution_end`` event.
         """
         response = ""
+        fallback = ""
         for e in events:
             if e.get("kind") == "execution_end":
-                if response_agent is None or e.get("agent_id") == response_agent:
-                    output = e.get("output") or e.get("payload", {}).get("output")
-                    if output:
+                output = e.get("output") or e.get("payload", {}).get("output")
+                if output and str(output).strip():
+                    fallback = str(output)
+                    if response_agent is None or e.get("agent_id") == response_agent:
                         response = str(output)
-        return response
+        return response or fallback
 
     def _build_session_node(self, events: list[dict]) -> dict:
         """Build a session node dict compatible with the MCE Duration metric.
