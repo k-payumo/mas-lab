@@ -4,14 +4,9 @@ Registers observability plugins declared in the flavour's
 ``observability.plugins`` list.  Each entry is a canonical plugin name:
 
     observability:
-      - native        → NativeObservabilityPlugin (events.jsonl only)
-      - streaming     → StreamingObservabilityPlugin (events.jsonl + UI feed)
+      - native        → NativeObservabilityPlugin (events.jsonl; UI feed if MAS_LOG_FEED set)
       - otel          → MasOtelPlugin (pure OTel spans)
       - observe-sdk   → ObserveSDKPlugin (ioa_observe conventions, OTel SDK only)
-
-When ``native`` is declared and ``MAS_LOG_FEED`` is set in the environment
-(i.e. running inside the demo orchestrator), it is automatically upgraded to
-``streaming`` for backward compatibility.
 
 Design:
   - Plugins implement the ObservabilityPluginBase *contract* — all contract
@@ -34,11 +29,10 @@ logger = logging.getLogger(__name__)
 
 # Plugin name → (registry URN, priority)
 # Higher priority = fires later.  Native at 9000 = always last (logs final payload).
-# Use "streaming" instead of "native" in demo/UI mode — it adds real-time UI feed
-# emission on top of the standard JSONL trace without touching the recorder.
+# NativeObservabilityPlugin accepts an optional feed_path for UI feed streaming
+# (auto-read from MAS_LOG_FEED / UI_FEED_PATH env vars).
 _PLUGIN_DISPATCH = {
     "native":      ("mas.plugin.observability.native", 9000),
-    "streaming":   ("mas.plugin.observability.streaming", 9000),
     "otel":        ("mas.plugin.observability.otel", 3),
     "observe-sdk": ("mas.plugin.observability.observe_sdk", 2),
 }
@@ -83,13 +77,7 @@ def register_observability_plugins(
             plugin_name, variant = plugin_name.split(":", 1)
 
         if plugin_name == "native":
-            # Auto-upgrade to streaming when MAS_LOG_FEED is set (demo mode).
-            if os.getenv("MAS_LOG_FEED") or os.getenv("UI_FEED_PATH"):
-                _register_streaming(agent, recorder, plugin_factory)
-            else:
-                _register_native(agent, recorder, plugin_factory)
-        elif plugin_name == "streaming":
-            _register_streaming(agent, recorder, plugin_factory)
+            _register_native(agent, recorder, plugin_factory)
         elif plugin_name == "otel":
             output_path = _output_path(run_output_dir, plugin_name)
             _register_otel(agent, agent_id, service_name, output_path, otlp_endpoint, plugin_factory)
@@ -131,15 +119,9 @@ def _output_path(run_output_dir: Optional[str], plugin_name: str) -> Optional[st
 
 
 def _register_native(agent: Any, recorder: Any, plugin_factory: Any) -> None:
-    """Register NativeObservabilityPlugin (events.jsonl only)."""
+    """Register NativeObservabilityPlugin (events.jsonl + optional UI feed via env)."""
     native = plugin_factory.create("mas.plugin.observability.native", recorder=recorder)
     agent.register_plugin(native, name="observability", priority=9000)
-
-
-def _register_streaming(agent: Any, recorder: Any, plugin_factory: Any) -> None:
-    """Register StreamingObservabilityPlugin (events.jsonl + real-time UI feed)."""
-    plugin = plugin_factory.create("mas.plugin.observability.streaming", recorder=recorder)
-    agent.register_plugin(plugin, name="observability", priority=9000)
 
 
 def _register_otel(

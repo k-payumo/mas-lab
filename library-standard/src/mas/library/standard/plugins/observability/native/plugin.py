@@ -43,9 +43,12 @@ distinguish semantic role, insertion mechanism, and trigger path.
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import time
 import uuid
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 from mas.runtime.contracts.base import BasePlugin
@@ -78,13 +81,22 @@ class NativeObservabilityPlugin(ObservabilityPluginBase, BasePlugin):
     # Must be greater than any transformation plugin priority (default=100).
     priority: int = 9000
     
-    def __init__(self, recorder: Any = None):
+    def __init__(self, recorder: Any = None, feed_path: Optional[str] = None):
         """
         Initialize observability plugin.
-        
+
         Args:
-            recorder: EventRecorder instance (or any compatible logger)
+            recorder: EventRecorder instance (writes to events.jsonl).
+            feed_path: Optional path to UI feed file for real-time streaming.
+                Resolved from MAS_LOG_FEED / UI_FEED_PATH env vars when absent.
         """
+        self.recorder = recorder
+        resolved = feed_path or os.getenv("MAS_LOG_FEED") or os.getenv("UI_FEED_PATH")
+        if resolved:
+            self._feed_path: Optional[Path] = Path(resolved).expanduser()
+            self._feed_path.parent.mkdir(parents=True, exist_ok=True)
+        else:
+            self._feed_path = None
         self.recorder = recorder
         # (op_kind, start_time, call_id) — call_id is None for ops not in the plot
         self._operation_stack: list[tuple] = []
@@ -103,7 +115,7 @@ class NativeObservabilityPlugin(ObservabilityPluginBase, BasePlugin):
         self._first_llm_call_emitted: bool = False
 
     def _emit_event(self, event: Dict[str, Any]) -> None:
-        """Emit telemetry without letting recorder failures corrupt runtime flow."""
+        """Emit to JSONL trace; also stream to UI feed if configured."""
         try:
             self.recorder.emit(event)
         except Exception as exc:
@@ -113,6 +125,12 @@ class NativeObservabilityPlugin(ObservabilityPluginBase, BasePlugin):
                 exc,
                 exc_info=True,
             )
+        if self._feed_path:
+            try:
+                with self._feed_path.open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(event) + "\n")
+            except Exception as exc:
+                logger.debug("UI feed write skipped: %s", exc)
     
     def attach_agent(self, agent: Any) -> None:
         """

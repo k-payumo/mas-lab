@@ -296,23 +296,13 @@ plugins:
         version: "1.0.0"
 
   mas.plugin.observability.native:
-    description: "Native JSONL observability plugin."
+    description: "Native JSONL observability plugin. Pass feed_path (or set MAS_LOG_FEED) for optional real-time UI feed."
     default: builtin
     shortcuts: [obs_native]
     variants:
       builtin:
         module: mas.library.standard.plugins.observability.native.plugin
         class: NativeObservabilityPlugin
-        version: "1.0.0"
-
-  mas.plugin.observability.streaming:
-    description: "Streaming observability plugin — JSONL trace + real-time UI feed."
-    default: builtin
-    shortcuts: [obs_streaming]
-    variants:
-      builtin:
-        module: mas.library.standard.plugins.observability.streaming
-        class: StreamingObservabilityPlugin
         version: "1.0.0"
 
   mas.plugin.observability.otel:
