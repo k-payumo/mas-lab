@@ -247,6 +247,10 @@ def load_scenario_config(
             config["tools_remove"] = overlay_spec["tools_remove"]
         if "skills_exclude" in overlay_spec:
             config["skills_exclude"] = overlay_spec["skills_exclude"]
+        # skills_include: global skills to ADD to every agent (array-append semantics
+        # that RFC 7396 Merge Patch cannot express natively).
+        if "skills_include" in overlay_spec:
+            config["skills_include"] = overlay_spec["skills_include"]
         # Per-agent overrides: spec.agents.<id>.role.instructions / design_pattern / tools_remove
         if "agents" in overlay_spec:
             overlay_agents: dict = overlay_spec["agents"]
@@ -280,12 +284,83 @@ def load_scenario_config(
                             existing_tools.append(t)
                     agent_cfg["spec_tools"] = existing_tools
                     logger.info("[overlay] agent '%s': spec_tools = %s (scenario=%s)", agent_id, existing_tools, scenario_id)
+                # Per-agent skills (add): merge new skill names.
+                if "skills" in per_agent:
+                    existing_skills = list(agent_cfg.get("skills") or [])
+                    existing_set = set(existing_skills)
+                    for sk in (per_agent["skills"] or []):
+                        if sk not in existing_set:
+                            existing_skills.append(sk)
+                            existing_set.add(sk)
+                    agent_cfg["skills"] = existing_skills
+                    logger.info("[overlay] agent '%s': skills = %s (scenario=%s)", agent_id, existing_skills, scenario_id)
+                # Per-agent llm override: deep-merge so individual keys can change.
+                if "llm" in per_agent:
+                    if isinstance(per_agent["llm"], dict):
+                        base_llm = agent_cfg.get("llm") or {}
+                        base_llm.update(per_agent["llm"])
+                        agent_cfg["llm"] = base_llm
+                        # Also keep flat llm_model in sync for runtimes that read it
+                        if "model" in per_agent["llm"]:
+                            agent_cfg["llm_model"] = per_agent["llm"]["model"]
+                    else:
+                        agent_cfg["llm"] = per_agent["llm"]
+                    logger.info("[overlay] agent '%s': llm overridden (scenario=%s)", agent_id, scenario_id)
             unresolved = set(overlay_agents) - {a.get("id") for a in agents_list}
             if unresolved:
                 logger.warning(
                     "[overlay] spec.agents keys not matched in mas.yaml agents: %s",
                     ", ".join(sorted(unresolved)),
                 )
+
+        # agents_remove: strip agents by ID.  Runs after per-agent overrides so that
+        # agents_add can re-introduce a differently-configured variant of the same ID.
+        agents_remove_ids: list = overlay_spec.get("agents_remove", []) or []
+        if agents_remove_ids and config.get("agents"):
+            _remove_set = set(agents_remove_ids)
+            config["agents"] = [
+                a for a in config["agents"] if a.get("id") not in _remove_set
+            ]
+            logger.debug("[overlay] agents_remove: %s (scenario=%s)", agents_remove_ids, scenario_id)
+
+        # agents_add: append new agent entries.  Idempotent — entries whose id
+        # already exists in the (post-remove) list are skipped.
+        # When an entry has a ``ref`` field, load and expand it via YAMLMASLoader
+        # so the runtime receives the same fully-expanded dict as for base agents.
+        agents_add_list: list = overlay_spec.get("agents_add", []) or []
+        if agents_add_list:
+            from mas.runtime.manifest.loaders import YAMLMASLoader as _YAMLMASLoader
+            _loader = _YAMLMASLoader()
+            # mas_yaml is guaranteed to be set at this point (overlay path is used)
+            _mas_base = mas_yaml.parent  # type: ignore[union-attr]
+            _existing_ids = {a.get("id") for a in config.get("agents", [])}
+            for _new_agent in agents_add_list:
+                _aid = _new_agent.get("id")
+                if _aid in _existing_ids:
+                    continue
+                _ref = _new_agent.get("ref")
+                if _ref:
+                    # Resolve ref relative to mas.yaml parent and expand into
+                    # a fully-materialised runtime dict (role_instructions,
+                    # llm_model, spec_tools, _agent_dir, …).
+                    _ref_path = (_mas_base / _ref).resolve()
+                    try:
+                        _, _expanded = _loader._load_agent_ref(_ref_path)
+                        # Preserve the declared ID in case the agent YAML uses a
+                        # different metadata.name (agent IDs are overlay-authoritative).
+                        _expanded["id"] = _aid
+                        config.setdefault("agents", []).append(_expanded)
+                    except Exception as _e:
+                        logger.warning(
+                            "[overlay] agents_add '%s': failed to load ref %s: %s (scenario=%s)",
+                            _aid, _ref, _e, scenario_id,
+                        )
+                        config.setdefault("agents", []).append(_new_agent)
+                else:
+                    # Inline agent entry (no ref): append as-is.
+                    config.setdefault("agents", []).append(_new_agent)
+                _existing_ids.add(_aid)
+                logger.debug("[overlay] agents_add: %s (scenario=%s)", _aid, scenario_id)
 
         # Global design-pattern override: spec.patch.design_pattern → set
         # pattern_framework (and optional pattern_params) on ALL agents.
@@ -303,6 +378,11 @@ def load_scenario_config(
         # Workflow topology override: spec.patch.workflow → config["workflow"].
         if "workflow" in overlay_spec:
             config["workflow"] = overlay_spec["workflow"]
+            # Sync mas.entry_agent: DynamicWorkflow reads config["mas"]["entry_agent"]
+            # (set by yaml_mas.py from workflow.entry at load time) — keep in sync.
+            _new_entry = overlay_spec["workflow"].get("entry")
+            if _new_entry:
+                config.setdefault("mas", {})["entry_agent"] = _new_entry
             logger.debug("[overlay] workflow overridden (scenario=%s)", scenario_id)
 
         # Governance policies injection: spec.governance → GovernancePolicyEngine
@@ -341,12 +421,17 @@ def load_scenario_config(
     )
 
 
-def load_stacked_config(mas_yaml: Path, overlay_ids: List[str]) -> tuple[dict, Path]:
+def load_stacked_config(
+    mas_yaml: Path,
+    overlay_ids: List[str],
+    overlays_dir: Optional[Path] = None,
+) -> tuple[dict, Path]:
     """Stack multiple overlays in order on top of the base ``mas.yaml``.
 
-    Kustomize-style: overlay files are read from ``<mas_yaml_parent>/overlays/``
-    and applied sequentially.  Each overlay merges its ``spec`` fields into the
-    accumulated config using the same rules as :func:`load_scenario_config`.
+    Kustomize-style: overlay files are read from *overlays_dir* (defaulting to
+    ``<mas_yaml_parent>/overlays/``) and applied sequentially.  Each overlay
+    merges its ``spec`` fields into the accumulated config using the same rules
+    as :func:`load_scenario_config`.
 
     Parameters
     ----------
@@ -354,6 +439,11 @@ def load_stacked_config(mas_yaml: Path, overlay_ids: List[str]) -> tuple[dict, P
         Absolute path to the ``mas.yaml`` manifest.
     overlay_ids:
         Ordered list of overlay IDs (file stems, without ``.yaml``).
+    overlays_dir:
+        Directory containing overlay YAML files.  When *None*, defaults to
+        ``mas_yaml.parent / "overlays"``.  Pass an explicit path when the
+        experiment keeps its overlays separate from the app (e.g. a lab
+        referencing an app via ``mas.app``).
 
     Returns
     -------
@@ -376,10 +466,10 @@ def load_stacked_config(mas_yaml: Path, overlay_ids: List[str]) -> tuple[dict, P
     mas_manifest = YAMLMASLoader().load_mas(mas_yaml, validate=False)
     config = dict(mas_manifest._raw)
 
-    overlays_dir = mas_yaml.parent / "overlays"
+    _overlays_dir = overlays_dir if overlays_dir is not None else mas_yaml.parent / "overlays"
     _applied_overlays: list = []
     for overlay_id in overlay_ids:
-        overlay_path = overlays_dir / f"{overlay_id}.yaml"
+        overlay_path = _overlays_dir / f"{overlay_id}.yaml"
         if not overlay_path.exists():
             raise FileNotFoundError(
                 f"Overlay '{overlay_id}' not found: {overlay_path}"
@@ -399,6 +489,8 @@ def load_stacked_config(mas_yaml: Path, overlay_ids: List[str]) -> tuple[dict, P
             config["tools_remove"] = overlay_spec["tools_remove"]
         if "skills_exclude" in overlay_spec:
             config["skills_exclude"] = overlay_spec["skills_exclude"]
+        if "skills_include" in overlay_spec:
+            config["skills_include"] = overlay_spec["skills_include"]
         # Per-agent overrides: spec.agents.<id>.role.instructions / design_pattern / tools_remove
         if "agents" in overlay_spec:
             overlay_agents: dict = overlay_spec["agents"]
@@ -425,6 +517,53 @@ def load_stacked_config(mas_yaml: Path, overlay_ids: List[str]) -> tuple[dict, P
                         if t not in existing_tools:
                             existing_tools.append(t)
                     agent_cfg["spec_tools"] = existing_tools
+                if "skills" in per_agent:
+                    existing_skills = list(agent_cfg.get("skills") or [])
+                    existing_set = set(existing_skills)
+                    for sk in (per_agent["skills"] or []):
+                        if sk not in existing_set:
+                            existing_skills.append(sk)
+                            existing_set.add(sk)
+                    agent_cfg["skills"] = existing_skills
+                if "llm" in per_agent:
+                    if isinstance(per_agent["llm"], dict):
+                        base_llm = agent_cfg.get("llm") or {}
+                        base_llm.update(per_agent["llm"])
+                        agent_cfg["llm"] = base_llm
+                        if "model" in per_agent["llm"]:
+                            agent_cfg["llm_model"] = per_agent["llm"]["model"]
+                    else:
+                        agent_cfg["llm"] = per_agent["llm"]
+
+        # agents_remove: strip agents by ID.
+        _agents_remove: list = overlay_spec.get("agents_remove", []) or []
+        if _agents_remove and config.get("agents"):
+            _rm_set = set(_agents_remove)
+            config["agents"] = [a for a in config["agents"] if a.get("id") not in _rm_set]
+
+        # agents_add: append new agent entries (idempotent by ID, ref-expanded).
+        _agents_add: list = overlay_spec.get("agents_add", []) or []
+        if _agents_add:
+            from mas.runtime.manifest.loaders import YAMLMASLoader as _YAMLMASLoader
+            _loader2 = _YAMLMASLoader()
+            _existing_ids = {a.get("id") for a in config.get("agents", [])}
+            for _new_agent in _agents_add:
+                _aid = _new_agent.get("id")
+                if _aid in _existing_ids:
+                    continue
+                _ref = _new_agent.get("ref")
+                if _ref:
+                    _ref_path = (mas_yaml.parent / _ref).resolve()
+                    try:
+                        _, _expanded = _loader2._load_agent_ref(_ref_path)
+                        _expanded["id"] = _aid
+                        config.setdefault("agents", []).append(_expanded)
+                    except Exception as _e:
+                        logger.warning("[overlay] agents_add '%s': ref load failed: %s", _aid, _e)
+                        config.setdefault("agents", []).append(_new_agent)
+                else:
+                    config.setdefault("agents", []).append(_new_agent)
+                _existing_ids.add(_aid)
 
         # Global design-pattern override: spec.patch.design_pattern
         dp_spec = overlay_spec.get("design_pattern")
@@ -439,6 +578,9 @@ def load_stacked_config(mas_yaml: Path, overlay_ids: List[str]) -> tuple[dict, P
         # Workflow topology override
         if "workflow" in overlay_spec:
             config["workflow"] = overlay_spec["workflow"]
+            _new_entry = overlay_spec["workflow"].get("entry")
+            if _new_entry:
+                config.setdefault("mas", {})["entry_agent"] = _new_entry
 
         # Governance policies injection
         gov_spec = overlay.get("spec", {}).get("governance") if overlay else None
@@ -1379,6 +1521,12 @@ class MASRunBase:
     dataset: Optional[Path] = None
     """Optional path to a prompts dataset JSON (same format as ExperimentConfig)."""
 
+    dataset_filter: Dict[str, Any] = field(default_factory=dict)
+    """Metadata filters applied after loading the dataset (e.g. ``group: single_agent``)."""
+
+    dataset_limit: Optional[int] = None
+    """Maximum number of dataset items to use (applied after filtering)."""
+
     evaluation: Optional[EvaluationSpec] = None
     """Evaluation spec — reused verbatim from ExperimentConfig conventions."""
 
@@ -1525,6 +1673,8 @@ class MASRunBase:
         ]
 
         dataset: Optional[Path] = None
+        dataset_filter: Dict[str, Any] = {}
+        dataset_limit: Optional[int] = None
         if "dataset" in data:
             ds = data["dataset"]
             if "app" in ds:
@@ -1534,6 +1684,13 @@ class MASRunBase:
                 dataset = (get_app(ds["app"]) / "datasets" / f"{_dataset_name}.json").resolve()
             else:
                 dataset = (base_dir / ds["path"]).resolve()
+            # Filtering: group shorthand or explicit filter dict
+            if "group" in ds:
+                dataset_filter["group"] = ds["group"]
+            if "filter" in ds:
+                dataset_filter.update(ds["filter"])
+            if "limit" in ds:
+                dataset_limit = int(ds["limit"])
 
         evaluation: Optional[EvaluationSpec] = None
         if "evaluation" in data:
@@ -1573,10 +1730,23 @@ class MASRunBase:
         if "trace_cache_dir" in data:
             trace_cache_dir = (base_dir / data["trace_cache_dir"]).resolve()
 
-        pipeline: List["PipelineStepSpec"] = [
-            PipelineStepSpec.from_dict(step)
-            for step in data.get("pipeline", [])
-        ]
+        pipeline: List["PipelineStepSpec"] = []
+        raw_pipeline = data.get("pipeline", [])
+        if isinstance(raw_pipeline, dict) and "app" in raw_pipeline:
+            # pipeline: {app: trip-planner}  →  load from app's pipeline.yaml
+            from mas.apps import get_app
+            import yaml as _yaml
+            _pipe_name = raw_pipeline.get("name", "pipeline")
+            _pipe_path = get_app(raw_pipeline["app"]) / f"{_pipe_name}.yaml"
+            with open(_pipe_path) as _pf:
+                _pipe_data = _yaml.safe_load(_pf)
+            _steps_raw = _pipe_data.get("pipeline", {}).get("steps", [])
+            pipeline = [PipelineStepSpec.from_dict(step) for step in _steps_raw]
+        elif isinstance(raw_pipeline, list):
+            pipeline = [
+                PipelineStepSpec.from_dict(step)
+                for step in raw_pipeline
+            ]
 
         pipeline_resources: List[Dict[str, Any]] = data.get("pipeline_resources", [])
 
@@ -1606,6 +1776,8 @@ class MASRunBase:
             mas=mas,
             scenarios=scenarios,
             dataset=dataset,
+            dataset_filter=dataset_filter,
+            dataset_limit=dataset_limit,
             evaluation=evaluation,
             output_dir=output_dir,
             trace_cache_dir=trace_cache_dir,
