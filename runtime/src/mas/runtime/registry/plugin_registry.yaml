@@ -35,7 +35,7 @@ design_patterns:
       ReAct reasoning loop — interleaves Thought → Action → Observation steps
       until a final answer is produced or max_steps is reached.
     default: builtin
-    shortcuts: [ react ]
+    shortcuts: [react]
     variants:
       builtin:
         module: mas.library.standard.plugins.design_patterns.dp_react
@@ -46,7 +46,7 @@ design_patterns:
     description: >
       Chain-of-Thought — structured step-by-step reasoning without tool use.
     default: builtin
-    shortcuts: [ cot, chain_of_thought ]
+    shortcuts: [cot, chain_of_thought]
     variants:
       builtin:
         module: mas.library.standard.plugins.design_patterns.dp_cot
@@ -57,7 +57,7 @@ design_patterns:
       Native CoT — leverages the LLM provider's built-in chain-of-thought (e.g.
       Gemini thinking mode, Claude extended thinking).
     default: builtin
-    shortcuts: [ cot_native ]
+    shortcuts: [cot_native]
     variants:
       builtin:
         module: mas.library.standard.plugins.design_patterns.dp_cot_native
@@ -69,7 +69,7 @@ design_patterns:
       Plan-then-Execute — generates a full plan upfront, then executes each step
       sequentially with optional replanning on failure.
     default: builtin
-    shortcuts: [ plan_execute ]
+    shortcuts: [plan_execute]
     variants:
       builtin:
         module: mas.library.standard.plugins.design_patterns.dp_plan_execute
@@ -81,7 +81,7 @@ design_patterns:
       Tree of Thoughts — branching exploration of multiple reasoning paths with
       backtracking and evaluation.
     default: builtin
-    shortcuts: [ tot, tree_of_thoughts ]
+    shortcuts: [tot, tree_of_thoughts]
     variants:
       builtin:
         module: mas.library.standard.plugins.design_patterns.dp_tree_of_thoughts
@@ -93,7 +93,7 @@ design_patterns:
       Verifier pattern — cross-validates findings from other agents against
       evidence and produces APPROVED / FLAGGED / REJECTED verdicts.
     default: builtin
-    shortcuts: [ verifier ]
+    shortcuts: [verifier]
     variants:
       builtin:
         module: mas.library.standard.plugins.design_patterns.dp_verifier
@@ -105,7 +105,7 @@ design_patterns:
       Society of Thought — N-voice internal debate before synthesis. Ref: Evans,
       Bratton, Agüera y Arcas (arXiv:2603.20639, 2026).
     default: builtin
-    shortcuts: [ sot, society_of_thought, debate ]
+    shortcuts: [sot, society_of_thought, debate]
     variants:
       builtin:
         module: mas.library.standard.plugins.design_patterns.dp_society_of_thought
@@ -117,7 +117,7 @@ design_patterns:
       Accumulator — stateless per-signal fold with quorum threshold. Collects
       inputs until a quorum is met, then produces a final result.
     default: builtin
-    shortcuts: [ accumulator, accumulate, collector ]
+    shortcuts: [accumulator, accumulate, collector]
     variants:
       builtin:
         module: mas.library.standard.plugins.design_patterns.dp_accumulator
@@ -129,7 +129,7 @@ design_patterns:
       Introspection — self-analysis via execution log (health check, recovery,
       optimization).  Inspired by LogAct (Balakrishnan+ 2026).
     default: builtin
-    shortcuts: [ introspection, introspect, self_diagnose ]
+    shortcuts: [introspection, introspect, self_diagnose]
     variants:
       builtin:
         module: mas.library.standard.plugins.design_patterns.dp_introspection
@@ -155,7 +155,7 @@ context_managers:
   mas.cm.stack:
     description: "Unbounded history (StackConversation). Default."
     default: builtin
-    shortcuts: [ stack ]
+    shortcuts: [stack]
     variants:
       builtin:
         module: mas.library.standard.plugins.ctx_assembler
@@ -165,7 +165,7 @@ context_managers:
   mas.cm.sliding_window:
     description: "Fixed-size sliding window over recent turns."
     default: builtin
-    shortcuts: [ sliding-window, sliding_window ]
+    shortcuts: [sliding-window, sliding_window]
     variants:
       builtin:
         module: mas.library.standard.plugins.ctx_assembler
@@ -178,17 +178,17 @@ plugins:
   mas.plugin.model.openai:
     description: "OpenAI-compatible model access plugin."
     default: builtin
-    shortcuts: [ openai_model ]
+    shortcuts: [openai_model]
     variants:
       builtin:
-        module: mas.library.standard.plugins.llm_openai
+        module: mas.library.standard.plugins.llm.openai
         class: OpenAIModelAccess
         version: "1.0.0"
 
   mas.plugin.model.mock:
     description: "Deterministic mock model access plugin for offline runs."
     default: builtin
-    shortcuts: [ mock_model ]
+    shortcuts: [mock_model]
     variants:
       builtin:
         module: mas.library.standard.plugins.llm_mock
@@ -198,87 +198,87 @@ plugins:
   mas.plugin.skill.builder:
     description: "Factory function that builds the runtime skill plugin."
     default: builtin
-    shortcuts: [ skill_builder ]
+    shortcuts: [skill_builder]
     variants:
       builtin:
-        module: mas.library.standard.plugins.sk_plugin
+        module: mas.library.standard.plugins.skills.plugin
         class: build_skill_plugin
         version: "1.0.0"
 
   mas.plugin.prompt.workflow_injector:
     description: "Injects the available-agent directory into prompt context."
     default: builtin
-    shortcuts: [ workflow_prompt_injector ]
+    shortcuts: [workflow_prompt_injector]
     variants:
       builtin:
-        module: mas.library.standard.plugins.workflow_prompt_injector
+        module: mas.library.standard.plugins.workflow.prompt_injector
         class: WorkflowPromptInjector
         version: "1.0.0"
 
   mas.plugin.workflow.dynamic:
     description: "Default dynamic workflow implementation."
     default: builtin
-    shortcuts: [ workflow_dynamic ]
+    shortcuts: [workflow_dynamic]
     variants:
       builtin:
-        module: mas.library.standard.plugins.workflow_dynamic
+        module: mas.library.standard.plugins.workflow.dynamic
         class: DynamicWorkflow
         version: "1.0.0"
 
   mas.plugin.workflow.supervised:
     description: "Supervised workflow implementation."
     default: builtin
-    shortcuts: [ workflow_supervised ]
+    shortcuts: [workflow_supervised]
     variants:
       builtin:
-        module: mas.library.standard.plugins.workflow_supervised
+        module: mas.library.standard.plugins.workflow.supervised
         class: SupervisedWorkflow
         version: "1.0.0"
 
   mas.plugin.observability.recorder:
     description: "JSONL event recorder backend."
     default: builtin
-    shortcuts: [ event_recorder ]
+    shortcuts: [event_recorder]
     variants:
       builtin:
-        module: mas.library.standard.plugins.obs_recorder
+        module: mas.library.standard.plugins.observability.recorder
         class: EventRecorder
         version: "1.0.0"
 
   mas.plugin.observability.null_recorder:
     description: "No-op recorder backend."
     default: builtin
-    shortcuts: [ null_recorder ]
+    shortcuts: [null_recorder]
     variants:
       builtin:
-        module: mas.library.standard.plugins.obs_recorder
+        module: mas.library.standard.plugins.observability.recorder
         class: NullRecorder
         version: "1.0.0"
 
   mas.plugin.observability.middleware:
     description: "Observability middleware chain."
     default: builtin
-    shortcuts: [ obs_middleware ]
+    shortcuts: [obs_middleware]
     variants:
       builtin:
-        module: mas.library.standard.plugins.obs_middleware
+        module: mas.library.standard.plugins.observability.middleware
         class: MiddlewareChain
         version: "1.0.0"
 
   mas.plugin.transport.local:
     description: "In-memory local A2A transport."
     default: builtin
-    shortcuts: [ local_transport ]
+    shortcuts: [local_transport]
     variants:
       builtin:
-        module: mas.library.standard.plugins.tp_local
+        module: mas.library.standard.plugins.transport.local
         class: LocalTransportPlugin
         version: "1.0.0"
 
   mas.plugin.transport.grpc:
     description: "gRPC transport plugin."
     default: builtin
-    shortcuts: [ grpc_transport ]
+    shortcuts: [grpc_transport]
     variants:
       builtin:
         module: mas.library.ioa.ioa_transport
@@ -288,47 +288,47 @@ plugins:
   mas.plugin.transport.hybrid:
     description: "Hybrid transport plugin."
     default: builtin
-    shortcuts: [ hybrid_transport ]
+    shortcuts: [hybrid_transport]
     variants:
       builtin:
         module: mas.library.ioa.ioa_transport
         class: HybridTransportPlugin
         version: "1.0.0"
 
-  mas.plugin.observability.hook:
-    description: "Hook-level observability plugin."
+  mas.plugin.observability.native:
+    description: "Native JSONL observability plugin."
     default: builtin
-    shortcuts: [ obs_plugin ]
+    shortcuts: [obs_native]
     variants:
       builtin:
-        module: mas.library.standard.plugins.obs_plugin
-        class: ObservabilityPlugin
+        module: mas.library.standard.plugins.observability.native.plugin
+        class: NativeObservabilityPlugin
         version: "1.0.0"
 
   mas.plugin.observability.otel:
-    description: "OTel SDK observability plugin."
+    description: "Pure OpenTelemetry observability plugin."
     default: builtin
-    shortcuts: [ otel_plugin ]
+    shortcuts: [otel_plugin]
     variants:
       builtin:
-        module: mas.library.standard.plugins.obs_otel
+        module: mas.library.standard.plugins.observability.otel.plugin
         class: MasOtelPlugin
         version: "1.0.0"
 
-  mas.plugin.observability.ioa:
-    description: "IOA observe backend plugin."
+  mas.plugin.observability.observe_sdk:
+    description: "OTel plugin with ioa_observe span conventions. No ioa_observe dependency."
     default: builtin
-    shortcuts: [ ioa_observe ]
+    shortcuts: [observe_sdk]
     variants:
       builtin:
-        module: mas.library.ioa.ioa_observe
-        class: IoapObservePlugin
-        version: "1.0.0"
+        module: mas.library.standard.plugins.observability.observe_sdk.plugin
+        class: ObserveSDKPlugin
+        version: "2.0.0"
 
   mas.plugin.resource.emulation:
     description: "Resource emulation and LLM cache plugin."
     default: builtin
-    shortcuts: [ resource_emulation ]
+    shortcuts: [resource_emulation]
     variants:
       builtin:
         module: mas.library.standard.plugins.resource_emulation_plugin
