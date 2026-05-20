@@ -631,9 +631,10 @@ class MASSpec:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any], base_dir: Path) -> "MASSpec":
-        if "manifest" in data:
-            manifest = resolve_path_ref(str(data["manifest"]), base_dir)
-            # Allow explicit configs_dir override alongside manifest
+        # ── app: <name>  (preferred — resolves from mas-apps registry) ──────
+        if "app" in data:
+            from mas.apps import get_app
+            manifest = get_app(data["app"]) / "mas.yaml"
             configs_dir: Optional[Path] = None
             if "configs_dir" in data:
                 configs_dir = resolve_path_ref(str(data["configs_dir"]), base_dir)
@@ -642,6 +643,18 @@ class MASSpec:
                 configs_dir=configs_dir,
                 base_scenario=data.get("base_scenario", "baseline"),
             )
+        # ── manifest: path/to/mas.yaml  (explicit path) ──────────────────────
+        if "manifest" in data:
+            manifest = resolve_path_ref(str(data["manifest"]), base_dir)
+            configs_dir = None
+            if "configs_dir" in data:
+                configs_dir = resolve_path_ref(str(data["configs_dir"]), base_dir)
+            return cls(
+                manifest=manifest,
+                configs_dir=configs_dir,
+                base_scenario=data.get("base_scenario", "baseline"),
+            )
+        # ── configs_dir: path/  (legacy) ─────────────────────────────────────
         configs_dir = resolve_path_ref(str(data["configs_dir"]), base_dir)
         return cls(
             configs_dir=configs_dir,
@@ -1513,7 +1526,14 @@ class MASRunBase:
 
         dataset: Optional[Path] = None
         if "dataset" in data:
-            dataset = (base_dir / data["dataset"]["path"]).resolve()
+            ds = data["dataset"]
+            if "app" in ds:
+                # app: trip-planner  →  apps/trip-planner/datasets/<name>.json
+                from mas.apps import get_app
+                _dataset_name = ds.get("name", "benchmark")
+                dataset = (get_app(ds["app"]) / "datasets" / f"{_dataset_name}.json").resolve()
+            else:
+                dataset = (base_dir / ds["path"]).resolve()
 
         evaluation: Optional[EvaluationSpec] = None
         if "evaluation" in data:

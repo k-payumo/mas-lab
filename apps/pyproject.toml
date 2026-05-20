@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mas-apps"
+version = "0.1.0"
+description = "Bundled MAS sample applications — reusable apps, datasets, and pipelines (the R-data equivalent for MAS)."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+# ---------------------------------------------------------------------------
+# App registry entry points
+# ---------------------------------------------------------------------------
+# Third-party packages can ship their own apps by declaring entries under
+# the "mas.apps" group. Each entry point must be a callable that returns
+# the Path to the app root directory.
+#
+# Discovery:   from mas.apps import get_app; get_app("trip-planner")
+# ---------------------------------------------------------------------------
+[project.entry-points."mas.apps"]
+trip-planner = "mas.apps._apps:trip_planner_path"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mas"]

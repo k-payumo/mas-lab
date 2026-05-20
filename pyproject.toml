@@ -33,6 +33,7 @@ members = [
     "lab",
     "lab/components/core",
     "lab/components/bench",
+    "apps",
 ]
 
 [tool.uv.sources]
@@ -42,6 +43,7 @@ mas-library-standard = { workspace = true }
 mas-lab         = { workspace = true }
 mas-lab-core    = { workspace = true }
 mas-lab-bench   = { workspace = true }
+mas-apps        = { workspace = true }
 
 [tool.ruff]
 line-length = 120
