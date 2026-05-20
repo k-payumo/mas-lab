@@ -121,11 +121,26 @@ class _CompositeModelProvider:
     2. Unknown name → forward to the first available provider as a raw model
        name string (backward-compat for direct ``model_provider.complete()``
        calls that bypass ``AgentRuntime.llm_call()``).
+
+    Cache layer (optional):
+        When ``cache_root`` is set, completions are served from a content-
+        addressed on-disk cache.  Cache operates at the contract level:
+        the runtime always calls ``complete()`` so ALL hooks (pre_llm_call,
+        post_llm_call) and ALL contracts (budget, observability) fire
+        identically for cache hits and misses.  The cache is fully
+        transparent — nothing in the runtime loop knows whether a response
+        came from disk or the network.
     """
 
     def __init__(self, plugins: Any, models: "Dict[str, ModelSpec]") -> None:
         self._plugins = plugins
         self._models = models
+        self._cache_root: "Optional[Path]" = None
+
+    def enable_cache(self, cache_root: "Path") -> None:
+        """Enable content-addressed caching at the given root directory."""
+        self._cache_root = cache_root
+        logger.debug("Model cache enabled at %s", cache_root)
 
     def list_models(self) -> "List[ModelSpec]":
         return list(self._models.values())
@@ -167,30 +182,116 @@ class _CompositeModelProvider:
         max_tokens: "int | None" = None,
         tools: "Optional[List[Dict[str, Any]]]" = None,
     ) -> "LLMResponse":
+        # --- Resolve model spec and provider ---
         spec = self._models.get(model_id_or_name)
+
+        # --- Cache lookup (contract-level, transparent to hooks) ---
+        if self._cache_root is not None:
+            cached = self._cache_lookup(model_id_or_name, messages, tools)
+            if cached is not None:
+                logger.debug("LLM cache HIT model=%s", model_id_or_name)
+                return cached
+
+        # --- Live call ---
         if spec:
             provider = self._find_provider(spec.provider)
-            return provider.complete(
+            response = provider.complete(
                 spec.model,
                 messages,
                 temperature if temperature is not None else spec.temperature,
                 max_tokens if max_tokens is not None else spec.max_tokens,
                 tools=tools,
             )
-        # Fallback: treat as a raw model name and use the first available
-        # provider.  This path fires when callers bypass llm_call() and
-        # invoke model_provider.complete() directly with an unregistered name.
-        providers = self._plugins.get_plugins_by_type(ModelAccessContract)
-        for p in providers:
-            if p.available:
-                return p.complete(
-                    model_id_or_name,
-                    messages,
-                    temperature if temperature is not None else _LLM_FALLBACK_TEMPERATURE,
-                    max_tokens if max_tokens is not None else _LLM_FALLBACK_MAX_TOKENS,
-                    tools=tools,
-                )
-        raise RuntimeError("No ModelAccessContract plugin available.")
+        else:
+            # Fallback: treat as a raw model name and use the first available
+            # provider.  This path fires when callers bypass llm_call() and
+            # invoke model_provider.complete() directly with an unregistered name.
+            providers = self._plugins.get_plugins_by_type(ModelAccessContract)
+            response = None
+            for p in providers:
+                if p.available:
+                    response = p.complete(
+                        model_id_or_name,
+                        messages,
+                        temperature if temperature is not None else _LLM_FALLBACK_TEMPERATURE,
+                        max_tokens if max_tokens is not None else _LLM_FALLBACK_MAX_TOKENS,
+                        tools=tools,
+                    )
+                    break
+            if response is None:
+                raise RuntimeError("No ModelAccessContract plugin available.")
+
+        # --- Cache store ---
+        if self._cache_root is not None:
+            self._cache_store(model_id_or_name, messages, tools, response)
+
+        return response
+
+    # --- Content-addressed cache helpers ---
+
+    def _cache_key(
+        self,
+        model: str,
+        messages: "List[Dict[str, Any]]",
+        tools: "Optional[List[Dict[str, Any]]]",
+    ) -> str:
+        """Compute SHA-256 content hash for cache lookup."""
+        import hashlib
+        payload = json.dumps(
+            {"model": model, "messages": messages, "tools": tools or []},
+            sort_keys=True,
+            ensure_ascii=True,
+        )
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:20]
+
+    def _cache_lookup(
+        self,
+        model: str,
+        messages: "List[Dict[str, Any]]",
+        tools: "Optional[List[Dict[str, Any]]]",
+    ) -> "Optional[LLMResponse]":
+        """Look up a cached LLM response by content hash."""
+        key = self._cache_key(model, messages, tools)
+        cache_file = self._cache_root / f"{key}.json"
+        if not cache_file.exists():
+            return None
+        try:
+            data = json.loads(cache_file.read_text(encoding="utf-8"))
+            return LLMResponse(
+                content=data.get("content", ""),
+                usage=data.get("usage", {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}),
+                tool_calls=data.get("tool_calls"),
+                thinking=data.get("thinking"),
+                finish_reason=data.get("finish_reason"),
+            )
+        except Exception as exc:
+            logger.warning("Cache read failed for %s: %s", key, exc)
+            return None
+
+    def _cache_store(
+        self,
+        model: str,
+        messages: "List[Dict[str, Any]]",
+        tools: "Optional[List[Dict[str, Any]]]",
+        response: "LLMResponse",
+    ) -> None:
+        """Store an LLM response in the content-addressed cache."""
+        key = self._cache_key(model, messages, tools)
+        cache_file = self._cache_root / f"{key}.json"
+        if cache_file.exists():
+            return  # Already cached (race-safe: same content = same hash)
+        try:
+            self._cache_root.mkdir(parents=True, exist_ok=True)
+            data = {
+                "content": response.content,
+                "usage": response.usage,
+                "tool_calls": response.tool_calls,
+                "thinking": response.thinking,
+                "finish_reason": response.finish_reason,
+            }
+            cache_file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        except Exception as exc:
+            logger.debug("Cache write failed for %s: %s", key, exc)
 
 
 class _CompositeToolProvider(ToolContract):
@@ -272,31 +373,8 @@ class AgentRuntime(BaseAgent):
         handle_task() calls (single-shot use case).  When present, conversation
         history is loaded at the start of each call and saved at the end,
         giving the LLM memory across turns within the same session_id.
-
-        Returns None when a hook-based session store (FileSessionStore) is
-        registered — its on_pre_llm_call hook handles history injection,
-        making the runtime's built-in path unnecessary.
         """
-        # Check if a hook-based session store handles conversation injection.
-        # FileSessionStore has on_pre_llm_call, making the legacy path redundant.
-        if self._has_hook_session_store():
-            return None
         return self.plugins.get_plugin_by_type(SessionContract)
-
-    def _has_hook_session_store(self) -> bool:
-        """Check if a hook-based session plugin (e.g. FileSessionStore) is active."""
-        try:
-            for entry in self.plugins.get_plugins():
-                plugin = entry.instance
-                cls_name = type(plugin).__name__
-                if cls_name == "FileSessionStore":
-                    return True
-                if hasattr(plugin, "implements") and "memory" in getattr(plugin, "implements", []):
-                    if hasattr(plugin, "on_pre_llm_call"):
-                        return True
-        except Exception:
-            logger.debug("_has_hook_session_store check failed", exc_info=True)
-        return False
 
     # -- Lifecycle -------------------------------------------------------
 
@@ -407,6 +485,13 @@ class AgentRuntime(BaseAgent):
                     for t in _tools_after_list
                 },
             }
+        # Fire post_context_assembly for observability plugins (LLMCall spans).
+        # This hook is read-only — plugins MUST NOT mutate the payload.
+        _ctx_asm_data = {
+            "messages": (hook_data or {}).get("messages", messages),
+            "model": (hook_data or {}).get("model", final_model),
+        }
+        self.plugins.execute_hooks("post_context_assembly", _ctx_asm_data, **hook_context)
         response = self.model_provider.complete(
             (hook_data or {}).get("model", final_model),
             (hook_data or {}).get("messages", messages),
@@ -850,6 +935,13 @@ class AgentRuntime(BaseAgent):
                 final_messages = hook_data.get("messages", messages) if hook_data else messages
                 final_model = hook_data.get("model", model) if hook_data else model
 
+                # Fire post_context_assembly for observability plugins (LLMCall spans).
+                _ctx_asm_data = {
+                    "messages": final_messages,
+                    "model": final_model,
+                }
+                self.plugins.execute_hooks("post_context_assembly", _ctx_asm_data, **hook_context)
+
                 # Log the last message added to the context (single truncated line).
                 _last_msg = final_messages[-1] if final_messages else {}
                 _last_content = _last_msg.get("content") or ""
@@ -870,12 +962,6 @@ class AgentRuntime(BaseAgent):
                     )
                     llm_content = "LLM unavailable: no model access plugin is ready."
                     break
-
-                # ResourceEmulationPlugin (or legacy cache) may have pre-supplied
-                # a cached response via hook_data.  Checking here avoids the live
-                # LLM call on cache hits while preserving the full hook chain
-                # (budget checks, instrumentation, etc.) for both paths.
-                _cached_resp = hook_data.get("_cached_response") if hook_data else None
 
                 # Build OpenAI-format tool specs for native function calling so the
                 # model fills in arguments structurally (no JSON-in-text parsing).
@@ -928,27 +1014,25 @@ class AgentRuntime(BaseAgent):
                     if _use_native_tools else None
                 )
 
-                if _cached_resp is not None:
-                    response = _cached_resp
-                    logger.debug("[%s] LLM cache HIT  step=%d", self.agent_id, step + 1)
-                else:
-                    response = self.llm_call(
-                        final_messages,
-                        model=final_model,
-                        temperature=temperature,
-                        max_tokens=max_tokens,
-                        tools=_native_tools,
-                        _hooks_applied=True,
-                    )
-                    # Record budget usage via typed contract (not hook bus).
-                    # check_llm_call was already fired by ctx_assembler above.
-                    try:
-                        from mas.runtime.contracts.budget_contract import BudgetContract
-                        _budget_loop = self.plugins.get_plugin_by_type(BudgetContract)
-                        if _budget_loop is not None:
-                            _budget_loop.record_llm_call(final_messages, response, **hook_context)
-                    except Exception:
-                        pass
+                # Cache is at the contract level (inside model_provider.complete())
+                # — no special branching here.  All hooks and contracts fire
+                # identically for cache hits and misses.
+                response = self.llm_call(
+                    final_messages,
+                    model=final_model,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    tools=_native_tools,
+                    _hooks_applied=True,
+                )
+                # Record budget usage via typed contract (not hook bus).
+                try:
+                    from mas.runtime.contracts.budget_contract import BudgetContract
+                    _budget_loop = self.plugins.get_plugin_by_type(BudgetContract)
+                    if _budget_loop is not None:
+                        _budget_loop.record_llm_call(final_messages, response, **hook_context)
+                except Exception:
+                    pass
                 content = response.content
                 step_usage = response.usage
                 # Build a readable one-liner: prepend "[tool_calls: …]" when the
@@ -1796,25 +1880,6 @@ class MasRuntime:
         else:
             telemetry_path = base_dir / telemetry_cfg
 
-        feed_path_value = config.get("mas", {}).get("ui_feed_path") or os.getenv("UI_FEED_PATH")
-        if feed_path_value:
-            feed_path = Path(feed_path_value).expanduser()
-            if not feed_path.is_absolute():
-                feed_path = base_dir / feed_path
-            # UI_FEED_PATH may be a root directory (e.g. "lab-output/").
-            # In that case resolve the per-run file from RUN_OUTPUT_DIR.
-            if feed_path.suffix != ".jsonl" or feed_path.is_dir():
-                if run_output_dir:
-                    feed_path = Path(run_output_dir) / "logs" / "ui_feed.jsonl"
-                else:
-                    feed_path = feed_path / "logs" / "ui_feed.jsonl"
-        elif run_output_dir:
-            # Default: when a run directory is provided, agent logs always land
-            # in <run_dir>/logs/ — no external env var required.
-            feed_path = Path(run_output_dir) / "logs" / "ui_feed.jsonl"
-        else:
-            feed_path = None
-
         # Recorder: NullRecorder when MAS_NO_LOG=1, otherwise EventRecorder.
         _no_log = os.getenv("MAS_NO_LOG", "").strip() in ("1", "true", "yes")
         if _no_log:
@@ -1824,7 +1889,6 @@ class MasRuntime:
             self.recorder = PluginFactory.create(
                 "mas.plugin.observability.recorder",
                 output_path=telemetry_path,
-                feed_path=feed_path,
             )
 
         self.config = config
@@ -1964,6 +2028,88 @@ class MasRuntime:
                 handlers.append(audit)
         return handlers
 
+    # ------------------------------------------------------------------
+    # Context / prompt plugin registration (extracted from _build_agents)
+    # ------------------------------------------------------------------
+
+    def _register_context_plugins(
+        self,
+        agent: "AgentRuntime",
+        agent_id: str,
+        *,
+        spec_context: "dict | None",
+        role_instructions: str,
+        instructions_ref: str,
+        system_prompt: str,
+        manifest_dir: "str | Path",
+        base_dir: Path,
+    ) -> None:
+        """Register prompt and context providers for a single agent.
+
+        Three paths (mirrors builder.py step 5):
+          A) spec_context dict → DefaultContextPlugin (per-section tracked parts)
+          B) role_instructions / system_prompt → ManifestPromptProvider + RoleInstructionsProvider
+          C) fallback → FilePromptProvider (legacy JSON deployments)
+        """
+        has_prompt = role_instructions or instructions_ref or system_prompt
+
+        if spec_context:
+            # Path A — each section becomes a tracked ContextPart.
+            from mas.library.standard.plugins.context.default import DefaultContextPlugin
+            agent.register_plugin(
+                DefaultContextPlugin(sections=spec_context, manifest_dir=str(manifest_dir)),
+                name="default_context", priority=95,
+            )
+            if has_prompt:
+                self._register_manifest_prompt(
+                    agent, role_instructions, instructions_ref, system_prompt, manifest_dir,
+                )
+
+        elif has_prompt:
+            # Path B — legacy: prompt provider + bridge to ContextContract.
+            prompt_provider = self._register_manifest_prompt(
+                agent, role_instructions, instructions_ref, system_prompt, manifest_dir,
+            )
+            from mas.library.standard.plugins.role_instructions_provider import RoleInstructionsProvider
+            agent.register_plugin(
+                RoleInstructionsProvider(prompt_provider=prompt_provider, pinned=True),
+                name="role_instructions_ctx", priority=95,
+            )
+
+        else:
+            # Path C — no YAML prompt source.
+            agent.register_plugin(
+                PluginFactory.create("mas.plugin.prompt.file_provider", base_dir=base_dir),
+                name="file_prompt_provider", priority=100,
+            )
+
+    @staticmethod
+    def _register_manifest_prompt(
+        agent: "AgentRuntime",
+        role_instructions: str,
+        instructions_ref: str,
+        system_prompt: str,
+        manifest_dir: "str | Path",
+    ) -> "Any":
+        """Build and register a ManifestPromptProvider; return the instance."""
+        from mas.runtime.assembly.builder import ManifestPromptProvider
+
+        role_spec: dict = {}
+        if role_instructions:
+            role_spec["instructions"] = role_instructions
+        if instructions_ref:
+            role_spec["instructions_ref"] = instructions_ref
+
+        spec_dict: dict = {}
+        if role_spec:
+            spec_dict["role"] = role_spec
+        if system_prompt:
+            spec_dict["system_prompt"] = system_prompt
+
+        provider = ManifestPromptProvider({"spec": spec_dict}, manifest_dir=manifest_dir)
+        agent.register_plugin(provider, name="manifest_prompt_provider", priority=100)
+        return provider
+
     def _build_agents(
         self,
         config: Dict[str, Any],
@@ -1975,7 +2121,7 @@ class MasRuntime:
 
         for agent_cfg in config.get("agents", []):
             agent_id = agent_cfg["id"]
-            # Resolve artifact refs (optional — absent in OASF-loaded configs
+            # Resolve artifact refs (optional — absent in manifest-loaded configs
             # where skills/tools are declared inline in the per-agent YAML).
             if agent_cfg.get("skills_ref"):
                 agent_cfg["skills_ref"] = str(resolve_ref(base_dir, agent_cfg["skills_ref"]))
@@ -1995,42 +2141,22 @@ class MasRuntime:
             )
 
             # Register essential plugins
-            # 1. Prompt provider
-            #    Resolution order mirrors ManifestPromptProvider.fetch_prompt():
-            #      a) role_instructions  (spec.role.instructions — new inline format)
-            #      b) role_instructions_ref (spec.role.instructions_ref — new ref format)
-            #      c) system_prompt      (legacy inline field)
-            #    If any of these is present, build a ManifestPromptProvider so the
-            #    correct prompt is injected.  Fall back to FilePromptProvider only
-            #    when none of the above are set (legacy JSON-only deployments).
+            # 1. Prompt / Context provider (mirrors builder.py step 5)
+            _spec_context = agent_cfg.get("spec_context")  # dict when spec.context was key-value
             _role_instructions = agent_cfg.get("role_instructions", "")
             _instructions_ref = agent_cfg.get("role_instructions_ref", "")
             _system_prompt = agent_cfg.get("system_prompt", "")
-            if _role_instructions or _instructions_ref or _system_prompt:
-                from mas.runtime.assembly.builder import ManifestPromptProvider
-                # Reconstruct the spec sub-dict that ManifestPromptProvider.fetch_prompt
-                # uses, preserving the same resolution order it implements internally.
-                _role_spec: dict = {}
-                if _role_instructions:
-                    _role_spec["instructions"] = _role_instructions
-                if _instructions_ref:
-                    _role_spec["instructions_ref"] = _instructions_ref
-                _spec_dict: dict = {}
-                if _role_spec:
-                    _spec_dict["role"] = _role_spec
-                if _system_prompt:
-                    _spec_dict["system_prompt"] = _system_prompt
-                # Use _agent_dir when available so instructions_ref paths are
-                # resolved relative to the agent YAML, not the MAS manifest dir.
-                _manifest_dir = agent_cfg.get("_agent_dir") or base_dir
-                prompt_provider = ManifestPromptProvider(
-                    {"spec": _spec_dict},
-                    manifest_dir=_manifest_dir,
-                )
-                agent.register_plugin(prompt_provider, name="manifest_prompt_provider", priority=100)
-            else:
-                prompt_provider = PluginFactory.create("mas.plugin.prompt.file_provider", base_dir=base_dir)
-                agent.register_plugin(prompt_provider, name="file_prompt_provider", priority=100)
+            _manifest_dir = agent_cfg.get("_agent_dir") or base_dir
+
+            self._register_context_plugins(
+                agent, agent_id,
+                spec_context=_spec_context,
+                role_instructions=_role_instructions,
+                instructions_ref=_instructions_ref,
+                system_prompt=_system_prompt,
+                manifest_dir=_manifest_dir,
+                base_dir=base_dir,
+            )
 
             # 2. LLM/Model provider — resolution order:
             #    a) flavour.mocking.enabled          → MockModelAccess (no network)
@@ -2160,7 +2286,7 @@ class MasRuntime:
                 )
                 agent.register_plugin(tool_provider, name="local_tools", priority=60)
 
-            # 4b. OASF spec_tools — list of {module_path, class_name?, params?} dicts.
+            # 4b. spec_tools — list of {module_path, class_name?, params?} dicts.
             #     module_path may be a filesystem path relative to the agent YAML dir.
             #
             #     tools_remove: list of tool names to strip from spec_tools before
@@ -2255,95 +2381,37 @@ class MasRuntime:
                 except Exception as se:
                     logger.warning("[%s] failed to load skills: %s", agent_id, se, exc_info=True)
 
-            # 6. Observability — attach to the shared MAS recorder so that
-            #    tool_call_start/end, llm_call_start/end, execution_start/end
-            #    events are written to the JSONL alongside audit events.
-            #    Priority 9000 = fires LAST so that llm_call_start/post_tool_call/
-            #    post_llm_call log the final payload after all transformation
-            #    plugins (fault injectors, DP overlays, prompt augmenters) have
-            #    applied their mutations.  Injected faults (C1–C7) are therefore
-            #    visible in the trace.
-            obs = PluginFactory.create("mas.plugin.observability.hook", recorder=self.recorder)
-            agent.register_plugin(obs, name="observability", priority=9000)
-
-            # 6b. ioa_observe OTel instrumentation — enabled when the flavour
-            #     declares observability.backend: ioa_observe.  Emits agent /
-            #     tool spans and auto-instruments LLM calls via Observe.init().
-            #     Priority 2 = after observability (0) and cache (1).
-            _obs_backend = (
-                flavour.observability.backend
-                if flavour is not None and hasattr(flavour, "observability")
-                else "none"
+            # 6. Observability — register all observability contract plugins.
+            #    See mas.runtime.observability_setup for the full logic.
+            from mas.runtime.observability_setup import register_observability_plugins
+            register_observability_plugins(
+                agent=agent,
+                agent_id=agent_id,
+                entry_agent_id=entry_agent_id,
+                recorder=self.recorder,
+                flavour=flavour,
+                run_output_dir=self._run_output_dir,
+                plugin_factory=PluginFactory,
             )
-            # Resolve observability output path and live OTLP endpoint from the
-            # flavour config — no env vars; the plugin receives concrete values.
-            _obs_spec = flavour.observability if flavour is not None else None
-            _obs_output_path: Optional[str] = None
-            if _obs_spec and getattr(_obs_spec, "output_path", None) and self._run_output_dir:
-                _obs_output_path = str(Path(self._run_output_dir) / _obs_spec.output_path)
-            _obs_endpoint: Optional[str] = None
-            if _obs_spec and getattr(_obs_spec, "otlp_endpoint_env", None):
-                _obs_endpoint = os.environ.get(_obs_spec.otlp_endpoint_env)
 
-            if _obs_backend == "ioa_observe":
-                _service_name = (
-                    flavour.observability.service_name
-                    if flavour is not None and hasattr(flavour.observability, "service_name")
-                    else agent_id
-                )
-                try:
-                    ioa_plugin = PluginFactory.create(
-                        "mas.plugin.observability.ioa",
-                        app_name=_service_name,
-                        is_entry_agent=(agent_id == entry_agent_id),
-                        endpoint=_obs_endpoint,
-                        file_export_path=_obs_output_path,
-                        trace_content=getattr(_obs_spec, "trace_content", True) if _obs_spec else True,
-                    )
-                    agent.register_plugin(ioa_plugin, name="ioa_observe", priority=2)
-                    logger.debug(
-                        "[%s] ioa_observe plugin registered (service=%s)", agent_id, _service_name
-                    )
-                except Exception as exc:
-                    logger.warning("[%s] failed to load ioa_observe plugin: %s", agent_id, exc)
-            elif _obs_backend == "otel_sdk":
-                # Pure standard-OTel backend — no ioa_observe SDK required.
-                # File path resolved from flavour.observability.output_path.
-                _service_name = (
-                    flavour.observability.service_name
-                    if flavour is not None and hasattr(flavour.observability, "service_name")
-                    else "agent-runtime"
-                )
-                otel_plugin = PluginFactory.create(
-                    "mas.plugin.observability.otel",
-                    service_name=_service_name,
-                    file_export_path=_obs_output_path,
-                    otlp_endpoint=_obs_endpoint,
-                )
-                otel_plugin.init()
-                agent.register_plugin(otel_plugin, name="otel_sdk", priority=2)
-                logger.debug("[%s] otel_sdk plugin registered (service=%s)", agent_id, _service_name)
-
-            # 7. LLM cache — intercept LLM calls and serve from disk cache when
-            #    the ``llm_cache`` capability is enabled or MAS_LLM_CACHE_DIR is set.
-            #    Priority 1 = fires after observability but before all other plugins.
-            #    Handled by ResourceEmulationPlugin (cache_root) which subsumes
-            #    the old LLMCachePlugin.
+            # 7. LLM cache — content-addressed cache at the ModelAccessContract
+            #    level.  The cache lives inside _CompositeModelProvider.complete()
+            #    so the runtime loop always calls llm_call() → all hooks and
+            #    contracts (budget, observability) fire identically for cache
+            #    hits and misses.  The cache is fully transparent.
             _cache_enabled = (
                 self.is_enabled("llm_cache", False)
                 or bool(os.getenv("MAS_LLM_CACHE_DIR", "").strip())
             )
             if _cache_enabled:
                 cache_root_env = os.getenv("MAS_LLM_CACHE_DIR", "").strip()
-                try:
-                    cache_plugin = PluginFactory.create(
-                        "mas.plugin.resource.emulation",
-                        cache_root=Path(cache_root_env) if cache_root_env else None,
-                    )
-                    agent.register_plugin(cache_plugin, name="llm_cache", priority=1)
-                    logger.debug("[%s] LLM cache plugin registered", agent_id)
-                except Exception as exc:
-                    logger.warning("[%s] llm_cache enabled but plugin unavailable: %s", agent_id, exc)
+                _cache_dir = Path(cache_root_env) if cache_root_env else (
+                    Path(self._run_output_dir) / ".llm_cache"
+                    if self._run_output_dir
+                    else Path.home() / ".mas-lab" / "llm_cache"
+                )
+                agent.model_provider.enable_cache(_cache_dir)
+                logger.debug("[%s] LLM cache enabled at contract level: %s", agent_id, _cache_dir)
 
             # 7b. Ontology alignment — inject shared mas-ontology vocabulary into
             #     every system message before the LLM call.  Resolves C2 (field-name
@@ -2469,15 +2537,16 @@ class MasRuntime:
             # 9b. Wire MemoryContract → MemoryContextPlugin (and other consumers).
             # Mirrors _wire_memory_backend() in AgentBuilder so that the MAS path
             # (where plugins are loaded declaratively from config dicts) also wires
-            # the memory backend into any plugin that has ._memory = None.
+            # the memory backend into context plugins that declare memory=None.
             try:
                 from mas.runtime.contracts.memory_contract import MemoryContract as _MC
+                from mas.runtime.contracts.context_contract import ContextContract as _CtxC
                 _all_plugin_instances = [e.instance for e in agent.plugins.get_plugins()]
                 _mem_backend = next((p for p in _all_plugin_instances if isinstance(p, _MC)), None)
                 if _mem_backend is not None:
                     for _plg in _all_plugin_instances:
-                        if hasattr(_plg, "_memory") and getattr(_plg, "_memory", None) is None:
-                            if not isinstance(_plg, _MC):
+                        if isinstance(_plg, _CtxC) and not isinstance(_plg, _MC):
+                            if getattr(_plg, "_memory", ...) is None:
                                 _plg._memory = _mem_backend
                                 logger.debug("[%s] wired %s → %s", agent_id,
                                              type(_plg).__name__, type(_mem_backend).__name__)
@@ -2501,7 +2570,7 @@ class MasRuntime:
                     isinstance(p, _CC) for p in _all_plugin_instances_9c
                 )
                 if _has_ctx_providers and not _has_assembler:
-                    from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin as _CAP
+                    from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin as _CAP
                     agent.register_plugin(_CAP(), name="context_assembler", priority=90)
                     logger.debug("[%s] 9c: auto-registered ContextAssemblerPlugin", agent_id)
             except Exception as _ctx_err:
@@ -2563,7 +2632,7 @@ class MasRuntime:
                     except Exception:
                         # Fallback: import concrete class directly so MAS can still
                         # wire delegation context even if the URN registry is stale.
-                        from mas.library.standard.plugins.workflow_prompt_injector import (  # noqa: PLC0415
+                        from mas.library.standard.plugins.workflow.prompt_injector import (  # noqa: PLC0415
                             WorkflowPromptInjector,
                         )
                     broker.register_plugin(
@@ -2645,7 +2714,15 @@ class MasRuntime:
             (workflow_spec.get("type") if isinstance(workflow_spec, dict) else None)
             or config.get("mas", {}).get("workflow", "dynamic")
         )
-        kwargs = config.get("mas", {}).get("workflow_config") or {}
+        # Merge constructor kwargs: structural/routing keys are consumed by the
+        # runtime itself (type, entry, nodes, plugin); everything else (e.g.
+        # max_rounds) is forwarded to the workflow plugin constructor.
+        _STRUCTURAL_KEYS = {"type", "entry", "nodes", "plugin"}
+        spec_kwargs = {
+            k: v for k, v in (workflow_spec.items() if isinstance(workflow_spec, dict) else [])
+            if k not in _STRUCTURAL_KEYS
+        }
+        kwargs = {**spec_kwargs, **(config.get("mas", {}).get("workflow_config") or {})}
         return WorkflowContract.build(name, **kwargs)
 
     def run(

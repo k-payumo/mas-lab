@@ -43,9 +43,9 @@ grpc = [
     "grpcio-tools>=1.60.0",
 ]
 otel = [
-    "opentelemetry-api>=1.20.0",
-    "opentelemetry-sdk>=1.20.0",
-    "opentelemetry-exporter-otlp>=1.20.0",
+    "opentelemetry-api>=1.42.0",
+    "opentelemetry-sdk>=1.42.0",
+    "opentelemetry-exporter-otlp>=1.42.0",
 ]
 rag = [
     "llama-index-core>=0.10.0",
