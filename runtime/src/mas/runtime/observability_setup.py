@@ -69,6 +69,11 @@ def register_observability_plugins(
     otlp_endpoint = _resolve_endpoint(obs_spec)
 
     for plugin_name in plugins:
+        # Support variant syntax: "observe-sdk:ioa" → plugin_name="observe-sdk", variant="ioa"
+        variant = ""
+        if ":" in plugin_name:
+            plugin_name, variant = plugin_name.split(":", 1)
+
         if plugin_name == "native":
             _register_native(agent, recorder, plugin_factory)
         elif plugin_name == "otel":
@@ -80,6 +85,7 @@ def register_observability_plugins(
             _register_observe_sdk(
                 agent, agent_id, entry_agent_id, service_name,
                 output_path, otlp_endpoint, trace_content, plugin_factory,
+                variant=variant,
             )
         else:
             logger.warning("[%s] Unknown observability plugin: %r", agent_id, plugin_name)
@@ -148,14 +154,17 @@ def _register_observe_sdk(
     otlp_endpoint: Optional[str],
     trace_content: bool,
     plugin_factory: Any,
+    variant: str = "",
 ) -> None:
     """Register ObserveSDKPlugin (OTel SDK with ioa_observe conventions).
 
-    Requires opentelemetry-sdk (mandatory).  No ioa_observe package dependency.
-    Raises on misconfiguration (no output configured) rather than silently no-op.
+    Requires opentelemetry-sdk (mandatory).
+    Variant 'ioa' uses the cisco-eti library-ioa implementation with full
+    ioa_observe SDK metrics, structured logging, and agent-to-agent linking.
     """
     sdk_plugin = plugin_factory.create(
         "mas.plugin.observability.observe_sdk",
+        variant=variant,
         app_name=service_name,
         is_entry_agent=(agent_id == entry_agent_id),
         endpoint=otlp_endpoint,
@@ -163,4 +172,4 @@ def _register_observe_sdk(
         trace_content=trace_content,
     )
     agent.register_plugin(sdk_plugin, name="observe_sdk", priority=2)
-    logger.debug("[%s] observe-sdk registered (service=%s)", agent_id, service_name)
+    logger.debug("[%s] observe-sdk registered (service=%s, variant=%s)", agent_id, service_name, variant or "builtin")
