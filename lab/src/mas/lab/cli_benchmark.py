@@ -794,36 +794,81 @@ def _get_trace_cache_dir(explicit: Optional[Path] = None) -> Path:
 
 
 def _extract_flavour_info(flavour: Optional[Any]) -> dict:
-    """Extract deterministic LLM fields from a FlavourManifest (model + api_base).
+    """Return all deterministic (non-secret) FlavourManifest fields for cache keying.
 
-    The API key is explicitly excluded — it is a secret, not a run parameter.
+    Captured sections and why each matters for the run outcome:
+      llm           — model, api_base, temperature, max_tokens, provider
+                      (temperature/max_tokens directly shape LLM output)
+      skills        — embed_model, embed_api_base, backend
+                      (different embed model → different RAG retrieval)
+      tools         — mcp_enabled, allowed
+                      (tool availability changes what agents can do)
+      mocking       — enabled  (false ↔ real LLM, true ↔ mock → completely different output)
+      providers     — multi-provider declarations (model + endpoints, excluding keys)
+      plugins       — declarative plugin list from the flavour
+      tool_providers— tool-binding configuration
+      agent_comm    — protocol, mode, emulation
+      prefer_local  — provider-selection hint (affects which model is used)
+      config        — free-form deployment config (non-secret URLs, etc.)
+
+    Deliberately excluded:
+      api_key_env, embed_api_key_env  — secrets
+      _available                      — ProviderSpec cached probe result (runtime state)
+      _raw                            — FlavourManifest forward-compat store
+      name, description               — organisational, not computational
+      telemetry                       — logging backend doesn't affect LLM output
     """
     if flavour is None:
         return {}
-    try:
-        spec = getattr(flavour, "spec", None)
-        if spec is None:
-            llm = getattr(flavour, "llm", None)
-            if llm is None:
-                return {}
-            if isinstance(llm, dict):
-                print("lol")
-                return {
-                    "model": llm.get("model", ""),
-                    "api_base": llm.get("api_base", ""),
-                }
+
+    _SECRETS = frozenset({"api_key_env", "embed_api_key_env"})
+    _SKIP = frozenset({"_available", "_raw", "name", "description", "telemetry"})
+
+    def _scrub(obj: Any) -> Any:
+        import dataclasses as _dc
+        if _dc.is_dataclass(obj) and not isinstance(obj, type):
             return {
-                "model": getattr(llm, "model", "") or "",
-                "api_base": getattr(llm, "api_base", "") or "",
+                f.name: _scrub(getattr(obj, f.name))
+                for f in _dc.fields(obj)
+                if f.name not in _SECRETS
+                and f.name not in _SKIP
+                and not f.name.startswith("_")
             }
-        llm = getattr(spec, "llm", None)
+        if isinstance(obj, dict):
+            return {
+                k: _scrub(v)
+                for k, v in obj.items()
+                if k not in _SECRETS
+                and k not in _SKIP
+                and not str(k).startswith("_")
+            }
+        if isinstance(obj, (list, tuple)):
+            return [_scrub(v) for v in obj]
+        return obj
+
+    try:
+        import dataclasses as _dc
+        # FlavourManifest dataclass (most common path)
+        if _dc.is_dataclass(flavour) and not isinstance(flavour, type):
+            return _scrub(flavour)
+        # Plain dict (used in some tests / legacy callers)
+        if isinstance(flavour, dict):
+            return _scrub(flavour)
+        # Object with .spec attribute (e.g. FlavourSpec wrapper in experiment.py)
+        spec = getattr(flavour, "spec", None)
+        if spec is not None:
+            if _dc.is_dataclass(spec) and not isinstance(spec, type):
+                return _scrub(spec)
+            if isinstance(spec, dict):
+                return _scrub(spec)
+        # Last resort: pull llm attributes directly
+        llm = getattr(flavour, "llm", None)
         if llm is None:
             return {}
+        if _dc.is_dataclass(llm) and not isinstance(llm, type):
+            return _scrub(llm)
         if isinstance(llm, dict):
-            return {
-                "model": llm.get("model", ""),
-                "api_base": llm.get("api_base", ""),
-            }
+            return {k: v for k, v in llm.items() if k not in _SECRETS}
         return {
             "model": getattr(llm, "model", "") or "",
             "api_base": getattr(llm, "api_base", "") or "",
@@ -980,37 +1025,45 @@ def _compute_run_hash(
       - ``prompt``:       dataset item prompt text
       - ``item_id``:      dataset item identifier
       - ``run_idx``:      0-based repetition index
-      - ``flavour_info``: {model, api_base} from the flavour manifest
+      - ``flavour_info``: full non-secret FlavourManifest dict from _extract_flavour_info
       - ``base_path``:    config file / mas.yaml path for resolving relative refs
       - ``turns``:        optional multi-turn conversation list (included in hash)
 
     Excluded (organisational, not computational):
       - experiment name / scenario ID / benchmark ID
       - timestamps / API keys / random seeds
+      - api_key_env, embed_api_key_env (secrets, stripped by _extract_flavour_info)
 
     Cache key semantics — effective model:
-      The cache key uses the *effective* model name: if the flavour declares a
-      model it takes priority (it overrides the agent manifest model at runtime);
-      otherwise the primary agent's manifest model is used.  This mirrors the
-      resolution order in MasRuntime._build_agents / AgentBuilder and ensures
-      the cache key always reflects what is actually sent to the LLM, preventing
-      stale cache hits when the same endpoint is used with different models.
+      The cache key injects the *effective* model name so the hash always
+      reflects what is actually sent to the LLM.  Resolution order:
+        1. flavour_info["llm"]["model"] (FlavourManifest.llm.model)
+        2. flavour_info["model"]        (legacy flat-dict flavour_info)
+        3. config["agents"][0]["llm_model"] (agent manifest fallback)
+      This mirrors MasRuntime._build_agents / AgentBuilder resolution.
     """
     import hashlib
     import json
 
     manifest = _materialize_config(config, base_path)
 
-    # Resolve the effective model: flavour model > agent manifest model.
-    # This must match the runtime resolution in MasRuntime._build_agents so
-    # the cache key is based on the compiled, fully-resolved configuration.
-    _flavour_model = flavour_info.get("model", "") or ""
+    # Resolve the effective model across both the new nested structure
+    # (flavour_info["llm"]["model"]) and legacy flat dict (flavour_info["model"]).
+    _llm_section = flavour_info.get("llm") if isinstance(flavour_info.get("llm"), dict) else {}
+    _flavour_model = (
+        _llm_section.get("model")
+        or flavour_info.get("model", "")
+        or ""
+    )
     if not _flavour_model:
-        # Fall back to the primary agent's model from spec.models / llm_model.
+        # Fall back to the primary agent's model from the agent manifest.
         _agents = config.get("agents", [])
         if _agents:
             _flavour_model = _agents[0].get("llm_model", "") or ""
-    _effective_flavour = {**flavour_info, "model": _flavour_model}
+
+    # Inject the resolved effective model alongside the full flavour spec so
+    # the hash is unambiguous even when providers[] overrides spec.llm.model.
+    _effective_flavour = {**flavour_info, "_effective_model": _flavour_model}
 
     payload = {
         "manifest": manifest,
@@ -1454,8 +1507,7 @@ async def run_mas_benchmark(
     else:
         output_dir = exp.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
-    run_ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    csv_path = output_dir / f"mas_benchmark_{run_ts}.csv"
+    csv_path = output_dir / "results.csv"
 
     # Register / update a metadata.yaml in output_dir so this run is
     # discoverable by `mas-lab benchmark show last` and `show <ID>`.
@@ -1464,13 +1516,19 @@ async def run_mas_benchmark(
     _mas_run_manager.record_last_run(_mas_meta, output_dir)
     logger.info("Benchmark ID: %s  (%s)", _mas_meta.short_id, output_dir)
 
-    # --force: wipe all existing run traces so every run is re-executed.
+    # --force: clean the experiment folder so every run is re-executed from
+    # scratch.  Removes scenario dirs, pipeline outputs, and old CSVs.
     if force:
         import shutil as _shutil
-        _runs_dir = output_dir / "runs"
-        if _runs_dir.exists():
-            _shutil.rmtree(_runs_dir)
-            logger.info("--force: wiped %s", _runs_dir)
+        for _child in output_dir.iterdir():
+            # Preserve metadata.yaml (written above) and .cache/ (fingerprints)
+            if _child.name in ("metadata.yaml", ".cache"):
+                continue
+            if _child.is_dir():
+                _shutil.rmtree(_child)
+            else:
+                _child.unlink()
+        logger.info("--force: cleaned %s", output_dir)
 
     # ------------------------------------------------------------------
     # Execute
@@ -1776,8 +1834,14 @@ async def run_mas_benchmark(
             _events_path.unlink()
         elif _events_path.exists():
             _events_path.unlink()
+        # --force: rename the existing cache entry to a backup instead of
+        # deleting it immediately.  This preserves data if the re-run is
+        # interrupted (SIGKILL, crash) — the backup is restored in the
+        # finally block when no new events.jsonl was produced.
+        _cached_events_backup: Optional[Path] = None
         if force and _cached_events.exists():
-            _cached_events.unlink()
+            _cached_events_backup = _cached_events.with_suffix(".jsonl.bak")
+            _cached_events.rename(_cached_events_backup)
 
         # Acquire concurrency slot.  pause_between_runs staggers actual starts
         # so the LLM proxy doesn't see a request burst when a slot opens.
@@ -1841,6 +1905,13 @@ async def run_mas_benchmark(
             finally:
                 # Always link experiment output → global store.
                 _link_trace_to_cache_entry(run_output_dir, _global_run_dir, _run_hash)
+                # Backup management: if the run produced a fresh events.jsonl,
+                # drop the backup; otherwise restore it so prior data is not lost.
+                if _cached_events_backup is not None and _cached_events_backup.exists():
+                    if _cached_events.exists() and _cached_events.stat().st_size > 0:
+                        _cached_events_backup.unlink()  # new trace is good
+                    else:
+                        _cached_events_backup.rename(_cached_events)  # restore
 
         trace_path = str(_cached_events)
         elapsed_ms = (_time.monotonic() - t0) * 1000
@@ -1974,8 +2045,14 @@ async def run_mas_benchmark(
             # keys expected by existing step implementations.
             _V2_STEP_CONFIG_DEFAULTS: dict = {
                 "normalize_events": lambda ctx, scope: {
-                    "log_path": ctx.get("events_jsonl", ""),
+                    "scenario_dir": ctx.get("scenario_dir", ""),
                     "dry_run": False,
+                },
+                "normalize_otel": lambda ctx, scope: {
+                    "scenario_dir": ctx.get("scenario_dir", ""),
+                },
+                "normalize_observe": lambda ctx, scope: {
+                    "scenario_dir": ctx.get("scenario_dir", ""),
                 },
                 "eval_mce_batch": lambda ctx, scope: {
                     "runs_dir": ctx.get("scenario_dir", ""),
