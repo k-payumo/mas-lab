@@ -1592,6 +1592,34 @@ async def run_mas_benchmark(
         logger.warning(f"{_skipped} scenario(s) skipped (config not found)")
 
     # ------------------------------------------------------------------
+    # Resolve per-scenario flavour overrides
+    # ------------------------------------------------------------------
+    _scenario_flavours: dict = {}  # scenario_id → FlavourManifest (or None)
+    for _sid in _loaded_ids:
+        _sc_spec_fl = exp.get_scenario(_sid)
+        _sc_flavour_name = getattr(_sc_spec_fl, "flavour", None) if _sc_spec_fl else None
+        if _sc_flavour_name and _sc_flavour_name != flavour_name:
+            try:
+                from mas.runtime.manifest.flavour_manifest import FlavourManifest as _FM
+                _fl_filename = f"{_sc_flavour_name}.yaml"
+                _fl_candidates = [
+                    experiment_yaml.parent / "flavours" / _fl_filename,
+                ]
+                # Try workspace root if _find_workspace_root was resolved
+                if "_find_workspace_root" in dir():
+                    _fl_candidates.append(
+                        _find_workspace_root(experiment_yaml.parent) / "flavours" / _fl_filename
+                    )
+                _fl_path = next((p for p in _fl_candidates if p.exists()), None)
+                if _fl_path:
+                    _scenario_flavours[_sid] = _FM.load(_fl_path)
+                    logger.info(f"Scenario '{_sid}' using flavour: {_sc_flavour_name} ({_fl_path})")
+                else:
+                    logger.warning(f"Scenario '{_sid}' flavour '{_sc_flavour_name}' not found")
+            except Exception as _fe:
+                logger.warning(f"Failed to load scenario flavour '{_sc_flavour_name}': {_fe}")
+
+    # ------------------------------------------------------------------
     # Pre-phase pipeline (phase: pre)
     # Run before the benchmark loop so dataset-generating steps can produce
     # the dataset that the loop will consume.
@@ -1738,8 +1766,16 @@ async def run_mas_benchmark(
         # nested hierarchy: {benchmark}/{scenario}/item{N}/r{N}/
         run_id = f"{scenario_id}__item{item_id}__r{run_idx + 1}"
 
+        # --- Per-scenario flavour resolution --------------------------
+        # When a scenario declares its own `flavour:` field, resolve and
+        # use that instead of the experiment-level default.
+        _sc_flavour = _flavour  # default: experiment-level
+        _sc_spec_flavour = exp.get_scenario(scenario_id)
+        if _sc_spec_flavour and getattr(_sc_spec_flavour, "flavour", None):
+            _sc_flavour = _scenario_flavours.get(scenario_id, _flavour)
+
         # --- content-addressed trace store ----------------------------
-        _flavour_info = _extract_flavour_info(_flavour)
+        _flavour_info = _extract_flavour_info(_sc_flavour)
         _item_turns = item.get("turns")
         _run_hash = _compute_run_hash(config, prompt, item_id, run_idx, _flavour_info, base_path=spec_path, turns=_item_turns)
         _trace_cache = _get_trace_cache_dir(explicit=trace_cache_dir)
@@ -1864,7 +1900,7 @@ async def run_mas_benchmark(
                 def _do_mas_run() -> dict:
                     _write_runtime_params_sidecar(config, spec_path)
                     rt = MasRuntime(
-                        config, str(spec_path), flavour=_flavour,
+                        config, str(spec_path), flavour=_sc_flavour,
                         run_output_dir=str(_global_run_dir),  # ← global cache
                     )
                     # Register emulation plugins (resource emulation, fault injection)

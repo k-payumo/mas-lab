@@ -9,7 +9,7 @@ Scenario resolution
 -------------------
 Use :func:`discover_scenario_stems` and :func:`load_scenario_config` for any
 code that needs to enumerate or load scenarios from a directory.  Both helpers
-support OASF ``overlays/`` directories (``*.yaml`` MASOverlay files) as well
+support overlay directories (``*.yaml`` MAS overlay files) as well
 as legacy ``configs/`` directories (``*.json`` files).
 
 Both share EvaluationSpec and the dataset loading conventions from the benchmark
@@ -131,7 +131,7 @@ from mas.lab.benchmark.experiment import EvaluationSpec, FlavourSpec, PlotSpec
 def discover_scenario_stems(scenarios_dir: Path) -> List[str]:
     """Return sorted scenario stems from *scenarios_dir*.
 
-    Supports both OASF overlay directories (``*.yaml`` files, excluding
+    Supports both overlay directories (``*.yaml`` files, excluding
     ``mas.yaml``) and legacy JSON config directories (``*.json`` files).
     If both formats exist for the same stem, they are deduplicated.
     """
@@ -151,10 +151,10 @@ def load_scenario_config(
     scenario_id: str,
     mas_yaml: Optional[Path] = None,
 ) -> tuple[dict, Path]:
-    """Load a scenario config from *scenarios_dir*, OASF overlay-first.
+    """Load a scenario config from *scenarios_dir*, overlay-first.
 
     Resolution order:
-    1. ``<scenarios_dir>/<scenario_id>.yaml``  — OASF MASOverlay applied on top
+    1. ``<scenarios_dir>/<scenario_id>.yaml``  — MAS overlay applied on top
        of the base ``mas.yaml``.  By default ``mas.yaml`` is expected at
        ``<scenarios_dir>/../mas.yaml``; pass *mas_yaml* to override this when
        the experiment keeps overlays in a subdirectory that is not adjacent to
@@ -184,7 +184,7 @@ def load_scenario_config(
     FileNotFoundError
         When neither a ``.yaml`` overlay nor a ``.json`` config is found.
     """
-    # 1. Prefer OASF overlay
+    # 1. Prefer overlay file
     overlay_path = scenarios_dir / f"{scenario_id}.yaml"
     if overlay_path.exists():
         import yaml as _yaml
@@ -193,7 +193,7 @@ def load_scenario_config(
         with open(overlay_path, "r", encoding="utf-8") as f:
             overlay = _yaml.safe_load(f)
 
-        # Distinguish standalone MAS manifests from OASF overlays.
+        # Distinguish standalone MAS manifests from scenario overlays.
         # Files with ``kind: MAS`` (or ``kind: Workflow``) are full manifests
         # that define their own agents and topology — load them directly
         # instead of patching a base mas.yaml.
@@ -201,6 +201,8 @@ def load_scenario_config(
         if _overlay_kind in ("MAS", "Workflow"):
             mas_manifest = YAMLMASLoader().load_mas(overlay_path, validate=False)
             config = dict(mas_manifest._raw)
+            # Store raw overlay for cache key coverage even on full-manifest overlays.
+            config["_overlay_hash_input"] = [overlay]
             return config, overlay_path
 
         # Resolve mas.yaml: explicit argument > sibling of configs_dir
@@ -284,6 +286,47 @@ def load_scenario_config(
                     "[overlay] spec.agents keys not matched in mas.yaml agents: %s",
                     ", ".join(sorted(unresolved)),
                 )
+
+        # Global design-pattern override: spec.patch.design_pattern → set
+        # pattern_framework (and optional pattern_params) on ALL agents.
+        # Ignores spec.target — applies to all agents in the MAS.
+        dp_spec = overlay_spec.get("design_pattern")
+        if dp_spec and config.get("agents"):
+            dp_type = dp_spec.get("type", "react") if isinstance(dp_spec, dict) else str(dp_spec)
+            dp_params = (dp_spec.get("config") or dp_spec.get("params") or {}) if isinstance(dp_spec, dict) else {}
+            for _agent_cfg in config["agents"]:
+                _agent_cfg["pattern_framework"] = dp_type
+                if dp_params:
+                    _agent_cfg.setdefault("pattern_params", {}).update(dp_params)
+            logger.debug("[overlay] design_pattern set to '%s' for all agents (scenario=%s)", dp_type, scenario_id)
+
+        # Workflow topology override: spec.patch.workflow → config["workflow"].
+        if "workflow" in overlay_spec:
+            config["workflow"] = overlay_spec["workflow"]
+            logger.debug("[overlay] workflow overridden (scenario=%s)", scenario_id)
+
+        # Governance policies injection: spec.governance → GovernancePolicyEngine
+        # plugin injected into all agents.
+        gov_spec = overlay.get("spec", {}).get("governance") if overlay else None
+        if gov_spec and config.get("agents"):
+            gov_plugin = {
+                "module_path": "mas.runtime.contracts.governance.policy_engine",
+                "class_name": "GovernancePolicyEngine",
+                "priority": 10,
+                "params": gov_spec,
+            }
+            for _agent_cfg in config["agents"]:
+                _existing = list(_agent_cfg.get("plugins") or [])
+                _agent_cfg["plugins"] = _existing + [gov_plugin]
+            logger.debug("[overlay] governance policies injected (scenario=%s)", scenario_id)
+
+        # Embed the full raw overlay in the config so _compute_run_hash captures
+        # every overlay dimension automatically — including any fields not yet
+        # handled by explicit overlay application above.  The hash function's
+        # _materialize_config deep-copies the config dict, so _overlay_hash_input
+        # flows into the SHA-256 payload without any extra plumbing.
+        config["_overlay_hash_input"] = [overlay]
+
         return config, mas_yaml
 
     # 2. Legacy JSON fallback
@@ -334,6 +377,7 @@ def load_stacked_config(mas_yaml: Path, overlay_ids: List[str]) -> tuple[dict, P
     config = dict(mas_manifest._raw)
 
     overlays_dir = mas_yaml.parent / "overlays"
+    _applied_overlays: list = []
     for overlay_id in overlay_ids:
         overlay_path = overlays_dir / f"{overlay_id}.yaml"
         if not overlay_path.exists():
@@ -381,6 +425,47 @@ def load_stacked_config(mas_yaml: Path, overlay_ids: List[str]) -> tuple[dict, P
                         if t not in existing_tools:
                             existing_tools.append(t)
                     agent_cfg["spec_tools"] = existing_tools
+
+        # Global design-pattern override: spec.patch.design_pattern
+        dp_spec = overlay_spec.get("design_pattern")
+        if dp_spec and config.get("agents"):
+            dp_type = dp_spec.get("type", "react") if isinstance(dp_spec, dict) else str(dp_spec)
+            dp_params = (dp_spec.get("config") or dp_spec.get("params") or {}) if isinstance(dp_spec, dict) else {}
+            for _agent_cfg in config["agents"]:
+                _agent_cfg["pattern_framework"] = dp_type
+                if dp_params:
+                    _agent_cfg.setdefault("pattern_params", {}).update(dp_params)
+
+        # Workflow topology override
+        if "workflow" in overlay_spec:
+            config["workflow"] = overlay_spec["workflow"]
+
+        # Governance policies injection
+        gov_spec = overlay.get("spec", {}).get("governance") if overlay else None
+        if gov_spec and config.get("agents"):
+            gov_plugin = {
+                "module_path": "mas.runtime.contracts.governance.policy_engine",
+                "class_name": "GovernancePolicyEngine",
+                "priority": 10,
+                "params": gov_spec,
+            }
+            for _agent_cfg in config["agents"]:
+                _existing = list(_agent_cfg.get("plugins") or [])
+                _agent_cfg["plugins"] = _existing + [gov_plugin]
+
+        # Overlay-level plugins injection (spec.plugins)
+        if overlay:
+            _overlay_plugins = overlay.get("spec", {}).get("plugins")
+            if _overlay_plugins and config.get("agents"):
+                for _agent_cfg in config["agents"]:
+                    _existing = list(_agent_cfg.get("plugins") or [])
+                    _agent_cfg["plugins"] = _existing + list(_overlay_plugins)
+
+        # Accumulate raw overlay for cache key (see load_scenario_config for rationale).
+        _applied_overlays.append(overlay)
+
+    # Embed all applied overlays so _compute_run_hash sees every dimension.
+    config["_overlay_hash_input"] = _applied_overlays
 
     return config, mas_yaml
 
@@ -449,6 +534,14 @@ class MASScenarioSpec:
     user_prompt: str = ""
     """Optional default prompt pre-filled in the topbar when this scenario is selected."""
 
+    flavour: Optional[str] = None
+    """Optional per-scenario flavour override.
+
+    When set, this scenario uses the named flavour file instead of the
+    experiment-level ``default_flavour``.  Resolved from the same
+    search paths (experiment-local ``flavours/``, workspace root, bundled).
+    """
+
     pipeline_resources: List[Dict[str, Any]] = field(default_factory=list)
     """Scoped resource declarations local to this scenario.
 
@@ -488,6 +581,7 @@ class MASScenarioSpec:
             description=data.get("description", ""),
             version=version,
             overlays=overlays,
+            flavour=data.get("flavour"),
             tags=data.get("tags", []),
             user_prompt=data.get("user_prompt", ""),
             pipeline_resources=data.get("pipeline_resources", []),
@@ -509,7 +603,7 @@ class MASSpec:
       ``<scenario_id>.yaml`` file is an overlay applied on top of the
       sibling ``mas.yaml``.
 
-    Both OASF overlay directories (``overlays/*.yaml``) and legacy JSON
+    Both overlay directories (``overlays/*.yaml``) and legacy JSON
     config directories (``configs/*.json``) are supported for auto-discovery.
     """
 
