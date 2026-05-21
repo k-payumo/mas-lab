@@ -296,7 +296,7 @@ plugins:
         version: "1.0.0"
 
   mas.plugin.observability.native:
-    description: "Native JSONL observability plugin. Pass feed_path (or set MAS_LOG_FEED) for optional real-time UI feed."
+    description: "Native JSONL observability plugin."
     default: builtin
     shortcuts: [obs_native]
     variants:
@@ -316,16 +316,12 @@ plugins:
         version: "1.0.0"
 
   mas.plugin.observability.observe_sdk:
-    description: "OTel plugin with ioa_observe span conventions."
+    description: "Agntcy Observe SDK observability plugin."
     default: builtin
     shortcuts: [observe_sdk]
     variants:
       builtin:
         module: mas.library.standard.plugins.observability.observe_sdk.plugin
-        class: ObserveSDKPlugin
-        version: "2.0.0"
-      ioa:
-        module: mas.library.ioa.ioa_observe
         class: ObserveSDKPlugin
         version: "1.0.0"
 

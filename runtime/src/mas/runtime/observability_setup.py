@@ -161,7 +161,7 @@ def _register_observe_sdk(
     """Register ObserveSDKPlugin (OTel SDK with ioa_observe conventions).
 
     Requires opentelemetry-sdk (mandatory).
-    Variant 'ioa' uses the cisco-eti library-ioa implementation with full
+    Variant 'ioa' uses the library-ioa implementation with full
     ioa_observe SDK metrics, structured logging, and agent-to-agent linking.
     """
     sdk_plugin = plugin_factory.create(

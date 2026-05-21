@@ -7,7 +7,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 TARGETS = [
     REPO_ROOT / "lab" / "README.md",
-    REPO_ROOT / "ctl" / "examples" / "trip-planner" / "README.md",
+    REPO_ROOT / "apps" / "trip-planner" / "README.md",
     REPO_ROOT / "ctl" / "src" / "trip_planner" / "README.md",
 ]
 

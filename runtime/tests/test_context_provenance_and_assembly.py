@@ -2,7 +2,7 @@ from mas.runtime.core.base_agent import BaseAgent
 from mas.runtime.core.plugin_registry import PluginRegistry
 from mas.runtime.contracts.context_contract import ContextContract, ContextPart, ContextPlacement
 from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin
-from mas.library.standard.plugins.obs_plugin import ObservabilityPlugin
+from mas.library.standard.plugins.observability.native.plugin import NativeObservabilityPlugin as ObservabilityPlugin
 
 
 class _Recorder:

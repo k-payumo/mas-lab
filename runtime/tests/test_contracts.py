@@ -26,7 +26,7 @@ from mas.runtime.interfaces import (
     LocalSharedContext,
 )
 from mas.library.standard.plugins.core_plugins import BasePlugin
-from mas.library.standard.plugins.obs_recorder import EventRecorder
+from mas.library.standard.plugins.observability.recorder import EventRecorder
 from mas.library.standard.plugins.control_plugin import DefaultControlPlugin
 from mas.runtime.control import FileBasedControlPlane
 
