@@ -1,0 +1,552 @@
+"""
+MasOtelConverter — decoupled events.jsonl → OTel span conversion.
+
+This module contains two things that are kept separate for reusability:
+
+1. ``JSONLineFileSpanExporter``   — OTel SpanExporter that writes one JSON
+   line per span to a local file.  No Docker, no collector required.
+
+2. ``MasOtelConverter``           — stateful converter that maps MAS native
+   event records (events.jsonl format) to OTel spans via a given tracer.
+
+**Two modes of use:**
+
+Live (during agent execution, via MasOtelPlugin hooks):
+    The plugin builds a minimal event dict for each hook call and delegates
+    to ``converter.process_event(event)``.  All span mapping logic lives
+    here, not in the plugin.
+
+Offline replay (from events.jsonl, via ``events_to_otel`` pipeline step):
+    A pipeline step reads events.jsonl line by line and calls
+    ``converter.process_event(event)`` for each entry.  The same converter
+    code produces identical OTel spans from the same input — no LLM re-run.
+
+    This separation means:
+    - Agent runs only need the ``native`` observability plugin.
+    - OTel / OTLP export is a post-processing pipeline step.
+    - The same spans can be replayed to any backend (file, Jaeger, OTLP…)
+      without rerunning the experiment.
+
+**Parent-span correlation:**
+
+The native events use ``call_id`` / ``parent_call_id`` for span correlation.
+The converter maintains ``_open_spans: Dict[call_id, (span, token)]`` and
+uses ``parent_call_id`` to set the correct OTel parent context when opening
+child spans.  This faithfully reconstructs the span tree in both live and
+replay modes.
+
+**Accurate timestamps in replay:**
+
+``event["timestamp"]`` (float seconds since epoch) is converted to
+nanoseconds and passed as ``start_time`` / ``end_time`` to the OTel SDK,
+so replayed traces have the same timing as the original run.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
+
+try:
+    from opentelemetry import context as context_api
+    from opentelemetry import trace
+    from opentelemetry.sdk.trace import ReadableSpan
+    from opentelemetry.sdk.trace.export import (
+        SimpleSpanProcessor,
+        SpanExporter,
+        SpanExportResult,
+    )
+    from opentelemetry.sdk.resources import Resource
+    from opentelemetry.sdk.trace import TracerProvider
+
+    OTEL_AVAILABLE = True
+except ImportError:
+    OTEL_AVAILABLE = False
+    trace = None  # type: ignore[assignment]
+    TracerProvider = None  # type: ignore[assignment,misc]
+    context_api = None  # type: ignore[assignment]
+
+
+# ---------------------------------------------------------------------------
+# JSON-line file exporter
+# ---------------------------------------------------------------------------
+
+if OTEL_AVAILABLE:
+    class JSONLineFileSpanExporter(SpanExporter):  # type: ignore[misc]
+        """Writes finished spans as JSON lines to a local file.
+
+        Each line is the output of ``ReadableSpan.to_json()`` — a complete,
+        self-contained JSON object including trace_id, span_id, parent_span_id,
+        attributes, events, and timing.
+
+        The file is truncated on the first write after construction or after
+        ``set_path()`` is called, preventing duplicate spans from accumulating
+        across benchmark re-runs.
+
+        Supports runtime path switching via ``set_path()`` for multi-run
+        benchmarks.
+        """
+
+        def __init__(self, path: str | Path) -> None:
+            self._path = Path(path)
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            self._lock = threading.Lock()
+            self._needs_truncate = True
+
+        def set_path(self, path: str | Path) -> None:
+            """Switch output to a new file path (for multi-run scenarios)."""
+            with self._lock:
+                self._path = Path(path)
+                self._path.parent.mkdir(parents=True, exist_ok=True)
+                self._needs_truncate = True
+
+        def export(self, spans: List[ReadableSpan]) -> SpanExportResult:
+            try:
+                with self._lock:
+                    mode = "w" if self._needs_truncate else "a"
+                    with open(self._path, mode, encoding="utf-8") as f:
+                        for span in spans:
+                            f.write(span.to_json(indent=None) + "\n")
+                    self._needs_truncate = False
+                return SpanExportResult.SUCCESS
+            except Exception:
+                logger.exception("JSONLineFileSpanExporter: write failed")
+                return SpanExportResult.FAILURE
+
+        def shutdown(self) -> None:
+            pass
+
+else:
+    JSONLineFileSpanExporter = None  # type: ignore[assignment,misc]
+
+
+# ---------------------------------------------------------------------------
+# MasOtelConverter
+# ---------------------------------------------------------------------------
+
+class MasOtelConverter:
+    """Converts MAS native event records to OTel spans.
+
+    A single converter instance is stateful: it tracks open spans by
+    ``call_id`` across multiple ``process_event()`` calls.  One converter
+    instance corresponds to one agent session (or one replayed run).
+
+    Parameters
+    ----------
+    tracer:
+        An initialised OTel ``Tracer`` (from ``provider.get_tracer(...)``).
+    """
+
+    def __init__(self, tracer: Any) -> None:
+        if not OTEL_AVAILABLE:
+            raise RuntimeError("opentelemetry-sdk is not installed")
+        self.tracer = tracer
+        # call_id → (span, context_token)
+        self._open_spans: Dict[str, Tuple[Any, Any]] = {}
+
+    # ------------------------------------------------------------------
+    # Public API
+    # ------------------------------------------------------------------
+
+    def process_event(self, event: Dict[str, Any]) -> None:
+        """Dispatch a single native event record to the appropriate handler."""
+        kind = event.get("kind", "")
+        handler = self._HANDLERS.get(kind)
+        if handler:
+            handler(self, event)
+
+    @classmethod
+    def replay_file(
+        cls,
+        input_path: str | Path,
+        output_path: str | Path,
+        service_name: str = "agent-runtime",
+        flush_timeout_ms: int = 5000,
+    ) -> int:
+        """Replay an events.jsonl file and write OTel spans to output_path.
+
+        Parameters
+        ----------
+        input_path:
+            Path to the ``events.jsonl`` file produced by the native plugin.
+        output_path:
+            Destination ``otel_sdk_spans.jsonl`` file.
+        service_name:
+            OTel service.name resource attribute.
+        flush_timeout_ms:
+            Milliseconds to wait for the span processor to flush on shutdown.
+
+        Returns
+        -------
+        int
+            Number of events processed (including unhandled ones).
+        """
+        if not OTEL_AVAILABLE:
+            raise RuntimeError("opentelemetry-sdk is not installed")
+
+        input_path = Path(input_path)
+        if not input_path.exists():
+            raise FileNotFoundError(f"events.jsonl not found: {input_path}")
+
+        exporter = JSONLineFileSpanExporter(output_path)
+        resource = Resource.create({
+            "service.name": service_name,
+            "mas.instrumentation.version": "1.0.0",
+            "mas.plugin": "MasOtelConverter.replay",
+        })
+        provider = TracerProvider(resource=resource)
+        provider.add_span_processor(SimpleSpanProcessor(exporter))
+        tracer = provider.get_tracer("mas-otel-converter")
+
+        converter = cls(tracer)
+        count = 0
+        with open(input_path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    event = json.loads(line)
+                    converter.process_event(event)
+                    count += 1
+                except json.JSONDecodeError:
+                    logger.warning("replay_file: skipping invalid JSON line")
+
+        provider.force_flush(timeout_millis=flush_timeout_ms)
+        provider.shutdown()
+        return count
+
+    # ------------------------------------------------------------------
+    # Internal helpers
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _ts_ns(event: Dict[str, Any]) -> Optional[int]:
+        """Convert event timestamp (float seconds) to nanoseconds int."""
+        ts = event.get("timestamp")
+        if ts is not None:
+            return int(ts * 1_000_000_000)
+        return None
+
+    @staticmethod
+    def _enc(value: Any, limit: int = 2000) -> str:
+        """Encode an arbitrary value to a length-limited string."""
+        if value is None:
+            return ""
+        try:
+            text = json.dumps(value, ensure_ascii=True, default=str)
+        except Exception:
+            text = str(value)
+        return text[:limit]
+
+    def _parent_ctx(self, parent_call_id: Optional[str]) -> Any:
+        """Return OTel context with the parent span set, or the current context."""
+        if parent_call_id and parent_call_id in self._open_spans:
+            parent_span, _ = self._open_spans[parent_call_id]
+            return trace.set_span_in_context(parent_span)
+        return context_api.get_current()
+
+    def _open(
+        self,
+        call_id: str,
+        name: str,
+        attrs: Dict[str, Any],
+        parent_call_id: Optional[str] = None,
+        start_ns: Optional[int] = None,
+    ) -> None:
+        """Open a span and store it by call_id."""
+        ctx = self._parent_ctx(parent_call_id)
+        kwargs: Dict[str, Any] = {"context": ctx, "attributes": attrs}
+        if start_ns is not None:
+            kwargs["start_time"] = start_ns
+        span = self.tracer.start_span(name, **kwargs)
+        token = context_api.attach(trace.set_span_in_context(span))
+        self._open_spans[call_id] = (span, token)
+
+    def _close(
+        self,
+        call_id: Optional[str],
+        extra_attrs: Optional[Dict[str, Any]] = None,
+        status: str = "success",
+        end_ns: Optional[int] = None,
+    ) -> None:
+        """Close a span by call_id."""
+        if not call_id or call_id not in self._open_spans:
+            return
+        span, token = self._open_spans.pop(call_id)
+        try:
+            span.set_attribute("mas.status", status)
+            for k, v in (extra_attrs or {}).items():
+                if v is not None:
+                    span.set_attribute(k, v if not isinstance(v, (dict, list)) else self._enc(v))
+            if end_ns is not None:
+                span.end(end_time=end_ns)
+            else:
+                span.end()
+        finally:
+            try:
+                context_api.detach(token)
+            except Exception:
+                pass
+
+    def _point(
+        self,
+        name: str,
+        attrs: Dict[str, Any],
+        parent_call_id: Optional[str] = None,
+        ts_ns: Optional[int] = None,
+    ) -> None:
+        """Open and immediately close a point-in-time span."""
+        cid = str(uuid.uuid4())
+        self._open(cid, name, attrs, parent_call_id, start_ns=ts_ns)
+        self._close(cid, end_ns=ts_ns)
+
+    # ------------------------------------------------------------------
+    # Event handlers — one method per native event kind
+    # ------------------------------------------------------------------
+
+    def _h_execution_start(self, ev: Dict[str, Any]) -> None:
+        call_id = ev.get("call_id") or str(uuid.uuid4())
+        self._open(call_id, "AgentCall", {
+            "mas.boundary": "AgentCall",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.run.id": ev.get("run_id", ""),
+            "mas.input": str(ev.get("input", ""))[:2000],
+            **({} if not ev.get("dp_id") else {"mas.dp.id": ev["dp_id"]}),
+        }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+
+    def _h_execution_end(self, ev: Dict[str, Any]) -> None:
+        self._close(ev.get("call_id"), {
+            "mas.output": str(ev.get("output", ""))[:2000],
+        }, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+
+    def _h_infrastructure_info(self, ev: Dict[str, Any]) -> None:
+        ts = self._ts_ns(ev)
+        self._point("Worker", {
+            "mas.boundary": "Worker",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.worker.id": str(ev.get("worker_id", "")),
+            "mas.worker.pid": int(ev.get("worker_pid") or 0),
+            "mas.worker.durable_backend": ev.get("durable_backend", "in_memory"),
+        }, ev.get("parent_call_id"), ts_ns=ts)
+
+    def _h_processing_call_start(self, ev: Dict[str, Any]) -> None:
+        call_id = ev.get("call_id") or str(uuid.uuid4())
+        self._open(call_id, "ProcessingCall", {
+            "mas.boundary": "ProcessingCall",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.processing.name": ev.get("processing_name", ""),
+            "mas.processing.type": ev.get("processing_type", ""),
+            "mas.processing.segments": int(ev.get("segments") or 0) if isinstance(ev.get("segments"), int) else 0,
+            "mas.processing.tokens": int(ev.get("tokens") or 0),
+        }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+
+    def _h_processing_call_end(self, ev: Dict[str, Any]) -> None:
+        self._close(ev.get("call_id"), status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+
+    def _h_llm_call_start(self, ev: Dict[str, Any]) -> None:
+        call_id = ev.get("call_id") or str(uuid.uuid4())
+        attrs: Dict[str, Any] = {
+            "mas.boundary": "LLMCall",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.llm.model": ev.get("model") or "unknown",
+            "mas.llm.messages": self._enc(ev.get("messages"), limit=4000),
+        }
+        if ev.get("temperature") is not None:
+            attrs["mas.llm.temperature"] = float(ev["temperature"])
+        if ev.get("max_tokens") is not None:
+            attrs["mas.llm.max_tokens"] = int(ev["max_tokens"])
+        self._open(call_id, "LLMCall", attrs, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+
+    def _h_llm_call_end(self, ev: Dict[str, Any]) -> None:
+        tokens = ev.get("tokens_used") or {}
+        extra: Dict[str, Any] = {
+            "mas.llm.finish_reason": ev.get("finish_reason") or "",
+        }
+        if isinstance(tokens, dict):
+            extra["metrics.token.input"] = tokens.get("prompt_tokens")
+            extra["metrics.token.output"] = tokens.get("completion_tokens")
+            extra["metrics.token.total"] = tokens.get("total_tokens")
+        elif tokens:
+            extra["metrics.token.total"] = tokens
+        self._close(ev.get("call_id"), extra, status="success", end_ns=self._ts_ns(ev))
+
+    def _h_tool_call_start(self, ev: Dict[str, Any]) -> None:
+        call_id = ev.get("call_id") or str(uuid.uuid4())
+        attrs: Dict[str, Any] = {
+            "mas.boundary": "ToolCall",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.tool.name": ev.get("tool_name", ""),
+            "mas.tool.input": self._enc(ev.get("arguments"), limit=1000),
+            "mas.tool.category": ev.get("tool_category", "data"),
+        }
+        if ev.get("barrier_id"):
+            attrs["mas.tool.barrier_id"] = ev["barrier_id"]
+        self._open(call_id, "ToolCall", attrs, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+
+    def _h_tool_call_end(self, ev: Dict[str, Any]) -> None:
+        self._close(ev.get("call_id"), {
+            "mas.tool.output": self._enc(ev.get("result"), limit=1000),
+        }, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+
+    def _h_workflow_transition_start(self, ev: Dict[str, Any]) -> None:
+        call_id = ev.get("call_id") or str(uuid.uuid4())
+        self._open(call_id, "WorkflowTransition", {
+            "mas.boundary": "WorkflowTransition",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.transition.type": ev.get("transition_type", ""),
+            "mas.transition.arguments": self._enc(ev.get("arguments"), limit=500),
+        }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+
+    def _h_workflow_transition_end(self, ev: Dict[str, Any]) -> None:
+        self._close(ev.get("call_id"), {
+            "mas.transition.result": self._enc(ev.get("result"), limit=500),
+        }, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+
+    def _h_memory_store_start(self, ev: Dict[str, Any]) -> None:
+        call_id = ev.get("call_id") or str(uuid.uuid4())
+        self._open(call_id, "MemoryCall", {
+            "mas.boundary": "MemoryCall",
+            "mas.memory.type": ev.get("memory_type") or "write",
+            "mas.memory.input": self._enc(ev.get("data"), limit=1000),
+        }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+
+    def _h_memory_store_end(self, ev: Dict[str, Any]) -> None:
+        self._close(ev.get("call_id"), status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+
+    def _h_memory_read_start(self, ev: Dict[str, Any]) -> None:
+        call_id = ev.get("call_id") or str(uuid.uuid4())
+        self._open(call_id, "MemoryCall", {
+            "mas.boundary": "MemoryCall",
+            "mas.memory.type": "read",
+            "mas.memory.key": ev.get("key") or "",
+            "mas.memory.query": ev.get("query") or "",
+        }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+
+    def _h_memory_read_end(self, ev: Dict[str, Any]) -> None:
+        self._close(ev.get("call_id"), status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+
+    def _h_agent_communication_start(self, ev: Dict[str, Any]) -> None:
+        call_id = ev.get("call_id") or str(uuid.uuid4())
+        self._open(call_id, "AgentCommunication", {
+            "mas.boundary": "AgentCommunication",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.communication.type": ev.get("message_type") or "",
+            "mas.communication.source": ev.get("source_agent_id") or "",
+            "mas.communication.target": ev.get("target_agent_id") or "",
+        }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+
+    def _h_agent_communication_end(self, ev: Dict[str, Any]) -> None:
+        self._close(ev.get("call_id"), {
+            "mas.communication.correlation_id": ev.get("correlation_id") or "",
+        }, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+
+    def _h_skill_execution_start(self, ev: Dict[str, Any]) -> None:
+        call_id = ev.get("call_id") or str(uuid.uuid4())
+        self._open(call_id, "SkillExecution", {
+            "mas.boundary": "SkillExecution",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.skill.name": ev.get("skill_name") or "",
+            "mas.skill.input": self._enc(ev.get("input"), limit=1000),
+        }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+
+    def _h_skill_execution_end(self, ev: Dict[str, Any]) -> None:
+        self._close(ev.get("call_id"), {
+            "mas.skill.output": self._enc(ev.get("output"), limit=1000),
+        }, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+
+    def _h_governance_event(self, ev: Dict[str, Any]) -> None:
+        ts = self._ts_ns(ev)
+        self._point("GovernanceEvent", {
+            "mas.boundary": "GovernanceEvent",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.governance.kind": ev.get("kind", "governance_checked"),
+            "mas.governance.hook": ev.get("hook", ""),
+            "mas.governance.outcome": ev.get("outcome", "allowed"),
+            "mas.governance.checks_passed": int(ev.get("checks_passed") or 0),
+        }, ev.get("parent_call_id"), ts_ns=ts)
+
+    def _h_routing(self, ev: Dict[str, Any]) -> None:
+        """delegation routing event → AgentCommunication point span."""
+        ts = self._ts_ns(ev)
+        self._point("AgentCommunication", {
+            "mas.boundary": "AgentCommunication",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.communication.type": "delegation",
+            "mas.communication.source": ev.get("source_agent_id") or ev.get("agent_id") or "",
+            "mas.communication.target": ev.get("target_agent_id") or "",
+        }, ev.get("parent_call_id"), ts_ns=ts)
+
+    def _h_context_assembled(self, ev: Dict[str, Any]) -> None:
+        """Emit per-segment ContextContribution point spans."""
+        ts = self._ts_ns(ev)
+        parent = ev.get("parent_call_id")
+        for seg in ev.get("segments") or []:
+            prov = seg.get("provenance") or {}
+            self._point("ContextContribution", {
+                "mas.boundary": "ContextContribution",
+                "mas.context.part_id": seg.get("part_id", ""),
+                "mas.context.source": seg.get("source", ""),
+                "mas.context.section_id": seg.get("section_id", ""),
+                "mas.context.source_type": prov.get("source_type", "unknown"),
+                "mas.context.access_mechanism": prov.get("access_mechanism", "inject"),
+                "mas.context.cause": prov.get("cause", "context_manager"),
+                "mas.context.token_estimate": int(seg.get("tokens") or 0),
+                "mas.context.retained": True,
+                "mas.context.actor": prov.get("actor") or seg.get("source", "unknown"),
+            }, parent, ts_ns=ts)
+
+    def _h_state_update_start(self, ev: Dict[str, Any]) -> None:
+        call_id = ev.get("call_id") or str(uuid.uuid4())
+        self._open(call_id, "StateUpdate", {
+            "mas.boundary": "StateUpdate",
+            "mas.state.operation": ev.get("operation", ""),
+            "mas.state.target": ev.get("target", ""),
+            "mas.state.from": ev.get("from_state", ""),
+            "mas.state.to": ev.get("to_state", ""),
+        }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+
+    def _h_state_update_end(self, ev: Dict[str, Any]) -> None:
+        self._close(ev.get("call_id"), status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+
+    # ------------------------------------------------------------------
+    # Dispatch table (defined after all methods)
+    # ------------------------------------------------------------------
+
+    _HANDLERS: Dict[str, Callable[["MasOtelConverter", Dict[str, Any]], None]] = {}
+
+
+# Populate dispatch table after class body (method references need the class).
+MasOtelConverter._HANDLERS = {
+    "execution_start":          MasOtelConverter._h_execution_start,
+    "execution_end":            MasOtelConverter._h_execution_end,
+    "infrastructure_info":      MasOtelConverter._h_infrastructure_info,
+    "processing_call_start":    MasOtelConverter._h_processing_call_start,
+    "processing_call_end":      MasOtelConverter._h_processing_call_end,
+    "context_assembled":        MasOtelConverter._h_context_assembled,
+    "llm_call_start":           MasOtelConverter._h_llm_call_start,
+    "llm_call_end":             MasOtelConverter._h_llm_call_end,
+    "tool_call_start":          MasOtelConverter._h_tool_call_start,
+    "tool_call_end":            MasOtelConverter._h_tool_call_end,
+    "workflow_transition_start": MasOtelConverter._h_workflow_transition_start,
+    "workflow_transition_end":  MasOtelConverter._h_workflow_transition_end,
+    "memory_store_start":       MasOtelConverter._h_memory_store_start,
+    "memory_store_end":         MasOtelConverter._h_memory_store_end,
+    "memory_read_start":        MasOtelConverter._h_memory_read_start,
+    "memory_read_end":          MasOtelConverter._h_memory_read_end,
+    "agent_communication_start": MasOtelConverter._h_agent_communication_start,
+    "agent_communication_end":  MasOtelConverter._h_agent_communication_end,
+    "skill_execution_start":    MasOtelConverter._h_skill_execution_start,
+    "skill_execution_end":      MasOtelConverter._h_skill_execution_end,
+    "governance_event":         MasOtelConverter._h_governance_event,
+    "routing":                  MasOtelConverter._h_routing,
+    "state_update_start":       MasOtelConverter._h_state_update_start,
+    "state_update_end":         MasOtelConverter._h_state_update_end,
+}
