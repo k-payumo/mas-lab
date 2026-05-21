@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 
 from mas.runtime.contracts.base import BasePlugin
 from mas.runtime.contracts.observability_contract import ObservabilityPluginBase
-from mas.library.standard.plugins.observability.otel.converter import (
+from mas.library.standard.lib.observability.otel.converter import (
     JSONLineFileSpanExporter,
     MasOtelConverter,
     OTEL_AVAILABLE,

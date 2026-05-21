@@ -312,6 +312,20 @@ class MasOtelConverter:
     # Event handlers — one method per native event kind
     # ------------------------------------------------------------------
 
+    def _h_mas_call_start(self, ev: Dict[str, Any]) -> None:
+        call_id = ev.get("call_id") or str(uuid.uuid4())
+        self._open(call_id, "TaskCall", {
+            "mas.boundary": "TaskCall",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.run.id": ev.get("run_id", ""),
+            "mas.session.id": ev.get("session_id", ""),
+        }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+
+    def _h_mas_call_end(self, ev: Dict[str, Any]) -> None:
+        self._close(ev.get("call_id"), {
+            "mas.output": str(ev.get("result", ""))[:2000],
+        }, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+
     def _h_execution_start(self, ev: Dict[str, Any]) -> None:
         call_id = ev.get("call_id") or str(uuid.uuid4())
         self._open(call_id, "AgentCall", {
@@ -367,9 +381,26 @@ class MasOtelConverter:
 
     def _h_llm_call_end(self, ev: Dict[str, Any]) -> None:
         tokens = ev.get("tokens_used") or {}
+        # Extract response content (completion text)
+        response = ev.get("response") or {}
+        if isinstance(response, dict):
+            completion = response.get("content", "")
+            usage = response.get("usage") or {}
+            thinking = response.get("thinking", "")
+            if not tokens and usage:
+                tokens = usage
+        else:
+            completion = str(response) if response else ""
+            thinking = ""
+        # Fallback: output field (normalize_events uses this)
+        if not completion:
+            completion = ev.get("output", "")
         extra: Dict[str, Any] = {
             "mas.llm.finish_reason": ev.get("finish_reason") or "",
+            "mas.llm.response": str(completion)[:2000],
         }
+        if thinking:
+            extra["mas.llm.thinking"] = str(thinking)[:2000]
         if isinstance(tokens, dict):
             extra["metrics.token.input"] = tokens.get("prompt_tokens")
             extra["metrics.token.output"] = tokens.get("completion_tokens")
@@ -392,8 +423,14 @@ class MasOtelConverter:
         self._open(call_id, "ToolCall", attrs, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
 
     def _h_tool_call_end(self, ev: Dict[str, Any]) -> None:
+        result = ev.get("result", "")
+        # Preserve raw string output without re-encoding
+        if isinstance(result, str):
+            output = result[:1000]
+        else:
+            output = self._enc(result, limit=1000)
         self._close(ev.get("call_id"), {
-            "mas.tool.output": self._enc(ev.get("result"), limit=1000),
+            "mas.tool.output": output,
         }, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
 
     def _h_workflow_transition_start(self, ev: Dict[str, Any]) -> None:
@@ -414,8 +451,10 @@ class MasOtelConverter:
         call_id = ev.get("call_id") or str(uuid.uuid4())
         self._open(call_id, "MemoryCall", {
             "mas.boundary": "MemoryCall",
-            "mas.memory.type": ev.get("memory_type") or "write",
-            "mas.memory.input": self._enc(ev.get("data"), limit=1000),
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.memory.type": ev.get("memory_type") or "episodic",
+            "mas.memory.operation": "write",
+            "mas.memory.input": self._enc(ev.get("data") or ev.get("content"), limit=1000),
         }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
 
     def _h_memory_store_end(self, ev: Dict[str, Any]) -> None:
@@ -425,13 +464,57 @@ class MasOtelConverter:
         call_id = ev.get("call_id") or str(uuid.uuid4())
         self._open(call_id, "MemoryCall", {
             "mas.boundary": "MemoryCall",
-            "mas.memory.type": "read",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.memory.type": ev.get("memory_type") or "episodic",
+            "mas.memory.operation": "read",
             "mas.memory.key": ev.get("key") or "",
             "mas.memory.query": ev.get("query") or "",
         }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
 
     def _h_memory_read_end(self, ev: Dict[str, Any]) -> None:
-        self._close(ev.get("call_id"), status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+        result = ev.get("result", "")
+        extra: Dict[str, Any] = {}
+        if isinstance(result, str):
+            extra["mas.memory.output"] = result[:1000]
+        else:
+            extra["mas.memory.output"] = self._enc(result, limit=1000)
+        if ev.get("result_count"):
+            extra["mas.memory.result_count"] = int(ev["result_count"])
+        self._close(ev.get("call_id"), extra, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+
+    def _h_memory_retrieve_start(self, ev: Dict[str, Any]) -> None:
+        """memory_retrieve_start is an alias for memory_read_start."""
+        self._h_memory_read_start(ev)
+
+    def _h_memory_retrieve_end(self, ev: Dict[str, Any]) -> None:
+        """memory_retrieve_end is an alias for memory_read_end."""
+        self._h_memory_read_end(ev)
+
+    def _h_rag_query_start(self, ev: Dict[str, Any]) -> None:
+        call_id = ev.get("call_id") or str(uuid.uuid4())
+        self._open(call_id, "RAGQuery", {
+            "mas.boundary": "RAGQuery",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.memory.type": "rag",
+            "mas.memory.query": ev.get("query") or "",
+            "mas.memory.collection": ev.get("collection") or "",
+            "mas.memory.top_k": int(ev.get("top_k") or 0),
+        }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+
+    def _h_rag_query_end(self, ev: Dict[str, Any]) -> None:
+        result = ev.get("result", "")
+        extra: Dict[str, Any] = {}
+        if isinstance(result, str):
+            extra["mas.memory.output"] = result[:1000]
+        else:
+            extra["mas.memory.output"] = self._enc(result, limit=1000)
+        if ev.get("result_count"):
+            extra["mas.memory.result_count"] = int(ev["result_count"])
+        self._close(ev.get("call_id"), extra, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+
+    def _h_governance_checked(self, ev: Dict[str, Any]) -> None:
+        """governance_checked is an alias for governance_event."""
+        self._h_governance_event(ev)
 
     def _h_agent_communication_start(self, ev: Dict[str, Any]) -> None:
         call_id = ev.get("call_id") or str(uuid.uuid4())
@@ -458,9 +541,13 @@ class MasOtelConverter:
         }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
 
     def _h_skill_execution_end(self, ev: Dict[str, Any]) -> None:
-        self._close(ev.get("call_id"), {
-            "mas.skill.output": self._enc(ev.get("output"), limit=1000),
-        }, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+        output = ev.get("output", "")
+        extra: Dict[str, Any] = {}
+        if isinstance(output, str):
+            extra["mas.skill.output"] = output[:1000]
+        else:
+            extra["mas.skill.output"] = self._enc(output, limit=1000)
+        self._close(ev.get("call_id"), extra, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
 
     def _h_governance_event(self, ev: Dict[str, Any]) -> None:
         ts = self._ts_ns(ev)
@@ -474,47 +561,73 @@ class MasOtelConverter:
         }, ev.get("parent_call_id"), ts_ns=ts)
 
     def _h_routing(self, ev: Dict[str, Any]) -> None:
-        """delegation routing event → AgentCommunication point span."""
+        """delegation routing event → CallAnnotation point span."""
         ts = self._ts_ns(ev)
-        self._point("AgentCommunication", {
-            "mas.boundary": "AgentCommunication",
+        self._point("CallAnnotation", {
+            "mas.boundary": "CallAnnotation",
             "mas.agent.id": ev.get("agent_id", "unknown"),
-            "mas.communication.type": "delegation",
-            "mas.communication.source": ev.get("source_agent_id") or ev.get("agent_id") or "",
-            "mas.communication.target": ev.get("target_agent_id") or "",
+            "mas.annotation.kind": "routing",
+            "mas.annotation.content": json.dumps({
+                "routing_type": ev.get("routing_type", ""),
+                "selected_agent": ev.get("selected_agent", ""),
+                "confidence": ev.get("confidence"),
+                "candidates": ev.get("candidates", []),
+            }),
         }, ev.get("parent_call_id"), ts_ns=ts)
 
     def _h_context_assembled(self, ev: Dict[str, Any]) -> None:
-        """Emit per-segment ContextContribution point spans."""
+        """Emit a CallAnnotation for the context_assembled event."""
         ts = self._ts_ns(ev)
         parent = ev.get("parent_call_id")
-        for seg in ev.get("segments") or []:
-            prov = seg.get("provenance") or {}
-            self._point("ContextContribution", {
-                "mas.boundary": "ContextContribution",
-                "mas.context.part_id": seg.get("part_id", ""),
-                "mas.context.source": seg.get("source", ""),
-                "mas.context.section_id": seg.get("section_id", ""),
-                "mas.context.source_type": prov.get("source_type", "unknown"),
-                "mas.context.access_mechanism": prov.get("access_mechanism", "inject"),
-                "mas.context.cause": prov.get("cause", "context_manager"),
-                "mas.context.token_estimate": int(seg.get("tokens") or 0),
-                "mas.context.retained": True,
-                "mas.context.actor": prov.get("actor") or seg.get("source", "unknown"),
-            }, parent, ts_ns=ts)
+        agent_id = ev.get("agent_id", "unknown")
+        segments = ev.get("segments") or []
+        total_tokens = ev.get("total_tokens") or sum(
+            int(s.get("tokens") or 0) for s in segments
+        )
+        self._point("CallAnnotation", {
+            "mas.boundary": "CallAnnotation",
+            "mas.agent.id": agent_id,
+            "mas.annotation.kind": "context_assembled",
+            "mas.annotation.content": json.dumps({
+                "segments": len(segments),
+                "total_tokens": total_tokens,
+            }),
+        }, parent, ts_ns=ts)
+
+    def _h_context_part_contributed(self, ev: Dict[str, Any]) -> None:
+        """Emit a ContextContribution point span for explicit context part events."""
+        ts = self._ts_ns(ev)
+        parent = ev.get("parent_call_id")
+        agent_id = ev.get("agent_id", "unknown")
+        self._point("ContextContribution", {
+            "mas.boundary": "ContextContribution",
+            "mas.agent.id": agent_id,
+            "mas.context.part_id": ev.get("part_id") or ev.get("call_id", ""),
+            "mas.context.source": ev.get("source", ""),
+            "mas.context.section_id": ev.get("section_id", ""),
+            "mas.context.source_type": ev.get("source_type", "unknown"),
+            "mas.context.access_mechanism": ev.get("access_mechanism", "inject"),
+            "mas.context.cause": ev.get("cause", "context_manager"),
+            "mas.context.token_estimate": int(ev.get("token_estimate") or ev.get("tokens") or 0),
+            "mas.context.retained": ev.get("retained", True),
+        }, parent, ts_ns=ts)
 
     def _h_state_update_start(self, ev: Dict[str, Any]) -> None:
-        call_id = ev.get("call_id") or str(uuid.uuid4())
-        self._open(call_id, "StateUpdate", {
-            "mas.boundary": "StateUpdate",
-            "mas.state.operation": ev.get("operation", ""),
-            "mas.state.target": ev.get("target", ""),
-            "mas.state.from": ev.get("from_state", ""),
-            "mas.state.to": ev.get("to_state", ""),
-        }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+        """state_update → CallAnnotation point span (annotation, not structural)."""
+        ts = self._ts_ns(ev)
+        self._point("CallAnnotation", {
+            "mas.boundary": "CallAnnotation",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.annotation.kind": "state_update",
+            "mas.annotation.content": json.dumps({
+                "state_key": ev.get("state_key", ""),
+                "state_value": ev.get("state_value", ""),
+            }),
+        }, ev.get("parent_call_id"), ts_ns=ts)
 
     def _h_state_update_end(self, ev: Dict[str, Any]) -> None:
-        self._close(ev.get("call_id"), status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+        """state_update_end is a no-op (state_update is a point annotation)."""
+        pass
 
     # ------------------------------------------------------------------
     # Dispatch table (defined after all methods)
@@ -525,12 +638,15 @@ class MasOtelConverter:
 
 # Populate dispatch table after class body (method references need the class).
 MasOtelConverter._HANDLERS = {
+    "mas_call_start":           MasOtelConverter._h_mas_call_start,
+    "mas_call_end":             MasOtelConverter._h_mas_call_end,
     "execution_start":          MasOtelConverter._h_execution_start,
     "execution_end":            MasOtelConverter._h_execution_end,
     "infrastructure_info":      MasOtelConverter._h_infrastructure_info,
     "processing_call_start":    MasOtelConverter._h_processing_call_start,
     "processing_call_end":      MasOtelConverter._h_processing_call_end,
     "context_assembled":        MasOtelConverter._h_context_assembled,
+    "context_part_contributed":  MasOtelConverter._h_context_part_contributed,
     "llm_call_start":           MasOtelConverter._h_llm_call_start,
     "llm_call_end":             MasOtelConverter._h_llm_call_end,
     "tool_call_start":          MasOtelConverter._h_tool_call_start,
@@ -541,11 +657,18 @@ MasOtelConverter._HANDLERS = {
     "memory_store_end":         MasOtelConverter._h_memory_store_end,
     "memory_read_start":        MasOtelConverter._h_memory_read_start,
     "memory_read_end":          MasOtelConverter._h_memory_read_end,
+    "memory_retrieve_start":    MasOtelConverter._h_memory_retrieve_start,
+    "memory_retrieve_end":      MasOtelConverter._h_memory_retrieve_end,
+    "memory_call_start":        MasOtelConverter._h_memory_read_start,
+    "memory_call_end":          MasOtelConverter._h_memory_read_end,
+    "rag_query_start":          MasOtelConverter._h_rag_query_start,
+    "rag_query_end":            MasOtelConverter._h_rag_query_end,
     "agent_communication_start": MasOtelConverter._h_agent_communication_start,
     "agent_communication_end":  MasOtelConverter._h_agent_communication_end,
     "skill_execution_start":    MasOtelConverter._h_skill_execution_start,
     "skill_execution_end":      MasOtelConverter._h_skill_execution_end,
     "governance_event":         MasOtelConverter._h_governance_event,
+    "governance_checked":       MasOtelConverter._h_governance_checked,
     "routing":                  MasOtelConverter._h_routing,
     "state_update_start":       MasOtelConverter._h_state_update_start,
     "state_update_end":         MasOtelConverter._h_state_update_end,

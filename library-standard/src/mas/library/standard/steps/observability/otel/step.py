@@ -14,7 +14,7 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from mas.library.standard.plugins.observability.otel.converter import (
+from mas.library.standard.lib.observability.otel.converter import (
     MasOtelConverter,
     OTEL_AVAILABLE,
 )
