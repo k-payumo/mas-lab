@@ -1589,7 +1589,7 @@ class MASRunBase:
 
     @property
     def is_v2(self) -> bool:
-        """Detect v2 level-based format (run:/test:/scenario: sections present)."""
+        """Detect v2 level-based format (any of run:/test:/scenario:/experiment: present)."""
         return bool(self.levels)
 
     def all_artifacts(self) -> Dict[str, "ArtifactSpec"]:
@@ -1607,11 +1607,16 @@ class MASRunBase:
 
         Steps from inner levels come first (run, test, scenario) then
         experiment-level.  Each step has its ``scope`` set.
+
+        Both ``experiment: { pipeline: [...] }`` (v2 symmetric form) and
+        the legacy flat ``pipeline: [...]`` key are supported — they are
+        combined, with the level-section form taking precedence.
         """
         steps: List[PipelineStepSpec] = []
-        for level_name in ("run", "test", "scenario"):
+        for level_name in ("run", "test", "scenario", "experiment"):
             if level_name in self.levels:
                 steps.extend(self.levels[level_name].pipeline)
+        # Backward-compat: flat top-level pipeline: [] (v1 / pre-v2)
         steps.extend(self.pipeline)
         return steps
 
@@ -1750,9 +1755,11 @@ class MASRunBase:
 
         pipeline_resources: List[Dict[str, Any]] = data.get("pipeline_resources", [])
 
-        # v2 level sections (run, test, scenario)
+        # v2 level sections (run, test, scenario, experiment)
+        # 'experiment' is the symmetric counterpart to run/test/scenario —
+        # it replaces the legacy flat 'pipeline:' key at the top level.
         levels: Dict[str, LevelSpec] = {}
-        for level_name in ("run", "test", "scenario"):
+        for level_name in ("run", "test", "scenario", "experiment"):
             if level_name in data:
                 levels[level_name] = LevelSpec.from_dict(level_name, data[level_name])
 
