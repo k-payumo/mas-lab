@@ -245,33 +245,54 @@ class TelemetrySpec:
     path: str = "logs/"
 
 
+def _normalize_obs_name(name: str) -> str:
+    """Normalize legacy backend names to canonical plugin names.
+
+    Legacy mapping:
+      observe_sdk / ioa_observe → observe-sdk
+      otel_sdk                  → otel
+    """
+    _MAP = {
+        "observe_sdk": "observe-sdk",
+        "ioa_observe": "observe-sdk",
+        "otel_sdk": "otel",
+    }
+    return _MAP.get(name, name)
+
+
 @dataclass
 class ObservabilitySpec:
-    """Agent observability / tracing backend.
+    """Declarative observability control — which plugins are active.
 
-    ``backend`` choices:
-    - ``otel_sdk``    — in-process OTel via standard SDK.  Writes spans as
-                        JSON lines to ``<run_folder>/<output_path>/traces.jsonl``.
-    - ``ioa_observe`` — emit spans via ioa_observe SDK (requires the
-                        ``ioa_observe`` package).  Also supports in-process
-                        file export via ``output_path``.
-    - ``none``        — disable (default)
+    The ``observability:`` section in a flavour is a **list of plugin names**
+    that should be registered at the observability contract boundary::
 
-    ``output_path``        Relative path inside the run folder where span files
-                           are written (e.g. ``traces/otel``).  The plugin
-                           creates the directory.  ``None`` = file export off.
+        # local flavour (default):
+        observability:
+          - native
 
-    ``otlp_endpoint_env``  Name of the env var that holds the live OTLP HTTP
-                           endpoint (e.g. ``OTEL_ENDPOINT``).  The value is
-                           resolved at runtime and passed to the plugin
-                           constructor — the YAML never contains credentials.
+        # comparison lab — all three:
+        observability:
+          - native
+          - otel
+          - observe-sdk
 
-    ``trace_content``      When ``False``, suppress input/output attribute
-                           capture in ioa_observe spans (default ``True``).
+    Available plugins:
+      - ``native``      — NativeObservabilityPlugin → events.jsonl (always recommended)
+      - ``otel``        — MasOtelPlugin → traces/otel_sdk_spans.jsonl (pure OTel SDK)
+      - ``observe-sdk`` — ObserveSDKPlugin → traces/observe_sdk_spans.jsonl (agntcy)
+
+    Additional settings:
+      ``service_name``       OTel service.name resource attribute.
+      ``otlp_endpoint_env``  Env var name holding the OTLP HTTP endpoint.
+      ``trace_content``      Capture input/output in OTel spans (default True).
+
+    Backward-compatible parsing:
+      Old ``backend: observe_sdk`` and ``backends: [...]`` forms are
+      normalized to the list form during load.
     """
-    backend: str = "none"
+    plugins: List[str] = field(default_factory=lambda: ["native"])
     service_name: str = "agent"
-    output_path: Optional[str] = None
     otlp_endpoint_env: Optional[str] = None
     trace_content: bool = True
 
@@ -413,6 +434,36 @@ class FlavourManifest:
         config_raw = spec.get("config", {})
         tool_providers_raw = spec.get("tool_providers", {})
 
+        # ── Parse observability — supports list form and legacy dict form ──
+        if isinstance(obs_raw, list):
+            # New clean form: observability: [native, otel, observe-sdk]
+            obs_plugins = list(obs_raw)
+            obs_service = "agent"
+            obs_otlp_env = None
+            obs_trace_content = True
+        elif isinstance(obs_raw, dict):
+            # Dict form — may be new-style with "plugins:" key or legacy
+            if "plugins" in obs_raw:
+                obs_plugins = list(obs_raw["plugins"])
+            elif "backends" in obs_raw and obs_raw["backends"]:
+                # Legacy: backends: [observe_sdk, otel_sdk] → add native + map names
+                obs_plugins = ["native"] + [
+                    _normalize_obs_name(b) for b in obs_raw["backends"]
+                ]
+            elif obs_raw.get("backend", "none") != "none":
+                # Legacy: backend: observe_sdk → [native, observe-sdk]
+                obs_plugins = ["native", _normalize_obs_name(obs_raw["backend"])]
+            else:
+                obs_plugins = ["native"]
+            obs_service = obs_raw.get("service_name", "agent")
+            obs_otlp_env = obs_raw.get("otlp_endpoint_env")
+            obs_trace_content = bool(obs_raw.get("trace_content", True))
+        else:
+            obs_plugins = ["native"]
+            obs_service = "agent"
+            obs_otlp_env = None
+            obs_trace_content = True
+
         providers_raw = spec.get("providers", [])
         providers = [
             ProviderSpec(
@@ -463,11 +514,10 @@ class FlavourManifest:
                 path=telem_raw.get("path", "logs/"),
             ),
             observability=ObservabilitySpec(
-                backend=obs_raw.get("backend", "none"),
-                service_name=obs_raw.get("service_name", "agent"),
-                output_path=obs_raw.get("output_path"),
-                otlp_endpoint_env=obs_raw.get("otlp_endpoint_env"),
-                trace_content=bool(obs_raw.get("trace_content", True)),
+                plugins=obs_plugins,
+                service_name=obs_service,
+                otlp_endpoint_env=obs_otlp_env,
+                trace_content=obs_trace_content,
             ),
             config=config_raw if isinstance(config_raw, dict) else {},
             tool_providers=tool_providers_raw if isinstance(tool_providers_raw, dict) else {},
@@ -619,6 +669,10 @@ class FlavourManifest:
 
         Returns ``None`` when the providers list is empty (callers use
         ``spec.llm`` / ``spec.skills`` directly for backward compat).
+
+        Raises:
+            ValueError: when providers are declared but none offers the
+                requested capability — no silent fallback.
         """
         if not self.providers:
             return None
@@ -628,11 +682,16 @@ class FlavourManifest:
             if p.has_capability(capability) and p.is_available()
         ]
         if not candidates:
-            logger.warning(
-                "[FlavourManifest] no available provider for capability=%s "
-                "(flavour=%s) — falling back to spec.llm",
-                capability, self.name,
-            )
+            # Strict: no silent fallback when providers are explicitly declared.
+            declared = [p.id for p in self.providers if p.has_capability(capability)]
+            if declared:
+                raise ValueError(
+                    f"[FlavourManifest] providers {declared} declare capability "
+                    f"'{capability}' but none are available (flavour={self.name}). "
+                    f"Check connectivity or provider config."
+                )
+            # No provider declares this capability at all → return None so the
+            # caller can use spec.skills / spec.llm as explicit fallback.
             return None
 
         def _sort_key(p: ProviderSpec) -> tuple:

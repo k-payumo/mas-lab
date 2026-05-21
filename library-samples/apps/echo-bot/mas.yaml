@@ -1,0 +1,8 @@
+name: echo-bot
+description: Minimal single-agent echo example for smoke testing.
+version: "0.1.0"
+
+agents:
+  - id: echo
+    role: Echo agent
+    system_prompt: "You are an echo bot. Repeat back whatever the user says, prefixed with 'Echo: '."

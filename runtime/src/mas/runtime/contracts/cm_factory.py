@@ -48,7 +48,7 @@ class CMFactory:
         """Lazily populate the registry on first use."""
         if cls._REGISTRY:
             return
-        from mas.library.standard.plugins.ctx_assembler import (
+        from mas.library.standard.plugins.context.assembler import (
             ConversationStrategy,
             StackConversation,
             SlidingWindowConversation,
@@ -138,7 +138,7 @@ class CMFactory:
                 resolved_name,
             )
             cls._ensure_registry()
-            from mas.library.standard.plugins.ctx_assembler import StackConversation
+            from mas.library.standard.plugins.context.assembler import StackConversation
             cls_ = StackConversation
 
         try:
@@ -164,5 +164,5 @@ class CMFactory:
     def default(cls) -> "ContextManagerContract":
         """Return the default context manager (Stack, unbounded)."""
         cls._ensure_registry()
-        from mas.library.standard.plugins.ctx_assembler import StackConversation
+        from mas.library.standard.plugins.context.assembler import StackConversation
         return StackConversation()

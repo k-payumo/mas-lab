@@ -177,14 +177,26 @@ class PluginRegistry:
         Called after all blocking hooks on a hook point complete without
         raising.  This makes governance approvals visible in the audit trail
         — silence no longer means "no data"; it means "explicitly permitted".
+
+        Also fires the ``governance_event`` hook so OTel/observability plugins
+        can emit governance spans without coupling to the recorder.
         """
+        gov_data = {
+            "kind": "governance_checked",
+            "hook": hook_name,
+            "checks_passed": num_checks,
+            "outcome": "allowed",
+        }
         if self.agent is not None and getattr(self.agent, "recorder", None) is not None:
-            self.agent.recorder.emit({
-                "kind": "governance_checked",
-                "hook": hook_name,
-                "checks_passed": num_checks,
-                "outcome": "allowed",
-            })
+            self.agent.recorder.emit(gov_data)
+        # Fire governance_event hook for OTel observability parity.
+        # governance_event is non-blocking so this cannot recurse.
+        gov_hooks = self._hook_cache.get("governance_event", [])
+        for hook in gov_hooks:
+            try:
+                hook(gov_data)
+            except Exception:
+                pass  # non-blocking — never crash the agent
 
     async def _execute_hook_async(self, hook: Callable, *args, **kwargs) -> Any:
         """Await ``hook`` if it is a coroutine function, otherwise call it."""

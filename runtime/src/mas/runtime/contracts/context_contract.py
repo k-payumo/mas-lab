@@ -151,111 +151,19 @@ class CollectContextRequest:
         )
 
 
-# ---------------------------------------------------------------------------
-# Provenance ontology — CPR (Context Provenance Record)
-# ---------------------------------------------------------------------------
-
-
-class RetrievalMethod:
-    """How content was obtained from its source (cpr:retrieval)."""
-
-    STATIC = "static"                     # pre-configured, no dynamic lookup
-    SEMANTIC_SEARCH = "semantic_search"    # vector similarity (RAG pattern)
-    KEYWORD_SEARCH = "keyword_search"     # lexical / BM25
-    TOOL_EXECUTION = "tool_execution"     # LLM ran a tool → got result
-    DELEGATION = "delegation"             # received from another agent
-    HITL = "hitl"                         # human provided it in-the-loop
-
-
-class DecisionAuthority:
-    """Who decided to include this content (cpr:decision)."""
-
-    SYSTEM_DETERMINISTIC = "system:deterministic"   # policy/rule always includes
-    SYSTEM_RELEVANCE = "system:relevance"           # plugin decided by score
-    AGENT_TOOL_CALL = "agent:tool_call"             # LLM explicitly requested
-    USER_EXPLICIT = "user:explicit"                 # user instruction / nudge
-    USER_PROMPT = "user:prompt"                     # the user's own message
-    HITL_INJECTION = "hitl:injection"               # human override mid-execution
-
-
-@dataclass
-class ProvenanceOp:
-    """One operation in the provenance chain (semiring element).
-
-    The chain represents the transformation history of a context part:
-    origin ⊗ retrieve ⊗ transform* ⊗ transmit* ⊗ place
-    """
-
-    op: str                   # "originate" | "retrieve" | "transform" | "transmit" | "place"
-    agent: str = ""           # which agent performed this operation
-    timestamp: float = 0.0
-    params: Dict[str, Any] = field(default_factory=dict)
-    # params are op-specific:
-    #   originate: {source, uri, fragment}
-    #   retrieve:  {method, query, score, k, threshold}
-    #   transform: {type: "summarize"|"compress"|"filter", in_tok, out_tok}
-    #   transmit:  {from_agent, to_agent, via: "delegation"|"broadcast"|"return"}
-    #   place:     {placement, position, tokens}
-
-    def to_dict(self) -> Dict[str, Any]:
-        d: Dict[str, Any] = {"op": self.op}
-        if self.agent:
-            d["agent"] = self.agent
-        if self.timestamp:
-            d["timestamp"] = self.timestamp
-        if self.params:
-            d["params"] = dict(self.params)
-        return d
-
-    @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> "ProvenanceOp":
-        return cls(
-            op=d.get("op", ""),
-            agent=d.get("agent", ""),
-            timestamp=d.get("timestamp", 0.0),
-            params=d.get("params", {}),
-        )
-
-
-# ---------------------------------------------------------------------------
-# Mapping: old mechanism → new (retrieval, decision) pair
-# ---------------------------------------------------------------------------
-
-_MECHANISM_TO_NEW: Dict[str, tuple] = {
-    "inject": (RetrievalMethod.STATIC, DecisionAuthority.SYSTEM_DETERMINISTIC),
-    "rag": (RetrievalMethod.SEMANTIC_SEARCH, DecisionAuthority.SYSTEM_RELEVANCE),
-    "tool_call": (RetrievalMethod.TOOL_EXECUTION, DecisionAuthority.AGENT_TOOL_CALL),
-}
-
-
 @dataclass
 class ContextProvenance:
-    """Structured provenance for a context contribution.
+    """Structured provenance for a context contribution."""
 
-    Ontology: cpr:ContextProvenance
-
-    Core quadruplet (placement lives on ContextPart):
-      - source:    WHAT content (type + identifier)     [on ContextPart.source]
-      - retrieval: HOW it was obtained from its source
-      - decision:  WHO decided to include it
-      - placement: WHERE in the prompt                  [on ContextPart.placement]
-
-    Plus a provenance chain for transformations/transmissions and
-    mechanism-specific enrichments (prefixed by stage).
-    """
-
-    # ── New ontology fields (primary) ──
-    retrieval: str = RetrievalMethod.STATIC
-    decision: str = DecisionAuthority.SYSTEM_DETERMINISTIC
-    chain: List[Any] = field(default_factory=list)   # List[ProvenanceOp] or dicts
-    enrichments: Dict[str, Any] = field(default_factory=dict)
-
-    # ── Legacy fields (backward compat — will be removed) ──
     semantic_role: str = ""
+    # access_mechanism: "rag" | "inject" | "tool_call"
+    # "rag"       — deterministic context manager ran retrieval (selected by score)
+    # "inject"    — deterministic context manager included unconditionally
+    # "tool_call" — LLM initiated the fetch at runtime (stochastic path)
     mechanism: str = "inject"
     trigger: str = "runtime_default"
     actor: str = "runtime"
-    source_type: str = ""
+    source_type: str = "unknown"
     source_id: str = ""
     operation: str = "context_injection"
     via: str = "collect_context"
@@ -276,51 +184,16 @@ class ContextProvenance:
         else:
             provenance = cls(**(value or {}))
 
-        # ── Sync new fields from legacy mechanism (if new fields still default) ──
-        if provenance.retrieval == RetrievalMethod.STATIC and provenance.mechanism != "inject":
-            ret, dec = _MECHANISM_TO_NEW.get(
-                provenance.mechanism,
-                (RetrievalMethod.STATIC, DecisionAuthority.SYSTEM_DETERMINISTIC),
-            )
-            provenance.retrieval = ret
-            provenance.decision = dec
-        # ── Sync legacy mechanism from new fields (if mechanism still default) ──
-        if provenance.mechanism == "inject" and provenance.retrieval != RetrievalMethod.STATIC:
-            for old_mech, (ret, _dec) in _MECHANISM_TO_NEW.items():
-                if ret == provenance.retrieval:
-                    provenance.mechanism = old_mech
-                    break
-
         if not provenance.semantic_role:
             provenance.semantic_role = role or source
-        if not provenance.source_type or provenance.source_type == "unknown":
-            # Auto-derive source_type from the source string prefix.
-            if source:
-                _prefix = source.split(":", 1)[0] if ":" in source else source.split("/", 1)[0]
-                _SOURCE_TYPE_MAP = {
-                    "facet": "skill_catalog",
-                    "context": "system_prompt",
-                    "memory": "memory",
-                    "tool": "tool_result",
-                    "rag": "knowledge_base",
-                    "agents": "agents",
-                    "tools": "tools",
-                    "user": "user",
-                }
-                provenance.source_type = _SOURCE_TYPE_MAP.get(_prefix, _prefix)
-            else:
-                provenance.source_type = "unknown"
+        if not provenance.source_type:
+            provenance.source_type = source.split(":", 1)[0] if source else "unknown"
         if not provenance.source_id:
             provenance.source_id = section_id
         return provenance
 
     def to_dict(self) -> Dict[str, Any]:
-        """Serialize provenance — emits both new ontology fields and legacy fields."""
-        payload: Dict[str, Any] = {
-            # ── New ontology (primary) ──
-            "retrieval": self.retrieval,
-            "decision": self.decision,
-            # ── Legacy (backward compat) ──
+        payload = {
             "semantic_role": self.semantic_role,
             "mechanism": self.mechanism,
             "trigger": self.trigger,
@@ -330,13 +203,6 @@ class ContextProvenance:
             "operation": self.operation,
             "via": self.via,
         }
-        if self.chain:
-            payload["chain"] = [
-                op.to_dict() if isinstance(op, ProvenanceOp) else op
-                for op in self.chain
-            ]
-        if self.enrichments:
-            payload["enrichments"] = dict(self.enrichments)
         if self.annotations:
             payload["annotations"] = dict(self.annotations)
         if self.sensitivity:
@@ -637,8 +503,6 @@ class ContextPart:
         kwargs.setdefault(
             "provenance",
             {
-                "retrieval": RetrievalMethod.STATIC,
-                "decision": DecisionAuthority.SYSTEM_DETERMINISTIC,
                 "mechanism": "inject",
                 "trigger": "runtime_default",
                 "actor": "runtime",
@@ -660,8 +524,6 @@ class ContextPart:
         kwargs.setdefault(
             "provenance",
             {
-                "retrieval": RetrievalMethod.STATIC,
-                "decision": DecisionAuthority.SYSTEM_DETERMINISTIC,
                 "mechanism": "inject",
                 "trigger": "runtime_default",
                 "actor": "runtime",
@@ -683,8 +545,6 @@ class ContextPart:
         kwargs.setdefault(
             "provenance",
             {
-                "retrieval": RetrievalMethod.SEMANTIC_SEARCH,
-                "decision": DecisionAuthority.SYSTEM_RELEVANCE,
                 "mechanism": "rag",
                 "trigger": "runtime_default",
                 "actor": "context_manager",
@@ -796,4 +656,4 @@ class ContextContract(BasePlugin):
         request: Optional["CollectContextRequest"] = None,
     ) -> List[ContextPart]:
         """Hook handler: delegate to ``collect_context()``."""
-        return self.collect_context(request=request)
+        return self.collect_context(request)

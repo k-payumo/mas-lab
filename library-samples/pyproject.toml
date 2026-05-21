@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mas-library-samples"
+version = "0.1.0"
+description = "Community-contributed MAS sample apps, datasets, and pipelines."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "mas-apps",
+]
+
+# ---------------------------------------------------------------------------
+# App registry entry points — same group as mas-apps (additive)
+# ---------------------------------------------------------------------------
+[project.entry-points."mas.apps"]
+echo-bot = "mas.library.samples.apps:echo_bot_path"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mas"]

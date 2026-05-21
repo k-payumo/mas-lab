@@ -300,11 +300,15 @@ class LoCoMoCsvEvalStep(PipelineStep):
                 metadata={"skipped": True},
             )
 
-        csv_files = sorted(glob(str(output_dir / "mas_benchmark_*.csv")))
+        csv_path_fixed = output_dir / "results.csv"
+        if csv_path_fixed.exists():
+            csv_files = [str(csv_path_fixed)]
+        else:
+            csv_files = sorted(glob(str(output_dir / "mas_benchmark_*.csv")))
         if not csv_files:
-            logger.error("LoCoMoCsvEvalStep: no mas_benchmark_*.csv found in %s", output_dir)
+            logger.error("LoCoMoCsvEvalStep: no results.csv found in %s", output_dir)
             return StepOutput(
-                data={"error": f"No mas_benchmark_*.csv found in {output_dir}"},
+                data={"error": f"No results.csv found in {output_dir}"},
                 metadata={"error": True},
             )
         csv_path = Path(csv_files[-1])

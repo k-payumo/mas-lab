@@ -251,7 +251,7 @@ class TestFewShotPlugin:
         """collect_context returns CONVERSATION_PREPEND; assembler injects before user."""
         from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
         from mas.runtime.contracts.context_contract import ContextPlacement
-        from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin
+        from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin
         from mas.runtime.core.base_agent import BaseAgent
 
         class _Agent(BaseAgent):
@@ -275,7 +275,7 @@ class TestFewShotPlugin:
 
     def test_two_examples_produce_four_messages(self):
         from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
-        from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin
+        from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin
         from mas.runtime.core.base_agent import BaseAgent
 
         class _Agent(BaseAgent):
@@ -295,7 +295,7 @@ class TestFewShotPlugin:
     def test_no_injection_on_step_gt_0(self):
         """After first assembly, idempotency marker prevents re-injection."""
         from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
-        from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin
+        from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin
         from mas.runtime.core.base_agent import BaseAgent
 
         class _Agent(BaseAgent):
@@ -319,7 +319,7 @@ class TestFewShotPlugin:
     def test_no_injection_on_step_2(self):
         """Idempotency: assembler marker prevents double injection."""
         from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
-        from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin
+        from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin
         from mas.runtime.core.base_agent import BaseAgent
 
         class _Agent(BaseAgent):
@@ -371,7 +371,7 @@ class TestFewShotPlugin:
 
     def test_preserves_system_message_order(self):
         from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
-        from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin
+        from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin
         from mas.runtime.core.base_agent import BaseAgent
 
         class _Agent(BaseAgent):
@@ -394,7 +394,7 @@ class TestFewShotPlugin:
     def test_no_user_message_appends_at_end(self):
         """When there is no user message, inject at the end."""
         from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
-        from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin
+        from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin
         from mas.runtime.core.base_agent import BaseAgent
 
         class _Agent(BaseAgent):

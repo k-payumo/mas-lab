@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 # ── WebSocket Surface Adapter ──────────────────────────────────────────────
 
-from mas.library.standard.plugins.surface_websocket import (
+from mas.library.standard.plugins.surface.websocket import (
     WebSocketConnection,
     WebSocketSurfaceAdapter,
 )

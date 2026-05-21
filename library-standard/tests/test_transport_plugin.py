@@ -9,7 +9,7 @@ Validates:
 """
 
 import pytest
-from mas.library.standard.plugins.tp_local import (
+from mas.library.standard.plugins.transport.local import (
     LocalTransportPlugin,
     TransportPlugin,
 )

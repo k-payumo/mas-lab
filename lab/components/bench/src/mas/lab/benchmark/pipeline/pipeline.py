@@ -189,6 +189,9 @@ def _builtin_step_registry() -> Dict[str, type]:
         EvalMceBatchStep,
         GenerateDatasetStep,
         EmbedStep,
+        ComputeDriftStep,
+        EmbedStatesStep,
+        ToImpactDataFrameStep,
         NormalizeEventsStep,
         NormalizeOtelStep,
         NormalizeObserveStep,
@@ -219,6 +222,9 @@ def _builtin_step_registry() -> Dict[str, type]:
         "eval_mce_batch": EvalMceBatchStep,
         "generate_dataset": GenerateDatasetStep,
         "embed_trajectories": EmbedStep,
+        "compute_drift": ComputeDriftStep,
+        "embed_states": EmbedStatesStep,
+        "to_impact_dataframe": ToImpactDataFrameStep,
         "processor": ProcessorStep,
         "metrics_comparison_plot": MetricsComparisonPlotStep,
         "collect_metrics": CollectMetricsStep,
@@ -245,6 +251,13 @@ def _builtin_step_registry() -> Dict[str, type]:
     try:
         from mas.lab.graph.steps import CompareKGStep
         registry["compare_kg"] = CompareKGStep
+    except ImportError:
+        pass
+
+    # ValidateKG — optional graph step (ontology-based structural validation)
+    try:
+        from mas.lab.graph.steps import ValidateKGStep
+        registry["validate_kg"] = ValidateKGStep
     except ImportError:
         pass
 

@@ -18,6 +18,9 @@ from mas.lab.benchmark.pipelines.steps.annotate_metrics    import AnnotateMetric
 from mas.lab.benchmark.pipelines.steps.eval_mce_batch      import EvalMceBatchStep
 from mas.lab.benchmark.pipelines.steps.generate_dataset    import GenerateDatasetStep
 from mas.lab.benchmark.pipelines.steps.embed               import EmbedStep
+from mas.lab.benchmark.pipelines.steps.compute_drift       import ComputeDriftStep
+from mas.lab.benchmark.pipelines.steps.embed_states        import EmbedStatesStep
+from mas.lab.benchmark.pipelines.steps.to_impact_dataframe import ToImpactDataFrameStep
 from mas.lab.benchmark.pipelines.steps.plot_trajectory     import PlotTrajectoryStep
 from mas.lab.benchmark.pipelines.steps.plot_trajectory_batch import PlotTrajectoryBatchStep
 from mas.lab.benchmark.pipeline.steps.process_step         import ProcessorStep
@@ -56,6 +59,9 @@ __all__ = [
     "EvalMceBatchStep",
     "GenerateDatasetStep",
     "EmbedStep",
+    "ComputeDriftStep",
+    "EmbedStatesStep",
+    "ToImpactDataFrameStep",
     "ProcessorStep",
     "MetricsComparisonPlotStep",
     "CollectMetricsStep",

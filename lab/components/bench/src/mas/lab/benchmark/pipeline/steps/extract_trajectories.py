@@ -104,8 +104,13 @@ class ExtractTrajectoriesStep(PipelineStep):
         import glob
         import csv
 
-        csv_pattern = self.config.get("csv_file", "mas_benchmark_*.csv")
-        csv_matches = sorted(glob.glob(str(bench_dir / csv_pattern)))
+        csv_pattern = self.config.get("csv_file", "results.csv")
+        csv_path_fixed = bench_dir / csv_pattern
+        if csv_path_fixed.exists():
+            csv_matches = [str(csv_path_fixed)]
+        else:
+            # Legacy fallback: glob timestamped files
+            csv_matches = sorted(glob.glob(str(bench_dir / "mas_benchmark_*.csv")))
 
         # Merge ALL CSV files so every benchmark invocation contributes rows.
         # Later rows for the same run_id overwrite earlier ones (most-recent wins).

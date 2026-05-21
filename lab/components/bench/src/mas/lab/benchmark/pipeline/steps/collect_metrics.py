@@ -142,9 +142,23 @@ class CollectMetricsStep(PipelineStep):
                     except Exception:
                         pass
 
-                latency_s = run_info.get("elapsed_ms", 0) / 1000.0
-                model = run_info.get("model", "")
-                status = run_info.get("status", "")
+                # Prefer execution data from the cache's result.json (new layout).
+                # Fall back to run_info.json fields for backward compat.
+                run_result: dict = {}
+                run_ref_f = run_dir / ".run_ref"
+                if run_ref_f.exists():
+                    try:
+                        from mas.lab.paths import trace_cache as _trace_cache
+                        _hash = run_ref_f.read_text(encoding="utf-8").strip()
+                        _result_path = _trace_cache() / _hash / "result.json"
+                        if _result_path.exists():
+                            run_result = json.loads(_result_path.read_text(encoding="utf-8"))
+                    except Exception:
+                        pass
+
+                latency_s = run_result.get("elapsed_ms", run_info.get("elapsed_ms", 0)) / 1000.0
+                model = run_info.get("model", "")  # from cache run.json via run_info (legacy) or separate lookup
+                status = run_result.get("status", run_info.get("status", ""))
 
                 m_path = run_dir / "metrics.json"
                 if not m_path.exists():

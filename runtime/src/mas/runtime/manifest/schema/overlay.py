@@ -178,11 +178,20 @@ class OverlaySpec:
     Overlays MAY contain:
     - ``params``             — runtime key/value passed to tool implementations
     - ``capabilities``       — feature flags read by plugins
-    - ``agents``             — per-agent design pattern injection
+    - ``agents``             — per-agent overrides (design_pattern, llm, tools, skills, …)
+    - ``agents_add``         — list of agent refs to append to the MAS (array-append)
+    - ``agents_remove``      — list of agent IDs to remove from the MAS (array-remove)
     - ``design_pattern``     — global design pattern override (all agents)
     - ``telemetry``          — log output path
     - ``skills_dir``         — override skills directory (``null`` to disable skills)
+    - ``skills_include``     — global skills to add across all agents
     - ``tools_remove``       — strip named tools for ablation
+    - ``workflow``           — topology / wiring change
+
+    Array operations (``agents_add``, ``agents_remove``, ``skills_include``) cover the
+    cases that RFC 7396 JSON Merge Patch cannot express natively (array append/remove).
+    Together with per-agent ``agents.<id>`` merge patches, the overlay spec supports
+    full design-space traversal as a series of orthogonal, single-axis changes.
     """
 
     params: Dict[str, Any] = field(default_factory=dict)
@@ -194,14 +203,44 @@ class OverlaySpec:
     current value (partial update, not full replacement)."""
 
     agents: Dict[str, Any] = field(default_factory=dict)
-    """Per-agent overrides keyed by agent ID.  Currently only ``design_pattern``
-    is merged per-agent.  Example::
+    """Per-agent overrides keyed by agent ID.  Supported fields per agent:
+    ``design_pattern``, ``llm``, ``tools``, ``tools_remove``, ``skills``,
+    ``skills_include``, ``skills_exclude``, ``plugins``, ``context``, ``memory``.
+
+    Example::
 
         agents:
-          sre:
+          moderator:
             design_pattern:
               type: cot
-              params: {max_steps: 5}
+            llm:
+              model: azure/gpt-4o-mini
+          schedule_agent:
+            tools_remove: [get_fares]
+    """
+
+    agents_add: List[Dict[str, Any]] = field(default_factory=list)
+    """New agent entries to append to the MAS agent list.
+    Each entry must have at least ``id`` and either ``ref`` or inline ``spec``.
+    Agents whose ``id`` already exists in the base MAS are skipped (idempotent).
+
+    Example::
+
+        agents_add:
+          - id: generalist
+            ref: agents/generalist/agent.yaml
+    """
+
+    agents_remove: List[str] = field(default_factory=list)
+    """Agent IDs to remove from the MAS.  Use in topology experiments to collapse a
+    multi-agent system down to fewer agents.
+
+    Example::
+
+        agents_remove:
+          - schedule_agent
+          - itinerary_agent
+          - concierge_agent
     """
 
     design_pattern: Optional[Dict[str, Any]] = None
@@ -213,6 +252,18 @@ class OverlaySpec:
 
     skills_dir: Optional[str] = None
     """Override skills directory.  ``null``/``~`` disables skill loading for this overlay."""
+
+    skills_include: List[str] = field(default_factory=list)
+    """Global skills to add to every agent in the MAS.  Complement of ``skills_exclude``.
+    This covers the RFC 7396 limitation of not being able to append to an array without
+    replacing it entirely.
+
+    Example::
+
+        skills_include:
+          - trip-orchestration
+          - fare-and-itinerary-assembly
+    """
 
     tools_remove: List[str] = field(default_factory=list)
     """List of tool names to strip from every agent's tool set.
@@ -236,9 +287,12 @@ class OverlaySpec:
             params=data.get("params", {}),
             capabilities=CapabilityFlags.from_dict(cap_raw) if isinstance(cap_raw, dict) else None,
             agents=data.get("agents", {}),
+            agents_add=data.get("agents_add", []),
+            agents_remove=data.get("agents_remove", []),
             design_pattern=data.get("design_pattern"),
             telemetry=TelemetryOverride.from_dict(tel_raw) if isinstance(tel_raw, dict) else None,
             skills_dir=data.get("skills_dir"),
+            skills_include=data.get("skills_include", []),
             tools_remove=data.get("tools_remove", []),
             context_policy=ContextPolicySpec.from_dict(ctx_raw) if isinstance(ctx_raw, dict) else None,
         )

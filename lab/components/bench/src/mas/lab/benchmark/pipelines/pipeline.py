@@ -127,6 +127,9 @@ class PipelineStep(ABC):
             GenerateDatasetStep,
             EmbedStep,
         )
+        from mas.lab.benchmark.pipelines.steps.compute_drift import ComputeDriftStep
+        from mas.lab.benchmark.pipelines.steps.embed_states import EmbedStatesStep
+        from mas.lab.benchmark.pipelines.steps.to_impact_dataframe import ToImpactDataFrameStep
         from mas.lab.benchmark.pipelines.steps.plot_trajectory_batch import PlotTrajectoryBatchStep
         from mas.lab.benchmark.pipelines.steps.plot_multilevel_trajectory import PlotMultilevelTrajectoryStep
         from mas.lab.benchmark.pipelines.steps.plot_multilevel_trajectory_batch import PlotMultilevelTrajectoryBatchStep
@@ -135,6 +138,8 @@ class PipelineStep(ABC):
         from mas.lab.benchmark.pipelines.steps.list_neo4j_sessions import ListNeo4jSessionsStep
         from mas.lab.benchmark.pipelines.steps.list_clickhouse_sessions import ListClickhouseSessionsStep
         from mas.lab.benchmark.pipelines.steps.eval_mce_neo4j_batch import EvalMceNeo4jBatchStep
+        from mas.lab.benchmark.pipeline.steps.eval_batch import EvalBatchStep
+        from mas.lab.benchmark.pipeline.steps.collect_metrics import CollectMetricsStep
 
         # Graph steps are optional — requires mas-lab-graph (rdflib, neo4j)
         try:
@@ -179,6 +184,11 @@ class PipelineStep(ABC):
                 "annotate_metrics": AnnotateMetricsStep,
                 "generate_dataset": GenerateDatasetStep,
                 "embed_trajectories": EmbedStep,
+                "compute_drift": ComputeDriftStep,
+                "embed_states": EmbedStatesStep,
+                "to_impact_dataframe": ToImpactDataFrameStep,
+                "eval_batch": EvalBatchStep,
+                "collect_metrics": CollectMetricsStep,
                 **_graph_steps,
             }
             step_class = step_classes.get(step_type)

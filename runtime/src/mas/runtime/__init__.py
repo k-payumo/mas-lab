@@ -5,7 +5,7 @@ Implements five core contracts (Message, Tool, State, Control, Recorder) for
 portable, governable, and observable LLM agents across multiple frameworks.
 
 Plugin implementations live in library packages (mas-library-standard, etc.).
-Import them directly:  ``from mas.library.standard.plugins.sk_plugin import SkillPlugin``
+Import them directly:  ``from mas.library.standard.plugins.skills.plugin import SkillPlugin``
 """
 
 from pkgutil import extend_path
@@ -25,7 +25,17 @@ from mas.runtime.core import (
     Output,
     create_standard_agent_machine,
 )
-from mas.runtime.prompt_manager import PromptManagerPlugin, PromptManager
+# Deferred to break circular import: core_plugins → mas.runtime.contracts →
+# mas.runtime.__init__ → prompt_manager → core_plugins.
+# Access via mas.runtime.PromptManagerPlugin / mas.runtime.PromptManager.
+def __getattr__(name):
+    if name in ("PromptManagerPlugin", "PromptManager"):
+        from mas.runtime.prompt_manager import PromptManagerPlugin, PromptManager  # noqa: F811
+        globals()["PromptManagerPlugin"] = PromptManagerPlugin
+        globals()["PromptManager"] = PromptManager
+        return globals()[name]
+    raise AttributeError(f"module 'mas.runtime' has no attribute {name!r}")
+
 from mas.runtime.llm_factory import LLMFactory, LLMConfig, create_llm
 from mas.runtime.logging_setup import setup_logging, log_progress
 from mas.runtime.structured_logging import Fields, AsyncFields, LoggingFilter

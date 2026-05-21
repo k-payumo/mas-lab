@@ -156,6 +156,20 @@ def merge_agent_overlay(base: Dict[str, Any], overlay: Dict[str, Any]) -> Dict[s
         existing_seed.extend(overlay_spec["memory_seed"] or [])
         base_spec["memory_seed"] = existing_seed
 
+    # llm: deep-merge so individual keys (model, api_base, …) can be changed
+    # without replacing the entire llm block.
+    if "llm" in overlay_spec:
+        base_llm = base_spec.get("llm") or {}
+        if isinstance(overlay_spec["llm"], dict) and isinstance(base_llm, dict):
+            base_llm.update(overlay_spec["llm"])
+            base_spec["llm"] = base_llm
+        else:
+            base_spec["llm"] = overlay_spec["llm"]
+
+    # execution: replace (typically small scalar / flag overrides)
+    if "execution" in overlay_spec:
+        base_spec["execution"] = overlay_spec["execution"]
+
     # context_manager: deep-merge (overlay sources extend/override base sources)
     if "context_manager" in overlay_spec:
         base_cm = base_spec.get("context_manager") or {}

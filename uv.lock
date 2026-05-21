@@ -27,7 +27,6 @@ members = [
     "mas-lab-bench",
     "mas-lab-core",
     "mas-lab-workspace",
-    "mas-library-lab",
     "mas-library-standard",
     "mas-runtime",
 ]
@@ -1918,11 +1917,10 @@ source = { editable = "lab/components/core" }
 [[package]]
 name = "mas-lab-workspace"
 version = "0.2.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "mas-ctl" },
     { name = "mas-lab" },
-    { name = "mas-library-lab" },
     { name = "mas-library-standard" },
     { name = "mas-runtime" },
 ]
@@ -1939,7 +1937,6 @@ dev = [
 requires-dist = [
     { name = "mas-ctl", editable = "ctl" },
     { name = "mas-lab", editable = "lab" },
-    { name = "mas-library-lab", editable = "library-lab" },
     { name = "mas-library-standard", editable = "library-standard" },
     { name = "mas-runtime", editable = "runtime" },
 ]
@@ -1951,17 +1948,6 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "ruff", specifier = ">=0.15.0" },
 ]
-
-[[package]]
-name = "mas-library-lab"
-version = "0.1.0"
-source = { editable = "library-lab" }
-dependencies = [
-    { name = "mas-lab" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "mas-lab", editable = "lab" }]
 
 [[package]]
 name = "mas-library-standard"

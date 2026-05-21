@@ -53,6 +53,14 @@ from mas.runtime.contracts.tbac_contract import (
 )
 from mas.runtime.contracts.base import PolicyViolation
 from mas.runtime.contracts.routing_contract import RoutingContract
+from mas.runtime.contracts.governance.policy_engine import (
+    GovernancePolicyEngine,
+    PolicyDefinition,
+    PolicyTrigger,
+    ConditionEvaluator,
+    HITLRequest,
+    GovernancePolicyEvent,
+)
 
 __all__ = [
     # Base
@@ -75,4 +83,11 @@ __all__ = [
     "TaskType",
     # Routing
     "RoutingContract",
+    # Policy Engine
+    "GovernancePolicyEngine",
+    "PolicyDefinition",
+    "PolicyTrigger",
+    "ConditionEvaluator",
+    "HITLRequest",
+    "GovernancePolicyEvent",
 ]

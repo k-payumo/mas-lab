@@ -2,8 +2,8 @@
 
 import io
 import pytest
-from mas.library.standard.plugins.surface_cli import CLISurfaceAdapter
-from mas.library.standard.plugins.surface_websocket import WebSocketSurfaceAdapter
+from mas.library.standard.plugins.surface.cli import CLISurfaceAdapter
+from mas.library.standard.plugins.surface.websocket import WebSocketSurfaceAdapter
 from mas.runtime.contracts.content_types import ContentPart, content_to_str
 
 

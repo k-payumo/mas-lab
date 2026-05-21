@@ -1,0 +1,25 @@
+{
+  "name": "echo-bot-benchmark",
+  "version": "v1",
+  "description": "Smoke test dataset for the echo-bot sample app.",
+  "items": [
+    {
+      "id": "1",
+      "prompt": "Hello, world!",
+      "group": "single_agent",
+      "expected_answer": "Echo: Hello, world!"
+    },
+    {
+      "id": "2",
+      "prompt": "Testing 1-2-3",
+      "group": "single_agent",
+      "expected_answer": "Echo: Testing 1-2-3"
+    },
+    {
+      "id": "3",
+      "prompt": "Can you repeat this back to me?",
+      "group": "single_agent",
+      "expected_answer": "Echo: Can you repeat this back to me?"
+    }
+  ]
+}

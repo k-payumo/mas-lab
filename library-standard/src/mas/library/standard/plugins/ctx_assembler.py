@@ -597,8 +597,6 @@ class ContextAssemblerPlugin(BasePlugin):
                         "actor":       getattr(p.provenance, "actor", "runtime"),
                         "source_type": getattr(p.provenance, "source_type", "unknown"),
                         "sensitivity": getattr(p.provenance, "sensitivity", ""),
-                        "content":     p.content,
-                        "placement":   p.placement.value,
                     }
                     for p in all_parts_raw if id(p) not in kept_ids
                 ]
@@ -664,14 +662,13 @@ class ContextAssemblerPlugin(BasePlugin):
             )
             for part in ordered_all:
                 prov = part.provenance
-                # New ontology fields (primary)
-                _retrieval = getattr(prov, "retrieval", "static")
-                _decision = getattr(prov, "decision", "system:deterministic")
-                _enrichments = getattr(prov, "enrichments", None)
-                _chain = getattr(prov, "chain", None)
-                # Legacy: access_mechanism: "rag" | "inject" | "tool_call"
+                # access_mechanism: "rag" | "inject" | "tool_call"
+                # Derived from ContextProvenance.mechanism which stores one of
+                # those values.  Fall back to "inject" for unconditional parts.
                 _mechanism = getattr(prov, "mechanism", "inject")
                 # cause: causal actor — "context_manager" | "llm" | "human"
+                # Stored in ContextProvenance.actor (NOT .trigger — trigger is
+                # *why*, actor is *who*).
                 _actor = getattr(prov, "actor", "runtime")
                 _cause = (
                     "llm" if _actor == "llm"
@@ -691,43 +688,18 @@ class ContextAssemblerPlugin(BasePlugin):
                     "part_id": part.part_id,
                     "source": part.source,
                     "section_id": part.section_id,
-                    # New ontology
-                    "retrieval": _retrieval,
-                    "decision": _decision,
-                    # Legacy
-                    "source_type": getattr(prov, "source_type", "") or "unknown",
+                    "source_type": getattr(prov, "source_type", "unknown"),
                     "access_mechanism": _mechanism,
                     "cause": _cause,
                     "cause_type": _cause_type,
                     "token_estimate": part.token_estimate or 0,
                     "retained": True,
-                    "content": part.content,
-                    "placement": part.placement.value,
-                    # Full provenance fields — trace the origin completely.
-                    "source_id": getattr(prov, "source_id", ""),
-                    "trigger": getattr(prov, "trigger", "runtime_default"),
-                    "actor": _actor,
-                    "via": getattr(prov, "via", "collect_context"),
                 }
                 if _llm_call_id:
                     _evt["llm_call_id"] = _llm_call_id
-                if _enrichments:
-                    _evt["enrichments"] = _enrichments
-                if _chain:
-                    _evt["chain"] = [
-                        op.to_dict() if hasattr(op, "to_dict") else op
-                        for op in _chain
-                    ]
                 _sens = getattr(prov, "sensitivity", "")
                 if _sens:
                     _evt["sensitivity"] = _sens
-                # Structured annotations (e.g. memory timestamps, scores)
-                _ann = getattr(prov, "annotations", None)
-                if _ann:
-                    _evt["annotations"] = _ann
-                # Part metadata (e.g. facet_source path, memory_type)
-                if part.metadata:
-                    _evt["metadata"] = part.metadata
                 recorder.emit(_evt)
             for evicted in hook_data.get("_evicted_parts", []):
                 _prov_actor = evicted.get("actor", "runtime")
@@ -754,25 +726,12 @@ class ContextAssemblerPlugin(BasePlugin):
                     "token_estimate": evicted.get("tokens", 0),
                     "retained": False,
                     "eviction_reason": "budget_exceeded",
-                    "content": evicted.get("content", ""),
-                    "placement": evicted.get("placement", "system_body"),
-                    # Full provenance for evicted parts too
-                    "source_id": evicted.get("source_id", ""),
-                    "trigger": evicted.get("trigger", "runtime_default"),
-                    "actor": _prov_actor,
-                    "via": evicted.get("via", "collect_context"),
                 }
                 if _llm_call_id:
                     _evt["llm_call_id"] = _llm_call_id
                 _sens = evicted.get("sensitivity", "")
                 if _sens:
                     _evt["sensitivity"] = _sens
-                _ann = evicted.get("annotations")
-                if _ann:
-                    _evt["annotations"] = _ann
-                _meta = evicted.get("metadata")
-                if _meta:
-                    _evt["metadata"] = _meta
                 recorder.emit(_evt)
 
         # Build / augment system message

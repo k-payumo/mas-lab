@@ -313,15 +313,20 @@ class InfraManifest:
             if "id" in t
         }
 
-        # --- endpoints (Application) ---
+        # --- endpoints (Application or LLMProxy) ---
+        # Application kind: endpoints is a dict {id: {...}}
+        # LLMProxy kind: endpoints is a list [{name: ..., api_base: ..., ...}]
+        _raw_endpoints = spec.get("endpoints", {})
+        if isinstance(_raw_endpoints, list):
+            _raw_endpoints = {ep["name"]: ep for ep in _raw_endpoints if "name" in ep}
         endpoints: Dict[str, EndpointSpec] = {
             ep_id: EndpointSpec(
-                url=ep.get("url", ""),
+                url=ep.get("url", ep.get("api_base", "")),
                 api_key_env=ep.get("api_key_env"),
                 mcp_server_id=ep.get("mcp_server_id"),
                 description=ep.get("description", ""),
             )
-            for ep_id, ep in spec.get("endpoints", {}).items()
+            for ep_id, ep in _raw_endpoints.items()
         }
 
         # --- token_refs (PersonalSecrets) ---

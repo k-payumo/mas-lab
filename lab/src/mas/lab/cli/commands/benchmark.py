@@ -43,10 +43,11 @@ def group() -> None:
               help="Override trace-cache directory (CLI > YAML > MAS_TRACE_CACHE > ~/.mas-lab/trace-cache).")
 @click.option("--force-lock", is_flag=True, default=False,
               help="Force break existing lock.")
-@click.option("--flavour", default="local",
-              show_default=True,
+@click.option("--flavour", default=None,
+              show_default=False,
               help=(
-                  "Runtime flavour name resolved to <experiment_dir>/flavours/<name>.yaml."
+                  "Runtime flavour name resolved to <experiment_dir>/flavours/<name>.yaml. "
+                  "Defaults to experiment's default_flavour, then 'local'."
               ))
 @click.option("--strategy",
               type=click.Choice(["coverage", "depth"], case_sensitive=False),

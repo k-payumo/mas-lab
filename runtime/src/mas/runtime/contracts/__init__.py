@@ -213,8 +213,7 @@ from .content_types import (
 )
 from .context_contract import (
     ContextContract, ContextPart, ContextPlacement, ContextResolver,
-    CollectContextRequest, ContextProvenance, ProvenanceOp,
-    RetrievalMethod, DecisionAuthority,
+    CollectContextRequest, ContextProvenance,
 )
 from .delegation_contract import (
     DelegationContract,

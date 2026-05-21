@@ -385,7 +385,7 @@ def _build_manifest_tool_provider(
     For ``ref:`` entries, the ``impl.module_path`` inside the tool YAML
     is resolved relative to the tool YAML's own directory.
     """
-    from mas.library.standard.plugins.tool_provider_plugin import ToolProviderPlugin
+    from mas.library.standard.plugins.tools.provider_plugin import ToolProviderPlugin
     from mas.runtime.contracts.tool_contract import ToolContract
 
     class _SpecToolProvider(ToolProviderPlugin):
@@ -1060,7 +1060,7 @@ class AgentBuilder:
                 _ctx_mgr_facets.extend(skill_facets(_ctx_resolved))
 
         if _ctx_mgr_facets:
-            from mas.library.standard.plugins.ctx_facet_provider import ContextFacetProvider
+            from mas.library.standard.plugins.context.facet_provider import ContextFacetProvider
             builder._plugins.append(ContextFacetProvider(
                 facets=_ctx_mgr_facets,
                 manifest_dir=str(manifest_dir),
@@ -1134,7 +1134,7 @@ class AgentBuilder:
             # ── New format: spec.context as key-value dict ──
             # Replaces spec.role.instructions + spec.intent entirely —
             # intent and role are sections inside spec.context.
-            from mas.library.standard.plugins.ctx_default import DefaultContextPlugin
+            from mas.library.standard.plugins.context.default import DefaultContextPlugin
             _ctx_plugin = DefaultContextPlugin(
                 sections=_context,
                 manifest_dir=str(path.parent),
@@ -1166,7 +1166,7 @@ class AgentBuilder:
                 from mas.runtime.contracts.context_facet import (
                     ContextFacet, InlineSource, parse_facets_from_manifest,
                 )
-                from mas.library.standard.plugins.ctx_facet_provider import ContextFacetProvider
+                from mas.library.standard.plugins.context.facet_provider import ContextFacetProvider
                 _facets = parse_facets_from_manifest(_context)
                 if _facets:
                     _facet_provider = ContextFacetProvider(
@@ -1361,7 +1361,7 @@ class AgentBuilder:
         from mas.runtime.contracts.context_facet import (
             ContextFacet, InlineSource, openclaw_facets,
         )
-        from mas.library.standard.plugins.ctx_facet_provider import ContextFacetProvider
+        from mas.library.standard.plugins.context.facet_provider import ContextFacetProvider
 
         facets = openclaw_facets()
 
@@ -1420,7 +1420,7 @@ class AgentBuilder:
         from mas.runtime.runtime import AgentRuntime
         from mas.runtime.control import FileBasedControlPlane
         from mas.runtime.contracts.model_contract import ModelSpec
-        from mas.library.standard.plugins.tool_delegate import DelegateTaskTool
+        from mas.library.standard.plugins.tools.delegate import DelegateTaskTool
         from pathlib import Path
         import tempfile
         
@@ -1487,12 +1487,12 @@ class AgentBuilder:
         import os as _os
         _llm_registered = False
         if flavour is not None and flavour.use_mock:
-            from mas.library.standard.plugins.llm_mock import MockModelAccess
+            from mas.library.standard.plugins.llm.mock import MockModelAccess
             agent.register_plugin(MockModelAccess(), name="mock_llm", priority=100)
             _llm_registered = True
             logger.debug("LLM: mock (flavour=%s)", flavour.name)
         elif flavour is not None and (prov := flavour.select_provider("llm")):
-            from mas.library.standard.plugins.llm_openai import OpenAIModelAccess
+            from mas.library.standard.plugins.llm.openai import OpenAIModelAccess
             api_key = _os.getenv(prov.api_key_env, "") if prov.api_key_env else ""
             if not api_key:
                 logger.error(
@@ -1512,7 +1512,7 @@ class AgentBuilder:
             _llm_registered = True
             logger.debug("LLM: %s @ %s (provider=%s flavour=%s)", prov.llm_model, prov.api_base, prov.id, flavour.name)
         elif flavour is not None and flavour.has_llm:
-            from mas.library.standard.plugins.llm_openai import OpenAIModelAccess
+            from mas.library.standard.plugins.llm.openai import OpenAIModelAccess
             api_key = _os.getenv(flavour.llm.api_key_env, "")
             if not api_key:
                 logger.error(
@@ -1532,7 +1532,7 @@ class AgentBuilder:
             _llm_registered = True
             logger.debug("LLM: %s @ %s (flavour=%s)", flavour.llm.model, flavour.llm.api_base, flavour.name)
         elif config.get("llm_model"):
-            from mas.library.standard.plugins.llm_openai import OpenAIModelAccess
+            from mas.library.standard.plugins.llm.openai import OpenAIModelAccess
             agent.register_plugin(
                 OpenAIModelAccess(api_base=config.get("llm_api_base")),
                 name="openai_llm", priority=100,
@@ -1571,7 +1571,7 @@ class AgentBuilder:
         agent.register_plugin(DelegateTaskTool(), name="tool_delegate")
 
         if _delegation_style == "generic":
-            from mas.library.standard.plugins.tool_generic_delegation import GenericDelegationPlugin
+            from mas.library.standard.plugins.tools.generic_delegation import GenericDelegationPlugin
             agent.register_plugin(GenericDelegationPlugin(), name="tool_generic_delegation")
             logger.info(
                 "[%s] spec.behavior.delegation_style=generic — GenericDelegationPlugin registered. "
@@ -1595,7 +1595,7 @@ class AgentBuilder:
             for p in self._plugins
         )
         if _has_context_providers and not _has_assembler:
-            from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin
+            from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin
             agent.register_plugin(ContextAssemblerPlugin())
             logger.debug("S4: auto-registered ContextAssemblerPlugin (context providers present)")
 
@@ -1624,7 +1624,7 @@ class AgentBuilder:
             for p in self._plugins
         )
         if not _has_obs:
-            from mas.library.standard.plugins.obs_plugin import NativeObservabilityPlugin
+            from mas.library.standard.plugins.observability.native.plugin import NativeObservabilityPlugin
             _obs = NativeObservabilityPlugin(recorder=recorder)
             agent.register_plugin(
                 _obs,

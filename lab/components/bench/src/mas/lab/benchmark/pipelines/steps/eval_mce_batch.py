@@ -26,6 +26,14 @@ overwrite      bool          Re-compute runs that already have metrics.json.
                              Default: ``false``.
 validate       bool          Validate each metrics.json against its JSON
                              schema before writing.  Default: ``true``.
+max_workers    int           Concurrent evaluation threads.  Default: 2.
+                              Keep low when using a rate-limited eval LLM proxy.
+                              Higher values amplify burst pressure even with
+                              retry backoff in the MCE runner.
+fail_threshold float         Fraction of items that may fail before the step
+                             raises ``StepError``.  0.0 = any failure raises;
+                             1.0 = never raise (default for backward compat).
+                             Recommended lab value: 0.5.
 
 Step output
 -----------
@@ -43,6 +51,7 @@ import asyncio
 import functools
 import json
 import logging
+import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -95,7 +104,8 @@ class EvalMceBatchStep(PipelineStep):
         metric_names: List[str] = config.get("metrics") or ALL_SESSION_METRICS
         overwrite: bool = bool(config.get("overwrite", False))
         do_validate: bool = bool(config.get("validate", True))
-        max_workers: int = int(config.get("max_workers", 4))
+        max_workers: int = int(config.get("max_workers", 2))
+        fail_threshold: float = float(config.get("fail_threshold", 1.0))
 
         # ----------------------------------------------------------------
         # Install MCE LLM service (once per process)
@@ -109,9 +119,11 @@ class EvalMceBatchStep(PipelineStep):
 
         # ----------------------------------------------------------------
         # Discover runs (recursive: works both with per-scenario runs_dir and
-        # with the experiment output root containing multiple scenario dirs)
+        # with the experiment output root containing multiple scenario dirs).
+        # Uses os.walk(followlinks=True) so symlinked traces/ directories
+        # (content-addressed run cache) are always discovered.
         # ----------------------------------------------------------------
-        trace_paths = sorted(runs_dir.glob("**/item*/r*/traces/events.jsonl"))
+        trace_paths = _find_traces(runs_dir)
         if not trace_paths:
             logger.warning(
                 "EvalMceBatchStep '%s': no traces found under %s", self.name, runs_dir
@@ -207,10 +219,31 @@ class EvalMceBatchStep(PipelineStep):
             "EvalMceBatchStep '%s' done — %s", self.name, summary
         )
 
+        # Surface errors visibly in the step metadata so the pipeline
+        # progress line can show [computed=X, skipped=Y, errors=Z].
+        if errors > 0:
+            err_rate = errors / max(total - skipped, 1)
+            if err_rate > fail_threshold:
+                raise RuntimeError(
+                    f"EvalMceBatchStep '{self.name}': {errors}/{total - skipped} items failed "
+                    f"({err_rate:.0%} > fail_threshold={fail_threshold:.0%}). "
+                    "Re-run to retry failed items (overwrite=false skips completed ones)."
+                )
+            else:
+                logger.warning(
+                    "EvalMceBatchStep '%s': %d/%d items failed evaluation — "
+                    "re-run to retry (overwrite=false will skip completed items)",
+                    self.name, errors, total - skipped,
+                )
+
         return StepOutput(
             data=summary,
             files=[],
-            metadata={"runs_dir": str(runs_dir), **summary},
+            metadata={
+                "runs_dir": str(runs_dir),
+                "summary": f"computed={computed}, skipped={skipped}, errors={errors}",
+                **summary,
+            },
         )
 
     def outputs_exist(self, output_dir: Path) -> bool:
@@ -247,3 +280,31 @@ def _validate_document(doc: Dict[str, Any], schema: Dict[str, Any], trace_path: 
         pass  # jsonschema not installed — skip silently
     except Exception as exc:
         logger.warning("metrics.json validation failed for %s: %s", trace_path, exc)
+
+
+def _find_traces(runs_dir: Path) -> List[Path]:
+    """Walk *runs_dir* following symlinks and return all ``events.jsonl`` paths.
+
+    Uses ``os.walk(followlinks=True)`` instead of ``Path.glob()`` so that
+    symlinked ``traces/`` directories (content-addressed run cache) are always
+    discovered regardless of Python version or OS.
+
+    Only paths matching the ``item*/r*/traces/events.jsonl`` convention are
+    returned.
+    """
+    result: List[Path] = []
+    for root, _dirs, files in os.walk(runs_dir, followlinks=True):
+        p = Path(root)
+        if p.name == "traces" and "events.jsonl" in files:
+            # Validate the expected layout: …/item*/r*/traces/events.jsonl
+            try:
+                rel = p.relative_to(runs_dir)
+                parts = rel.parts  # e.g. ("scenario", "itemX", "r1", "traces")
+                # Accept both nested (4 parts) and flat (3 parts) layouts.
+                run_dir = p.parent
+                item_dir = run_dir.parent
+                if item_dir.name.startswith("item") or run_dir.parent.name.startswith("item"):
+                    result.append(p / "events.jsonl")
+            except ValueError:
+                pass
+    return sorted(result)

@@ -18,6 +18,8 @@ import importlib
 import json
 import logging
 import os
+import random
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -96,11 +98,7 @@ def install_openai_llm_service(
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
         messages.append({"role": "user", "content": prompt})
-        try:
-            resp = _client.chat.completions.create(model=chosen_model, messages=messages)
-            return resp.choices[0].message.content or ""
-        except Exception as exc:
-            raise RuntimeError(f"MCE LLM call failed (model={chosen_model!r}): {exc}") from exc
+        return _llm_call_with_retry(_client, chosen_model, messages)
 
     LLMService.get_completion = _get_completion  # type: ignore[method-assign]
 
@@ -143,6 +141,59 @@ def _resolve_infra() -> tuple[str, str, str]:
         infra.proxy.api_base,
         infra.proxy.api_key_env or "OPENAI_API_KEY",
         infra.models.defaults.llm or _FALLBACK[2],
+    )
+
+
+# ---------------------------------------------------------------------------
+# Rate-limit-aware LLM call helper
+# ---------------------------------------------------------------------------
+
+_MCE_MAX_RETRIES = 4
+_MCE_BASE_DELAY  = 5.0   # seconds — doubles each retry, capped at 120 s
+
+
+def _is_ratelimit_error(exc: Exception) -> bool:
+    """Return True if *exc* looks like a transient rate-limit / quota error.
+
+    Checks for HTTP 429 or rate-limiting language in the error message.  HTTP
+    401 alone is *not* treated as a rate-limit error — a plain auth failure
+    (wrong API key) should fail immediately, not waste 4 retries.  The
+    Outshift proxy signals budget exhaustion via a 401 whose message body
+    contains "budget" or "quota", so those keywords still trigger a retry.
+    """
+    s = str(exc).lower()
+    return any(tok in s for tok in ("429", "rate", "quota", "too many", "budget"))
+
+
+def _llm_call_with_retry(client: Any, model: str, messages: list) -> str:
+    """Call the OpenAI-compatible chat endpoint with exponential-backoff retry.
+
+    Retries on rate-limit errors (HTTP 401 / 429 / quota messages) up to
+    ``_MCE_MAX_RETRIES`` times.  Non-rate-limit errors are re-raised immediately.
+    """
+    delay = _MCE_BASE_DELAY
+    last_exc: Optional[Exception] = None
+    for attempt in range(_MCE_MAX_RETRIES + 1):
+        try:
+            resp = client.chat.completions.create(model=model, messages=messages)
+            return resp.choices[0].message.content or ""
+        except Exception as exc:
+            if not _is_ratelimit_error(exc) or attempt == _MCE_MAX_RETRIES:
+                raise RuntimeError(
+                    f"MCE LLM call failed (model={model!r}): {exc}"
+                ) from exc
+            jitter = random.uniform(0.0, delay * 0.25)
+            wait = delay + jitter
+            logger.warning(
+                "MCE rate-limit on attempt %d/%d — retrying in %.1fs (%s)",
+                attempt + 1, _MCE_MAX_RETRIES, wait, exc,
+            )
+            time.sleep(wait)
+            delay = min(delay * 2.0, 120.0)
+            last_exc = exc
+    # Should never reach here
+    raise RuntimeError(
+        f"MCE LLM call failed after {_MCE_MAX_RETRIES} retries (model={model!r}): {last_exc}"
     )
 
 

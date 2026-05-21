@@ -18,7 +18,7 @@ class TestSkillToolPolicy:
     """SK4: Per-skill tool allow/deny boundary."""
 
     def test_allow_list_permits(self):
-        from mas.library.standard.plugins.sk_tool_policy import SkillToolPolicy
+        from mas.library.standard.plugins.skills.tool_policy import SkillToolPolicy
         p = SkillToolPolicy(
             skill_name="code-review",
             allowed_tools=frozenset(["read_file", "search_code"]),
@@ -27,7 +27,7 @@ class TestSkillToolPolicy:
         assert p.is_tool_permitted("write_file") is False
 
     def test_deny_list_blocks(self):
-        from mas.library.standard.plugins.sk_tool_policy import SkillToolPolicy
+        from mas.library.standard.plugins.skills.tool_policy import SkillToolPolicy
         p = SkillToolPolicy(
             skill_name="safe-mode",
             denied_tools=frozenset(["run_command", "delete_file"]),
@@ -36,7 +36,7 @@ class TestSkillToolPolicy:
         assert p.is_tool_permitted("run_command") is False
 
     def test_plugin_filter_tools(self):
-        from mas.library.standard.plugins.sk_tool_policy import (
+        from mas.library.standard.plugins.skills.tool_policy import (
             SkillToolPolicyPlugin,
             SkillToolPolicy,
         )
@@ -57,7 +57,7 @@ class TestSkillToolPolicy:
         assert "write_file" not in names
 
     def test_multiple_policies_intersect(self):
-        from mas.library.standard.plugins.sk_tool_policy import (
+        from mas.library.standard.plugins.skills.tool_policy import (
             SkillToolPolicyPlugin,
             SkillToolPolicy,
         )
@@ -76,7 +76,7 @@ class TestSkillToolPolicy:
         assert filtered[0]["name"] == "read_file"
 
     def test_enforcement_log(self):
-        from mas.library.standard.plugins.sk_tool_policy import (
+        from mas.library.standard.plugins.skills.tool_policy import (
             SkillToolPolicyPlugin,
             SkillToolPolicy,
         )
@@ -90,7 +90,7 @@ class TestSkillToolPolicy:
         assert plugin.enforcement_log[0]["tool"] == "dangerous"
 
     def test_deregister_policy(self):
-        from mas.library.standard.plugins.sk_tool_policy import (
+        from mas.library.standard.plugins.skills.tool_policy import (
             SkillToolPolicyPlugin,
             SkillToolPolicy,
         )
@@ -113,7 +113,7 @@ class TestToolPolicyStack:
     """T2: Composable tool policy stack."""
 
     def test_single_layer_permits(self):
-        from mas.library.standard.plugins.tool_policy_stack import ToolPolicyStack, ToolPolicyLayer
+        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyStack, ToolPolicyLayer
         stack = ToolPolicyStack()
         stack.add_layer(ToolPolicyLayer(
             layer_id="global", layer_number=1,
@@ -123,7 +123,7 @@ class TestToolPolicyStack:
         assert result["permitted"] is True
 
     def test_single_layer_denies(self):
-        from mas.library.standard.plugins.tool_policy_stack import ToolPolicyStack, ToolPolicyLayer
+        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyStack, ToolPolicyLayer
         stack = ToolPolicyStack()
         stack.add_layer(ToolPolicyLayer(
             layer_id="global", layer_number=1,
@@ -134,7 +134,7 @@ class TestToolPolicyStack:
         assert result["blocking_layer"] == "global"
 
     def test_multi_layer_all_pass(self):
-        from mas.library.standard.plugins.tool_policy_stack import ToolPolicyStack, ToolPolicyLayer
+        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyStack, ToolPolicyLayer
         stack = ToolPolicyStack()
         stack.add_layer(ToolPolicyLayer(layer_id="L1", layer_number=1))
         stack.add_layer(ToolPolicyLayer(layer_id="L3", layer_number=3))
@@ -142,7 +142,7 @@ class TestToolPolicyStack:
         assert result["permitted"] is True
 
     def test_multi_layer_one_blocks(self):
-        from mas.library.standard.plugins.tool_policy_stack import ToolPolicyStack, ToolPolicyLayer
+        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyStack, ToolPolicyLayer
         stack = ToolPolicyStack()
         stack.add_layer(ToolPolicyLayer(layer_id="L1", layer_number=1))
         stack.add_layer(ToolPolicyLayer(
@@ -154,7 +154,7 @@ class TestToolPolicyStack:
         assert result["blocking_layer"] == "L3"
 
     def test_filter_tools(self):
-        from mas.library.standard.plugins.tool_policy_stack import ToolPolicyStack, ToolPolicyLayer
+        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyStack, ToolPolicyLayer
         stack = ToolPolicyStack()
         stack.add_layer(ToolPolicyLayer(
             layer_id="L1", layer_number=1,
@@ -165,7 +165,7 @@ class TestToolPolicyStack:
         assert len(filtered) == 2
 
     def test_summary(self):
-        from mas.library.standard.plugins.tool_policy_stack import ToolPolicyStack, ToolPolicyLayer
+        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyStack, ToolPolicyLayer
         stack = ToolPolicyStack()
         stack.add_layer(ToolPolicyLayer(layer_id="L1", layer_number=1, description="Global"))
         stack.add_layer(ToolPolicyLayer(layer_id="L5", layer_number=5, description="Group"))
@@ -174,7 +174,7 @@ class TestToolPolicyStack:
         assert s["layers"][0]["layer_id"] == "L1"
 
     def test_remove_layer(self):
-        from mas.library.standard.plugins.tool_policy_stack import ToolPolicyStack, ToolPolicyLayer
+        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyStack, ToolPolicyLayer
         stack = ToolPolicyStack()
         stack.add_layer(ToolPolicyLayer(layer_id="L1", layer_number=1))
         assert stack.layer_count == 1
@@ -257,7 +257,7 @@ class TestGuardBundle:
     """GV5: OC-style guard bundle packaging."""
 
     def test_oc_standard_bundle(self):
-        from mas.library.standard.plugins.gov_guard_bundle import GuardBundle
+        from mas.library.standard.plugins.governance.guard_bundle import GuardBundle
         bundle = GuardBundle.oc_standard()
         assert bundle.bundle_id == "oc-standard"
         assert "budget" in bundle.guards
@@ -266,7 +266,7 @@ class TestGuardBundle:
         assert "routing" in bundle.guards
 
     def test_check_all_config_only(self):
-        from mas.library.standard.plugins.gov_guard_bundle import GuardBundle
+        from mas.library.standard.plugins.governance.guard_bundle import GuardBundle
         bundle = GuardBundle(bundle_id="test")
         bundle.add_guard("simple", {"max": 100})
         results = bundle.check_all()
@@ -274,7 +274,7 @@ class TestGuardBundle:
         assert results[0].passed is True
 
     def test_check_all_with_checker(self):
-        from mas.library.standard.plugins.gov_guard_bundle import GuardBundle, GuardCheck
+        from mas.library.standard.plugins.governance.guard_bundle import GuardBundle, GuardCheck
         bundle = GuardBundle(bundle_id="test")
         def custom_check(config, ctx):
             return GuardCheck(
@@ -287,7 +287,7 @@ class TestGuardBundle:
         assert results[0].passed is True
 
     def test_check_all_with_failing_checker(self):
-        from mas.library.standard.plugins.gov_guard_bundle import GuardBundle, GuardCheck
+        from mas.library.standard.plugins.governance.guard_bundle import GuardBundle, GuardCheck
         def fail_check(config, ctx):
             return GuardCheck(guard_name="fail", passed=False, reason="nope")
         bundle = GuardBundle(bundle_id="test")
@@ -296,14 +296,14 @@ class TestGuardBundle:
         assert results[0].passed is False
 
     def test_to_dict(self):
-        from mas.library.standard.plugins.gov_guard_bundle import GuardBundle
+        from mas.library.standard.plugins.governance.guard_bundle import GuardBundle
         bundle = GuardBundle.oc_standard()
         d = bundle.to_dict()
         assert d["bundle_id"] == "oc-standard"
         assert d["guard_count"] == 4
 
     def test_remove_guard(self):
-        from mas.library.standard.plugins.gov_guard_bundle import GuardBundle
+        from mas.library.standard.plugins.governance.guard_bundle import GuardBundle
         bundle = GuardBundle(bundle_id="test")
         bundle.add_guard("a", {})
         bundle.add_guard("b", {})

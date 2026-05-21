@@ -19,8 +19,8 @@ from mas.runtime.contracts.workflow_contract import WorkflowContract
 from mas.runtime.contracts import WorkflowContract as WorkflowContractExported
 from mas.runtime.contracts import OrchestrationContract as OrchestrationContractExported
 from mas.runtime.contracts import RoutingContract
-from mas.library.standard.plugins.workflow_dynamic import DynamicWorkflow
-from mas.library.standard.plugins.workflow_supervised import (
+from mas.library.standard.plugins.workflow.dynamic import DynamicWorkflow
+from mas.library.standard.plugins.workflow.supervised import (
     SupervisedWorkflow,
     _extract_routing_decision,
 )

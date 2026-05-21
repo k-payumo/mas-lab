@@ -774,11 +774,12 @@ def _build_execution_plan(
 #   - MasRuntime writes directly to the global store (run_output_dir = cache entry).
 #   - The experiment output dir gets a symlink:
 #       {output_dir}/{scenario}/item{N}/r{N}/traces -> {cache}/{hash}/traces
-#   - {cache}/{hash}/run.json stores the immutable input fingerprint ONLY
-#     (hash, prompt, model — no experiment names or scenario labels).
-#   - All experiment-specific data lives in the output dir:
-#       {output_dir}/{scenario}/item{N}/r{N}/run_info.json  (provenance, timing)
-#       {output_dir}/{scenario}/item{N}/r{N}/.run_ref       (hash pointer)
+#   - {cache}/{hash}/run.json   — immutable input fingerprint (hash, prompt, model).
+#   - {cache}/{hash}/result.json — execution results (status, elapsed_ms, error).
+#     Written once after the run completes; preserved on cache hits.
+#   - {output_dir}/{scenario}/item{N}/r{N}/run_info.json — benchmark reference
+#     context only (experiment, scenario, item position, referenced_at).
+#   - {output_dir}/{scenario}/item{N}/r{N}/.run_ref — hash pointer to cache entry.
 # ---------------------------------------------------------------------------
 
 def _get_trace_cache_dir(explicit: Optional[Path] = None) -> Path:
@@ -1142,6 +1143,36 @@ def _write_cache_inputs(
     prov_path.write_text(json.dumps(prov, indent=2))
 
 
+def _write_run_result(
+    global_run_dir: Path,
+    status: str,
+    elapsed_ms: float,
+    error: str,
+) -> None:
+    """Write execution results to the global cache entry.
+
+    ``result.json`` records what the run *produced* — status, wall-clock
+    timing, error message.  Unlike ``run.json`` (immutable inputs), this is
+    written after execution completes.
+
+    Written once: if a cache entry already has ``result.json`` it is left
+    untouched, preserving the original execution result.
+    """
+    import json
+    from datetime import datetime as _dt
+
+    result_path = global_run_dir / "result.json"
+    if result_path.exists():
+        return  # preserve original execution result
+    result = {
+        "status": status,
+        "elapsed_ms": round(elapsed_ms, 1),
+        "error": error,
+        "executed_at": _dt.utcnow().isoformat() + "Z",
+    }
+    result_path.write_text(json.dumps(result, indent=2))
+
+
 def _write_run_info(
     run_output_dir: Path,
     run_hash: str,
@@ -1149,19 +1180,17 @@ def _write_run_info(
     scenario_id: str,
     item_id: Any,
     run_idx: int,
-    flavour_info: dict,
-    prompt: str,
-    status: str = "ok",
-    elapsed_ms: float = 0.0,
-    error: str = "",
 ) -> None:
-    """Write per-run provenance to the experiment-local output directory.
+    """Write benchmark reference context to the experiment-local output directory.
 
-    ``run_info.json`` lives next to ``.run_ref`` and the ``traces/`` symlink
-    in ``{output_dir}/{scenario}/item{N}/r{N}/``.  It records all
-    experiment-specific context: which experiment generated this run, when,
-    which scenario, timing, status.  The global cache stores only the
-    content-addressed trace; everything else lives here.
+    ``run_info.json`` lives next to ``.run_ref`` in
+    ``{output_dir}/{scenario}/item{N}/r{N}/``.  It records only the fields
+    specific to how this cache entry was *referenced* in a benchmark —
+    experiment name, scenario, item position, and when it was referenced.
+
+    Execution results (status, elapsed_ms, error) live in the cache's
+    ``result.json``, written once during execution.  Input parameters
+    (model, api_base, prompt) live in the cache's ``run.json``.
     """
     import json
     from datetime import datetime as _dt
@@ -1172,13 +1201,7 @@ def _write_run_info(
         "scenario": scenario_id,
         "item_id": str(item_id),
         "run_idx": run_idx,
-        "model": flavour_info.get("model", ""),
-        "api_base": flavour_info.get("api_base", ""),
-        "prompt": prompt,
-        "status": status,
-        "elapsed_ms": round(elapsed_ms, 1),
-        "error": error,
-        "recorded_at": _dt.utcnow().isoformat() + "Z",
+        "referenced_at": _dt.utcnow().isoformat() + "Z",
     }
     (run_output_dir / "run_info.json").write_text(json.dumps(info, indent=2))
 
@@ -1448,6 +1471,20 @@ async def run_mas_benchmark(
         dataset_items = [{"id": 0, "prompt": "Triage an SRE incident."}]
         logger.warning("No dataset items loaded; using default prompt")
 
+    # Apply dataset filters (group, metadata) from experiment YAML
+    if exp.dataset_filter:
+        _before = len(dataset_items)
+        dataset_items = [
+            item for item in dataset_items
+            if all(item.get(k) == v for k, v in exp.dataset_filter.items())
+        ]
+        logger.info(f"Dataset filter {exp.dataset_filter}: {_before} → {len(dataset_items)} items")
+
+    # Apply dataset limit
+    if exp.dataset_limit is not None and len(dataset_items) > exp.dataset_limit:
+        dataset_items = dataset_items[:exp.dataset_limit]
+        logger.info(f"Dataset limit: capped to {exp.dataset_limit} items")
+
     # Apply run / scenario limits
     n_runs = max_runs if max_runs is not None else exp.execution.n_runs if exp.execution else 1
     if single_run:
@@ -1568,8 +1605,12 @@ async def run_mas_benchmark(
                 and exp.mas.manifest
             ):
                 # New unified format: stack declared overlays on mas.yaml
+                # When the experiment declares its own configs_dir (e.g.
+                # app-based labs with local overlays), use that directory
+                # instead of the app's built-in overlays/.
                 _cfg, _bp = load_stacked_config(
-                    exp.mas.manifest, _scenario_spec.overlays
+                    exp.mas.manifest, _scenario_spec.overlays,
+                    overlays_dir=configs_dir,
                 )
             else:
                 # Legacy/OASF: scenario_id is the overlay file stem.
@@ -1835,8 +1876,7 @@ async def run_mas_benchmark(
                 _link_trace_to_cache_entry(run_output_dir, _global_run_dir, _run_hash)
             _write_run_info(
                 run_output_dir, _run_hash, exp.name, scenario_id,
-                item_id, run_idx, _flavour_info, prompt,
-                status="ok", elapsed_ms=0.0,
+                item_id, run_idx,
             )
             if progress:
                 print(f"  ⏩  [{scenario_id}] item={item_id} run={run_idx+1} ({_src}, skipping)")
@@ -1951,12 +1991,12 @@ async def run_mas_benchmark(
 
         trace_path = str(_cached_events)
         elapsed_ms = (_time.monotonic() - t0) * 1000
-        # Write experiment-local run_info.json (all benchmark context lives here,
-        # NOT in the shared cache).
+        # Write execution results to the global cache (status, timing, error).
+        _write_run_result(_global_run_dir, status, elapsed_ms, error or "")
+        # Write benchmark reference context to the experiment-local output dir.
         _write_run_info(
             run_output_dir, _run_hash, exp.name, scenario_id,
-            item_id, run_idx, _flavour_info, prompt,
-            status=status, elapsed_ms=elapsed_ms, error=error or "",
+            item_id, run_idx,
         )
         async with _io_lock:
             results_rows.append({

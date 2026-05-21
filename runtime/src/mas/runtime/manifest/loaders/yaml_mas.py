@@ -433,6 +433,12 @@ class YAMLMASLoader(MASManifestLoader):
         if system_prompt:
             raw["system_prompt"] = system_prompt
 
+        # Forward spec.context dict so _build_agents can register
+        # DefaultContextPlugin (tracked per-section context parts).
+        _spec_context = spec.get("context")
+        if isinstance(_spec_context, dict):
+            raw["spec_context"] = _spec_context
+
         # New format: instructions live under spec.role.instructions (inline text)
         # or spec.role.instructions_ref (external file reference).  Both must be
         # included in the raw dict so that the content-addressed cache hash in

@@ -7,7 +7,7 @@ from pathlib import Path
 # Add src to path
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from mas.library.standard.plugins.sk_plugin import (
+from mas.library.standard.plugins.skills.plugin import (
     Skill,
     SkillRegistry,
     SkillPlugin,

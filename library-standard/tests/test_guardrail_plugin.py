@@ -6,7 +6,7 @@ import pytest
 import tempfile
 import yaml
 from pathlib import Path
-from mas.library.standard.plugins.gov_guardrail import GuardrailPlugin
+from mas.library.standard.plugins.governance.guardrail import GuardrailPlugin
 
 
 class TestGuardrailPlugin:
@@ -211,7 +211,7 @@ class TestLLMJudge:
         """Test LLM judge wraps OpenAI calls (mocked — no live API key required)."""
         import json
         from unittest.mock import MagicMock
-        from mas.library.standard.plugins.gov_guardrail import LLMJudge
+        from mas.library.standard.plugins.governance.guardrail import LLMJudge
 
         judge = LLMJudge(api_key="test-key")
 

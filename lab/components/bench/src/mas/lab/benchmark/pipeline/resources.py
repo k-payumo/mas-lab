@@ -108,9 +108,14 @@ class Artifact:
 
         SHARED      → <workspace_data>/<lab>/shared/<name>.<ext>
         EXPERIMENT  → <output_dir>/<name>.<ext>
-        SCENARIO    → <output_dir>/scenario/<scenario>/<name>.<ext>
-        TEST        → <output_dir>/test/<test>/<name>.<ext>
-        RUN         → <output_dir>/run/<run>/<name>.<ext>
+        SCENARIO    → <output_dir>/<scenario>/<name>.<ext>
+        TEST        → <output_dir>/<scenario>/<test>/<name>.<ext>
+        RUN         → <output_dir>/<scenario>/<test>/<run>/<name>.<ext>
+
+    The hierarchy is nested: a test lives inside its scenario, a run lives
+    inside its test.  This mirrors the benchmark output directory layout
+    ``<output_dir>/<scenario>/item<id>/r<N>/`` where ``test = item<id>``
+    and ``run = r<N>``.
 
     Artifacts with ``format="session_store"`` are directories (no extension).
     """
@@ -148,11 +153,11 @@ class Artifact:
         elif self.scope == Scope.EXPERIMENT:
             base = ctx.output_dir
         elif self.scope == Scope.SCENARIO:
-            base = ctx.output_dir / "scenario" / ctx.scope_context.scenario
+            base = ctx.output_dir / ctx.scope_context.scenario
         elif self.scope == Scope.TEST:
-            base = ctx.output_dir / "test" / ctx.scope_context.test
+            base = ctx.output_dir / ctx.scope_context.scenario / ctx.scope_context.test
         else:  # RUN
-            base = ctx.output_dir / "run" / ctx.scope_context.run
+            base = ctx.output_dir / ctx.scope_context.scenario / ctx.scope_context.test / ctx.scope_context.run
 
         # session_store is a directory — return the directory path itself
         if self.format == "session_store":

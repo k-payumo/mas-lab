@@ -9,7 +9,7 @@ from mas.runtime.contracts.context_contract import (
     ContextPart,
     ContextPlacement,
 )
-from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin
+from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────

@@ -1,43 +1,32 @@
-"""Observability Plugin Contract — canonical hook surface for telemetry plugins.
+"""Observability Plugin Contract — canonical method surface for telemetry plugins.
 
-This contract defines the EXACT set of hooks that any observability plugin
-MUST implement.  Both the native JSONL plugin (obs_plugin, library-standard)
-and the OTel plugin (ioa_observe, library-ioa) inherit from this base.
+This contract defines the EXACT set of contract methods that any observability
+plugin MUST implement.  NativeObservabilityPlugin (library-standard),
+MasOtelPlugin (library-standard), and ObserveSDKPlugin (library-ioa) all
+inherit from this base.
 
 Design Intent
 ─────────────
-Observability plugins are pure CONSUMERS of hooks — they never modify data,
-never block execution, and never add functionality.  They listen to the
-standard hook bus and record structured events (JSONL) or spans (OTel).
+Observability plugins are pure CONSUMERS of runtime boundaries — they never
+modify data, never block execution, and never add functionality.  They
+receive dispatched calls from the runtime and record structured events
+(JSONL) or spans (OTel).
 
-By forcing both plugins to inherit from a single abstract base, we get:
-  1. Feature parity by construction — a missing hook is a class instantiation
-     error (via __init_subclass__ validation).
+By forcing all plugins to inherit from a single abstract base, we get:
+  1. Feature parity by construction — a missing contract method is a class
+     instantiation error (via __init_subclass__ validation).
   2. No accidental divergence — you can't add on_pre_llm_call in one plugin
      without the contract requiring it in all plugins.
-  3. Clear boundary — hooks listed here are the ONLY hooks an observability
-     plugin should implement.  Any hook NOT in this contract is either:
+  3. Clear boundary — methods listed here are the ONLY methods an observability
+     plugin should implement.  Any method NOT in this contract is either:
      (a) a contract-level method (belongs in a CapabilityContract), or
      (b) a derived analytic (belongs in a mas-lab processing pipeline).
 
-Realtime vs Production
-──────────────────────
-- Native plugin (events.jsonl): supports realtime observability via
-  start/update/end event semantics.  Stateless, O(1), lag-bounded,
-  commutative, idempotent.  Used for governance, failure recovery,
-  policy enforcement during development/lab.
-- OTel plugin (ioa_observe): production observability via OTLP export.
-  Spans are exported AFTER they end (OTel spec §Span Exporter).
-  OpenTelemetry does NOT support in-band start-event signaling — the
-  SpanProcessor.OnStart() callback is local-only and there is no
-  mechanism to export span start content to a remote collector in
-  real-time.  No ad-hoc in-band solution should be implemented.
-
-Hook Categorization
-───────────────────
-All hooks below are from STANDARD_HOOKS (L2 Hook Bus).  Observability
-plugins subscribe to them via the standard plugin_registry mechanism.
-They MUST NOT implement hooks that don't exist in STANDARD_HOOKS.
+Contract Method Categorization
+──────────────────────────────
+All methods below correspond to standard runtime boundaries.  Observability
+plugins are registered via the plugin_registry and dispatched by priority.
+They MUST NOT implement methods that don't exist in OBSERVABILITY_HOOKS.
 """
 
 from __future__ import annotations
@@ -82,35 +71,38 @@ OBSERVABILITY_HOOKS: frozenset[str] = frozenset({
     # ── User I/O ─────────────────────────────────────────────────────
     "on_user_input",
     "on_user_output",
+    # ── Governance ───────────────────────────────────────────────────
+    "on_governance_event",
     # ── Object model / KG events ─────────────────────────────────────
     "on_object_model_event",
 })
 
 
 class ObservabilityPluginBase:
-    """Abstract base for observability plugins — enforces hook parity.
+    """Abstract base for observability plugins — enforces contract method parity.
 
     Any class inheriting from this base is validated at class definition
-    time: ALL hooks listed in OBSERVABILITY_HOOKS must be implemented as
-    methods.  If a hook is missing, a TypeError is raised immediately
+    time: ALL contract methods listed in OBSERVABILITY_HOOKS must be
+    implemented.  If a method is missing, a TypeError is raised immediately
     (fail-fast, not at runtime).
 
-    This prevents the recurring bug of one plugin having hooks the other
-    doesn't — divergence is caught at import time.
+    This prevents divergence — all observability plugins implement the
+    exact same contract surface, and missing methods are caught at import
+    time.
 
     Usage::
 
         class NativeObservabilityPlugin(ObservabilityPluginBase, BasePlugin):
             priority = 9000
-            ...  # must implement all OBSERVABILITY_HOOKS methods
+            ...  # must implement all contract methods
 
         class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
             priority = 9000
-            ...  # must implement all OBSERVABILITY_HOOKS methods
+            ...  # must implement all contract methods
 
-    NOTE: Hooks NOT in OBSERVABILITY_HOOKS must NOT be implemented on
-    observability plugins.  If you need a hook that isn't listed, either:
-      1. Add it to OBSERVABILITY_HOOKS (and implement in BOTH plugins), or
+    NOTE: Contract methods NOT in OBSERVABILITY_HOOKS must NOT be
+    implemented on observability plugins.  If you need a new boundary, either:
+      1. Add it to OBSERVABILITY_HOOKS (and implement in ALL plugins), or
       2. It belongs in a different contract (CapabilityContract, etc.)
     """
 

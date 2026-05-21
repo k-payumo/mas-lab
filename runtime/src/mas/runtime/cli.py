@@ -232,7 +232,7 @@ async def run_scripted_session(
     """Run multiple -q queries as a multi-turn conversation."""
     import datetime
 
-    from mas.library.standard.plugins.surface_cli import CLISurfaceAdapter
+    from mas.library.standard.plugins.surface.cli import CLISurfaceAdapter
 
     session_id = f"cli:{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}"
     recorded_items: list = []
@@ -343,7 +343,7 @@ async def run_interactive_session(agent: Any, record_path: Optional[str] = None)
     """
     import datetime
 
-    from mas.library.standard.plugins.surface_cli import CLISurfaceAdapter
+    from mas.library.standard.plugins.surface.cli import CLISurfaceAdapter
 
     session_id = f"cli:{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}"
     recorded_items: list = []

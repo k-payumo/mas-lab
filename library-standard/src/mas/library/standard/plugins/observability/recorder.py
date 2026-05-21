@@ -23,9 +23,11 @@ class EventRecorder(RecorderContract):
     recorder concern).
     """
 
-    def __init__(self, output_path: Path) -> None:
+    def __init__(self, output_path: Path, feed_path: Path | None = None) -> None:
         self.output_path = output_path
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
+        # feed_path was used by the former StreamingObservabilityPlugin; accepted
+        # here for backward-compat so callers don't need to be updated.
 
     def emit(self, event: Dict[str, Any]) -> None:
         """Append event to JSONL file.

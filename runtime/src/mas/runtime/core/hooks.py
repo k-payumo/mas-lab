@@ -314,6 +314,17 @@ STANDARD_HOOKS = {
         allows_modification=False,
         is_blocking=False,
     ),
+    # ── Governance observability ────────────────────────────────────────────
+    "governance_event": HookPoint(
+        name="governance_event",
+        description=(
+            "Fired after a governance check completes (allowed or denied). "
+            "Non-blocking; used by OTel and observability plugins to emit "
+            "governance spans without coupling to the recorder."
+        ),
+        allows_modification=False,
+        is_blocking=False,
+    ),
 }
 
 

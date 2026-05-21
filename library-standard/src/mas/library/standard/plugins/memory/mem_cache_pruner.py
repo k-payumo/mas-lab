@@ -49,7 +49,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from mas.runtime.contracts.context_contract import ContextPart
-from mas.library.standard.plugins.ctx_assembler import ContextStrategy, MaxTokenStrategy
+from mas.library.standard.plugins.context.assembler import ContextStrategy, MaxTokenStrategy
 
 
 class CacheAwarePruner(ContextStrategy):

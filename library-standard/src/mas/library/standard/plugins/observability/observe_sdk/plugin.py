@@ -233,6 +233,7 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
         if self._is_entry_agent and session["workflow_span"] is None:
             wf_span = tracer.start_span(f"{self._app_name}.workflow")
             wf_token = context_api.attach(trace_api.set_span_in_context(wf_span))
+            wf_span.set_attribute("mas.boundary", "Workflow")
             wf_span.set_attribute(OBSERVE_SPAN_KIND, SPAN_KIND_WORKFLOW)
             wf_span.set_attribute(OBSERVE_ENTITY_NAME, self._app_name)
             wf_span.set_attribute("application_id", self._app_name)
@@ -294,6 +295,8 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
                 "agent_start_event",
                 context=trace_api.set_span_in_context(agent_span),
             ) as start_span:
+                start_span.set_attribute("mas.boundary", "AgentLifecycle")
+                start_span.set_attribute("mas.agent.id", agent_id)
                 start_span.add_event(
                     "agent_start_event",
                     {"agent_name": agent_id, "description": "", "type": "agent"},
@@ -378,6 +381,7 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
                 f"{source_id}.routing",
                 context=trace_api.set_span_in_context(self._agent_span),
             ) as routing_span:
+                routing_span.set_attribute("mas.boundary", "Routing")
                 routing_span.set_attribute(OBSERVE_SPAN_KIND, "routing")
                 routing_span.set_attribute("routing.from_agent", source_id)
                 routing_span.set_attribute("routing.to_agent", target_id)
@@ -460,6 +464,7 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
                     context=trace_api.set_span_in_context(self._agent_span),
                 ) as llm_span:
                     llm_span.set_attribute("mas.boundary", "LLMCall")
+                    llm_span.set_attribute("mas.agent.id", context.get("agent_id", "unknown"))
                     llm_span.set_attribute("mas.llm.model", str(data.get("model", "unknown")))
                     usage = data.get("usage")
                     if isinstance(usage, dict):
@@ -520,10 +525,9 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
             arguments = data.get("arguments") if isinstance(data, dict) else None
             if arguments is not None:
                 try:
-                    span.set_attribute(
-                        OBSERVE_ENTITY_INPUT,
-                        json.dumps(arguments, ensure_ascii=False)[:2000],
-                    )
+                    input_str = json.dumps(arguments, ensure_ascii=False)[:2000]
+                    span.set_attribute(OBSERVE_ENTITY_INPUT, input_str)
+                    span.set_attribute("mas.tool.input", input_str)
                 except Exception:
                     pass
 
@@ -537,10 +541,9 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
             result = data.get("result") if isinstance(data, dict) else data
             if result is not None and self._trace_content:
                 try:
-                    span.set_attribute(
-                        OBSERVE_ENTITY_OUTPUT,
-                        json.dumps(result, ensure_ascii=False, default=str)[:2000],
-                    )
+                    output_str = json.dumps(result, ensure_ascii=False, default=str)[:2000]
+                    span.set_attribute(OBSERVE_ENTITY_OUTPUT, output_str)
+                    span.set_attribute("mas.tool.output", output_str)
                 except Exception:
                     pass
             if isinstance(result, dict) and result.get("status") == "error":
@@ -1038,6 +1041,7 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
             )
             llm_token = context_api.attach(trace_api.set_span_in_context(llm_span))
             llm_span.set_attribute("mas.boundary", "LLMCall")
+            llm_span.set_attribute("mas.agent.id", context.get("agent_id", "unknown"))
             llm_span.set_attribute("mas.llm.model", str(model))
             messages = data.get("messages")
             if messages and self._trace_content:
@@ -1220,6 +1224,8 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
                     "agent_end_event",
                     context=trace_api.set_span_in_context(span),
                 ) as end_span:
+                    end_span.set_attribute("mas.boundary", "AgentLifecycle")
+                    end_span.set_attribute("mas.agent.id", agent_id)
                     end_span.add_event(
                         "agent_end_event",
                         {"agent_name": agent_id, "type": "agent"},

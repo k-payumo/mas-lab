@@ -121,26 +121,11 @@ class _CompositeModelProvider:
     2. Unknown name → forward to the first available provider as a raw model
        name string (backward-compat for direct ``model_provider.complete()``
        calls that bypass ``AgentRuntime.llm_call()``).
-
-    Cache layer (optional):
-        When ``cache_root`` is set, completions are served from a content-
-        addressed on-disk cache.  Cache operates at the contract level:
-        the runtime always calls ``complete()`` so ALL hooks (pre_llm_call,
-        post_llm_call) and ALL contracts (budget, observability) fire
-        identically for cache hits and misses.  The cache is fully
-        transparent — nothing in the runtime loop knows whether a response
-        came from disk or the network.
     """
 
     def __init__(self, plugins: Any, models: "Dict[str, ModelSpec]") -> None:
         self._plugins = plugins
         self._models = models
-        self._cache_root: "Optional[Path]" = None
-
-    def enable_cache(self, cache_root: "Path") -> None:
-        """Enable content-addressed caching at the given root directory."""
-        self._cache_root = cache_root
-        logger.debug("Model cache enabled at %s", cache_root)
 
     def list_models(self) -> "List[ModelSpec]":
         return list(self._models.values())
@@ -182,116 +167,30 @@ class _CompositeModelProvider:
         max_tokens: "int | None" = None,
         tools: "Optional[List[Dict[str, Any]]]" = None,
     ) -> "LLMResponse":
-        # --- Resolve model spec and provider ---
         spec = self._models.get(model_id_or_name)
-
-        # --- Cache lookup (contract-level, transparent to hooks) ---
-        if self._cache_root is not None:
-            cached = self._cache_lookup(model_id_or_name, messages, tools)
-            if cached is not None:
-                logger.debug("LLM cache HIT model=%s", model_id_or_name)
-                return cached
-
-        # --- Live call ---
         if spec:
             provider = self._find_provider(spec.provider)
-            response = provider.complete(
+            return provider.complete(
                 spec.model,
                 messages,
                 temperature if temperature is not None else spec.temperature,
                 max_tokens if max_tokens is not None else spec.max_tokens,
                 tools=tools,
             )
-        else:
-            # Fallback: treat as a raw model name and use the first available
-            # provider.  This path fires when callers bypass llm_call() and
-            # invoke model_provider.complete() directly with an unregistered name.
-            providers = self._plugins.get_plugins_by_type(ModelAccessContract)
-            response = None
-            for p in providers:
-                if p.available:
-                    response = p.complete(
-                        model_id_or_name,
-                        messages,
-                        temperature if temperature is not None else _LLM_FALLBACK_TEMPERATURE,
-                        max_tokens if max_tokens is not None else _LLM_FALLBACK_MAX_TOKENS,
-                        tools=tools,
-                    )
-                    break
-            if response is None:
-                raise RuntimeError("No ModelAccessContract plugin available.")
-
-        # --- Cache store ---
-        if self._cache_root is not None:
-            self._cache_store(model_id_or_name, messages, tools, response)
-
-        return response
-
-    # --- Content-addressed cache helpers ---
-
-    def _cache_key(
-        self,
-        model: str,
-        messages: "List[Dict[str, Any]]",
-        tools: "Optional[List[Dict[str, Any]]]",
-    ) -> str:
-        """Compute SHA-256 content hash for cache lookup."""
-        import hashlib
-        payload = json.dumps(
-            {"model": model, "messages": messages, "tools": tools or []},
-            sort_keys=True,
-            ensure_ascii=True,
-        )
-        return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:20]
-
-    def _cache_lookup(
-        self,
-        model: str,
-        messages: "List[Dict[str, Any]]",
-        tools: "Optional[List[Dict[str, Any]]]",
-    ) -> "Optional[LLMResponse]":
-        """Look up a cached LLM response by content hash."""
-        key = self._cache_key(model, messages, tools)
-        cache_file = self._cache_root / f"{key}.json"
-        if not cache_file.exists():
-            return None
-        try:
-            data = json.loads(cache_file.read_text(encoding="utf-8"))
-            return LLMResponse(
-                content=data.get("content", ""),
-                usage=data.get("usage", {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}),
-                tool_calls=data.get("tool_calls"),
-                thinking=data.get("thinking"),
-                finish_reason=data.get("finish_reason"),
-            )
-        except Exception as exc:
-            logger.warning("Cache read failed for %s: %s", key, exc)
-            return None
-
-    def _cache_store(
-        self,
-        model: str,
-        messages: "List[Dict[str, Any]]",
-        tools: "Optional[List[Dict[str, Any]]]",
-        response: "LLMResponse",
-    ) -> None:
-        """Store an LLM response in the content-addressed cache."""
-        key = self._cache_key(model, messages, tools)
-        cache_file = self._cache_root / f"{key}.json"
-        if cache_file.exists():
-            return  # Already cached (race-safe: same content = same hash)
-        try:
-            self._cache_root.mkdir(parents=True, exist_ok=True)
-            data = {
-                "content": response.content,
-                "usage": response.usage,
-                "tool_calls": response.tool_calls,
-                "thinking": response.thinking,
-                "finish_reason": response.finish_reason,
-            }
-            cache_file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-        except Exception as exc:
-            logger.debug("Cache write failed for %s: %s", key, exc)
+        # Fallback: treat as a raw model name and use the first available
+        # provider.  This path fires when callers bypass llm_call() and
+        # invoke model_provider.complete() directly with an unregistered name.
+        providers = self._plugins.get_plugins_by_type(ModelAccessContract)
+        for p in providers:
+            if p.available:
+                return p.complete(
+                    model_id_or_name,
+                    messages,
+                    temperature if temperature is not None else _LLM_FALLBACK_TEMPERATURE,
+                    max_tokens if max_tokens is not None else _LLM_FALLBACK_MAX_TOKENS,
+                    tools=tools,
+                )
+        raise RuntimeError("No ModelAccessContract plugin available.")
 
 
 class _CompositeToolProvider(ToolContract):
@@ -963,6 +862,12 @@ class AgentRuntime(BaseAgent):
                     llm_content = "LLM unavailable: no model access plugin is ready."
                     break
 
+                # ResourceEmulationPlugin (or legacy cache) may have pre-supplied
+                # a cached response via hook_data.  Checking here avoids the live
+                # LLM call on cache hits while preserving the full hook chain
+                # (budget checks, instrumentation, etc.) for both paths.
+                _cached_resp = hook_data.get("_cached_response") if hook_data else None
+
                 # Build OpenAI-format tool specs for native function calling so the
                 # model fills in arguments structurally (no JSON-in-text parsing).
                 # Only pass tools= when the active provider declares support for it.
@@ -1014,25 +919,27 @@ class AgentRuntime(BaseAgent):
                     if _use_native_tools else None
                 )
 
-                # Cache is at the contract level (inside model_provider.complete())
-                # — no special branching here.  All hooks and contracts fire
-                # identically for cache hits and misses.
-                response = self.llm_call(
-                    final_messages,
-                    model=final_model,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                    tools=_native_tools,
-                    _hooks_applied=True,
-                )
-                # Record budget usage via typed contract (not hook bus).
-                try:
-                    from mas.runtime.contracts.budget_contract import BudgetContract
-                    _budget_loop = self.plugins.get_plugin_by_type(BudgetContract)
-                    if _budget_loop is not None:
-                        _budget_loop.record_llm_call(final_messages, response, **hook_context)
-                except Exception:
-                    pass
+                if _cached_resp is not None:
+                    response = _cached_resp
+                    logger.debug("[%s] LLM cache HIT  step=%d", self.agent_id, step + 1)
+                else:
+                    response = self.llm_call(
+                        final_messages,
+                        model=final_model,
+                        temperature=temperature,
+                        max_tokens=max_tokens,
+                        tools=_native_tools,
+                        _hooks_applied=True,
+                    )
+                    # Record budget usage via typed contract (not hook bus).
+                    # check_llm_call was already fired by ctx_assembler above.
+                    try:
+                        from mas.runtime.contracts.budget_contract import BudgetContract
+                        _budget_loop = self.plugins.get_plugin_by_type(BudgetContract)
+                        if _budget_loop is not None:
+                            _budget_loop.record_llm_call(final_messages, response, **hook_context)
+                    except Exception:
+                        pass
                 content = response.content
                 step_usage = response.usage
                 # Build a readable one-liner: prepend "[tool_calls: …]" when the
@@ -1880,6 +1787,25 @@ class MasRuntime:
         else:
             telemetry_path = base_dir / telemetry_cfg
 
+        feed_path_value = config.get("mas", {}).get("ui_feed_path") or os.getenv("UI_FEED_PATH")
+        if feed_path_value:
+            feed_path = Path(feed_path_value).expanduser()
+            if not feed_path.is_absolute():
+                feed_path = base_dir / feed_path
+            # UI_FEED_PATH may be a root directory (e.g. "lab-output/").
+            # In that case resolve the per-run file from RUN_OUTPUT_DIR.
+            if feed_path.suffix != ".jsonl" or feed_path.is_dir():
+                if run_output_dir:
+                    feed_path = Path(run_output_dir) / "logs" / "ui_feed.jsonl"
+                else:
+                    feed_path = feed_path / "logs" / "ui_feed.jsonl"
+        elif run_output_dir:
+            # Default: when a run directory is provided, agent logs always land
+            # in <run_dir>/logs/ — no external env var required.
+            feed_path = Path(run_output_dir) / "logs" / "ui_feed.jsonl"
+        else:
+            feed_path = None
+
         # Recorder: NullRecorder when MAS_NO_LOG=1, otherwise EventRecorder.
         _no_log = os.getenv("MAS_NO_LOG", "").strip() in ("1", "true", "yes")
         if _no_log:
@@ -1889,6 +1815,7 @@ class MasRuntime:
             self.recorder = PluginFactory.create(
                 "mas.plugin.observability.recorder",
                 output_path=telemetry_path,
+                feed_path=feed_path,
             )
 
         self.config = config
@@ -2394,24 +2321,26 @@ class MasRuntime:
                 plugin_factory=PluginFactory,
             )
 
-            # 7. LLM cache — content-addressed cache at the ModelAccessContract
-            #    level.  The cache lives inside _CompositeModelProvider.complete()
-            #    so the runtime loop always calls llm_call() → all hooks and
-            #    contracts (budget, observability) fire identically for cache
-            #    hits and misses.  The cache is fully transparent.
+            # 7. LLM cache — intercept LLM calls and serve from disk cache when
+            #    the ``llm_cache`` capability is enabled or MAS_LLM_CACHE_DIR is set.
+            #    Priority 1 = fires after observability but before all other plugins.
+            #    Handled by ResourceEmulationPlugin (cache_root) which subsumes
+            #    the old LLMCachePlugin.
             _cache_enabled = (
                 self.is_enabled("llm_cache", False)
                 or bool(os.getenv("MAS_LLM_CACHE_DIR", "").strip())
             )
             if _cache_enabled:
                 cache_root_env = os.getenv("MAS_LLM_CACHE_DIR", "").strip()
-                _cache_dir = Path(cache_root_env) if cache_root_env else (
-                    Path(self._run_output_dir) / ".llm_cache"
-                    if self._run_output_dir
-                    else Path.home() / ".mas-lab" / "llm_cache"
-                )
-                agent.model_provider.enable_cache(_cache_dir)
-                logger.debug("[%s] LLM cache enabled at contract level: %s", agent_id, _cache_dir)
+                try:
+                    cache_plugin = PluginFactory.create(
+                        "mas.plugin.resource.emulation",
+                        cache_root=Path(cache_root_env) if cache_root_env else None,
+                    )
+                    agent.register_plugin(cache_plugin, name="llm_cache", priority=1)
+                    logger.debug("[%s] LLM cache plugin registered", agent_id)
+                except Exception as exc:
+                    logger.warning("[%s] llm_cache enabled but plugin unavailable: %s", agent_id, exc)
 
             # 7b. Ontology alignment — inject shared mas-ontology vocabulary into
             #     every system message before the LLM call.  Resolves C2 (field-name
@@ -2686,6 +2615,8 @@ class MasRuntime:
         SupervisedWorkflow = PluginFactory.resolve_class("mas.plugin.workflow.supervised")
         WorkflowContract.register_impl("dynamic", DynamicWorkflow)
         WorkflowContract.register_impl("supervised", SupervisedWorkflow)
+        # F24.1: "single" is an alias for dynamic — used by single-agent overlays.
+        WorkflowContract.register_impl("single", DynamicWorkflow)
 
         # Load local workflow plugin from filesystem if specified.
         workflow_spec = config.get("workflow", {})
@@ -2714,15 +2645,7 @@ class MasRuntime:
             (workflow_spec.get("type") if isinstance(workflow_spec, dict) else None)
             or config.get("mas", {}).get("workflow", "dynamic")
         )
-        # Merge constructor kwargs: structural/routing keys are consumed by the
-        # runtime itself (type, entry, nodes, plugin); everything else (e.g.
-        # max_rounds) is forwarded to the workflow plugin constructor.
-        _STRUCTURAL_KEYS = {"type", "entry", "nodes", "plugin"}
-        spec_kwargs = {
-            k: v for k, v in (workflow_spec.items() if isinstance(workflow_spec, dict) else [])
-            if k not in _STRUCTURAL_KEYS
-        }
-        kwargs = {**spec_kwargs, **(config.get("mas", {}).get("workflow_config") or {})}
+        kwargs = config.get("mas", {}).get("workflow_config") or {}
         return WorkflowContract.build(name, **kwargs)
 
     def run(
