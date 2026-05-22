@@ -1,0 +1,201 @@
+# Normalization Verification Tutorial
+# Interactive demo of the MAS Lab normalization pipeline
+#
+# Commands in this scenario use REAL mas-lab CLI calls.
+# Fixture: scenarios/fixtures/events.jsonl (14-event ReAct trace)
+#
+# Run from the outshift-open/mas-lab repo root:
+#   mas-tutorial run lab/components/tutorial/scenarios/normalization-verification.yaml --mode web
+---
+name: normalization-verification
+title: "MAS Lab — Normalization & Verification Pipeline"
+description: >
+  Learn how to normalize agent trajectories, verify KG constraints,
+  and run the full pipeline from raw MAS events to validated knowledge graphs.
+version: "2.0"
+authors: ["MAS Lab Team"]
+tags: [normalization, verification, knowledge-graph, tutorial]
+prerequisites:
+  - "Python 3.11+"
+  - "mas-lab installed (uv pip install -e lab)"
+  - "mas-lab on PATH (or .venv activated)"
+estimated_duration_min: 20
+cache_dir: .tutorial-cache
+working_dir: lab/components/tutorial/scenarios
+env:
+  MAS_LAB_QUIET: "1"
+
+sections:
+  - id: "01"
+    title: "Introduction"
+    description: "Overview of the normalization pipeline."
+    steps:
+      - type: slide
+        title: "What is Normalization?"
+        content: |
+          # Normalization Pipeline
+
+          **Goal**: Convert raw MAS agent events into a canonical
+          knowledge graph (KG) representation.
+
+          ```
+          events.jsonl → graph normalize → kg.json → OTel spans → Jaeger/Tempo
+          ```
+
+          - Deterministic and reproducible
+          - Schema-validated at every stage
+          - One source of truth for all metrics
+        duration_s: 15
+        notes: "Emphasize that normalization is the foundation of all metrics"
+
+      - type: narrative
+        title: "The events.jsonl format"
+        content: |
+          Every MAS agent run produces a single `events.jsonl` file.
+
+          Key event kinds:
+          - `mas_call_start / end` — outer MAS lifecycle
+          - `execution_start / end` — per-agent execution
+          - `llm_call_start / end` — every LLM round-trip
+          - `tool_call_start / end` — every tool invocation
+
+          The fixture is a **14-event ReAct trace**: a Q&A agent
+          solves `17 × 23` via a calculator tool then verifies primality.
+
+      - type: checkpoint
+        title: "Ready?"
+        content: "Make sure mas-lab is on your PATH before proceeding."
+
+  - id: "02"
+    title: "Inspecting Traces"
+    description: "Inspect raw events with telemetry show."
+    steps:
+      - type: command
+        title: "Telemetry summary"
+        command: "mas-lab telemetry show fixtures/events.jsonl"
+        cache_key: telemetry-show
+        expected_exit_code: 0
+        expected_output: "Events: 14"
+
+      - type: command
+        title: "Filter: LLM calls only"
+        command: "mas-lab telemetry show fixtures/events.jsonl --filter llm_call"
+        cache_key: telemetry-filter-llm
+        expected_exit_code: 0
+        expected_output: "llm_call_start"
+
+      - type: command
+        title: "Filter: tool calls only"
+        command: "mas-lab telemetry show fixtures/events.jsonl --filter tool_call"
+        cache_key: telemetry-filter-tool
+        expected_exit_code: 0
+        expected_output: "tool_call_start"
+
+      - type: narrative
+        title: "Understanding the Event Stream"
+        content: |
+          `telemetry show` prints a human-readable event log.
+          The `--filter` flag accepts any event kind prefix.
+
+  - id: "03"
+    title: "Running Normalization"
+    description: "Normalize events into a typed knowledge graph."
+    steps:
+      - type: narrative
+        title: "What does normalization produce?"
+        content: |
+          `mas-lab graph normalize` maps each event kind to typed graph entities:
+          Session, Agent, LLMCall, ToolCall.
+
+          Edges capture `calls`, `part_of`, `produces`, and `uses_tool` relationships.
+
+      - type: command
+        title: "Dry-run preview (no file written)"
+        command: "mas-lab graph normalize fixtures/events.jsonl --dry-run"
+        cache_key: normalize-dry
+        expected_exit_code: 0
+        expected_output: "NODES"
+
+      - type: command
+        title: "Normalize to kg.json"
+        command: "mas-lab graph normalize fixtures/events.jsonl -o /tmp/norm-verify/kg.json"
+        cache_key: normalize-write
+        expected_exit_code: 0
+        expected_output: "events   : 14"
+
+      - type: artifact
+        title: "Knowledge Graph — node/edge summary"
+        artifact_path: /tmp/norm-verify/kg.json
+        artifact_type: kg
+
+  - id: "04"
+    title: "Verification"
+    description: "Validate the KG and export to OTel."
+    steps:
+      - type: slide
+        title: "Two verification modes"
+        content: |
+          # Verification
+
+          **Schema validation** — `--validate` checks required node properties
+          and edge consistency.
+
+          **OTel export** — `events-to-otel` maps MAS events to OpenTelemetry
+          spans for Jaeger, Tempo, or Honeycomb.
+        duration_s: 12
+
+      - type: command
+        title: "Validate the KG schema"
+        command: "mas-lab graph normalize fixtures/events.jsonl --validate --dry-run"
+        cache_key: normalize-validate
+        expected_exit_code: 0
+        expected_output: "NODES"
+
+      - type: command
+        title: "Export to OTel spans"
+        command: "mas-lab graph events-to-otel fixtures/events.jsonl -o /tmp/norm-verify/otel.jsonl"
+        cache_key: events-to-otel
+        expected_exit_code: 0
+        expected_output: "spans    : 7"
+
+      - type: artifact
+        title: "OTel spans — per-span view"
+        artifact_path: /tmp/norm-verify/otel.jsonl
+        artifact_type: otel
+
+  - id: "05"
+    title: "Visualization"
+    description: "Plot the agent trajectory and multilevel swimlane."
+    steps:
+      - type: command
+        title: "Trajectory SVG"
+        command: "mas-lab plot trajectory fixtures/events.jsonl --format svg -o /tmp/norm-verify/trajectory.svg"
+        cache_key: plot-trajectory
+        expected_exit_code: 0
+
+      - type: artifact
+        title: "Trajectory plot"
+        artifact_path: /tmp/norm-verify/trajectory.svg
+        artifact_type: svg
+
+      - type: command
+        title: "Multilevel swimlane"
+        command: "mas-lab plot multilevel-trajectory fixtures/events.jsonl --format html -o /tmp/norm-verify/swimlane.html"
+        cache_key: plot-swimlane
+        expected_exit_code: 0
+
+      - type: artifact
+        title: "Multilevel trajectory"
+        artifact_path: /tmp/norm-verify/swimlane.html
+        artifact_type: html-embed
+
+      - type: checkpoint
+        title: "Tutorial Complete"
+        content: "You have run the full normalization and verification pipeline!"
+
+      - type: narrative
+        title: "Next Steps"
+        content: |
+          - Integrate with `mas-lab benchmark` for automated evaluation
+          - Explore the KG in the facet browser (`mas-lab demo`)
+          - Use `BenchmarkStore` in Jupyter to load artifacts by name
