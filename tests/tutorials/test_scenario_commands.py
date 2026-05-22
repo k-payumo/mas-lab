@@ -54,6 +54,11 @@ _SCENARIOS = [
         REPO_ROOT,          # working_dir is relative to repo root (as declared in YAML)
         "tuto-03",
     ),
+    (
+        REPO_ROOT / "lab/components/tutorial/scenarios/ioc-evaluation.yaml",
+        REPO_ROOT,          # working_dir is relative to repo root (as declared in YAML)
+        "ioc-eval",
+    ),
 ]
 
 

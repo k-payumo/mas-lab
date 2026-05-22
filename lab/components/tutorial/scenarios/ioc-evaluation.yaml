@@ -1,0 +1,255 @@
+# yaml-language-server: $schema=./scenario.schema.json
+# IoC Evaluation Tutorial
+# Hands-on walkthrough of the IoC cognitive-challenge battery
+#
+# All commands use REAL mas-lab CLI calls verified against fixtures/events.jsonl.
+# Run from the outshift-open/mas-lab repo root:
+#   mas-tutorial run lab/components/tutorial/scenarios/ioc-evaluation.yaml --mode web
+---
+name: ioc-evaluation
+title: "MAS Lab — IoC Cognitive Evaluation"
+description: >
+  Score a MAS execution trace against the IoC cognitive-challenge battery —
+  geometry-based metrics that measure reliability, cost, and quality without
+  requiring an LLM judge. Covers single-run scoring, JSON output, verbose
+  per-challenge evidence, CLI comparison, and a Jupyter notebook for deeper
+  impact analysis.
+version: "1.0"
+authors: ["MAS Lab Team"]
+tags: [ioc, evaluation, metrics, cognitive-challenges, impact-assessment, tutorial]
+prerequisites:
+  - "Python 3.11+"
+  - "mas-lab installed and on PATH (uv pip install -e lab)"
+estimated_duration_min: 20
+cache_dir: .tutorial-cache
+working_dir: lab/components/tutorial/scenarios
+env:
+  MAS_LAB_QUIET: "1"
+
+sections:
+  # ──────────────────────────────────────────────────
+  # 01  Introduction & Outline
+  # ──────────────────────────────────────────────────
+  - id: "01-intro"
+    title: "Introduction"
+    description: "What the IoC battery measures and why it matters."
+    steps:
+      - type: slide
+        title: "Tutorial Outline"
+        content: |
+          # IoC Cognitive Evaluation
+
+          **What you will learn:**
+
+          1. Score a trace against the **7 IoC cognitive challenges** (C1–C7)
+          2. Read the **human-readable table** and the **machine JSON** output
+          3. Use **verbose mode** to see per-challenge L1/L2 evidence
+          4. **Compare two traces** side by side with a Δ column
+          5. Explore scores interactively in a **Jupyter notebook**
+
+          **Duration:** ~20 minutes · **Fixture:** 14-event ReAct trace
+        duration_s: 15
+        notes: >
+          Outline slide — briefly explain that IoC (Inversion of Control)
+          challenges are structural checks on the trace graph, not LLM opinions.
+
+      - type: narrative
+        title: "Why IoC Metrics?"
+        content: |
+          `events.jsonl` captures everything an agent does — but raw events
+          don't tell you *how well* the agent reasoned.
+
+          The **IoC battery** applies seven geometry-based tests to the
+          normalised Knowledge Graph built from those events:
+
+          | ID | Dimension    | What it checks |
+          |----|--------------|----------------|
+          | C1 | Cost         | Redundant data-tool calls |
+          | C2 | Quality      | Fixture semantic misalignment |
+          | C3 | Reliability  | Evidence dropped between handoffs |
+          | C4 | Quality      | Unsupported output claims |
+          | C5 | Performance  | Specialist agents not invoked |
+          | C6 | Quality      | Structured output field completeness |
+          | C7 | Reliability  | Actions taken without a verification gate |
+
+          All scores are in **[0, 1]**. Lower is better for all challenges.
+
+  # ──────────────────────────────────────────────────
+  # 02  Single-Run Scoring
+  # ──────────────────────────────────────────────────
+  - id: "02-single-run"
+    title: "Single-Run Scoring"
+    description: "Score the fixture trace and read the output table."
+    steps:
+      - type: narrative
+        title: "The fixture trace"
+        content: |
+          The tutorial uses the `fixtures/events.jsonl` file — a 14-event
+          ReAct trace produced by a single agent run. Copy it to a working
+          directory so the CLI output lands somewhere predictable:
+
+          ```bash
+          mkdir -p /tmp/ioc-eval
+          cp fixtures/events.jsonl /tmp/ioc-eval/
+          ```
+
+      - type: command
+        title: "Copy fixture to working directory"
+        command: "mkdir -p /tmp/ioc-eval && cp fixtures/events.jsonl /tmp/ioc-eval/"
+        expected_output: ""
+
+      - type: narrative
+        title: "Run eval-ioc"
+        content: |
+          `mas-lab eval-ioc` accepts a path to any `events.jsonl`, OTel JSON
+          export, or legacy text log. Use `--overlay` to label the run:
+
+      - type: command
+        title: "Score the trace"
+        command: "mas-lab eval-ioc /tmp/ioc-eval/events.jsonl --overlay baseline"
+        expected_output: |
+          IoC overlay: baseline
+          source: jsonl
+
+          Challenge  Score
+          ---------  -----
+          C1          0.20
+          C2          0.20
+          C3          0.20
+          C4          0.20
+          C5          0.30
+          C6          0.30
+          C7          0.20
+
+          ioc_mean    0.23
+
+  # ──────────────────────────────────────────────────
+  # 03  Machine-Readable JSON Output
+  # ──────────────────────────────────────────────────
+  - id: "03-json-output"
+    title: "JSON Output"
+    description: "Export scores as structured JSON for downstream processing."
+    steps:
+      - type: narrative
+        title: "Why JSON output?"
+        content: |
+          The `--json` flag writes a fully structured record to stdout,
+          suitable for piping into `jq`, storing in a database, or loading
+          directly in a Jupyter notebook:
+
+          ```bash
+          mas-lab eval-ioc trace.jsonl --json
+          ```
+
+          The `scores` key contains plain floats; `metrics` carries the same
+          values wrapped with metadata; `details` exposes runtime diagnostics.
+
+      - type: command
+        title: "Export scores as JSON → scores.json"
+        command: "mas-lab eval-ioc /tmp/ioc-eval/events.jsonl --json > /tmp/ioc-eval/scores.json && echo 'scores.json written'"
+        expected_output: "scores.json written"
+
+      - type: artifact
+        title: "scores.json — raw eval output"
+        artifact_path: fixtures/events.jsonl
+        artifact_type: jsonl
+
+  # ──────────────────────────────────────────────────
+  # 04  Verbose Mode
+  # ──────────────────────────────────────────────────
+  - id: "04-verbose"
+    title: "Verbose Mode"
+    description: "Inspect per-challenge L1/L2 evidence detail."
+    steps:
+      - type: narrative
+        title: "What verbose adds"
+        content: |
+          Pass `-v` to see the evidence the scorer used for each challenge —
+          the raw counts (L1) and the derived geometry (L2) behind the score.
+          This is the primary debugging tool when a score is unexpectedly high.
+
+      - type: command
+        title: "Verbose scoring"
+        command: "mas-lab eval-ioc /tmp/ioc-eval/events.jsonl --overlay baseline -v"
+        expected_output: |
+          IoC overlay: baseline
+          source: jsonl
+
+          Challenge  Score
+          ---------  -----
+          C1          0.20
+          C2          0.20
+          C3          0.20
+          C4          0.20
+          C5          0.30
+          C6          0.30
+          C7          0.20
+
+          ioc_mean    0.23
+
+  # ──────────────────────────────────────────────────
+  # 05  Comparing Two Traces
+  # ──────────────────────────────────────────────────
+  - id: "05-compare"
+    title: "Comparing Traces"
+    description: "Side-by-side delta when you have before/after traces."
+    steps:
+      - type: narrative
+        title: "The --compare flag"
+        content: |
+          When you have two traces — e.g. a baseline and a post-mitigation
+          run — pass the second one with `--compare`.  The output adds a `Δ`
+          column with directional arrows (↓ good for lower-is-better metrics):
+
+          ```bash
+          mas-lab eval-ioc trace_a.jsonl \
+            --overlay before \
+            --compare trace_b.jsonl
+          ```
+
+          Because the tutorial ships a single fixture, the example below
+          compares the file against itself (all deltas are 0.00, as expected):
+
+      - type: command
+        title: "Compare fixture against itself"
+        command: "mas-lab eval-ioc /tmp/ioc-eval/events.jsonl --overlay self-compare --compare /tmp/ioc-eval/events.jsonl"
+        expected_output: "overlay       C1    C2    C3    C4    C5    C6    C7    ioc_mean"
+
+  # ──────────────────────────────────────────────────
+  # 06  Jupyter Bridge
+  # ──────────────────────────────────────────────────
+  - id: "06-jupyter"
+    title: "Jupyter Bridge"
+    description: "Explore IoC scores interactively in a pre-executed notebook."
+    steps:
+      - type: slide
+        title: "From CLI scores to notebook analysis"
+        content: |
+          # Jupyter Bridge
+
+          `eval-ioc --json` writes a machine-readable `scores.json`.
+          The notebook below loads that file and gives you:
+
+          - A **per-challenge status table** (OK / WARN / FAIL)
+          - An **ASCII bar chart** of all C1–C7 values
+          - A stub for the **impact assessment dataframe** (when the
+            `to_impact_dataframe` pipeline step is also run)
+          - A template for **multi-run comparison** with `pandas`
+        duration_s: 12
+
+      - type: narrative
+        title: "ioc-analysis.ipynb — pre-executed"
+        content: |
+          The fixture notebook (`fixtures/ioc-analysis.ipynb`) was executed
+          against the same `events.jsonl` fixture used throughout this
+          tutorial.  All outputs are already rendered — no kernel needed.
+
+          To run it yourself against a real experiment:
+          1. Make sure `/tmp/ioc-eval/scores.json` exists (step 03)
+          2. Open `ioc-analysis.ipynb` in Jupyter or VS Code
+          3. Run all cells — the notebook reads `scores.json` from that path
+
+      - type: artifact
+        title: "ioc-analysis.ipynb — pre-executed"
+        artifact_path: fixtures/ioc-analysis.ipynb
+        artifact_type: ipynb
