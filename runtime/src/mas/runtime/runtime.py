@@ -59,6 +59,27 @@ _LLM_FALLBACK_TEMPERATURE: float = 0.7
 _LLM_FALLBACK_MAX_TOKENS: int = 1500
 
 
+def _normalize_params(raw: Any) -> Dict[str, Any]:
+    """Ensure parameters is a valid JSON Schema object.
+
+    Tool plugins may declare parameters either as a flat dict of
+    property descriptors (legacy shorthand) or as a proper JSON
+    Schema ``{"type": "object", "properties": {...}}``.  The
+    OpenAI / Azure function-calling API requires the latter.
+    """
+    if not isinstance(raw, dict):
+        return {"type": "object", "properties": {}}
+    if raw.get("type") == "object" and "properties" in raw:
+        return raw
+    props = {}
+    for k, v in raw.items():
+        if isinstance(v, dict):
+            props[k] = v
+        else:
+            props[k] = {"type": "string"}
+    return {"type": "object", "properties": props}
+
+
 class _RuntimeExecutor(AgentExecutor):
     """Private Level 2 executor wrapping an ``AgentRuntime`` instance.
 
@@ -324,6 +345,7 @@ class AgentRuntime(BaseAgent):
     def register_plugin(self, instance: Any, name: str = "", priority: int = 100) -> None:
         """Register a plugin. DPContract instances become the active pattern."""
         super().register_plugin(instance, name=name, priority=priority)
+        self._invalidate_tool_cache()
         if isinstance(instance, DPContract):
             self.pattern = instance
             logger.debug("Registered design pattern: %s", type(instance).__name__)
@@ -408,8 +430,8 @@ class AgentRuntime(BaseAgent):
                     response,
                     **hook_context,
                 )
-        except Exception:
-            pass
+        except Exception as _budget_exc:
+            logger.debug("Budget recording failed: %s", _budget_exc)
         post_data = {
             "content": response.content,
             "usage": response.usage,
@@ -609,11 +631,16 @@ class AgentRuntime(BaseAgent):
         )
 
     def _tool_spec_index(self) -> Dict[str, Dict[str, Any]]:
-        return {
-            spec["name"]: spec
-            for spec in self.tool_provider.list_tools()
-            if spec.get("name")
-        }
+        if not hasattr(self, "_tool_spec_cache") or self._tool_spec_cache is None:
+            self._tool_spec_cache = {
+                spec["name"]: spec
+                for spec in self.tool_provider.list_tools()
+                if spec.get("name")
+            }
+        return self._tool_spec_cache
+
+    def _invalidate_tool_cache(self) -> None:
+        self._tool_spec_cache = None
 
     def _run_awaitable_sync(self, awaitable: Any) -> Any:
         """Run an awaitable from the sync runtime, even if a loop already exists."""
@@ -876,28 +903,6 @@ class AgentRuntime(BaseAgent):
                     bool(_available_tools)
                     and self.model_provider.supports_tool_calling_for(final_model)
                 )
-                def _normalize_params(raw: Any) -> Dict[str, Any]:
-                    """Ensure parameters is a valid JSON Schema object.
-
-                    Tool plugins may declare parameters either as a flat dict of
-                    property descriptors (legacy shorthand) or as a proper JSON
-                    Schema ``{"type": "object", "properties": {...}}``.  The
-                    OpenAI / Azure function-calling API requires the latter.
-                    """
-                    if not isinstance(raw, dict):
-                        return {"type": "object", "properties": {}}
-                    # Already a proper JSON Schema object
-                    if raw.get("type") == "object" and "properties" in raw:
-                        return raw
-                    # Flat shorthand: every key is a property descriptor
-                    # (has at least a "type" or "description" field)
-                    props = {}
-                    for k, v in raw.items():
-                        if isinstance(v, dict):
-                            props[k] = v
-                        else:
-                            props[k] = {"type": "string"}
-                    return {"type": "object", "properties": props}
 
                 _native_tools = (
                     [
@@ -938,8 +943,8 @@ class AgentRuntime(BaseAgent):
                         _budget_loop = self.plugins.get_plugin_by_type(BudgetContract)
                         if _budget_loop is not None:
                             _budget_loop.record_llm_call(final_messages, response, **hook_context)
-                    except Exception:
-                        pass
+                    except Exception as _budget_exc:
+                        logger.debug("Budget recording failed: %s", _budget_exc)
                 content = response.content
                 step_usage = response.usage
                 # Build a readable one-liner: prepend "[tool_calls: …]" when the

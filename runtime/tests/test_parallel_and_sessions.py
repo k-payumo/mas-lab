@@ -14,7 +14,7 @@ Coverage
 
 Note: TestParallelToolExecution, TestGenericToolResultModes, and
 TestMultiSessionIsolation require mas-library-ioa and live in
-cisco-eti/mas-lab/library-ioa/tests/test_parallel_and_sessions_ioa.py
+library-ioa/tests/test_parallel_and_sessions_ioa.py (internal repo).
 """
 from __future__ import annotations
 

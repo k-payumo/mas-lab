@@ -1,8 +1,6 @@
 # agent-runtime — Documentation Hub
 
 > **This is the public documentation hub for agent-runtime users & integrators.**
->
-> For framework architecture and research contributions, see the [mas-framework repository](https://github.com/cisco-eti/mas-framework/tree/dev/agent-runtime/docs).
 
 ---
 
@@ -149,8 +147,6 @@ Complete reference for all CLI tools:
 
 For design decisions, theoretical foundations, and OpenClaw preset internals:
 
-👉 **See the [mas-framework repository](https://github.com/cisco-eti/mas-framework/tree/dev/agent-runtime/docs)** — contains:
-
 - `architectural-decisions.md` — ADRs 1–7 with design rationale
 - `context-segmentation.md` — memory assembly and budget management
 - `dev/contracts/` — OpenClaw-specific presets and validation internals
@@ -163,7 +159,7 @@ Before submitting a PR to this repository:
 1. Ensure your changes are **user-facing, integration-focused, or developer-reference**
 2. **User docs**: tutorials, guides, integration examples, API reference
 3. **Developer reference**: contract explanations, hook dispatch, execution model
-4. **Internal/theoretical docs**: submit to the [mas-framework repository](https://github.com/cisco-eti/mas-framework) instead
+4. **Internal/theoretical docs**: submit to a separate internal repository instead
 5. Update `index.md` and cross-references if adding a new document
 6. Test all links with `make check-links` (or equivalent in your environment)
 

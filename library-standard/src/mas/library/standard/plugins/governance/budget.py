@@ -41,8 +41,8 @@ Default prices (USD/token, as of Q1 2026 — update as needed):
 """
 from __future__ import annotations
 
-import asyncio
 import logging
+import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -129,14 +129,14 @@ class BudgetPlugin(BudgetContract):
             for prefix, prices in model_prices.items():
                 self._price_overrides.append((prefix, prices[0], prices[1]))
 
-        # Counters (mutable, lock-protected for async safety)
+        # Counters (mutable, lock-protected for thread safety)
         self._tokens_in = 0
         self._tokens_out = 0
         self._cost_usd = 0.0
         self._tool_calls = 0
         self._llm_calls = 0
         self._start_time = time.monotonic()
-        self._lock = asyncio.Lock()
+        self._lock = threading.Lock()
 
     # ---- BudgetContract abstract ----------------------------------------
 
@@ -152,26 +152,30 @@ class BudgetPlugin(BudgetContract):
 
     def record_llm_call(self, prompt: Any, response: Any, **kwargs: Any) -> None:
         """Record token/cost usage after LLM response (called directly by runtime)."""
-        self._llm_calls += 1
         n_in, n_out = self._extract_usage(response)
-        self._tokens_in += n_in
-        self._tokens_out += n_out
         model = self._extract_model(response, kwargs)
         p_in, p_out = self._effective_price(model)
-        self._cost_usd += n_in * p_in + n_out * p_out
+        with self._lock:
+            self._llm_calls += 1
+            self._tokens_in += n_in
+            self._tokens_out += n_out
+            self._cost_usd += n_in * p_in + n_out * p_out
+            calls = self._llm_calls
+            total_tok = self._tokens_in + self._tokens_out
+            total_cost = self._cost_usd
         logger.debug(
             "[BudgetPlugin] call #%d: +%d/%d tok, +$%.6f | total %.0f tok / $%.4f",
-            self._llm_calls, n_in, n_out, n_in * p_in + n_out * p_out,
-            self._tokens_in + self._tokens_out, self._cost_usd,
+            calls, n_in, n_out, n_in * p_in + n_out * p_out, total_tok, total_cost,
         )
 
     def on_pre_tool_call(
         self, tool_name: str, arguments: Dict[str, Any], **kwargs: Any
     ) -> Optional[Dict[str, Any]]:
         """Block tool call if tool-call budget is exceeded."""
-        if self._max_tool_calls and self._tool_calls >= self._max_tool_calls:
-            self._handle("tool_calls", self._tool_calls, self._max_tool_calls)
-        self._tool_calls += 1
+        with self._lock:
+            if self._max_tool_calls and self._tool_calls >= self._max_tool_calls:
+                self._handle("tool_calls", self._tool_calls, self._max_tool_calls)
+            self._tool_calls += 1
         return None  # proceed
 
     def get_usage(self) -> BudgetUsage:
@@ -201,9 +205,10 @@ class BudgetPlugin(BudgetContract):
         return False
 
     def reset(self) -> None:
-        self._tokens_in = self._tokens_out = self._tool_calls = self._llm_calls = 0
-        self._cost_usd = 0.0
-        self._start_time = time.monotonic()
+        with self._lock:
+            self._tokens_in = self._tokens_out = self._tool_calls = self._llm_calls = 0
+            self._cost_usd = 0.0
+            self._start_time = time.monotonic()
 
     # ---- helpers ---------------------------------------------------------
 

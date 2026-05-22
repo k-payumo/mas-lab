@@ -16,8 +16,8 @@ mas-ctl        →  multi-agent system orchestration
 mas-lab        →  evaluation / experimentation / knowledge graph
 ```
 
-Dependencies: [`agent-runtime`](https://github.com/mas-framework/agent-runtime)
-and [`mas-ctl`](https://github.com/mas-framework/mas-ctl).
+Dependencies: [`agent-runtime`](../runtime/)
+and [`mas-ctl`](../ctl/).
 
 ---
 

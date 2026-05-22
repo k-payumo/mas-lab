@@ -1,14 +1,11 @@
 # Architecture & Design Philosophy
 
-<<<<<<< HEAD
-=======
-**⚠️ DEPRECATED**: This document describes the legacy mixin-based architecture. The framework has migrated to a **Plugin Registry** system. See the current implementation in `mas-framework/mf-runtime/src/mf_runtime/plugin_registry.py`.
+**⚠️ DEPRECATED**: This document describes the legacy mixin-based architecture. The framework has migrated to a **Plugin Registry** system. See the current implementation in `runtime/src/mas/runtime/plugin_registry.py`.
 
 ---
 
 ## Legacy: Mixin-Based Composition (Deprecated)
 
->>>>>>> a3dd958 (initial: MAS Framework - Clean modular architecture)
 `mf-framework` (mas-skeleton) is designed as a **Meta-Framework**. Unlike monolithic frameworks that impose a specific runtime (like LangGraph or AutoGen), `mf-framework` provides a composable skeleton that standardizes how agent capabilities are built, observed, and deployed.
 
 ## Core Abstractions

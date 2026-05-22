@@ -110,7 +110,6 @@ class ReactDP(TypeDPlugin, DPContract):
                     metadata={"step": state.step_id}
                 )
             elif parsed.get("type") == "final":
-                content = parsed.get("content", llm_response)
                 return DPAction(
                     action_type="final",
                     phase=DPPhase.FINALIZE,

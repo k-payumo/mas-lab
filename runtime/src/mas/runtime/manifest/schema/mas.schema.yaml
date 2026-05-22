@@ -42,7 +42,7 @@ properties:
 
   metadata:
     type: object
-    required: [ name ]
+    required: [name]
     additionalProperties: false
     properties:
       name:
@@ -77,7 +77,7 @@ properties:
         default: []
         items:
           type: object
-          required: [ ref ]
+          required: [ref]
           additionalProperties: false
           properties:
             id:
@@ -92,11 +92,11 @@ properties:
         properties:
           type:
             type: string
-            enum: [ a2a-slim, a2a ]
+            enum: [a2a-slim, a2a]
             default: "a2a-slim"
           mode:
             type: string
-            enum: [ local, remote ]
+            enum: [local, remote]
             default: "local"
           emulation:
             type: boolean
@@ -110,12 +110,13 @@ properties:
         properties:
           agents:
             type: array
-            description: "Ordered list of agent participants with their structural role and
+            description:
+              "Ordered list of agent participants with their structural role and
               delegation targets."
             default: []
             items:
               type: object
-              required: [ ref ]
+              required: [ref]
               additionalProperties: false
               properties:
                 id:
@@ -123,7 +124,8 @@ properties:
                   description: "Logical identifier used in workflow edges and delegation lists."
                 ref:
                   type: string
-                  description: "Path to the agent manifest, relative to the MAS manifest
+                  description:
+                    "Path to the agent manifest, relative to the MAS manifest
                     directory."
 
       workflow:
@@ -171,7 +173,7 @@ properties:
             default: []
             items:
               type: object
-              required: [ from, to ]
+              required: [from, to]
               additionalProperties: false
               properties:
                 from:
@@ -182,7 +184,7 @@ properties:
                     type: string
 
       tools_ref:
-        type: [ string, "null" ]
+        type: [string, "null"]
         description: >
           MAS-level logical tool-set name resolved by the infra ToolRegistry.
           Provides a default tool set for agents that do not declare their own

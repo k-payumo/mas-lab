@@ -93,16 +93,17 @@ class OpenAIModelAccess(ModelContract):
 
     Prefix caching
     --------------
-    Passer ``enable_prefix_cache=True`` pour annoter automatiquement les
-    messages ``system`` avec ``cache_control: {"type": "ephemeral"}``,
-    activant le prompt-prefix caching Anthropic (via beta header) ou
-    Gemini (context caching). Les économies sont loggées depuis le champ
-    ``usage.cache_read_input_tokens`` retourné par l'API.
+    Set ``enable_prefix_cache=True`` to annotate system messages with
+    ``cache_control: {"type": "ephemeral"}``, enabling prompt-prefix
+    caching for Anthropic (via beta header) or Gemini (context caching).
+    Savings are logged from the ``usage.cache_read_input_tokens`` field
+    returned by the API.
 
-    Manifest example :
+    Manifest example::
+
         params:
           enable_prefix_cache: true
-          cache_min_tokens: 1024   # ne pas cacher les préfixes trop courts
+          cache_min_tokens: 1024   # skip caching for short prefixes
     """
 
     provider_id = "openai"
@@ -267,96 +268,31 @@ class OpenAIModelAccess(ModelContract):
             )
         return self._async_client
 
-    def complete(
-        self,
-        model: str,
-        messages: List[Dict[str, Any]],
-        temperature: float = 0.7,
-        max_tokens: int = 1500,
-        tools: Optional[List[Dict[str, Any]]] = None,
-    ) -> LLMResponse:
-        client = self._get_client()
-        messages = self._annotate_prefix_cache(messages)
+    # -- Shared response handling helpers --------------------------------
 
+    def _build_call_kwargs(self, model: str, tools: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
+        """Build extra kwargs for the chat.completions.create call."""
         call_kwargs: Dict[str, Any] = {}
         if tools:
             call_kwargs["tools"] = tools
             call_kwargs["tool_choice"] = "auto"
         if self._thinking_budget > 0:
-            # Only send the thinking param for models that support it.
-            # Azure OpenAI, plain OpenAI, and vLLM reject unknown extra_body fields.
             _thinking_providers = ("claude", "anthropic", "vertex_ai/gemini", "gemini")
             _supports_thinking = any(model.lower().startswith(p) for p in _thinking_providers)
             if _supports_thinking:
-                # LiteLLM unified format — works for Claude (bedrock/anthropic) and
-                # Gemini (vertex_ai) without provider-specific branching.
-                # Must go through extra_body: the OpenAI SDK rejects unknown top-level kwargs.
                 call_kwargs["extra_body"] = {
                     "thinking": {
                         "type": "enabled",
                         "budget_tokens": self._thinking_budget,
                     }
                 }
+        return call_kwargs
 
-        logger.debug(
-            "[llm] request  model=%s  messages=%d  tools=%d  max_tokens=%d  temp=%s",
-            model, len(messages), len(tools or []), max_tokens, temperature,
-        )
-        resp = client.chat.completions.create(
-            model=model,
-            messages=messages,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            **call_kwargs,
-        )
-        choice = resp.choices[0]
-        finish_reason = getattr(choice, "finish_reason", None)
-        content = choice.message.content or ""
-        raw_tool_calls = getattr(choice.message, "tool_calls", None)
-        final_choice = choice
-        logger.debug(
-            "[llm] response finish_reason=%r  content_len=%d  tool_calls=%s",
-            finish_reason,
-            len(content),
-            [tc.function.name for tc in raw_tool_calls] if raw_tool_calls else [],
-        )
-        if not content and not raw_tool_calls:
-            logger.warning(
-                f"LLM returned empty content (finish_reason={finish_reason!r}, "
-                f"tool_calls=none, model={model!r}) — retrying once with max_tokens doubled"
-            )
-            # Retry once: some providers occasionally emit an empty first response.
-            retry_messages = list(messages) + [{
-                "role": "user",
-                "content": (
-                    "Your previous response was empty. Return a non-empty response now. "
-                    "If a tool is needed, emit the tool call. Otherwise provide the requested content directly."
-                ),
-            }]
-            retry_resp = client.chat.completions.create(
-                model=model,
-                messages=retry_messages,
-                temperature=temperature,
-                max_tokens=min(max_tokens * 2, 16384),
-                **call_kwargs,
-            )
-            final_choice = retry_resp.choices[0]
-            content = final_choice.message.content or ""
-            raw_tool_calls = getattr(final_choice.message, "tool_calls", None)
-            if not content and not raw_tool_calls:
-                retry_finish = getattr(final_choice, "finish_reason", None)
-                logger.error(
-                    f"LLM returned empty content on retry "
-                    f"(finish_reason={retry_finish!r}, model={model!r}). "
-                    "The model may be unavailable or the prompt may have been refused."
-                )
-            usage = _extract_usage(retry_resp)
-            if self._enable_prefix_cache:
-                self._update_cache_stats(usage, getattr(retry_resp, "usage", None))
-        else:
-            usage = _extract_usage(resp)
-            if self._enable_prefix_cache:
-                self._update_cache_stats(usage, getattr(resp, "usage", None))
+    def _parse_choice(self, final_choice: Any, usage: Dict[str, int]) -> LLMResponse:
+        """Parse a response choice into an LLMResponse (tool calls + thinking)."""
+        content = final_choice.message.content or ""
+        raw_tool_calls = getattr(final_choice.message, "tool_calls", None)
+        finish_reason = getattr(final_choice, "finish_reason", None)
 
         # Parse native tool calls into normalised format.
         parsed_tool_calls: Optional[List[Dict[str, Any]]] = None
@@ -374,17 +310,12 @@ class OpenAIModelAccess(ModelContract):
                 })
 
         # Extract extended thinking / reasoning content when present.
-        # Supported formats:
-        #   - Claude extended thinking:  choice.message.thinking  (str)
-        #   - DeepSeek-R1 via litellm:   choice.message.reasoning_content  (str)
-        #   - Anthropic content blocks:  [{"type": "thinking", "thinking": "..."}]
         msg_obj = final_choice.message
         thinking: Optional[str] = (
             getattr(msg_obj, "thinking", None)
             or getattr(msg_obj, "reasoning_content", None)
         )
         if thinking is None:
-            # Anthropic content-block format: list of typed blocks
             raw_content = getattr(msg_obj, "content", None)
             if isinstance(raw_content, list):
                 thinking_blocks = [
@@ -402,6 +333,87 @@ class OpenAIModelAccess(ModelContract):
             thinking=thinking,
             finish_reason=finish_reason,
         )
+
+    def _handle_empty_retry_result(
+        self, final_choice: Any, model: str, tag: str = ""
+    ) -> None:
+        """Log if the retry also returned empty."""
+        content = final_choice.message.content or ""
+        raw_tool_calls = getattr(final_choice.message, "tool_calls", None)
+        if not content and not raw_tool_calls:
+            retry_finish = getattr(final_choice, "finish_reason", None)
+            logger.error(
+                f"LLM returned empty content on retry "
+                f"(finish_reason={retry_finish!r}, model={model!r}). "
+                f"The model may be unavailable or the prompt may have been refused.{tag}"
+            )
+
+    # -- ModelContract implementation ------------------------------
+
+    def complete(
+        self,
+        model: str,
+        messages: List[Dict[str, Any]],
+        temperature: float = 0.7,
+        max_tokens: int = 1500,
+        tools: Optional[List[Dict[str, Any]]] = None,
+    ) -> LLMResponse:
+        client = self._get_client()
+        messages = self._annotate_prefix_cache(messages)
+        call_kwargs = self._build_call_kwargs(model, tools)
+
+        logger.debug(
+            "[llm] request  model=%s  messages=%d  tools=%d  max_tokens=%d  temp=%s",
+            model, len(messages), len(tools or []), max_tokens, temperature,
+        )
+        resp = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            **call_kwargs,
+        )
+        choice = resp.choices[0]
+        content = choice.message.content or ""
+        raw_tool_calls = getattr(choice.message, "tool_calls", None)
+        final_choice = choice
+        finish_reason = getattr(choice, "finish_reason", None)
+        logger.debug(
+            "[llm] response finish_reason=%r  content_len=%d  tool_calls=%s",
+            finish_reason, len(content),
+            [tc.function.name for tc in raw_tool_calls] if raw_tool_calls else [],
+        )
+
+        if not content and not raw_tool_calls:
+            logger.warning(
+                f"LLM returned empty content (finish_reason={finish_reason!r}, "
+                f"tool_calls=none, model={model!r}) — retrying once with max_tokens doubled"
+            )
+            retry_messages = list(messages) + [{
+                "role": "user",
+                "content": (
+                    "Your previous response was empty. Return a non-empty response now. "
+                    "If a tool is needed, emit the tool call. Otherwise provide the requested content directly."
+                ),
+            }]
+            retry_resp = client.chat.completions.create(
+                model=model,
+                messages=retry_messages,
+                temperature=temperature,
+                max_tokens=min(max_tokens * 2, 16384),
+                **call_kwargs,
+            )
+            final_choice = retry_resp.choices[0]
+            self._handle_empty_retry_result(final_choice, model)
+            usage = _extract_usage(retry_resp)
+            if self._enable_prefix_cache:
+                self._update_cache_stats(usage, getattr(retry_resp, "usage", None))
+        else:
+            usage = _extract_usage(resp)
+            if self._enable_prefix_cache:
+                self._update_cache_stats(usage, getattr(resp, "usage", None))
+
+        return self._parse_choice(final_choice, usage)
 
     @property
     def supports_tool_calling(self) -> bool:
@@ -423,23 +435,8 @@ class OpenAIModelAccess(ModelContract):
         allowing concurrent fan-out via ``asyncio.gather()``.
         """
         client = await self._get_async_client()
-
         messages = self._annotate_prefix_cache(messages)
-
-        call_kwargs: Dict[str, Any] = {}
-        if tools:
-            call_kwargs["tools"] = tools
-            call_kwargs["tool_choice"] = "auto"
-        if self._thinking_budget > 0:
-            _thinking_providers = ("claude", "anthropic", "vertex_ai/gemini", "gemini")
-            _supports_thinking = any(model.lower().startswith(p) for p in _thinking_providers)
-            if _supports_thinking:
-                call_kwargs["extra_body"] = {
-                    "thinking": {
-                        "type": "enabled",
-                        "budget_tokens": self._thinking_budget,
-                    }
-                }
+        call_kwargs = self._build_call_kwargs(model, tools)
 
         logger.debug(
             "[llm-async] request  model=%s  messages=%d  tools=%d  max_tokens=%d  temp=%s",
@@ -455,9 +452,10 @@ class OpenAIModelAccess(ModelContract):
         )
 
         choice = resp.choices[0]
-        finish_reason = getattr(choice, "finish_reason", None)
         content = choice.message.content or ""
         raw_tool_calls = getattr(choice.message, "tool_calls", None)
+        final_choice = choice
+        finish_reason = getattr(choice, "finish_reason", None)
 
         logger.debug(
             "[llm-async] response finish_reason=%r  content_len=%d  tool_calls=%s",
@@ -465,57 +463,36 @@ class OpenAIModelAccess(ModelContract):
             [tc.function.name for tc in raw_tool_calls] if raw_tool_calls else [],
         )
 
-        usage = _extract_usage(resp)
-        if self._enable_prefix_cache:
-            self._update_cache_stats(usage, getattr(resp, "usage", None))
+        if not content and not raw_tool_calls:
+            logger.warning(
+                f"LLM returned empty content (finish_reason={finish_reason!r}, "
+                f"tool_calls=none, model={model!r}) — retrying once with max_tokens doubled [async]"
+            )
+            retry_messages = list(messages) + [{
+                "role": "user",
+                "content": (
+                    "Your previous response was empty. Return a non-empty response now. "
+                    "If a tool is needed, emit the tool call. Otherwise provide the requested content directly."
+                ),
+            }]
+            retry_resp = await client.chat.completions.create(
+                model=model,
+                messages=retry_messages,
+                temperature=temperature,
+                max_tokens=min(max_tokens * 2, 16384),
+                **call_kwargs,
+            )
+            final_choice = retry_resp.choices[0]
+            self._handle_empty_retry_result(final_choice, model, " [async]")
+            usage = _extract_usage(retry_resp)
+            if self._enable_prefix_cache:
+                self._update_cache_stats(usage, getattr(retry_resp, "usage", None))
+        else:
+            usage = _extract_usage(resp)
+            if self._enable_prefix_cache:
+                self._update_cache_stats(usage, getattr(resp, "usage", None))
 
-        # Parse native tool calls into normalised format.
-        parsed_tool_calls: Optional[List[Dict[str, Any]]] = None
-        if raw_tool_calls:
-            parsed_tool_calls = []
-            for tc in raw_tool_calls:
-                try:
-                    args = json.loads(tc.function.arguments)
-                except (json.JSONDecodeError, AttributeError):
-                    args = {}
-                parsed_tool_calls.append({
-                    "id": tc.id,
-                    "name": tc.function.name,
-                    "arguments": args,
-                })
-
-        # Extract extended thinking / reasoning content
-        msg_obj = choice.message
-        thinking: Optional[str] = (
-            getattr(msg_obj, "thinking", None)
-            or getattr(msg_obj, "reasoning_content", None)
-        )
-        if thinking is None:
-            raw_content = getattr(msg_obj, "content", None)
-            if isinstance(raw_content, list):
-                thinking_blocks = [
-                    b.get("thinking") or b.get("text", "")
-                    for b in raw_content
-                    if isinstance(b, dict) and b.get("type") == "thinking"
-                ]
-                if thinking_blocks:
-                    thinking = "\n\n".join(thinking_blocks)
-
-        return LLMResponse(
-            content=content,
-            usage=usage,
-            tool_calls=parsed_tool_calls,
-            thinking=thinking,
-            finish_reason=finish_reason,
-        )
-
-    @property
-    def available(self) -> bool:
-        try:
-            _get_openai()
-            return True
-        except ImportError:
-            return False
+        return self._parse_choice(final_choice, usage)
 
 
 # Backward compat alias

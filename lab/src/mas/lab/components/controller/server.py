@@ -33,6 +33,9 @@ from mas.lab.paths import lab_output as _lab_output
 # Single in-process infra manager (no subprocesses, no PID files)
 INFRA: InfraManager = InfraManager()
 
+# Serialize os.environ mutations from concurrent request handlers
+_ENV_LOCK = RLock()
+
 # In-memory Knowledge Graph — populated by the KG watcher thread.
 # Resets on each new run.  Thread-safe: watcher writes, HTTP handlers read.
 _KG_STORE: InMemoryKGStore = InMemoryKGStore()
@@ -762,6 +765,11 @@ class ControllerHandler(SimpleHTTPRequestHandler):
                 # Load a specific dataset file (or default)
                 _file_name = _params.get("file", [None])[0]
                 _dataset_path = (_datasets_dir / _file_name) if _file_name else _base
+                # Prevent path traversal: resolve and ensure within datasets dir
+                _dataset_path = _dataset_path.resolve()
+                if not _dataset_path.is_relative_to(_datasets_dir.resolve()):
+                    self.send_error(403, "Forbidden")
+                    return
                 if not _dataset_path.exists():
                     _dataset_path = _base
                 _dataset_name = ""
@@ -988,7 +996,8 @@ class ControllerHandler(SimpleHTTPRequestHandler):
                 _path = Path(feed).expanduser()
                 if _path.suffix == ".jsonl" and _path.exists():
                     _path.write_text("", encoding="utf-8")
-            os.environ.update(env)
+            with _ENV_LOCK:
+                os.environ.update(env)
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -1083,15 +1092,16 @@ class ControllerHandler(SimpleHTTPRequestHandler):
             _p2 = Path(feed2).expanduser()
             if _p2.suffix == ".jsonl" and _p2.exists():
                 _p2.write_text("", encoding="utf-8")
-        os.environ.update({
-            "UI_RUN_ID": run_id,
-            "UI_RUN_ID_FILE": env["UI_RUN_ID_FILE"],
-            "UI_FEED_PATH": env["UI_FEED_PATH"],
-            "RUN_OUTPUT_DIR": env["RUN_OUTPUT_DIR"],
-            "MAS_TELEMETRY_PATH": env["MAS_TELEMETRY_PATH"],
-            "MAS_PROMPT": env.get("MAS_PROMPT", ""),
-            "MAS_SCENARIO": env.get("MAS_SCENARIO", scenario),
-        })
+        with _ENV_LOCK:
+            os.environ.update({
+                "UI_RUN_ID": run_id,
+                "UI_RUN_ID_FILE": env["UI_RUN_ID_FILE"],
+                "UI_FEED_PATH": env["UI_FEED_PATH"],
+                "RUN_OUTPUT_DIR": env["RUN_OUTPUT_DIR"],
+                "MAS_TELEMETRY_PATH": env["MAS_TELEMETRY_PATH"],
+                "MAS_PROMPT": env.get("MAS_PROMPT", ""),
+                "MAS_SCENARIO": env.get("MAS_SCENARIO", scenario),
+            })
         try:
             from mas.lab.lab.config import load_scenario_config
             mas_cfg, _ = load_scenario_config(config_dir, scenario)
@@ -1156,7 +1166,7 @@ async def ws_events() -> None:
 
     port = int(os.getenv("UI_WS_PORT", "8091"))
     try:
-        async with websockets.serve(handler, "0.0.0.0", port):
+        async with websockets.serve(handler, os.getenv("UI_HOST", "127.0.0.1"), port):
             await asyncio.Future()
     except OSError as exc:
         print(f"[warn] WebSocket server could not bind to port {port}: {exc}")
@@ -1195,7 +1205,7 @@ def stop_services() -> None:
 def serve_ui() -> ThreadingHTTPServer:
     """Start the UI HTTP server and return the server instance."""
     os.chdir(UI_ROOT)
-    host = os.getenv("UI_HOST", "0.0.0.0")
+    host = os.getenv("UI_HOST", "127.0.0.1")
     port = int(os.getenv("UI_PORT", "8088"))
     return ThreadingHTTPServer((host, port), ControllerHandler)
 

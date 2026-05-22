@@ -16,7 +16,7 @@ from mas.runtime.manifest.validator import validate_manifest
 # Paths
 # ---------------------------------------------------------------------------
 
-_WORKSPACE = Path(__file__).resolve().parents[2]  # mas-framework root
+_WORKSPACE = Path(__file__).resolve().parents[2]  # repository root
 _TUTORIALS = _WORKSPACE / "docs" / "tutorials"
 
 _T01 = _TUTORIALS / "01-building-an-agent"

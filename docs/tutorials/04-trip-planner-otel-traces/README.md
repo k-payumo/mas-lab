@@ -15,7 +15,7 @@ mas-lab --version
 ## 1. Quick single-run (JSON file output, no collector needed)
 
 ```bash
-cd /path/to/mas-framework   # or wherever experiment.yaml points to trip-planner
+cd /path/to/workspace   # workspace root where experiment.yaml is accessible
 
 # Set LLM credentials
 source ~/.secrets/litellm.env && export OPENAI_API_KEY

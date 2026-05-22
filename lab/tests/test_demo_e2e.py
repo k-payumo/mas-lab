@@ -11,7 +11,7 @@ Tests:
   7. LLM node ID derivation matches between backend and frontend helper
 
 Run:
-  cd /Users/augjorda/repos/mas-framework
+  cd <repo-root>
   .venv/bin/python3 mas-lab/tests/test_demo_e2e.py
 
 NOTE: This is an integration test requiring a running demo server.
@@ -30,7 +30,7 @@ import pytest
 pytestmark = pytest.mark.skip(reason="Integration test requiring running demo server")
 
 BASE_URL = "http://localhost:8090"
-REPO_ROOT = Path(__file__).resolve().parents[2]  # mas-framework/
+REPO_ROOT = Path(__file__).resolve().parents[2]  # repository root
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
