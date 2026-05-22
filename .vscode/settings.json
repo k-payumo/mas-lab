@@ -1,0 +1,8 @@
+{
+  "yaml.schemas": {
+    "lab/components/tutorial/scenarios/scenario.schema.json": [
+      "lab/components/tutorial/scenarios/*.yaml",
+      "docs/tutorials/*/demo/scenario.yaml"
+    ]
+  }
+}

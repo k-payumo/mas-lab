@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../../../lab/components/tutorial/scenarios/scenario.schema.json
 name: tutorial-03-observability
 title: "Tutorial 03 — Plugins & Observability"
 description: >

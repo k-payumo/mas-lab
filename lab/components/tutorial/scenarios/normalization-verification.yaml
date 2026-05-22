@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=./scenario.schema.json
 # Normalization Verification Tutorial
 # Interactive demo of the MAS Lab normalization pipeline
 #
@@ -61,10 +62,6 @@ sections:
 
           The fixture is a **14-event ReAct trace**: a Q&A agent
           solves `17 × 23` via a calculator tool then verifies primality.
-
-      - type: checkpoint
-        title: "Ready?"
-        content: "Make sure mas-lab is on your PATH before proceeding."
 
   - id: "02"
     title: "Inspecting Traces"
