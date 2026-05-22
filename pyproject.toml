@@ -33,6 +33,8 @@ members = [
     "lab",
     "lab/components/core",
     "lab/components/bench",
+    "lab/components/content",
+    "lab/components/tutorial",
     "apps",
 ]
 
@@ -43,6 +45,8 @@ mas-library-standard = { workspace = true }
 mas-lab         = { workspace = true }
 mas-lab-core    = { workspace = true }
 mas-lab-bench   = { workspace = true }
+mas-lab-content = { workspace = true }
+mas-lab-tutorial = { workspace = true }
 mas-apps        = { workspace = true }
 
 [tool.ruff]
