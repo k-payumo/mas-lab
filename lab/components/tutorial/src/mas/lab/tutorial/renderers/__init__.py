@@ -15,6 +15,7 @@ from typing import Any
 
 from mas.lab.tutorial.renderers import (
     html_embed_renderer,
+    ipynb_renderer,
     json_renderer,
     jsonl_renderer,
     pipeline_renderer,
@@ -47,6 +48,8 @@ _REGISTRY: dict[str, Any] = {
     "html-embed": html_embed_renderer.render,
     # Structural
     "pipeline": pipeline_renderer.render,   # Pipeline YAML → Mermaid flowchart
+    # Notebooks
+    "ipynb": ipynb_renderer.render,         # Jupyter notebook via notebookjs
     # Fallback
     "text": _render_text,
 }

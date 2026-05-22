@@ -448,3 +448,49 @@ sections:
 
           Launches an interactive UI to browse session facets, KG node
           counts, and metric distributions across a benchmark run.
+
+  # ──────────────────────────────────────────────────
+  # 08  Jupyter Bridge
+  # ──────────────────────────────────────────────────
+  - id: "08-jupyter"
+    title: "Jupyter Bridge"
+    description: "Analyse KG and OTel artifacts from a notebook."
+    steps:
+      - type: slide
+        title: "From CLI to notebook"
+        content: |
+          # Jupyter Bridge
+
+          Every artifact produced by `mas-lab` is a plain file.
+          You can load and analyse them directly in a Jupyter notebook
+          — no running server, no database.
+
+          ```
+          /tmp/norm-verify/kg.json       → json.load()
+          /tmp/norm-verify/otel.jsonl    → [json.loads(l) for l in ...]
+          ```
+
+          For multi-run experiments, `BenchmarkStore` provides a
+          higher-level API that loads all artifacts by name.
+        duration_s: 12
+
+      - type: narrative
+        title: "Notebook: analysis.ipynb"
+        content: |
+          The notebook below (`fixtures/analysis.ipynb`) is a pre-executed
+          example. It loads the KG and OTel files written by the tutorial
+          commands and prints:
+
+          - node count and edge count
+          - node-type distribution (bar chart in text)
+          - edge-type distribution
+          - OTel span durations
+          - a `BenchmarkStore` snippet for multi-run experiments
+
+          This is the same notebook you would open locally after running
+          the scenario. Outputs are embedded so you can browse them offline.
+
+      - type: artifact
+        title: "analysis.ipynb — pre-executed"
+        artifact_path: fixtures/analysis.ipynb
+        artifact_type: ipynb

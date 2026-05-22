@@ -16,6 +16,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional
+
 from mas.runtime.contracts.base import BasePlugin  # L3->L3
 from mas.runtime.contracts.context_contract import ContextContract, ContextPart, ContextPlacement  # noqa: E402
 
@@ -691,4 +692,7 @@ def validate_dp_contract(dp: DPContract, test_context: Dict[str, Any]) -> bool:
     
     return True
 
+
+# Backwards-compatibility alias — contracts/__init__.py imports this name.
+DesignPatternContract = DPContract
 

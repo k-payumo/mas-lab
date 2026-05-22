@@ -167,7 +167,7 @@
         },
         "artifact_type": {
           "type": "string",
-          "enum": ["json", "kg", "jsonl", "otel", "table", "csv", "dataframe", "svg", "html", "html-embed", "pipeline", "text"],
+          "enum": ["json", "kg", "jsonl", "otel", "table", "csv", "dataframe", "svg", "html", "html-embed", "pipeline", "ipynb", "text"],
           "default": "json",
           "description": "Controls which artifact renderer plugin is used in web mode. See renderers/ for per-type behaviour."
         },

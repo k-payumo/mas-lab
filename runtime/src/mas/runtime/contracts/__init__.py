@@ -1,20 +1,18 @@
-"""Contract Interfaces — four-category taxonomy.
+"""Contract Interfaces — three-level taxonomy.
 
 Paper Reference: Section 4 — "Contracts and Invariants"
 
 ═══════════════════════════════════════════════════════════════════════════════
-CONTRACT TAXONOMY (10 canonical contracts, 4 categories)
+CONTRACT TAXONOMY
 ═══════════════════════════════════════════════════════════════════════════════
 
     ContractBase (auto-registers into ContractRegistry)
-    ├── InfrastructureContract  — SUBSTRATE (transport, session, observability)
-    │   (3 contracts)
     ├── CapabilityContract      — WHAT the agent can access
-    │   (4 canonical: Tool, Model, Memory, Context)
-    ├── OrchestrationContract   — HOW control flows
-    │   (2 contracts: DP intra-agent, Coordination inter-agent)
+    │   (14 contracts)
+    ├── OrchestrationContract   — HOW control flows between agents
+    │   (1 contract)
     └── GovernanceContract      — POLICY over capabilities
-        (1 contract with composable rules)
+        (4 contracts, including RoutingContract ROADMAP F2)
 
 Capability contracts define resource boundaries.  Plugins implement them.
 Orchestration contracts govern execution topology.  One is active per MAS run.
@@ -35,19 +33,21 @@ CAPABILITY CONTRACTS  (contracts/capability/)
   "control"       ControlContract       Pause / resume / abort / steer
   "shared_context" SharedContextContract  Multi-agent shared state
   "delegation"    DelegationContract    Agent-as-tool
-  "model"         ModelContract         Model selection / routing
+  "model_access"  ModelAccessContract   Model selection / routing
   "context"       ContextContract       Prompt assembly
-  "dp"            DPContract            Reasoning pattern realizability
+  "llm"           LLMContract           Direct LLM call (alias: ModelContract)
+  "dp"            DesignPatternContract Reasoning pattern realizability
 
 ─────────────────────────────────────────────────────────────────────────────
 ORCHESTRATION CONTRACTS
 ─────────────────────────────────────────────────────────────────────────────
-  "workflow"    CoordinationContract      Execution topology (dynamic, supervised, sequential…)
+  "workflow"    WorkflowContract      Execution topology (dynamic, supervised, sequential…)
+  (removed — merged into orchestration/ contracts)
 
   Key distinction from CapabilityContract:
     CapabilityContract  → resource boundary (POSIX syscall surface)
     OrchestrationContract → control-flow topology (scheduler / dispatch policy)
-  CoordinationContract is NOT a resource; it is the workflow driver above resources.
+  WorkflowContract is NOT a resource; it is the workflow driver above resources.
 
 ─────────────────────────────────────────────────────────────────────────────
 GOVERNANCE CONTRACTS  (contracts/governance/)
@@ -118,7 +118,6 @@ ContractRegistry and PolicyViolation.
 # ── taxonomy base classes ────────────────────────────────────────────────────
 from .base import (
     ContractBase,
-    InfrastructureContract,
     CapabilityContract,
     OrchestrationContract,
     GovernanceContract,
@@ -171,7 +170,7 @@ from .gateway_contract import (
     ChannelBinding,
 )
 from .dp_contract import (
-    DPContract,
+    DesignPatternContract,
     DPState,
     DPAction,
     DPPhase,
@@ -198,7 +197,7 @@ from .dp_bisimulation import (
     check_bisimulation,
     minimize,
 )
-from .model_contract import ModelContract, ModelSpec, ModelCatalog, LLMResponse
+from .model_contract import ModelContract as ModelAccessContract, ModelSpec, ModelCatalog, LLMResponse
 from .content_types import (
     Content,
     ContentPart,
@@ -221,7 +220,6 @@ from .delegation_contract import (
     LocalAgentDelegate,
     A2AAgentDelegate,
 )
-from .coordination_contract import CoordinationContract, CoordinationRuntimeContext
 from .surface_contract import SurfaceAdapter, SurfaceEnvelope
 from .observability_contract import ObservabilityPluginBase, OBSERVABILITY_HOOKS
 # ── Factories (canonical location — shims in core/ for backward compat) ────
@@ -248,6 +246,15 @@ def __getattr__(name: str):
         module = importlib.import_module(_mod, __package__)
         return getattr(module, name)
     # Deprecated alias — warn on first access, not on import
+    if name == "ContextSourceContract":
+        import warnings
+        warnings.warn(
+            "ContextSourceContract is deprecated; use ContextContract instead. "
+            "This alias will be removed in 1.0.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return ContextContract
     raise AttributeError(
         f"module {__name__!r} has no attribute {name!r}. "
         f"Available lazy-loads: {sorted(_LAZY_CONTRACT_ATTR)}"
@@ -256,7 +263,6 @@ def __getattr__(name: str):
 __all__ = [
     # ── Taxonomy base classes ──────────────────────────────────────────────
     "ContractBase",
-    "InfrastructureContract",
     "CapabilityContract",
     "OrchestrationContract",
     "GovernanceContract",
@@ -306,17 +312,13 @@ __all__ = [
     "DelegationContract",
     "LocalAgentDelegate",
     "A2AAgentDelegate",
-    # ── Orchestration contracts ────────────────────────────────────────────
-    "CoordinationContract",
-    "CoordinationRuntimeContext",
+
     # ── Surface adapters (multi-surface) ──────────────────────────────────
     "SurfaceAdapter",
     "SurfaceEnvelope",
     # ── Other capability contracts ─────────────────────────────────────────
-    "ModelContract",
+    "ModelAccessContract",
     "ModelCatalog",
-    "ModelSpec",
-    "LLMResponse",
     "Content",
     "ContentPart",
     "ContentPartType",
@@ -334,7 +336,7 @@ __all__ = [
     "ContextPlacement",
     "ContextResolver",
     "CollectContextRequest",
-    "DPContract",
+    "DesignPatternContract",
     "DPState",
     "DPAction",
     "DPPhase",
@@ -366,7 +368,8 @@ __all__ = [
     "PendingCall",
     "ExecutionSessionContract",
     "InMemoryExecutionStore",
-    # ── Factories ─────────────────────────────────────────────────────
+    # ── Backward compat aliases ───────────────────────────────────────────
+    "LLMResponse",    # ── Factories ─────────────────────────────────────────────────────
     "DPFactory",
     "CMFactory",
     "PluginFactory",    # ── Observability contract (hook parity enforcement) ──────────────

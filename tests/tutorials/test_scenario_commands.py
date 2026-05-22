@@ -12,6 +12,7 @@ Run from the outshift-open/mas-lab repo root:
 """
 from __future__ import annotations
 
+import importlib
 import subprocess
 import sys
 from pathlib import Path
@@ -25,6 +26,21 @@ import yaml
 # ---------------------------------------------------------------------------
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+# Ensure `mas-lab` resolves to the CLI from the Python that is running pytest,
+# not whatever `mas-lab` happens to be first on the system PATH.
+_VENV_BIN = Path(sys.executable).parent
+_TEST_ENV: dict[str, str] | None = None
+
+def _test_env() -> dict[str, str]:
+    """Build an env dict that prepends the active venv bin to PATH (lazy, cached)."""
+    global _TEST_ENV
+    if _TEST_ENV is None:
+        import os
+        env = os.environ.copy()
+        env["PATH"] = f"{_VENV_BIN}:{env.get('PATH', '')}"
+        _TEST_ENV = env
+    return _TEST_ENV
 
 # Each entry: (scenario_yaml_path, working_dir, scenario_id)
 _SCENARIOS = [
@@ -53,6 +69,7 @@ class _CommandCase(NamedTuple):
     working_dir: Path
     expected_exit_code: int
     expected_output: str   # substring; empty = not checked
+    requires: tuple[str, ...] = ()  # Python modules that must be importable
 
 
 def _collect_command_cases() -> list[_CommandCase]:
@@ -82,6 +99,7 @@ def _collect_command_cases() -> list[_CommandCase]:
                     working_dir=working_dir,
                     expected_exit_code=step.get("expected_exit_code", 0),
                     expected_output=step.get("expected_output", ""),
+                    requires=tuple(step.get("requires", [])),
                 ))
     return cases
 
@@ -101,6 +119,11 @@ def _idfn(case: _CommandCase) -> str:
 @pytest.mark.parametrize("case", _CASES, ids=[_idfn(c) for c in _CASES])
 def test_scenario_command(case: _CommandCase, tmp_path):
     """Run a COMMAND step from a scenario YAML and check exit code + output."""
+    # Skip if required modules are not importable
+    for mod in case.requires:
+        if importlib.util.find_spec(mod) is None:
+            pytest.skip(f"requires {mod}")
+
     # Normalise multi-line folded YAML command (> operator produces single line)
     command = " ".join(case.command.split())
 
@@ -110,6 +133,7 @@ def test_scenario_command(case: _CommandCase, tmp_path):
         capture_output=True,
         text=True,
         cwd=str(case.working_dir),
+        env=_test_env(),
         timeout=60,
     )
     combined = result.stdout + result.stderr
