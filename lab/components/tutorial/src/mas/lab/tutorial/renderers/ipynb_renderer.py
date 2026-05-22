@@ -61,12 +61,12 @@ def render(content: str, data: Any = None) -> str:
   var uid  = "{uid}";
   var b64  = "{b64}";
   function tryRender() {{
-    if (!window.notebookjs) {{ setTimeout(tryRender, 80); return; }}
+    if (!window.nb) {{ setTimeout(tryRender, 80); return; }}
     try {{
-      var nb   = notebookjs.parse(JSON.parse(atob(b64)));
+      var notebook = window.nb.parse(JSON.parse(atob(b64)));
       var body = document.getElementById(uid + "-body");
       body.innerHTML = "";
-      body.appendChild(nb.render());
+      body.appendChild(notebook.render());
       // Re-apply highlight.js on any code blocks notebookjs inserted
       if (window.hljs) {{
         body.querySelectorAll("pre code").forEach(function(el) {{

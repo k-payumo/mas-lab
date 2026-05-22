@@ -46,6 +46,14 @@ _CSS = """\
   --code-bg: #0d0d14;
   --code-text: #c9d1d9;
   color-scheme: dark;
+  /* Cisco glow — dark */
+  --glow-c1: rgba(0,188,235,0.70);
+  --glow-c2: rgba(35,95,255,0.50);
+  --glow-c3: rgba(113,84,215,0.38);
+  --glow-c4: rgba(200,0,75,0.22);
+  --glow-c5: rgba(255,104,0,0.12);
+  --glow-blur: 44px;
+  --glow-blend: screen;
 }
 
 /* ── Light theme ───────────────────────────────────────────────────────── */
@@ -66,6 +74,39 @@ _CSS = """\
   --code-bg: #f6f8fa;
   --code-text: #24292e;
   color-scheme: light;
+  /* Cisco glow — light */
+  --glow-c1: rgba(0,152,204,0.28);
+  --glow-c2: rgba(28,72,210,0.20);
+  --glow-c3: rgba(100,62,190,0.16);
+  --glow-c4: rgba(175,0,58,0.10);
+  --glow-c5: rgba(222,88,0,0.06);
+  --glow-blur: 62px;
+  --glow-blend: multiply;
+}
+
+/* ── Cisco brand glow — corner decoration ─────────────────────────────── */
+body::after {
+  content: '';
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 56vw;
+  max-width: 660px;
+  height: 62vh;
+  max-height: 580px;
+  background: radial-gradient(
+    ellipse 68% 72% at 100% 0%,
+    var(--glow-c1) 0%,
+    var(--glow-c2) 22%,
+    var(--glow-c3) 44%,
+    var(--glow-c4) 66%,
+    var(--glow-c5) 83%,
+    transparent 100%
+  );
+  filter: blur(var(--glow-blur));
+  mix-blend-mode: var(--glow-blend);
+  pointer-events: none;
+  z-index: 9999;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -204,75 +245,93 @@ body { font-family: var(--sans); background: var(--bg); color: var(--text);
 /* Controls — now in navbar */
 .sidebar-controls { display: none; }
 
-/* === TERMINAL SHELL (xterm.js-backed) === */
-.terminal-shell {
-  background: #0d0d14; border-radius: 10px; margin-top: 0.8rem;
-  border: 1px solid var(--border); overflow: hidden;
-  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+/* === VS CODE–STYLE TERMINAL SHELL === */
+.vscode-terminal {
+  background: #1e1e1e; border-radius: 6px; margin-top: 0.8rem;
+  border: 1px solid #454545; overflow: hidden;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.45);
+  font-family: var(--mono);
 }
-.terminal-titlebar {
-  background: #1a1a22; padding: 0.55rem 0.9rem;
+
+/* Tab bar */
+.vtab-bar {
+  background: #2d2d2d; border-bottom: 1px solid #464646;
+  display: flex; align-items: stretch; padding: 0 0.7rem; height: 2.1rem;
+  gap: 0; user-select: none;
+}
+.vtab-title {
+  display: flex; align-items: center; gap: 0.4rem;
+  color: #cccccc; font-size: 0.72rem; font-family: var(--mono);
+  background: #1e1e1e; border-top: 2px solid #00bceb;
+  padding: 0 0.9rem; height: 100%; flex-shrink: 0;
+}
+.vtab-icon { font-size: 0.65rem; opacity: 0.7; }
+.vtab-modes { margin-left: auto; display: flex; align-items: center; gap: 0.3rem; padding: 0 0.2rem; }
+.vtab-mode-btn {
+  font-size: 0.62rem; padding: 0.1rem 0.45rem; border-radius: 3px;
+  cursor: pointer; font-family: var(--sans);
+  background: transparent; border: 1px solid #555; color: #888;
+  transition: all 0.14s; line-height: 1.6;
+}
+.vtab-mode-btn:hover { border-color: #888; color: #ccc; }
+.vtab-mode-btn.active {
+  background: rgba(0,188,235,0.15); border-color: #00bceb;
+  color: #00bceb; font-weight: 600;
+}
+/* Prompt row — command pre-written, Enter or ▶ to run */
+.vprompt-row {
   display: flex; align-items: center; gap: 0.5rem;
-  border-bottom: 1px solid var(--border);
-  user-select: none;
+  padding: 0.45rem 0.8rem; border-bottom: 1px solid #2a2a2a;
+  background: #1e1e1e;
 }
-.term-dot {
-  width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0;
+.vprompt-ps1 {
+  color: #4ec994; font-weight: 600; font-size: 0.82rem;
+  white-space: nowrap; flex-shrink: 0;
 }
-.term-dot.red    { background: #ff5f57; }
-.term-dot.yellow { background: #febc2e; }
-.term-dot.green  { background: #28c840; }
-.terminal-title-text {
-  font-size: 0.7rem; color: var(--text-dim); font-family: var(--mono);
-  margin-left: 0.4rem; flex: 1; text-align: center;
+.vprompt-cmd {
+  color: #d4d4d4; outline: none; flex: 1; white-space: pre;
+  font-size: 0.82rem; min-height: 1.2em; caret-color: #aeafad;
+  word-break: break-all;
 }
-.terminal-prompt {
-  padding: 0.6rem 0.9rem 0; display: flex; align-items: baseline; gap: 0.5rem;
-  font-family: var(--mono); font-size: 0.82rem;
+.vprompt-cmd[contenteditable="true"] { cursor: text; }
+.vprompt-cmd[contenteditable="true"]:focus { outline: none; }
+.vprompt-run {
+  display: inline-flex; align-items: center; gap: 0.3rem; flex-shrink: 0;
+  background: rgba(78,201,148,0.12); border: 1px solid rgba(78,201,148,0.40);
+  color: #4ec994; padding: 0.18rem 0.55rem; border-radius: 3px;
+  font-size: 0.7rem; font-weight: 600; cursor: pointer;
+  transition: all 0.14s; font-family: var(--sans); white-space: nowrap;
 }
-.terminal-prompt .ps1 { color: var(--green); font-weight: 600; white-space: nowrap; }
-.terminal-cmd {
-  color: #e2e4e8; outline: none; flex: 1; white-space: pre;
-  min-height: 1.2em; caret-color: var(--accent);
-}
-.terminal-cmd[contenteditable="true"] { cursor: text; }
-.terminal-cmd[contenteditable="true"]:focus {
-  outline: none;
-  border-bottom: 1px dashed rgba(0,212,255,0.35);
-}
-.terminal-actions {
-  padding: 0.45rem 0.9rem; display: flex; align-items: center; gap: 0.6rem;
-}
-.run-btn {
-  display: inline-flex; align-items: center; gap: 0.4rem;
-  background: rgba(40,200,64,0.12); border: 1px solid rgba(40,200,64,0.45);
-  color: #28c840; padding: 0.3rem 0.8rem; border-radius: 5px;
-  font-size: 0.73rem; font-weight: 600; cursor: pointer;
-  transition: all 0.18s; font-family: var(--sans); letter-spacing: 0.02em;
-}
-.run-btn:hover {
-  background: rgba(40,200,64,0.22); box-shadow: 0 1px 6px rgba(40,200,64,0.25);
-}
-.run-btn.running { opacity: 0.55; pointer-events: none; }
-.run-btn .run-spinner {
-  display: none; width: 11px; height: 11px;
-  border: 1.5px solid transparent; border-top-color: #28c840;
+.vprompt-run:hover { background: rgba(78,201,148,0.22); box-shadow: 0 1px 5px rgba(78,201,148,0.2); }
+.vprompt-run.running { opacity: 0.45; pointer-events: none; }
+.vprompt-run .run-spinner {
+  display: none; width: 10px; height: 10px;
+  border: 1.5px solid transparent; border-top-color: #4ec994;
   border-radius: 50%; animation: spin 0.55s linear infinite;
 }
-.run-btn.running .run-spinner { display: inline-block; }
+.vprompt-run.running .run-spinner { display: inline-block; }
 .exit-badge {
-  font-size: 0.68rem; font-family: var(--mono); padding: 0.15rem 0.4rem;
-  border-radius: 3px; display: none;
+  font-size: 0.65rem; font-family: var(--mono); padding: 0.12rem 0.38rem;
+  border-radius: 3px; display: none; flex-shrink: 0; margin-left: 0.2rem;
 }
-.exit-badge.ok  { background: rgba(40,200,64,0.15); color: #28c840; }
+.exit-badge.ok  { background: rgba(78,201,148,0.15); color: #4ec994; }
 .exit-badge.err { background: rgba(248,113,113,0.15); color: var(--red); }
-.xterm-container {
-  display: none; /* revealed when Run is clicked */
-  padding: 0.4rem 0.2rem 0.4rem 0.6rem; min-height: 120px;
-  border-top: 1px solid var(--border);
+.ref-badge {
+  font-size: 0.65rem; font-family: var(--mono); padding: 0.12rem 0.38rem;
+  border-radius: 3px; display: none; flex-shrink: 0; margin-left: 0.2rem;
 }
-/* Shrink xterm internal padding for density */
+.ref-badge.exact   { background: rgba(78,201,148,0.15); color: #4ec994; }
+.ref-badge.partial { background: rgba(251,191,36,0.15);  color: #fbbf24; }
+.ref-badge.none    { background: rgba(248,113,113,0.15); color: var(--red); }
+.xterm-container {
+  display: none; /* revealed when ▶ is clicked */
+  padding: 0.4rem 0.2rem 0.4rem 0.6rem; min-height: 120px;
+}
 .xterm-container .xterm-screen canvas { image-rendering: auto; }
+/* Light-theme overrides for the terminal (keep dark even in light mode) */
+[data-theme="light"] .vscode-terminal { border-color: #c8c8c8; }
+[data-theme="light"] .vtab-bar { background: #e8e8e8; border-bottom-color: #c8c8c8; }
+[data-theme="light"] .vtab-title { background: #f5f5f5; }
 
 /* === CODE BLOCKS WITH LINE NUMBERS === */
 pre.with-lines {
@@ -339,6 +398,14 @@ pre.with-lines code { overflow-x: auto; flex: 1; padding: 0.85rem 1rem; backgrou
 /* Slide — just markdown with accent heading color */
 .slide-content .markdown h1,
 .slide-content .markdown h2 { color: var(--accent); }
+/* Outline-style lists in slides: larger, airier, like a real outline */
+.slide-content .markdown ol,
+.slide-content .markdown ul { padding-left: 1.6rem; margin-bottom: 1.4rem; }
+.slide-content .markdown li {
+  font-size: 1.15rem; line-height: 1.65;
+  margin-bottom: 0.65rem; color: var(--text);
+}
+.slide-content .markdown li code { font-size: 0.92em; }
 
 /* Artifact viewer */
 .artifact-viewer {
@@ -382,12 +449,13 @@ pre.with-lines code { overflow-x: auto; flex: 1; padding: 0.85rem 1rem; backgrou
 
 /* OTel spans */
 .otel-summary { font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.5rem; }
-.otel-spans { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.otel-span-card { background: var(--surface); border: 1px solid var(--border);
-                  border-radius: 5px; padding: 0.35rem 0.6rem; min-width: 160px; }
-.otel-span-name { font-size: 0.78rem; font-weight: 600; color: var(--accent); word-break: break-all; }
-.otel-span-meta { font-size: 0.68rem; color: var(--text-dim); margin-top: 0.2rem;
-                  display: flex; gap: 0.5rem; }
+.otel-tree { font-family: var(--mono); font-size: 0.75rem; line-height: 1.8; }
+.otel-row { display: flex; align-items: baseline; gap: 0.5rem; white-space: nowrap; }
+.otel-connector { color: var(--text-dim); flex-shrink: 0; }
+.otel-span-name { font-weight: 600; color: var(--accent); flex-shrink: 0; min-width: 10rem; }
+.otel-span-dur  { color: var(--text-dim); flex-shrink: 0; min-width: 4.5rem; text-align: right; }
+.otel-span-attrs { color: var(--text-dim); font-size: 0.68rem; flex-shrink: 0; min-width: 4rem; }
+.otel-span-hint { color: #9cdcfe; font-size: 0.7rem; }
 
 /* JSONL viewer */
 .jsonl-summary { font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.5rem; }
@@ -407,6 +475,26 @@ pre.with-lines code { overflow-x: auto; flex: 1; padding: 0.85rem 1rem; backgrou
                                    border-bottom: 1px solid var(--border); }
 .data-table th { background: var(--surface2); color: var(--accent); font-weight: 600; }
 .data-table tr:hover td { background: var(--surface2); }
+/* Markdown-rendered tables (via marked.js) */
+.markdown table {
+  border-collapse: collapse; width: 100%; margin: 1.2rem 0 1.8rem;
+  font-size: 0.88rem; border-radius: 8px; overflow: hidden;
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+}
+.markdown thead { background: var(--surface2); }
+.markdown th {
+  padding: 0.65rem 1rem; text-align: left;
+  color: var(--accent); font-weight: 700; font-size: 0.8rem;
+  letter-spacing: 0.04em; text-transform: uppercase;
+  border-bottom: 2px solid var(--border);
+}
+.markdown td {
+  padding: 0.55rem 1rem; border-bottom: 1px solid var(--border);
+  color: var(--text); vertical-align: middle; line-height: 1.5;
+}
+.markdown tbody tr:last-child td { border-bottom: none; }
+.markdown tbody tr:hover td { background: var(--surface2); }
 
 /* HTML iframe embed */
 .html-iframe { width: 100%; height: 500px; border: none; border-radius: 6px; }
@@ -469,7 +557,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/lottie-web@5/build/player/lottie.min.js"></script>
-<script src="https://unpkg.com/notebookjs@0.6.5/build/notebook.min.js"></script>
+<script src="/static/notebook.min.js"></script>
 <script>
 // Configure marked.js to route diagram fenced code blocks to their renderers
 if (window.marked) {{
@@ -569,6 +657,7 @@ function toggleTheme() {{
 function showStep(idx) {{
   if (idx < 0 || idx >= STEPS_DATA.length) return;
   currentIndex = idx;
+  history.replaceState(null, '', '#step-' + idx);
   const step = STEPS_DATA[idx];
   const w = document.getElementById('welcome');
   if (w) w.style.display = 'none';
@@ -580,9 +669,15 @@ function showStep(idx) {{
   c.querySelectorAll('script').forEach(s => {{
     const n = document.createElement('script'); n.textContent = s.textContent; s.replaceWith(n);
   }});
+  // Promote leading h1 from slide content into the step-title header (avoids
+  // having two title-level elements stacked at the top of a slide step).
+  if (step.step_type === 'slide') {{
+    const h1 = c.querySelector('#step-body h1');
+    if (h1) {{ c.querySelector('.step-title').textContent = h1.textContent; h1.remove(); }}
+  }}
   if (step.step_type === 'command') {{
     initTerminalUI(idx, execMode, step.cmd_output || '', step.step_command || '');
-    if (execMode === 'offline') setTimeout(() => runCmd(idx), 80);
+    // Don't auto-run — user presses ▶ or Enter to replay.
   }}
   _postRender(c);
   _updateNav(idx);
@@ -630,7 +725,6 @@ function setExecMode(mode) {{
     const step = STEPS_DATA[currentIndex];
     if (step && step.step_type === 'command') {{
       initTerminalUI(currentIndex, mode, step.cmd_output || '', step.step_command || '');
-      if (mode === 'offline') setTimeout(() => runCmd(currentIndex), 80);
     }}
   }}
   document.querySelectorAll('#exec-mode-toggle button').forEach(b => {{
@@ -669,30 +763,64 @@ function initTerminalUI(idx, mode, cachedOutput, command) {{
   const shell = document.getElementById('shell-' + idx);
   if (!shell) return;
 
-  const cmdEl = document.getElementById('cmd-text-' + idx);
-  if (cmdEl) cmdEl.contentEditable = (mode === 'online') ? 'true' : 'false';
-
-  const runBtn = document.getElementById('run-btn-' + idx);
-  if (runBtn) {{
-    if (mode === 'offline') {{
-      runBtn.textContent = '▶ Pre-recorded';
-      runBtn.style.opacity = '0.55';
-      runBtn.title = 'Output is pre-recorded — switch to Live or Cached to re-run';
-    }} else if (mode === 'cached') {{
-      runBtn.innerHTML = '<span class="run-spinner"></span>&#9654; Play';
-      runBtn.style.opacity = '';
-      runBtn.title = 'Replay pre-recorded output';
-    }} else {{
-      runBtn.innerHTML = '<span class="run-spinner"></span>&#9654; Run';
-      runBtn.style.opacity = '';
-      runBtn.title = 'Execute command live';
-    }}
-    runBtn.onclick = () => runCmd(idx);
-  }}
+  // Clamp mode to allowed for this step — read from STEPS_DATA to avoid
+  // HTML-attribute double-quote encoding issues with embedded JSON.
+  const _sd = (typeof STEPS_DATA !== 'undefined' && STEPS_DATA[idx]) ? STEPS_DATA[idx] : null;
+  const allowed = (_sd && _sd.allowed_modes) ? _sd.allowed_modes : ['offline'];
+  if (!allowed.includes(mode)) mode = 'offline';
 
   shell.dataset.mode = mode;
   shell.dataset.cachedOutput = cachedOutput || '';
   shell.dataset.command = command || '';
+
+  // ── Mode pills ──────────────────────────────────────────
+  const pills = document.getElementById('mode-pills-' + idx);
+  if (pills) {{
+    pills.innerHTML = '';
+    const labels = {{ offline: '📴 Off', cached: '💾 Cache', online: '⚡ Live' }};
+    allowed.forEach(m => {{
+      const btn = document.createElement('button');
+      btn.className = 'vtab-mode-btn' + (m === mode ? ' active' : '');
+      btn.textContent = labels[m] || m;
+      btn.title = m === 'offline' ? 'Show pre-recorded output'
+                : m === 'cached'  ? 'Run with fixture data (no live infra)'
+                :                   'Run against live infra';
+      btn.onclick = () => setStepMode(idx, m);
+      pills.appendChild(btn);
+    }});
+  }}
+
+  // ── Command editability ──────────────────────────────────
+  const cmdEl = document.getElementById('cmd-text-' + idx);
+  if (cmdEl) {{
+    cmdEl.contentEditable = (mode === 'online') ? 'true' : 'false';
+    // Enter key → run
+    if (!cmdEl._keyhandler) {{
+      cmdEl._keyhandler = e => {{ if (e.key === 'Enter') {{ e.preventDefault(); runCmd(idx); }} }};
+      cmdEl.addEventListener('keydown', cmdEl._keyhandler);
+    }}
+  }}
+
+  // ── Run button label ─────────────────────────────────────
+  const runBtn = document.getElementById('run-btn-' + idx);
+  if (runBtn) {{
+    runBtn.classList.remove('running');
+    runBtn.innerHTML = '<span class="run-spinner"></span>&#9654;';
+    runBtn.title = mode === 'offline' ? 'Show pre-recorded output (Enter)'
+                 : mode === 'cached'  ? 'Run with fixture (Enter)'
+                 :                      'Run live (Enter)';
+    runBtn.onclick = () => runCmd(idx);
+  }}
+}}
+
+function setStepMode(idx, mode) {{
+  const shell = document.getElementById('shell-' + idx);
+  if (!shell) return;
+  const step = STEPS_DATA[idx];
+  initTerminalUI(idx, mode, shell.dataset.cachedOutput, shell.dataset.command);
+  // If xterm output is already visible, re-run with new mode
+  const tc = document.getElementById('term-' + idx);
+  if (tc && tc.style.display !== 'none') runCmd(idx);
 }}
 
 function runCmd(idx) {{
@@ -705,68 +833,69 @@ function runCmd(idx) {{
   // Reveal terminal area
   termContainer.style.display = 'block';
 
+  // Hide exit/ref badges and reset run button before each run
+  const exitBadge = document.getElementById('exit-' + idx);
+  if (exitBadge) {{ exitBadge.style.display = 'none'; }}
+  const refBadge = document.getElementById('ref-' + idx);
+  if (refBadge) {{ refBadge.style.display = 'none'; }}
+  if (runBtn) runBtn.classList.remove('running');
+
   // Dispose previous terminal if any
   if (terms[idx]) {{ try {{ terms[idx].dispose(); }} catch(e) {{}} delete terms[idx]; }}
 
-  const t = _makeTerminal();
-  if (!t) {{
-    // Fallback: plain pre
-    const pre = document.createElement('pre');
-    pre.style.cssText = 'font-family:monospace;font-size:0.8rem;color:var(--code-text);padding:0.6rem;';
-    pre.textContent = shell.dataset.cachedOutput || '(no output)';
-    termContainer.appendChild(pre);
-    return;
-  }}
-
-  const fitAddon = window.FitAddon ? new FitAddon.FitAddon() : null;
-  if (fitAddon) t.loadAddon(fitAddon);
-  t.open(termContainer);
-  if (fitAddon) fitAddon.fit();
-  terms[idx] = t;
-
-  if (runBtn) runBtn.classList.add('running');
-
-  const mode = shell.dataset.mode || 'offline';
-  if (mode === 'online') {{
-    if (!_wsConnected) {{
-      // No live server — show warning then fall through to cached replay
-      const existingWarn = document.getElementById('ws-warn-' + idx);
-      if (!existingWarn) {{
-        const w = document.createElement('div');
-        w.id = 'ws-warn-' + idx;
-        w.style.cssText = 'padding:0.4rem 1rem;font-size:0.75rem;color:var(--yellow);background:rgba(251,191,36,0.08);border-bottom:1px solid var(--border);';
-        w.textContent = '\u26a0\ufe0f No live server \u2014 replaying pre-recorded output. Run locally to use \u26a1 Live mode.';
-        termContainer.insertBefore(w, termContainer.firstChild);
-      }}
-    }} else {{
-      const cmdEl = document.getElementById('cmd-text-' + idx);
-      const cmd = (cmdEl ? cmdEl.textContent : shell.dataset.command).trim();
-      wsSend('exec_stream:' + idx + ':' + cmd);
+  // Defer xterm init to next frame so the browser has laid out the container.
+  // Without this, fitAddon.fit() sees 0×0 dimensions (display:none→block hasn't
+  // triggered reflow yet) and the terminal renders with 0 columns — text invisible.
+  requestAnimationFrame(() => {{
+    const t = _makeTerminal();
+    if (!t) {{
+      // Fallback: plain pre
+      const pre = document.createElement('pre');
+      pre.style.cssText = 'font-family:monospace;font-size:0.8rem;color:var(--code-text);padding:0.6rem;';
+      pre.textContent = shell.dataset.cachedOutput || '(no output)';
+      termContainer.innerHTML = '';
+      termContainer.appendChild(pre);
+      _showExitBadge(idx, 0);
       return;
     }}
-  }}
-  // Cached: animated line-by-line replay; Offline: instant display
-  const output = shell.dataset.cachedOutput || '';
-  const lines = output.split('\\n');
-  if (mode === 'offline') {{
-    // Write all output at once — no animation, no stack overflow
+
+    const fitAddon = window.FitAddon ? new FitAddon.FitAddon() : null;
+    if (fitAddon) t.loadAddon(fitAddon);
+    t.open(termContainer);
+    if (fitAddon) fitAddon.fit();
+    terms[idx] = t;
+
+    if (runBtn) runBtn.classList.add('running');
+
+    const mode = shell.dataset.mode || 'offline';
+    if (mode === 'online' || mode === 'cached') {{
+      if (!_wsConnected) {{
+        // No live server — show warning then fall through to offline replay
+        const existingWarn = document.getElementById('ws-warn-' + idx);
+        if (!existingWarn) {{
+          const w = document.createElement('div');
+          w.id = 'ws-warn-' + idx;
+          w.style.cssText = 'padding:0.4rem 1rem;font-size:0.75rem;color:var(--yellow);background:rgba(251,191,36,0.08);border-bottom:1px solid var(--border);';
+          w.textContent = mode === 'online'
+            ? '\u26a0\ufe0f No live server \u2014 replaying pre-recorded output. Run locally to use \u26a1 Live mode.'
+            : '\u26a0\ufe0f No live server \u2014 replaying pre-recorded output. Start the tutorial server to use \U0001F4BE Cached mode.';
+          termContainer.insertBefore(w, termContainer.firstChild);
+        }}
+      }} else {{
+        const cmdEl = document.getElementById('cmd-text-' + idx);
+        const cmd = (cmdEl ? cmdEl.textContent : shell.dataset.command).trim();
+        // Tell the server which exec mode to use before streaming
+        wsSend('mode:' + mode);
+        wsSend('exec_stream:' + idx + ':' + cmd);
+        return;
+      }}
+    }}
+    // Offline (or fallback when no server): instant display from pre-recorded output
+    const output = shell.dataset.cachedOutput || '';
     t.write(output.replace(/\\n/g, '\\r\\n'));
     if (runBtn) runBtn.classList.remove('running');
     _showExitBadge(idx, 0);
-  }} else {{
-    let i = 0;
-    const _write = () => {{
-      if (i >= lines.length) {{
-        if (runBtn) runBtn.classList.remove('running');
-        _showExitBadge(idx, 0);
-        return;
-      }}
-      t.write(lines[i] + (i < lines.length - 1 ? '\\r\\n' : ''));
-      i++;
-      setTimeout(_write, 18);
-    }};
-    _write();
-  }}
+  }});  // end requestAnimationFrame
 }}
 
 function writeChunk(msg) {{
@@ -778,6 +907,7 @@ function cmdDone(msg) {{
   const runBtn = document.getElementById('run-btn-' + msg.step_index);
   if (runBtn) runBtn.classList.remove('running');
   _showExitBadge(msg.step_index, msg.exit_code);
+  if (msg.reference_match) _showRefBadge(msg.step_index, msg.reference_match);
 }}
 
 function _showExitBadge(idx, exitCode) {{
@@ -786,11 +916,31 @@ function _showExitBadge(idx, exitCode) {{
   badge.style.display = 'inline';
   if (exitCode === 0) {{
     badge.className = 'exit-badge ok';
-    badge.textContent = '✓ exit 0';
+    badge.textContent = '\u2713 exit 0';
   }} else {{
     badge.className = 'exit-badge err';
-    badge.textContent = '✗ exit ' + exitCode;
+    badge.textContent = '\u2717 exit ' + exitCode;
   }}
+}}
+
+function _showRefBadge(idx, match) {{
+  const badge = document.getElementById('ref-' + idx);
+  if (!badge) return;
+  badge.style.display = 'inline';
+  if (match === 'exact') {{
+    badge.className = 'ref-badge exact';
+    badge.title = 'Output matches pre-recorded reference exactly';
+    badge.textContent = '\u2714 matches reference';
+  }} else if (match === 'partial') {{
+    badge.className = 'ref-badge partial';
+    badge.title = 'Expected output substring found — full output differs from reference';
+    badge.textContent = '\u007e partial match';
+  }} else if (match === 'none') {{
+    badge.className = 'ref-badge none';
+    badge.title = 'Output does not match reference — may indicate a regression';
+    badge.textContent = '\u2717 differs from reference';
+  }}
+  // 'no_ref' → leave hidden
 }}
 
 // ── Code line numbers (post-hljs) ─────────────────────────────────────────
@@ -813,12 +963,14 @@ function _postRender(c) {{
     c.querySelectorAll('.mermaid').forEach(el => mermaid.run({{nodes: [el]}}));
   }}
   if (window.Viz) {{
-    const viz = new Viz();
-    c.querySelectorAll('.graphviz').forEach(el => {{
-      viz.renderSVGElement(el.dataset.dot)
-        .then(svg => {{ el.innerHTML = ''; el.appendChild(svg); }})
-        .catch(err => {{ el.textContent = 'Graphviz error: ' + err; }});
-    }});
+    Viz.instance().then(viz => {{
+      c.querySelectorAll('.graphviz').forEach(el => {{
+        try {{
+          const svg = viz.renderSVGElement(el.dataset.dot);
+          el.innerHTML = ''; el.appendChild(svg);
+        }} catch(err) {{ el.textContent = 'Graphviz error: ' + err; }}
+      }});
+    }}).catch(err => console.error('Viz load error:', err));
   }}
   if (window.renderMathInElement) {{
     renderMathInElement(c, {{delimiters: [
@@ -856,10 +1008,33 @@ function _updateNav(idx) {{
 }}
 
 connect();
+// Restore step from URL hash on load (e.g. after refresh or direct link)
+(function() {{
+  const m = location.hash.match(/^#step-([0-9]+)$/);
+  if (m) {{
+    const idx = parseInt(m[1], 10);
+    if (idx >= 0 && idx < STEPS_DATA.length) showStep(idx);
+  }}
+}})();
 document.addEventListener('keydown', (e) => {{
   if (e.target.tagName === 'INPUT' || e.target.isContentEditable) return;
-  if (e.key === 'ArrowRight' || e.key === ' ') {{ e.preventDefault(); showStep(currentIndex + 1); }}
-  else if (e.key === 'ArrowLeft') {{ e.preventDefault(); showStep(currentIndex - 1); }}
+  if (e.key === 'ArrowRight' || e.key === ' ') {{
+    e.preventDefault();
+    showStep(currentIndex + 1);
+  }} else if (e.key === 'ArrowLeft') {{
+    e.preventDefault();
+    if (currentIndex <= 0) {{
+      // Go back to the title / welcome screen
+      currentIndex = -1;
+      const w = document.getElementById('welcome');
+      if (w) w.style.display = '';
+      const c = document.getElementById('content');
+      if (c) c.innerHTML = '';
+      _updateNav(-1);
+    }} else {{
+      showStep(currentIndex - 1);
+    }}
+  }}
   else if (e.key === 'p') playAll();
   else if (e.key === 's') skipSection();
 }});
@@ -923,37 +1098,47 @@ def render_step_html(result: StepResult) -> str:
 
     elif step.type == StepType.COMMAND:
         safe_cmd = (step.command or "").replace("&", "&amp;").replace("<", "&lt;")
-        # In article/offline/cached modes the output is replayed client-side from
-        # msg.cmd_output.  The terminal-shell element carries no embedded output.
+        # Terminal output is replayed client-side from cmd_output / live WS stream.
+        # allowed_modes is embedded in data-allowed-modes for per-step mode pills.
         parts.append(
-            f'<div class="terminal-shell" id="shell-{{STEP_IDX}}">'
-            f'<div class="terminal-titlebar">'
-            f'<span class="term-dot red"></span>'
-            f'<span class="term-dot yellow"></span>'
-            f'<span class="term-dot green"></span>'
-            f'<span class="terminal-title-text">bash</span>'
+            f'<div class="vscode-terminal" id="shell-{{STEP_IDX}}"'
+            f' data-allowed-modes="{{ALLOWED_MODES}}">'
+            f'<div class="vtab-bar">'
+            f'<div class="vtab-title">'
+            f'<span class="vtab-icon">&#x26a1;</span>'
+            f'<span>bash</span>'
             f'</div>'
-            f'<div class="terminal-prompt">'
-            f'<span class="ps1">$</span>'
-            f'<div class="terminal-cmd" id="cmd-text-{{STEP_IDX}}" contenteditable="false"'
+            f'<div class="vtab-modes" id="mode-pills-{{STEP_IDX}}"></div>'
+            f'</div>'
+            f'<div class="vprompt-row">'
+            f'<span class="vprompt-ps1">$</span>'
+            f'<div class="vprompt-cmd" id="cmd-text-{{STEP_IDX}}" contenteditable="false"'
             f' spellcheck="false">{safe_cmd}</div>'
-            f'</div>'
-            f'<div class="terminal-actions">'
-            f'<button class="run-btn" id="run-btn-{{STEP_IDX}}" onclick="runCmd({{STEP_IDX}})">'
-            f'<span class="run-spinner"></span>&#9654; Run</button>'
             f'<span class="exit-badge" id="exit-{{STEP_IDX}}"></span>'
+            f'<span class="ref-badge"  id="ref-{{STEP_IDX}}"></span>'
+            f'<button class="vprompt-run" id="run-btn-{{STEP_IDX}}" onclick="runCmd({{STEP_IDX}})"'
+            f' title="Run (Enter)">'
+            f'<span class="run-spinner"></span>&#9654;</button>'
             f'</div>'
             f'<div class="xterm-container" id="term-{{STEP_IDX}}"></div>'
             f'</div>'
         )
-        # {{STEP_IDX}} is replaced in renderStep() client-side via the step index
+        # {STEP_IDX} and {ALLOWED_MODES} are replaced in generate_index_html server-side
 
     elif step.type == StepType.ARTIFACT:
         try:
             from mas.lab.tutorial.renderers import render_artifact
+            # artifact_data holds the full file content; result.output is
+            # truncated to 2000 chars by engine._load_artifact — prefer
+            # artifact_data as primary content for large artifacts (e.g. ipynb).
+            _artifact_content = (
+                result.artifact_data
+                if isinstance(result.artifact_data, str) and result.artifact_data
+                else result.output or ""
+            )
             artifact_html = render_artifact(
                 step.artifact_type or "text",
-                result.output or "",
+                _artifact_content,
                 result.artifact_data,
             )
             parts.append(artifact_html)
@@ -997,7 +1182,16 @@ def generate_index_html(engine: TutorialEngine) -> str:
     steps_data = []
     for i, (sec, _step_idx, step) in enumerate(engine._flat):
         result = engine._execute_step(sec, step)
-        baked_html = render_step_html(result).replace("{STEP_IDX}", str(i))
+        allowed = step.allowed_modes if hasattr(step, "allowed_modes") else ["offline"]
+        # Ensure offline is always present
+        if "offline" not in allowed:
+            allowed = ["offline"] + [m for m in allowed if m != "offline"]
+        allowed_json = _json.dumps(allowed)
+        baked_html = (
+            render_step_html(result)
+            .replace("{STEP_IDX}", str(i))
+            .replace("{ALLOWED_MODES}", allowed_json)
+        )
         steps_data.append({
             "index": i,
             "title": step.title or step.type.value,
@@ -1007,6 +1201,7 @@ def generate_index_html(engine: TutorialEngine) -> str:
             "step_type": step.type.value,
             "step_command": step.command or "",
             "cmd_output": result.output or "",
+            "allowed_modes": allowed,
         })
     engine.live_exec = old_live
     engine.exec_mode = old_mode
