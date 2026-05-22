@@ -8,12 +8,12 @@ import logging
 import threading
 from typing import Dict, Type
 
-from .dp_contract import DesignPatternContract
+from .dp_contract import DPContract
 
 _log = logging.getLogger(__name__)
 
 
-def _build_default_registry() -> Dict[str, Type[DesignPatternContract]]:
+def _build_default_registry() -> Dict[str, Type[DPContract]]:
     """Lazily import DP classes from the standard library to avoid circular imports."""
     from mas.library.standard.plugins.design_patterns.dp_cot import ChainOfThoughtDP
     from mas.library.standard.plugins.design_patterns.dp_cot_native import CoTNativeDP
@@ -55,7 +55,7 @@ class DPFactory:
     """Factory for instantiating Design Patterns from configuration."""
     
     _lock = threading.Lock()
-    _REGISTRY: Dict[str, Type[DesignPatternContract]] = {}
+    _REGISTRY: Dict[str, Type[DPContract]] = {}
     _initialized = False
 
     @classmethod
@@ -67,7 +67,7 @@ class DPFactory:
                     cls._initialized = True
 
     @classmethod
-    def register(cls, name: str, dp_cls: Type[DesignPatternContract]) -> None:
+    def register(cls, name: str, dp_cls: Type[DPContract]) -> None:
         """Register a new design pattern under *name*.
 
         Runs a static liveness analysis on the DP's declared phase machine
@@ -80,7 +80,7 @@ class DPFactory:
         cls._check_phase_liveness(name, dp_cls)
 
     @classmethod
-    def _check_phase_liveness(cls, name: str, dp_cls: Type[DesignPatternContract]) -> None:
+    def _check_phase_liveness(cls, name: str, dp_cls: Type[DPContract]) -> None:
         """Static liveness check: verify FINALIZE is reachable from all live phases.
 
         Attempts to instantiate the DP with no constructor arguments (best-effort).
@@ -140,11 +140,11 @@ class DPFactory:
 
     @classmethod
     def register_from_path(cls, plugin_path, name: str) -> None:
-        """Load a DesignPatternContract subclass from an external Python file and register it.
+        """Load a DPContract subclass from an external Python file and register it.
 
         This enables user-developed plugins to be loaded at runtime without modifying
         agent-runtime's built-in registry. The file must define exactly one non-abstract
-        subclass of DesignPatternContract.
+        subclass of DPContract.
 
         WARNING: External plugins are not production-tested by agent-runtime.
         Use at your own risk.
@@ -155,7 +155,7 @@ class DPFactory:
 
         Raises:
             FileNotFoundError: If plugin_path does not exist.
-            ValueError: If no DesignPatternContract subclass is found in the file.
+            ValueError: If no DPContract subclass is found in the file.
         """
         import importlib.util
         import sys
@@ -178,22 +178,22 @@ class DPFactory:
             obj = getattr(module, attr_name)
             if (
                 isinstance(obj, type)
-                and issubclass(obj, DesignPatternContract)
-                and obj is not DesignPatternContract
+                and issubclass(obj, DPContract)
+                and obj is not DPContract
             ):
                 found = obj
                 break
 
         if found is None:
             raise ValueError(
-                f"No DesignPatternContract subclass found in {path}. "
-                f"Ensure the file defines a class that inherits from DesignPatternContract."
+                f"No DPContract subclass found in {path}. "
+                f"Ensure the file defines a class that inherits from DPContract."
             )
 
         cls._REGISTRY[name] = found
 
     @classmethod
-    def create(cls, name: str, **kwargs) -> DesignPatternContract:
+    def create(cls, name: str, **kwargs) -> DPContract:
         """Create a DP instance by name, URN, or shortcut.
 
         Resolution order:
@@ -206,7 +206,7 @@ class DPFactory:
             **kwargs: Configuration arguments for the DP constructor.
 
         Returns:
-            An instantiated DesignPatternContract.
+            An instantiated DPContract.
 
         Raises:
             ValueError: If the pattern name is unknown in both registries.
@@ -232,7 +232,7 @@ class DPFactory:
         return dp_cls(**kwargs)
 
     @classmethod
-    def get_default(cls) -> DesignPatternContract:
+    def get_default(cls) -> DPContract:
         """Return the default safe pattern (React)."""
         return cls.create("react", max_steps=10)
 

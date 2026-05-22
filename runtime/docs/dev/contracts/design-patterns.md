@@ -1,25 +1,25 @@
 # Design Pattern Contract
 
-This document covers `DesignPatternContract`, the runtime boundary used to make
+This document covers `DPContract`, the runtime boundary used to make
 agent design patterns realizable over the hook basis and state machine.
 
-## DesignPatternContract
+## DPContract
 
-`DesignPatternContract` defines the lifecycle for a reasoning pattern such as
+`DPContract` defines the lifecycle for a reasoning pattern such as
 ReAct, Plan-and-Execute, Reflection, or Tree-of-Thoughts.
 
-### DesignPatternContract purpose
+### DPContract purpose
 
 - initialize design-pattern state
 - derive the next action from current state and new input
 - update state after tool execution
 - determine when the pattern terminates
 
-### DesignPatternContract vs Mealy state
+### DPContract vs Mealy state
 
 This is the most important distinction to keep clear.
 
-`DesignPatternContract` does **not** replace the Mealy machine.
+`DPContract` does **not** replace the Mealy machine.
 
 Instead:
 
@@ -35,7 +35,7 @@ In practice:
 So a design pattern is not a second runtime kernel. It is a reasoning-policy
 layer executed inside the runtime lifecycle.
 
-### DesignPatternContract primary methods and parameters
+### DPContract primary methods and parameters
 
 | Method | Parameters | Notes |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ layer executed inside the runtime lifecycle.
 | `on_policy_denial(state, contract_id, reason, denied_action, details)` | state and denial context | Optional — receive a governance denial as a signal instead of a crash; default re-raises |
 | `messages` | property | Mutable message history |
 
-### DesignPatternContract runtime mapping
+### DPContract runtime mapping
 
 The current contract documentation maps design-pattern operations to the hook
 basis as follows:
@@ -71,7 +71,7 @@ The intended control split is:
 - hooks expose those chokepoints
 - the design pattern injects phase logic at those points
 
-### DesignPatternContract core mental model
+### DPContract core mental model
 
 If you want the shortest possible model, think about the contract this way:
 
@@ -85,7 +85,7 @@ That is enough for most patterns. Anything beyond that should be treated
 carefully, because it risks turning the design pattern into an owner of the
 whole runtime loop.
 
-### DesignPatternContract core state objects
+### DPContract core state objects
 
 The contract operates on these main types:
 
@@ -93,7 +93,7 @@ The contract operates on these main types:
 - `DPAction`
 - `DPPhase`
 
-### What DesignPatternContract should not own
+### What DPContract should not own
 
 The contract should not become a dumping ground for unrelated concerns.
 
@@ -107,13 +107,13 @@ It should not own:
 
 Those belong to model, governance, session, orchestration, and facade layers.
 
-### DesignPatternContract example
+### DPContract example
 
 ```python
-from mas.runtime.contracts import DesignPatternContract, DPAction, DPPhase, DPState
+from mas.runtime.contracts import DPContract, DPAction, DPPhase, DPState
 
 
-class SingleStepAnswer(DesignPatternContract):
+class SingleStepAnswer(DPContract):
     @property
     def dp_id(self) -> str:
         return "dp:single-step@v1"
@@ -131,9 +131,9 @@ class SingleStepAnswer(DesignPatternContract):
         return False
 ```
 
-## When to use DesignPatternContract
+## When to use DPContract
 
-Use `DesignPatternContract` when the feature changes the reasoning lifecycle of
+Use `DPContract` when the feature changes the reasoning lifecycle of
 an agent. Do not use it for:
 
 - provider selection

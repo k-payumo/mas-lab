@@ -20,7 +20,7 @@ This constitutes a CONSTRUCTIVE PROOF of DP contract completeness.
 import json
 import pytest
 from mas.runtime.contracts.dp_contract import (
-    DesignPatternContract,
+    DPContract,
     DPState,
     DPAction,
     DPPhase,
@@ -428,7 +428,7 @@ class TestFormalCompletenessTheorem:
     2. Observable transitions (phase changes via hooks)
     3. Deterministic next-action function
     
-    ...can be realized via DesignPatternContract on Mealy machine + hooks.
+    ...can be realized via DPContract on Mealy machine + hooks.
     
     PROOF: Reference implementations demonstrate constructive existence.
     """

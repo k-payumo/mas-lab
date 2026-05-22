@@ -148,10 +148,10 @@ properties:
               type: string
             locality:
               type: string
-              enum: [ local, remote ]
+              enum: [local, remote]
             cost_tier:
               type: string
-              enum: [ free, paid ]
+              enum: [free, paid]
             priority:
               type: integer
             llm_model:

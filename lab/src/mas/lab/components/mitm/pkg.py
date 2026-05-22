@@ -32,8 +32,14 @@ class MitmProxy(BaseHTTPRequestHandler):
         if self.hook_bus:
             self.hook_bus.emit({"kind": kind, "payload": payload})
 
+    # 50 MB — generous for LLM responses, guards against OOM from malformed headers
+    MAX_BODY_SIZE = 50 * 1024 * 1024
+
     def _read_body(self) -> bytes:
         length = int(self.headers.get("Content-Length", "0"))
+        if length > self.MAX_BODY_SIZE:
+            self.send_error(413, f"Request body too large ({length} bytes)")
+            return b""
         if length > 0:
             return self.rfile.read(length)
         return b""
@@ -82,16 +88,23 @@ class ProxyServer:
         self.source = source
         self.mode = mode
         
-        # Configure handler class attributes
-        handler_class.upstream_url = self.upstream
-        handler_class.mode = self.mode
-        handler_class.hook_bus = HookBus.from_env(default_hooks="ui", source=source)
+        # Create a private subclass so multiple ProxyServer instances don't
+        # overwrite each other's class-level config (race condition).
+        private_handler = type(
+            handler_class.__name__,
+            (handler_class,),
+            {
+                "upstream_url": self.upstream,
+                "mode": self.mode,
+                "hook_bus": HookBus.from_env(default_hooks="ui", source=source),
+            },
+        )
         
         if extra_config:
             for k, v in extra_config.items():
-                setattr(handler_class, k, v)
+                setattr(private_handler, k, v)
         
-        self.server = ReusableThreadingHTTPServer((host, port), handler_class)
+        self.server = ReusableThreadingHTTPServer((host, port), private_handler)
         logging.basicConfig(level=logging.INFO)
         self.logger = logging.getLogger(f"mitm.{source}")
 

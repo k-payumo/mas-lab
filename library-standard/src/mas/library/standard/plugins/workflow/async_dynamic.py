@@ -18,13 +18,13 @@ import asyncio
 import logging
 from typing import Any, Dict
 
-from mas.runtime.contracts.workflow_contract import WorkflowContract, WorkflowRuntimeContext
+from mas.runtime.contracts.coordination_contract import CoordinationContract, CoordinationRuntimeContext
 from ..core_plugins import TypeAPlugin
 
 logger = logging.getLogger(__name__)
 
 
-class AsyncDynamicWorkflow(TypeAPlugin, WorkflowContract):
+class AsyncDynamicWorkflow(TypeAPlugin, CoordinationContract):
     """Async workflow — enables concurrent sub-agent fan-out.
 
     Behaviour:
@@ -40,7 +40,7 @@ class AsyncDynamicWorkflow(TypeAPlugin, WorkflowContract):
     plugin_id: str = "workflow:async_dynamic@v1"
     implements = ["workflow"]
 
-    def run(self, runtime: WorkflowRuntimeContext, task: Dict[str, Any]) -> Dict[str, Any]:
+    def run(self, runtime: CoordinationRuntimeContext, task: Dict[str, Any]) -> Dict[str, Any]:
         """Entry point — delegates to the async implementation."""
         try:
             loop = asyncio.get_running_loop()
@@ -58,7 +58,7 @@ class AsyncDynamicWorkflow(TypeAPlugin, WorkflowContract):
             return asyncio.run(self._run_async(runtime, task))
 
     async def _run_async(
-        self, runtime: WorkflowRuntimeContext, task: Dict[str, Any]
+        self, runtime: CoordinationRuntimeContext, task: Dict[str, Any]
     ) -> Dict[str, Any]:
         """Async implementation — uses ``send_async`` for the entry agent."""
         entry_agent = runtime.config.get("mas", {}).get("entry_agent", "coordinator")
@@ -113,4 +113,4 @@ class AsyncDynamicWorkflow(TypeAPlugin, WorkflowContract):
 
 
 # Register so _build_workflow can find it by name.
-WorkflowContract.register_impl("async_dynamic", AsyncDynamicWorkflow)
+CoordinationContract.register_impl("async_dynamic", AsyncDynamicWorkflow)

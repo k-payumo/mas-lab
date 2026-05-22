@@ -18,21 +18,21 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from mas.runtime.contracts.workflow_contract import WorkflowContract, WorkflowRuntimeContext
+from mas.runtime.contracts.coordination_contract import CoordinationContract, CoordinationRuntimeContext
 from ..core_plugins import TypeAPlugin
 
 
-class DynamicWorkflow(TypeAPlugin, WorkflowContract):
+class DynamicWorkflow(TypeAPlugin, CoordinationContract):
     """One bus.send() — the DP handles everything internally."""
 
     plugin_id: str = "workflow:dynamic@v1"
     implements = ["workflow"]
 
-    def run(self, runtime: WorkflowRuntimeContext, task: Dict[str, Any]) -> Dict[str, Any]:
+    def run(self, runtime: CoordinationRuntimeContext, task: Dict[str, Any]) -> Dict[str, Any]:
         entry_agent = runtime.config.get("mas", {}).get("entry_agent", "coordinator")
         return runtime.bus.send(entry_agent, task)
 
 
-# Register with the WorkflowContract factory so that _build_workflow can
+# Register with the CoordinationContract factory so that _build_workflow can
 # find this implementation by name without a hard-coded local dict.
-WorkflowContract.register_impl("dynamic", DynamicWorkflow)
+CoordinationContract.register_impl("dynamic", DynamicWorkflow)

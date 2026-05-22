@@ -104,7 +104,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
 from mas.runtime.contracts.dp_contract import (
-    DesignPatternContract,
+    DPContract,
     DPAction,
     DPPhase,
     DPState,
@@ -162,7 +162,7 @@ class Signal:
 # ---------------------------------------------------------------------------
 
 
-class AccumulatorDP(TypeDPlugin, DesignPatternContract):
+class AccumulatorDP(TypeDPlugin, DPContract):
     """Stateless per-signal accumulation design pattern.
 
     See module docstring for full explanation.
@@ -221,7 +221,7 @@ class AccumulatorDP(TypeDPlugin, DesignPatternContract):
         self._custom_predicate = readiness_predicate
 
     # ------------------------------------------------------------------
-    # DesignPatternContract — abstract methods
+    # DPContract — abstract methods
     # ------------------------------------------------------------------
 
     def start(self, context: Dict[str, Any]) -> DPState:

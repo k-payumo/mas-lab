@@ -9,12 +9,12 @@ from typing import Any, Dict, List, Optional
 import json
 import logging
 
-from mas.runtime.contracts.dp_contract import DesignPatternContract, DPState, DPAction, DPPhase
+from mas.runtime.contracts.dp_contract import DPContract, DPState, DPAction, DPPhase
 from ..core_plugins import TypeDPlugin
 
 logger = logging.getLogger(__name__)
 
-class ChainOfThoughtDP(TypeDPlugin, DesignPatternContract):
+class ChainOfThoughtDP(TypeDPlugin, DPContract):
     """Chain of Thought (CoT) pattern.
 
     Registered as a TypeD (TRANSFORMATION-phase) plugin.

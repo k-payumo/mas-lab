@@ -4,7 +4,7 @@
     This is an experimental plugin that ships as an *artifact* of a MAS example,
     not as part of agent-runtime's production-tested built-in registry.
     It demonstrates the external plugin loading mechanism: any user can drop a
-    DesignPatternContract subclass in their MAS artifacts folder and reference it
+    DPContract subclass in their MAS artifacts folder and reference it
     via ``design_pattern.plugin_path`` in agent.yaml.
 
     Use at your own risk.
@@ -47,7 +47,7 @@ from typing import Any, Dict, List, Optional
 
 # These imports work because agent-runtime is installed in the active venv.
 from mas.runtime.contracts.dp_contract import (
-    DesignPatternContract,
+    DPContract,
     DPAction,
     DPPhase,
     DPState,
@@ -85,7 +85,7 @@ def _parse_tool_call(text: str) -> Optional[Dict[str, Any]]:
 # Plugin implementation                                                        #
 # --------------------------------------------------------------------------- #
 
-class StatefulReactDP(DesignPatternContract):
+class StatefulReactDP(DPContract):
     """
     Stateful ReAct Design Pattern Plugin.
 
@@ -126,7 +126,7 @@ class StatefulReactDP(DesignPatternContract):
             )
 
     # ------------------------------------------------------------------ #
-    # DesignPatternContract — identity                                     #
+    # DPContract — identity                                     #
     # ------------------------------------------------------------------ #
 
     @property
@@ -134,7 +134,7 @@ class StatefulReactDP(DesignPatternContract):
         return "dp:stateful_react@v1"
 
     # ------------------------------------------------------------------ #
-    # DesignPatternContract — lifecycle                                    #
+    # DPContract — lifecycle                                    #
     # ------------------------------------------------------------------ #
 
     def start(self, context: Dict[str, Any]) -> DPState:

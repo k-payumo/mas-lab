@@ -442,7 +442,7 @@ class GenericMealyMachine:
 # ---------------------------------------------------------------------------
 
 class ValidatedDP:
-    """Wraps any DesignPatternContract and checks every phase transition
+    """Wraps any DPContract and checks every phase transition
     against the pattern's declared ``DPPhaseMachine``.
 
     Drop-in replacement — delegates all calls to the wrapped DP.  Raises

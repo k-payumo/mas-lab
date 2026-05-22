@@ -8,7 +8,7 @@ import json
 import re
 from typing import Any, Dict, List
 from mas.runtime.contracts.dp_contract import (
-    DesignPatternContract,
+    DPContract,
     DPState,
     DPAction,
     DPPhase,
@@ -16,7 +16,7 @@ from mas.runtime.contracts.dp_contract import (
 from ..core_plugins import TypeDPlugin
 
 
-class ReactDP(TypeDPlugin, DesignPatternContract):
+class ReactDP(TypeDPlugin, DPContract):
     """ReAct (Reasoning + Acting) Design Pattern.
 
     Registered as a TypeD (TRANSFORMATION-phase) plugin so it can be
@@ -40,7 +40,7 @@ class ReactDP(TypeDPlugin, DesignPatternContract):
         return "dp:react@v1"
 
     def get_system_prompt_additions(self) -> str:
-        # Tool-usage policy injected by DesignPatternContract.on_pre_llm_call().
+        # Tool-usage policy injected by DPContract.on_pre_llm_call().
         return ""
 
     def on_tool_error(

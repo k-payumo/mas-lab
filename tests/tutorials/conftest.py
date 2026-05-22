@@ -1,7 +1,7 @@
 """Shared fixtures for tutorial integration tests.
 
 Strategy:
-- Mock LLM responses at the ModelAccessContract level (model_provider.complete)
+- Mock LLM responses at the ModelContract level (model_provider.complete)
 - Run all other code (manifests, overlays, tools, plugins) for real
 - Use subprocess for CLI smoke tests
 """

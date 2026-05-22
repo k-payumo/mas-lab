@@ -61,7 +61,7 @@ import logging
 from collections import defaultdict
 from typing import Any, Dict, List, Optional
 
-from mas.runtime.contracts.workflow_contract import WorkflowContract, WorkflowRuntimeContext
+from mas.runtime.contracts.coordination_contract import CoordinationContract, CoordinationRuntimeContext
 from mas.runtime.manifest.workflow import (
     DispatchMode,
     WorkflowEdge,
@@ -78,7 +78,7 @@ logger = logging.getLogger(__name__)
 # GraphWorkflow
 # ---------------------------------------------------------------------------
 
-class GraphWorkflow(WorkflowContract):
+class GraphWorkflow(CoordinationContract):
     """Unified graph workflow with per-node dispatch modes."""
 
     plugin_id: str = "workflow:graph@v1"
@@ -87,7 +87,7 @@ class GraphWorkflow(WorkflowContract):
     def __init__(self, max_supervised_rounds: int = 10) -> None:
         self._max_supervised_rounds = max_supervised_rounds
 
-    def run(self, runtime: WorkflowRuntimeContext, task: Dict[str, Any]) -> Dict[str, Any]:
+    def run(self, runtime: CoordinationRuntimeContext, task: Dict[str, Any]) -> Dict[str, Any]:
         """Execute the graph starting from the entry node."""
         config = runtime.config
         wf_data = config.get("workflow", config.get("mas", {}).get("workflow_spec", {}))
@@ -125,7 +125,7 @@ class GraphWorkflow(WorkflowContract):
     def _execute_node(
         self,
         node_id: str,
-        runtime: WorkflowRuntimeContext,
+        runtime: CoordinationRuntimeContext,
         task: Dict[str, Any],
         spec: WorkflowSpec,
         outgoing: Dict[str, List[WorkflowEdge]],
@@ -193,7 +193,7 @@ class GraphWorkflow(WorkflowContract):
     def _dispatch_sequential(
         self,
         children: List[str],
-        runtime: WorkflowRuntimeContext,
+        runtime: CoordinationRuntimeContext,
         task: Dict[str, Any],
         spec: WorkflowSpec,
         outgoing: Dict[str, List[WorkflowEdge]],
@@ -222,7 +222,7 @@ class GraphWorkflow(WorkflowContract):
     def _dispatch_parallel(
         self,
         children: List[str],
-        runtime: WorkflowRuntimeContext,
+        runtime: CoordinationRuntimeContext,
         task: Dict[str, Any],
         spec: WorkflowSpec,
         outgoing: Dict[str, List[WorkflowEdge]],
@@ -268,22 +268,29 @@ class GraphWorkflow(WorkflowContract):
     async def _parallel_async(
         self,
         children: List[str],
-        runtime: WorkflowRuntimeContext,
+        runtime: CoordinationRuntimeContext,
         task: Dict[str, Any],
         spec: WorkflowSpec,
         outgoing: Dict[str, List[WorkflowEdge]],
         outputs: Dict[str, Any],
         max_supervised_rounds: int,
     ) -> Dict[str, Any]:
-        """Async fan-out of children."""
+        """Async fan-out of children.
+
+        Each child receives a snapshot of outputs to avoid race conditions
+        when _build_context_prompt iterates outputs while siblings write.
+        Results are merged back after all children complete.
+        """
         prompt = self._build_context_prompt(task, outputs)
+        # Each child gets its own copy to prevent concurrent dict mutation
+        child_outputs = [dict(outputs) for _ in children]
         coros = [
             asyncio.to_thread(
                 self._execute_node,
                 child_id, runtime, {**task, "prompt": prompt},
-                spec, outgoing, outputs, max_supervised_rounds,
+                spec, outgoing, child_outputs[i], max_supervised_rounds,
             )
-            for child_id in children
+            for i, child_id in enumerate(children)
         ]
         results = await asyncio.gather(*coros, return_exceptions=True)
 
@@ -296,12 +303,16 @@ class GraphWorkflow(WorkflowContract):
             elif r is not None:
                 outputs[child_id] = r
                 last_result = r
+            # Merge any keys written by child subtrees back into outputs
+            for k, v in child_outputs[i].items():
+                if k not in outputs:
+                    outputs[k] = v
         return last_result
 
     def _dispatch_llm(
         self,
         node_id: str,
-        runtime: WorkflowRuntimeContext,
+        runtime: CoordinationRuntimeContext,
         task: Dict[str, Any],
         spec: WorkflowSpec,
         outgoing: Dict[str, List[WorkflowEdge]],
@@ -324,7 +335,7 @@ class GraphWorkflow(WorkflowContract):
     def _dispatch_supervised(
         self,
         node_id: str,
-        runtime: WorkflowRuntimeContext,
+        runtime: CoordinationRuntimeContext,
         task: Dict[str, Any],
         spec: WorkflowSpec,
         outgoing: Dict[str, List[WorkflowEdge]],
@@ -428,4 +439,4 @@ class GraphWorkflow(WorkflowContract):
         return "".join(parts)
 
 
-WorkflowContract.register_impl("graph", GraphWorkflow)
+CoordinationContract.register_impl("graph", GraphWorkflow)

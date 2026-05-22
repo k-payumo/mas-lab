@@ -11,6 +11,7 @@ PROOF STRATEGY: Hook mapping shows bijection between DP operations and hooks.
 Paper Reference: Section 4 (Contracted Interfaces), Section 5 (Formal Properties)
 """
 
+import copy
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
@@ -92,11 +93,11 @@ class DPAction:
 class AgentExecutor(ABC):
     """Level 2 IoC interface — given to a DP that wants to control the loop.
 
-    A ``DesignPatternContract`` implementation can override ``run()`` and
+    A ``DPContract`` implementation can override ``run()`` and
     receive an ``AgentExecutor`` instance that lets it drive LLM calls and
     tool calls directly, without going through the runtime's default loop.
 
-    Default ``DesignPatternContract.run()`` returns ``NotImplemented``, so
+    Default ``DPContract.run()`` returns ``NotImplemented``, so
     all existing DPs are 100 % backward-compatible.
     """
 
@@ -123,7 +124,7 @@ class AgentExecutor(ABC):
         """Mutable message history (system + conversation so far)."""
 
 
-class DesignPatternContract(ABC, ContextContract):
+class DPContract(ABC, ContextContract):
     """
     Contract for implementing agent design patterns.
     
@@ -343,7 +344,6 @@ class DesignPatternContract(ABC, ContextContract):
         Returns:
             DPAction with action_type="internal" and the feedback as content.
         """
-        state.current_phase = DPPhase.ERROR_RECOVERY
         state.memory.setdefault("tool_errors", []).append(
             {"step": state.step_id, "tool": tool_name, "error": str(error)}
         )
@@ -637,7 +637,7 @@ class DPViolation(Exception):
 
 # VALIDATION HELPERS
 
-def validate_dp_contract(dp: DesignPatternContract, test_context: Dict[str, Any]) -> bool:
+def validate_dp_contract(dp: DPContract, test_context: Dict[str, Any]) -> bool:
     """
     Validate that a DP implementation satisfies contract requirements.
     
@@ -671,9 +671,11 @@ def validate_dp_contract(dp: DesignPatternContract, test_context: Dict[str, Any]
     if state.step_id != 0:
         raise DPViolation(dp.dp_id, f"start() must set step_id=0, got {state.step_id}")
     
-    # Check 3: Determinism (call twice with same input)
-    action1 = dp.next_action(state, "test_input")
-    action2 = dp.next_action(state, "test_input")
+    # Check 3: Determinism (call twice with same input, using copies to avoid mutation)
+    state_copy = copy.deepcopy(state)
+    action1 = dp.next_action(state_copy, "test_input")
+    state_copy2 = copy.deepcopy(state)
+    action2 = dp.next_action(state_copy2, "test_input")
     if action1.action_type != action2.action_type or action1.phase != action2.phase:
         raise DPViolation(dp.dp_id, "next_action() must be deterministic")
     
@@ -688,3 +690,5 @@ def validate_dp_contract(dp: DesignPatternContract, test_context: Dict[str, Any]
         raise DPViolation(dp.dp_id, f"should_continue() did not return False within {max_iterations} iterations")
     
     return True
+
+

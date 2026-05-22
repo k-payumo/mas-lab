@@ -19,13 +19,22 @@ They are used to:
 
 ## Taxonomy
 
-The runtime uses three top-level contract families.
+The runtime uses four top-level contract families.
 
 | Family | Meaning | Examples |
 | --- | --- | --- |
-| Capability | What the runtime can access or expose | `ToolContract`, `ModelAccessContract`, `SessionContract` |
-| Orchestration | How control flows across agents | `WorkflowContract` |
+| Infrastructure | Runtime plumbing (transport, sessions, telemetry) | `TransportContract`, `SessionContract`, `RecorderContract` |
+| Capability | What the runtime can access or expose | `ToolContract`, `ModelContract`, `MemoryContract`, `ContextContract` |
+| Orchestration | How control flows within and across agents | `DPContract`, `CoordinationContract` |
 | Governance | What is permitted | `BudgetContract`, `SandboxContract`, `TBACContract`, `RoutingContract` |
+
+### Canonical aliases
+
+| Canonical name | Legacy name(s) | Notes |
+| --- | --- | --- |
+| `ModelContract` | `ModelContract`, `ModelContract` | Same class, multiple aliases |
+| `DPContract` | `DPContract` | Intra-agent reasoning orchestration |
+| `CoordinationContract` | `CoordinationContract` | Inter-agent coordination; CoordinationContract subclass still works |
 
 For the taxonomy rationale, see [dev/contracts/taxonomy.md](dev/contracts/taxonomy.md).
 
@@ -69,9 +78,9 @@ Runtime or planner
 
 ```text
 Runtime
-  -> ModelAccessContract.on_collect_models()
+  -> ModelContract.on_collect_models()
   -> BudgetContract.on_pre_llm_call()
-  -> ModelAccessContract.complete()
+  -> ModelContract.complete()
   -> BudgetContract.on_post_llm_call()
   -> RecorderContract.emit()
 ```
@@ -81,7 +90,7 @@ Runtime
 ```text
 SensorContract.pull() or emit_event()
   -> SessionContract.load_session()
-  -> WorkflowContract.run()
+  -> CoordinationContract.run()  (or CoordinationContract.run())
   -> DelegationContract.list_tools() and collect_context()
   -> MessageContract.send_message() or TransportContract.send()
 ```
@@ -101,8 +110,14 @@ Choose the starting point that matches your task.
 
 ## Notes
 
-- `LLMContract` is currently treated as a backward-compatible alias of
-  `ModelAccessContract`.
+- `ModelContract` is the canonical name; `ModelContract` and `ModelContract`
+  are backward-compatible aliases pointing to the same class.
+- `CoordinationContract` is the canonical orchestration boundary for inter-agent
+  coordination. `CoordinationContract` inherits from it and shares its registry.
+- `DPContract` is the canonical alias for `DPContract` (intra-agent
+  reasoning patterns).
+- `InfrastructureContract` is the base class for transport, session, and
+  observability contracts.
 - `RoutingContract` exists as an abstract governance boundary but currently has
   no concrete implementation in the repository.
 - `ContextManagerContract` is documented alongside state and context because it

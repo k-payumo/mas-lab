@@ -52,7 +52,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional
 
-from mas.runtime.contracts.workflow_contract import WorkflowContract, WorkflowRuntimeContext
+from mas.runtime.contracts.coordination_contract import CoordinationContract, CoordinationRuntimeContext
 from ..core_plugins import TypeAPlugin
 from ..routing_plugin import RoutingPlugin
 from .helpers import (
@@ -85,7 +85,7 @@ _build_supervisor_prompt = build_supervisor_prompt
 # Plugin
 # ---------------------------------------------------------------------------
 
-class SupervisedWorkflow(TypeAPlugin, WorkflowContract):
+class SupervisedWorkflow(TypeAPlugin, CoordinationContract):
     """External supervisor loop — re-invokes orchestrator after each sub-agent.
 
     Parameters
@@ -103,7 +103,7 @@ class SupervisedWorkflow(TypeAPlugin, WorkflowContract):
     def __init__(self, max_rounds: int = 10) -> None:
         self._max_rounds = max_rounds
 
-    def run(self, runtime: WorkflowRuntimeContext, task: Dict[str, Any]) -> Dict[str, Any]:
+    def run(self, runtime: CoordinationRuntimeContext, task: Dict[str, Any]) -> Dict[str, Any]:
         """Drive the supervisor loop until the orchestrator signals DONE."""
         entry_agent_id = runtime.config.get("mas", {}).get("entry_agent", "coordinator")
         original_prompt: str = task.get("prompt", "")
@@ -191,5 +191,5 @@ class SupervisedWorkflow(TypeAPlugin, WorkflowContract):
                 entry_agent.unregister_plugin(self._FILTER_NAME)
 
 
-# Register with the WorkflowContract factory.
-WorkflowContract.register_impl("supervised", SupervisedWorkflow)
+# Register with the CoordinationContract factory.
+CoordinationContract.register_impl("supervised", SupervisedWorkflow)

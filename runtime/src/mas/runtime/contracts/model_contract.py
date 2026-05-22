@@ -2,7 +2,7 @@
 
 Parallel to tools:
     tools     → ToolContract (list + execute)
-    models    → ModelAccessContract (list + complete)
+    models    → ModelContract (list + complete)
 
 Manifest declares models (what) and model_access (how):
 
@@ -34,7 +34,7 @@ The runtime looks up a model by id, resolves the provider, and dispatches:
     response = self.model_provider.complete("main", messages)
 
 Hook points:
-    collect_models  — aggregates model specs from all ModelAccessContract plugins
+    collect_models  — aggregates model specs from all ModelContract plugins
     (pre_llm_call / post_llm_call remain in the runtime, around the complete() call)
 """
 
@@ -221,7 +221,7 @@ class ModelCatalog:
 
     @classmethod
     def lookup(cls, model_name: str) -> Optional[ModelSpec]:
-        """Look up a model spec by exact name or prefix match.
+        """Look up a model spec by exact name or longest-prefix match.
 
         Returns ``None`` if no match is found (unknown model).
         """
@@ -229,11 +229,14 @@ class ModelCatalog:
             # Exact match first
             if model_name in cls._registry:
                 return cls._registry[model_name]
-            # Prefix match (e.g. "gpt-4o-2024-08-06" matches "gpt-4o")
+            # Longest prefix match (e.g. "gpt-4o-mini-2024" matches "gpt-4o-mini" not "gpt-4o")
+            best_key = ""
+            best_spec = None
             for key, spec in cls._registry.items():
-                if model_name.startswith(key):
-                    return spec
-        return None
+                if model_name.startswith(key) and len(key) > len(best_key):
+                    best_key = key
+                    best_spec = spec
+            return best_spec
 
     @classmethod
     def supports_vision(cls, model_name: str) -> bool:
@@ -387,14 +390,14 @@ def _populate_catalog() -> None:
 _populate_catalog()
 
 
-class ModelAccessContract(CapabilityContract):
+class ModelContract(CapabilityContract):
 
-    contract_id = "model_access"
+    contract_id = "model"
     """Contract for model access providers.
 
     Parallel to ToolContract:
       ToolContract    →  on_collect_tools()  +  on_execute_tool()
-      ModelAccessContract  →  on_collect_models()  +  complete()
+      ModelContract  →  on_collect_models()  +  complete()
 
     Each plugin declares a ``provider_id`` (e.g. "openai", "ollama", "mock")
     and implements ``complete()`` for that backend.
@@ -453,7 +456,3 @@ class ModelAccessContract(CapabilityContract):
         return False
 
 
-# ---------------------------------------------------------------------------
-# Backward compat — old name kept as alias so existing code keeps working.
-# ---------------------------------------------------------------------------
-LLMContract = ModelAccessContract

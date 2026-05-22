@@ -44,7 +44,10 @@ def load_env_file(path: str, override: bool = False) -> None:
                 continue
             key, value = line.split("=", 1)
             key = key.strip()
-            value = value.strip().strip('"').strip("'")
+            value = value.strip()
+            # Remove surrounding quotes (single or double) if matched
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+                value = value[1:-1]
             if not override and key in os.environ:
                 continue
             os.environ[key] = value

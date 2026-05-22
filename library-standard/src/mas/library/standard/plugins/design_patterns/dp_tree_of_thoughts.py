@@ -7,7 +7,7 @@ Self-contained plugin that uses hooks for prompt injection.
 import json
 from typing import Any, Dict, List
 from mas.runtime.contracts.dp_contract import (
-    DesignPatternContract,
+    DPContract,
     DPState,
     DPAction,
     DPPhase
@@ -15,7 +15,7 @@ from mas.runtime.contracts.dp_contract import (
 from ..core_plugins import TypeDPlugin
 
 
-class TreeOfThoughtsDP(TypeDPlugin, DesignPatternContract):
+class TreeOfThoughtsDP(TypeDPlugin, DPContract):
     """Tree-of-Thoughts (ToT) Design Pattern.
 
     Registered as a TypeD (TRANSFORMATION-phase) plugin.

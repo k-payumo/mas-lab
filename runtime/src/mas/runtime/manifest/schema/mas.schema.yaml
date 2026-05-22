@@ -145,7 +145,7 @@ properties:
             description: >
               Filesystem path (absolute or relative to mas.yaml) to a Python
               module that registers the workflow via
-              WorkflowContract.register_impl().
+              CoordinationContract.register_impl().
           entry:
             type: string
             description: "ID of the entry-point agent (first to receive the user request)."

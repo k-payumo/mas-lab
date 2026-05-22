@@ -44,7 +44,7 @@ import operator
 from collections import defaultdict, deque
 from typing import Any, Dict, List, Optional
 
-from mas.runtime.contracts.workflow_contract import WorkflowContract, WorkflowRuntimeContext
+from mas.runtime.contracts.coordination_contract import CoordinationContract, CoordinationRuntimeContext
 from mas.runtime.manifest.workflow import WorkflowSpec, WorkflowEdge
 
 logger = logging.getLogger(__name__)
@@ -163,7 +163,7 @@ def _evaluate_condition(condition: Optional[str], context: Dict[str, Any]) -> bo
         return False
 
 
-class SequentialWorkflow(WorkflowContract):
+class SequentialWorkflow(CoordinationContract):
     """Deterministic DAG execution — agents run in topological order.
 
     No LLM decides routing.  The graph edges from the workflow spec
@@ -174,7 +174,7 @@ class SequentialWorkflow(WorkflowContract):
     plugin_id: str = "workflow:sequential@v1"
     implements = ["workflow"]
 
-    def run(self, runtime: WorkflowRuntimeContext, task: Dict[str, Any]) -> Dict[str, Any]:
+    def run(self, runtime: CoordinationRuntimeContext, task: Dict[str, Any]) -> Dict[str, Any]:
         """Execute agents in topological order."""
         config = runtime.config
         workflow_data = config.get("workflow", config.get("mas", {}).get("workflow_spec", {}))
@@ -231,4 +231,4 @@ class SequentialWorkflow(WorkflowContract):
         return last_result
 
 
-WorkflowContract.register_impl("sequential", SequentialWorkflow)
+CoordinationContract.register_impl("sequential", SequentialWorkflow)

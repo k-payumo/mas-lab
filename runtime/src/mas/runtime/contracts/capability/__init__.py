@@ -17,10 +17,9 @@ Registered contract IDs
   control       → ControlContract
   shared_context → SharedContextContract
   delegation    → DelegationContract
-  model_access  → ModelAccessContract
+  model         → ModelContract
   context       → ContextContract
-  llm           → LLMContract
-  dp            → DesignPatternContract
+  dp            → DPContract
   context_manager → ContextManagerContract
 """
 
@@ -56,15 +55,14 @@ from mas.runtime.contracts.delegation_contract import (
     LocalAgentDelegate,
     A2AAgentDelegate,
 )
-from mas.runtime.contracts.model_contract import ModelAccessContract, ModelSpec
+from mas.runtime.contracts.model_contract import ModelContract, ModelSpec, LLMResponse
 from mas.runtime.contracts.context_contract import (
     ContextContract,
     ContextPart,
     ContextPlacement,
 )
-from mas.runtime.contracts.llm_contract import LLMContract, LLMResponse
 from mas.runtime.contracts.dp_contract import (
-    DesignPatternContract,
+    DPContract,
     DPState,
     DPAction,
     DPPhase,
@@ -106,14 +104,13 @@ __all__ = [
     "DelegationContract",
     "LocalAgentDelegate",
     "A2AAgentDelegate",
-    "ModelAccessContract",
+    "ModelContract",
     "ModelSpec",
+    "LLMResponse",
     "ContextContract",
     "ContextPart",
     "ContextPlacement",
-    "LLMContract",
-    "LLMResponse",
-    "DesignPatternContract",
+    "DPContract",
     "DPState",
     "DPAction",
     "DPPhase",

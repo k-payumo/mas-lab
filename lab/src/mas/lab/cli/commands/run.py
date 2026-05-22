@@ -249,7 +249,7 @@ def _load_input(proc_cls, source: str):
 
     Logic:
     1. If the processor's ``input_kind`` is ``"path"``, return the raw string.
-    2. If source ends with ``.pkl``, unpickle and return it.
+    2. If source ends with ``.json``, load as JSON.
     3. Otherwise, wrap in a minimal ``Trajectory`` (lazy-load on process()).
     """
     from mas.lab.artifacts import Trajectory
@@ -257,9 +257,9 @@ def _load_input(proc_cls, source: str):
     if proc_cls.input_kind == "path":
         return source
 
-    if source.endswith(".pkl"):
-        import pickle
-        return pickle.loads(Path(source).read_bytes())
+    if source.endswith(".json"):
+        import json
+        return json.loads(Path(source).read_bytes())
 
     p = Path(source)
     return Trajectory(

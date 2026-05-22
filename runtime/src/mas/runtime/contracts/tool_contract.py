@@ -60,7 +60,6 @@ Example::
 Legacy API (JSON Schema in get_parameters_schema) continues to work unchanged.
 """
 
-import asyncio
 import inspect
 import json
 from dataclasses import dataclass, field
@@ -298,45 +297,6 @@ class ToolContract(CapabilityContract):
 
     def execute(self, **kwargs: Any) -> Dict[str, Any]:
         raise NotImplementedError(f"{self.__class__.__name__} must implement execute()")
-
-    def on_collect_tools(self) -> List[Dict[str, Any]]:
-        """Hook handler: list tools when requested."""
-        return self.list_tools()
-
-    def on_execute_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Any:
-        """Hook handler: execute tool if we own it.
-        
-        This hook is executed by the runtime when a tool needs to be called.
-        It checks if this provider owns the tool, and if so, executes it.
-        """
-        # Simple check: do we have this tool?
-        tools = self.list_tools()
-        if any(t["name"] == tool_name for t in tools):
-            try:
-                # We own this tool, execute it.
-                # If call_tool is async, we ideally should await it, but we are in a sync hook.
-                # If the runtime supports async hooks, this should be async.
-                # Given current runtime is sync, we assume sync execution or compatible return.
-                if asyncio.iscoroutinefunction(self.call_tool):
-                    # Blocking call for sync runtime compatibility
-                    # Warning: This is not ideal for high-performance async runtimes.
-                    try:
-                        loop = asyncio.get_running_loop()
-                        # If we are already in a loop, we return the coroutine and hope the caller handles it?
-                        # Or we use a thread?
-                        # For now, return coroutine if in loop. 
-                        return self.call_tool(tool_name, arguments)
-                    except RuntimeError:
-                        return asyncio.run(self.call_tool(tool_name, arguments))
-                
-                return self.call_tool(tool_name, arguments)
-            except Exception as e:
-                return {
-                    "status": "error",
-                    "error": str(e),
-                    "tool": tool_name
-                }
-        return None
 
     def call_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         """Execute a tool with given arguments.

@@ -9,7 +9,7 @@ sys.path.insert(0, src_path)
 
 import pytest
 from hypothesis import given, strategies as st, settings
-from mas.runtime.contracts.dp_contract import DesignPatternContract, DPState, DPAction, DPPhase
+from mas.runtime.contracts.dp_contract import DPContract, DPState, DPAction, DPPhase
 from mas.library.standard.plugins.design_patterns.dp_react import ReactDP
 from mas.library.standard.plugins.design_patterns.dp_plan_execute import PlanExecuteDP
 from mas.library.standard.plugins.design_patterns.dp_tree_of_thoughts import TreeOfThoughtsDP

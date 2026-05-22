@@ -406,34 +406,34 @@ class MealyMachine:
         Returns:
             True if all paths go through via_state
         """
-        # BFS to find all paths
+        # Strategy: check if to_state is reachable from from_state WITHOUT visiting via_state.
+        # If NOT reachable → all paths must go through via_state → return True.
         from collections import deque
-        
-        queue = deque([(from_state, [])])
-        paths = []
-        
+
+        # Edge case: if from_state == via_state, trivially all paths include it.
+        if from_state == via_state:
+            return True
+
+        visited = set()
+        queue = deque([from_state])
+        visited.add(from_state)
+
         while queue:
-            current, path = queue.popleft()
-            
+            current = queue.popleft()
             if current == to_state:
-                paths.append(path + [current])
-                continue
-            
-            if len(path) > len(self.states):
-                # Cycle detected, skip
-                continue
-            
-            # Explore all outgoing transitions
+                # Found a path that avoids via_state
+                return False
+
             for (state, _), transitions in self.transitions.items():
                 if state == current:
                     for transition in transitions:
-                        queue.append((transition.to_state, path + [current]))
-        
-        # Check all paths contain via_state
-        if not paths:
-            return False
-        
-        return all(via_state in path for path in paths)
+                        next_state = transition.to_state
+                        if next_state not in visited and next_state != via_state:
+                            visited.add(next_state)
+                            queue.append(next_state)
+
+        # to_state not reachable without via_state → all paths go through it
+        return True
     
     def reset(self) -> None:
         """Reset machine to initial state."""

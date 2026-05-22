@@ -78,14 +78,14 @@ class BaseAgent:
             model:    Optional model override (resolved from config if None).
 
         Returns:
-            An LLM response object (shape defined by ModelAccessContract).
+            An LLM response object (shape defined by ModelContract).
 
         Raises:
             NotImplementedError: Must be overridden by AgentRuntime / subclass.
         """
         raise NotImplementedError(
             f"{type(self).__name__} must override llm_call().  "
-            "Implement it by delegating to a ModelAccessContract plugin."
+            "Implement it by delegating to a ModelContract plugin."
         )
 
     def tool_call(self, tool_name: str, arguments: dict, **kwargs: Any) -> Any:

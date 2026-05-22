@@ -1,17 +1,11 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import sys
 from pathlib import Path
 from urllib import request, error
 from typing import Any, Dict
-
-# Ensure root is in path
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 
 from mas.lab.components.mitm.pkg import MitmProxy, ProxyServer
 from mas.library.standard.mock_llm import load_cache, lookup_response, resolve_cache_path, store_response, make_key
@@ -37,7 +31,7 @@ class LLMMitmHandler(MitmProxy):
             err_body = e.read().decode("utf-8")
             try:
                 return json.loads(err_body)
-            except:
+            except (json.JSONDecodeError, ValueError):
                 return {"error": {"message": f"Upstream error: {e}", "code": e.code}}
         except Exception as e:
             raise e

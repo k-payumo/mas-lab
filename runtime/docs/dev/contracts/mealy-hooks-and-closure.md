@@ -33,7 +33,7 @@ Examples:
 
 - the tool chokepoint may involve `ToolContract`, `SandboxContract`,
   `BudgetContract`, `TBACContract`, and HITL plugins
-- the model chokepoint may involve `ModelAccessContract`, `BudgetContract`,
+- the model chokepoint may involve `ModelContract`, `BudgetContract`,
   `RecorderContract`, and cache plugins
 - the state chokepoint may involve `MemoryContract`, `SessionContract`,
   `ExecutionSessionContract`, and `SharedContextContract`

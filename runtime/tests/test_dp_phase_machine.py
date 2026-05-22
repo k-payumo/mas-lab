@@ -508,10 +508,10 @@ class TestDPFactoryLiveness:
     def test_register_bad_dp_logs_warning(self, caplog):
         """A DP declaring a stuck phase machine should log a warning."""
         import logging
-        from mas.runtime.contracts.dp_contract import DesignPatternContract
+        from mas.runtime.contracts.dp_contract import DPContract
         from mas.runtime.contracts.dp_factory import DPFactory
 
-        class StuckDP(DesignPatternContract):
+        class StuckDP(DPContract):
             dp_id = "dp:stuck_factory_test@v1"
 
             def get_phase_machine(self):
@@ -537,9 +537,9 @@ class TestDPFactoryLiveness:
     def test_register_never_raises(self):
         """DPFactory.register must not propagate liveness errors."""
         from mas.runtime.contracts.dp_factory import DPFactory
-        from mas.runtime.contracts.dp_contract import DesignPatternContract
+        from mas.runtime.contracts.dp_contract import DPContract
 
-        class BrokenMachineDP(DesignPatternContract):
+        class BrokenMachineDP(DPContract):
             dp_id = "dp:broken_machine_test@v1"
 
             def get_phase_machine(self):

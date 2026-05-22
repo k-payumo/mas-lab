@@ -133,7 +133,7 @@ from enum import Enum
 from typing import Any, Dict, List, Optional
 
 from mas.runtime.contracts.dp_contract import (
-    DesignPatternContract,
+    DPContract,
     DPAction,
     DPPhase,
     DPState,
@@ -213,7 +213,7 @@ class IntrospectionState:
     inner_phase: Optional[DPPhase] = None
 
 
-class IntrospectionDP(TypeDPlugin, DesignPatternContract):
+class IntrospectionDP(TypeDPlugin, DPContract):
     """Self-analysis via execution log.
 
     Wraps an inner design pattern and periodically triggers LLM-based
@@ -225,7 +225,7 @@ class IntrospectionDP(TypeDPlugin, DesignPatternContract):
 
     def __init__(
         self,
-        inner_pattern: Optional[DesignPatternContract] = None,
+        inner_pattern: Optional[DPContract] = None,
         mode: str = "health_check",
         trigger_every_n_steps: int = 5,
         trigger_on_wall_time_s: float = 60.0,
@@ -244,7 +244,7 @@ class IntrospectionDP(TypeDPlugin, DesignPatternContract):
         self.stuck_threshold_steps = stuck_threshold_steps
         self._intro_state = IntrospectionState()
 
-    # -- DesignPatternContract abstract interface ---------------------------
+    # -- DPContract abstract interface ---------------------------
 
     @property
     def dp_id(self) -> str:

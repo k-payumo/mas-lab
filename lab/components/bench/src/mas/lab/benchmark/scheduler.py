@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Callable, Optional
 from dataclasses import dataclass, field
 from datetime import datetime
-from collections import defaultdict
 
 
 logger = logging.getLogger(__name__)
@@ -70,16 +69,8 @@ class ParallelScheduler:
         """
         logger.info(f"Scheduling {len(tasks)} tasks (max_parallel={self.max_parallel})")
         
-        # Build dependency graph
-        task_map = {task.id: task for task in tasks}
         completed = set()
         running = set()
-        
-        # Track dependencies
-        dependents = defaultdict(list)  # task_id → [dependent_task_ids]
-        for task in tasks:
-            for dep_id in task.depends_on:
-                dependents[dep_id].append(task.id)
         
         # Start execution
         pending_tasks = []
@@ -91,6 +82,27 @@ class ParallelScheduler:
                 if task.id in completed or task.id in running:
                     continue
                 
+                # Check if any dependency failed — if so, mark this task as failed too
+                dep_failed = any(
+                    dep_id in completed and not self.results[dep_id].success
+                    for dep_id in task.depends_on
+                )
+                if dep_failed:
+                    failed_deps = [
+                        dep_id for dep_id in task.depends_on
+                        if dep_id in completed and not self.results[dep_id].success
+                    ]
+                    result = TaskResult(
+                        task_id=task.id,
+                        success=False,
+                        error=f"Skipped: dependency failed ({', '.join(failed_deps)})",
+                        duration_ms=0.0,
+                    )
+                    completed.add(task.id)
+                    self.results[task.id] = result
+                    logger.warning(f"⊘ Task '{task.id}' skipped: dependency failed")
+                    continue
+
                 # Check if all dependencies completed successfully
                 deps_ready = all(
                     dep_id in completed and self.results[dep_id].success

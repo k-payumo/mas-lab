@@ -141,17 +141,17 @@ memory.write_memory(
 )
 ```
 
-## ModelAccessContract
+## ModelContract
 
-`ModelAccessContract` is the provider-backed model execution boundary.
+`ModelContract` is the provider-backed model execution boundary.
 
-### ModelAccessContract purpose
+### ModelContract purpose
 
 - advertise available model providers
 - execute chat completions behind a uniform API
 - normalize content, usage, tool calls, and thinking traces
 
-### ModelAccessContract primary methods and parameters
+### ModelContract primary methods and parameters
 
 | Method | Parameters | Notes |
 | --- | --- | --- |
@@ -160,7 +160,7 @@ memory.write_memory(
 | `supports_tool_calling` | property | Whether native tool calling is supported |
 | `available` | property | Whether backend is ready |
 
-### ModelAccessContract response shape
+### ModelContract response shape
 
 `LLMResponse` standardizes:
 
@@ -170,13 +170,13 @@ memory.write_memory(
 - `thinking`
 - `finish_reason`
 
-### ModelAccessContract example
+### ModelContract example
 
 ```python
-from mas.runtime.contracts import ModelAccessContract, LLMResponse
+from mas.runtime.contracts import ModelContract, LLMResponse
 
 
-class MockModel(ModelAccessContract):
+class MockModel(ModelContract):
     provider_id = "mock"
 
     @property
@@ -187,7 +187,7 @@ class MockModel(ModelAccessContract):
         return LLMResponse(content="mock response")
 ```
 
-### ModelAccessContract backward compatibility note
+### ModelContract backward compatibility note
 
-`LLMContract` is currently an alias of `ModelAccessContract`. New code should
-prefer `ModelAccessContract`.
+`ModelContract` is currently an alias of `ModelContract`. New code should
+prefer `ModelContract`.

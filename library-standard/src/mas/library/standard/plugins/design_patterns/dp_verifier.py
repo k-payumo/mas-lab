@@ -22,7 +22,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from mas.runtime.contracts.dp_contract import (
-    DesignPatternContract,
+    DPContract,
     DPAction,
     DPPhase,
     DPState,
@@ -30,7 +30,7 @@ from mas.runtime.contracts.dp_contract import (
 from ..core_plugins import TypeDPlugin
 
 
-class VerifierDP(TypeDPlugin, DesignPatternContract):
+class VerifierDP(TypeDPlugin, DPContract):
     """Verifier Design Pattern — evaluate success_condition after each step.
 
     Parameters

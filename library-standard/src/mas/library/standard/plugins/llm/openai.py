@@ -20,7 +20,7 @@ import os
 import ssl
 from typing import Any, Dict, List, Optional
 
-from mas.runtime.contracts.model_contract import ModelAccessContract, LLMResponse
+from mas.runtime.contracts.model_contract import ModelContract, LLMResponse
 from mas.runtime.secrets import resolve_secret
 
 logger = logging.getLogger(__name__)
@@ -88,7 +88,7 @@ def _extract_usage(obj: Any) -> Dict[str, int]:
     }
 
 
-class OpenAIModelAccess(ModelAccessContract):
+class OpenAIModelAccess(ModelContract):
     """Model access via the OpenAI SDK (any compatible endpoint).
 
     Prefix caching
@@ -121,6 +121,7 @@ class OpenAIModelAccess(ModelAccessContract):
         self._api_base = api_base
         self._api_key = api_key or resolve_secret(api_key_env)
         self._client = None
+        self._async_client = None
         self._enable_prefix_cache = enable_prefix_cache
         self._cache_min_tokens = cache_min_tokens
         # When >0, extended thinking is requested for every LLM call.
@@ -236,7 +237,35 @@ class OpenAIModelAccess(ModelAccessContract):
             "savings_fraction": round(fraction, 3),
         }
 
-    # -- ModelAccessContract implementation ------------------------------
+    # -- ModelContract implementation ------------------------------
+
+    def _get_client(self):
+        """Return a cached OpenAI client with connection pooling."""
+        if self._client is None:
+            openai = _get_openai()
+            import httpx
+            http_client = httpx.Client(
+                timeout=httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=5.0),
+                verify=_ssl_verify(),
+            )
+            self._client = openai.OpenAI(
+                base_url=self._api_base, api_key=self._api_key, http_client=http_client
+            )
+        return self._client
+
+    async def _get_async_client(self):
+        """Return a cached async OpenAI client with connection pooling."""
+        if self._async_client is None:
+            openai = _get_openai()
+            import httpx
+            http_client = httpx.AsyncClient(
+                timeout=httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=5.0),
+                verify=_ssl_verify(),
+            )
+            self._async_client = openai.AsyncOpenAI(
+                base_url=self._api_base, api_key=self._api_key, http_client=http_client
+            )
+        return self._async_client
 
     def complete(
         self,
@@ -246,14 +275,7 @@ class OpenAIModelAccess(ModelAccessContract):
         max_tokens: int = 1500,
         tools: Optional[List[Dict[str, Any]]] = None,
     ) -> LLMResponse:
-        openai = _get_openai()
-        # httpx timeout: 60 s connect, 120 s read — prevents silent hangs
-        import httpx
-        http_client = httpx.Client(
-            timeout=httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=5.0),
-            verify=_ssl_verify(),
-        )
-        client = openai.OpenAI(base_url=self._api_base, api_key=self._api_key, http_client=http_client)
+        client = self._get_client()
         messages = self._annotate_prefix_cache(messages)
 
         call_kwargs: Dict[str, Any] = {}
@@ -291,6 +313,7 @@ class OpenAIModelAccess(ModelAccessContract):
         finish_reason = getattr(choice, "finish_reason", None)
         content = choice.message.content or ""
         raw_tool_calls = getattr(choice.message, "tool_calls", None)
+        final_choice = choice
         logger.debug(
             "[llm] response finish_reason=%r  content_len=%d  tool_calls=%s",
             finish_reason,
@@ -314,14 +337,14 @@ class OpenAIModelAccess(ModelAccessContract):
                 model=model,
                 messages=retry_messages,
                 temperature=temperature,
-                max_tokens=max_tokens * 2,
+                max_tokens=min(max_tokens * 2, 16384),
                 **call_kwargs,
             )
-            retry_choice = retry_resp.choices[0]
-            content = retry_choice.message.content or ""
-            raw_tool_calls = getattr(retry_choice.message, "tool_calls", None)
+            final_choice = retry_resp.choices[0]
+            content = final_choice.message.content or ""
+            raw_tool_calls = getattr(final_choice.message, "tool_calls", None)
             if not content and not raw_tool_calls:
-                retry_finish = getattr(retry_choice, "finish_reason", None)
+                retry_finish = getattr(final_choice, "finish_reason", None)
                 logger.error(
                     f"LLM returned empty content on retry "
                     f"(finish_reason={retry_finish!r}, model={model!r}). "
@@ -355,8 +378,7 @@ class OpenAIModelAccess(ModelAccessContract):
         #   - Claude extended thinking:  choice.message.thinking  (str)
         #   - DeepSeek-R1 via litellm:   choice.message.reasoning_content  (str)
         #   - Anthropic content blocks:  [{"type": "thinking", "thinking": "..."}]
-        # Use whichever choice object supplied the final content (retry takes precedence).
-        msg_obj = locals().get("retry_choice", choice).message
+        msg_obj = final_choice.message
         thinking: Optional[str] = (
             getattr(msg_obj, "thinking", None)
             or getattr(msg_obj, "reasoning_content", None)
@@ -400,17 +422,7 @@ class OpenAIModelAccess(ModelAccessContract):
         Signature mirrors ``complete()`` but uses a non-blocking HTTP client,
         allowing concurrent fan-out via ``asyncio.gather()``.
         """
-        openai = _get_openai()
-        import httpx
-        http_client = httpx.AsyncClient(
-            timeout=httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=5.0),
-            verify=_ssl_verify(),
-        )
-        client = openai.AsyncOpenAI(
-            base_url=self._api_base,
-            api_key=self._api_key,
-            http_client=http_client,
-        )
+        client = await self._get_async_client()
 
         messages = self._annotate_prefix_cache(messages)
 
@@ -434,16 +446,13 @@ class OpenAIModelAccess(ModelAccessContract):
             model, len(messages), len(tools or []), max_tokens, temperature,
         )
 
-        try:
-            resp = await client.chat.completions.create(
-                model=model,
-                messages=messages,
-                temperature=temperature,
-                max_tokens=max_tokens,
-                **call_kwargs,
-            )
-        finally:
-            await http_client.aclose()
+        resp = await client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            **call_kwargs,
+        )
 
         choice = resp.choices[0]
         finish_reason = getattr(choice, "finish_reason", None)

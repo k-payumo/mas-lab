@@ -12,13 +12,13 @@ from typing import Any, Dict, List, Optional
 import json
 import logging
 
-from mas.runtime.contracts.dp_contract import DesignPatternContract, DPState, DPAction, DPPhase
+from mas.runtime.contracts.dp_contract import DPContract, DPState, DPAction, DPPhase
 from mas.runtime.contracts.context_contract import ContextContract, ContextPart, ContextPlacement
 
 logger = logging.getLogger(__name__)
 
 
-class CoTNativeDP(DesignPatternContract, ContextContract):
+class CoTNativeDP(DPContract, ContextContract):
     """
     Chain of Thought (CoT) pattern.
 
@@ -34,7 +34,7 @@ class CoTNativeDP(DesignPatternContract, ContextContract):
     """
     
     def __init__(self, max_steps: int = 5):
-        DesignPatternContract.__init__(self)
+        DPContract.__init__(self)
         ContextContract.__init__(self)
         self.max_steps = max_steps
 

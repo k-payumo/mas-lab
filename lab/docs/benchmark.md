@@ -697,7 +697,7 @@ spec:
 **Rules:**
 
 - Only `spec.design_pattern` is overridden — tools, LLM config, and other fields come from the base agent.
-- The `params` dict must match the `__init__` signature of the corresponding `DesignPatternContract` class.
+- The `params` dict must match the `__init__` signature of the corresponding `DPContract` class.
 - Overlays live in the `configs_dir` declared in `experiment.yaml` and are referenced by filename (without extension).
 
 **Capability overlays** (fault injection, ablation, Shapley grids) use a different

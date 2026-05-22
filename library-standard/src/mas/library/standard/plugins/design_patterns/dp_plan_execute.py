@@ -8,7 +8,7 @@ import json
 import re
 from typing import Any, Dict, List
 from mas.runtime.contracts.dp_contract import (
-    DesignPatternContract,
+    DPContract,
     DPState,
     DPAction,
     DPPhase
@@ -16,7 +16,7 @@ from mas.runtime.contracts.dp_contract import (
 from ..core_plugins import TypeDPlugin
 
 
-class PlanExecuteDP(TypeDPlugin, DesignPatternContract):
+class PlanExecuteDP(TypeDPlugin, DPContract):
     """Plan-and-Execute Design Pattern.
 
     Registered as a TypeD (TRANSFORMATION-phase) plugin.

@@ -1,4 +1,4 @@
-"""Tests for WorkflowContract, DynamicWorkflow, and SupervisedWorkflow.
+"""Tests for CoordinationContract, DynamicWorkflow, and SupervisedWorkflow.
 
 Run with:
 
@@ -15,8 +15,8 @@ from mas.runtime.contracts.base import (
     OrchestrationContract,
     ContractRegistry,
 )
-from mas.runtime.contracts.workflow_contract import WorkflowContract
-from mas.runtime.contracts import WorkflowContract as WorkflowContractExported
+from mas.runtime.contracts.coordination_contract import CoordinationContract
+from mas.runtime.contracts import CoordinationContract as CoordinationContractExported
 from mas.runtime.contracts import OrchestrationContract as OrchestrationContractExported
 from mas.runtime.contracts import RoutingContract
 from mas.library.standard.plugins.workflow.dynamic import DynamicWorkflow
@@ -32,18 +32,18 @@ from mas.library.standard.plugins.workflow.supervised import (
 
 class TestInheritance:
     def test_dynamic_is_workflow_contract(self):
-        assert issubclass(DynamicWorkflow, WorkflowContract)
+        assert issubclass(DynamicWorkflow, CoordinationContract)
 
     def test_supervised_is_workflow_contract(self):
-        assert issubclass(SupervisedWorkflow, WorkflowContract)
+        assert issubclass(SupervisedWorkflow, CoordinationContract)
 
     def test_workflow_contract_is_orchestration_contract(self):
-        """WorkflowContract is an OrchestrationContract, not a CapabilityContract."""
-        assert issubclass(WorkflowContract, OrchestrationContract)
+        """CoordinationContract is an OrchestrationContract, not a CapabilityContract."""
+        assert issubclass(CoordinationContract, OrchestrationContract)
 
     def test_workflow_contract_is_not_capability_contract(self):
         """The workflow is a scheduler, not a resource boundary."""
-        assert not issubclass(WorkflowContract, CapabilityContract)
+        assert not issubclass(CoordinationContract, CapabilityContract)
 
     def test_routing_contract_is_governance_contract(self):
         from mas.runtime.contracts.base import GovernanceContract
@@ -56,47 +56,47 @@ class TestInheritance:
 
 class TestRegistry:
     def test_workflow_registered(self):
-        assert ContractRegistry.get("workflow") is WorkflowContract
+        assert ContractRegistry.get("coordination") is CoordinationContract
 
     def test_routing_registered(self):
         assert ContractRegistry.get("routing") is RoutingContract
 
     def test_init_export(self):
-        """WorkflowContract exported from contracts/__init__.py."""
-        assert WorkflowContractExported is WorkflowContract
+        """CoordinationContract exported from contracts/__init__.py."""
+        assert CoordinationContractExported is CoordinationContract
 
     def test_orchestration_contract_exported(self):
         assert OrchestrationContractExported is OrchestrationContract
 
     def test_workflow_not_in_all_capability(self):
-        """WorkflowContract must not appear in the capability list."""
+        """CoordinationContract must not appear in the capability list."""
         cap_ids = [c.contract_id for c in ContractRegistry.all_capability()]
         assert "workflow" not in cap_ids
 
 
 # ---------------------------------------------------------------------------
-# WorkflowContract._REGISTRY and build()
+# CoordinationContract._REGISTRY and build()
 # ---------------------------------------------------------------------------
 
 class TestWorkflowFactory:
     def test_dynamic_registered(self):
-        assert WorkflowContract._REGISTRY.get("dynamic") is DynamicWorkflow
+        assert CoordinationContract._REGISTRY.get("dynamic") is DynamicWorkflow
 
     def test_supervised_registered(self):
-        assert WorkflowContract._REGISTRY.get("supervised") is SupervisedWorkflow
+        assert CoordinationContract._REGISTRY.get("supervised") is SupervisedWorkflow
 
     def test_build_dynamic(self):
-        wf = WorkflowContract.build("dynamic")
+        wf = CoordinationContract.build("dynamic")
         assert isinstance(wf, DynamicWorkflow)
 
     def test_build_supervised_with_kwargs(self):
-        wf = WorkflowContract.build("supervised", max_rounds=3)
+        wf = CoordinationContract.build("supervised", max_rounds=3)
         assert isinstance(wf, SupervisedWorkflow)
         assert wf._max_rounds == 3
 
     def test_build_unknown_raises(self):
-        with pytest.raises(ValueError, match="Unknown workflow"):
-            WorkflowContract.build("nonexistent_workflow_xyz")
+        with pytest.raises(ValueError, match="Unknown coordination"):
+            CoordinationContract.build("nonexistent_workflow_xyz")
 
 
 # ---------------------------------------------------------------------------
@@ -237,7 +237,7 @@ class TestDPFactory:
     def test_supervisor_not_in_dp_registry(self):
         from mas.runtime.contracts.dp_factory import DPFactory
         assert "supervisor" not in DPFactory._REGISTRY, (
-            "SupervisorDP should be removed from DPFactory — it is now a WorkflowContract"
+            "SupervisorDP should be removed from DPFactory — it is now a CoordinationContract"
         )
 
 
@@ -279,5 +279,5 @@ class TestBuildWorkflow:
     def test_unknown_name_raises_value_error(self, bare_runtime):
         config = {"mas": {"workflow": "nonexistent_xyz"}}
         bare_runtime.config = config
-        with pytest.raises(ValueError, match="Unknown workflow"):
+        with pytest.raises(ValueError, match="Unknown coordination"):
             bare_runtime._build_workflow(config)

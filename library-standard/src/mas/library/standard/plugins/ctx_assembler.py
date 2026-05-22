@@ -565,7 +565,7 @@ class ContextAssemblerPlugin(BasePlugin):
         ctx_request = CollectContextRequest.from_hook_data(
             hook_data, session_id=session_id, step=step
         )
-        # Include available_tools in metadata so DesignPatternContract.collect_context()
+        # Include available_tools in metadata so DPContract.collect_context()
         # can use them to render tool-conditional instructions (formerly via on_pre_llm_call).
         ctx_request.metadata["available_tools"] = hook_data.get("available_tools", [])
 

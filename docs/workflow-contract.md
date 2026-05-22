@@ -1,4 +1,4 @@
-# WorkflowContract — Execution Topology for Multi-Agent Systems
+# CoordinationContract — Execution Topology for Multi-Agent Systems
 
 ## Terminology
 
@@ -7,12 +7,12 @@ The MAS framework distinguishes three levels of execution control:
 | Term | Layer | Scope | Implementation |
 |------|-------|-------|----------------|
 | **AgentMainLoop** | L1 — Kernel | Single agent | `core/main_loop.py` — Event dispatcher that advances the Mealy machine δ(s, input) → (s', output). No reasoning logic. |
-| **DesignPatternContract** | L3 — Reasoning | Single agent | `contracts/dp_contract.py` — HOW an agent reasons (ReAct, CoT, Verifier…). Intra-agent. |
-| **WorkflowContract** | L3–L5 — Orchestration | Multi-agent | `contracts/workflow_contract.py` — HOW control flows between agents. Inter-agent. |
+| **DPContract** | L3 — Reasoning | Single agent | `contracts/dp_contract.py` — HOW an agent reasons (ReAct, CoT, Verifier…). Intra-agent. |
+| **CoordinationContract** | L3–L5 — Orchestration | Multi-agent | `contracts/workflow_contract.py` — HOW control flows between agents. Inter-agent. |
 
 **Key insight**: `AgentMainLoop` is the execution engine *within* one agent.
-`DesignPatternContract` rules agent behaviour *intra-agent*.
-`WorkflowContract` defines control flow *between* agents — the **execution topology**.
+`DPContract` rules agent behaviour *intra-agent*.
+`CoordinationContract` defines control flow *between* agents — the **execution topology**.
 
 ---
 
@@ -123,17 +123,17 @@ LLM turn, they are dispatched concurrently via `asyncio.gather()`.
 
 **Config**: `workflow: async_dynamic`
 
-### Custom WorkflowContract (lab-local)
+### Custom CoordinationContract (lab-local)
 
-Any lab can register a custom `WorkflowContract` plugin for domain-specific
+Any lab can register a custom `CoordinationContract` plugin for domain-specific
 execution logic.  For example, `physics-research.lab` requires post-dispatch
 code-enforced behaviours (auto-review, auto-critic, circuit breakers) that go
 beyond what `SupervisedWorkflow` provides.
 
 ```python
-from mas.runtime.contracts.workflow_contract import WorkflowContract, WorkflowRuntimeContext
+from mas.runtime.contracts.workflow_contract import CoordinationContract, WorkflowRuntimeContext
 
-class PhysicsResearchWorkflow(WorkflowContract):
+class PhysicsResearchWorkflow(CoordinationContract):
     """Code-enforced research workflow matching physics-intern engine.py."""
     implements = ["workflow"]
 
@@ -141,7 +141,7 @@ class PhysicsResearchWorkflow(WorkflowContract):
         # Custom loop with post-dispatch auto-review, auto-critic, etc.
         ...
 
-WorkflowContract.register_impl("physics_research", PhysicsResearchWorkflow)
+CoordinationContract.register_impl("physics_research", PhysicsResearchWorkflow)
 ```
 
 Config in `mas.yaml`:
@@ -159,14 +159,14 @@ spec:
 
 ```
 OrchestrationContract (abstract)
-  └── WorkflowContract
+  └── CoordinationContract
         ├── DynamicWorkflow       — one bus.send(), DP drives internally
         ├── SupervisedWorkflow    — external loop, JSON routing
         ├── SequentialWorkflow    — deterministic DAG, topological order
         ├── AsyncDynamicWorkflow  — concurrent fan-out
         └── <custom>              — lab-specific logic
 
-DesignPatternContract (DP)
+DPContract (DP)
   ├── ReactDP      — Reasoning + Acting within one agent
   ├── CotDP        — Chain of Thought within one agent
   ├── VerifierDP   — Plan + Execute + Verify within one agent
@@ -178,7 +178,7 @@ GovernanceContract
   └── SandboxContract    — tool execution sandboxing
 ```
 
-**Orthogonality**: Any DP works with any WorkflowContract.
+**Orthogonality**: Any DP works with any CoordinationContract.
 
 | Combination | Topology |
 |---|---|

@@ -238,18 +238,6 @@ class TestBackwardCompat:
         from mas.runtime.contracts import ContextResolver as CR
         assert CR is ContextResolver
 
-    def test_top_level_alias_emits_deprecation_warning(self):
-        """Importing ContextSourceContract from contracts emits DeprecationWarning."""
-        import warnings
-        with warnings.catch_warnings(record=True) as w:
-            warnings.simplefilter("always")
-            from mas.runtime.contracts import ContextSourceContract  # noqa: F401
-            # __getattr__ returns ContextContract
-            assert ContextSourceContract is ContextContract
-        deprecation_warnings = [x for x in w if issubclass(x.category, DeprecationWarning)]
-        assert len(deprecation_warnings) >= 1
-        assert "ContextSourceContract is deprecated" in str(deprecation_warnings[0].message)
-
 
 # =====================================================================
 # ContextResolver — recorder emission

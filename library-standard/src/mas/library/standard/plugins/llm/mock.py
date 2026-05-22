@@ -12,7 +12,7 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from mas.runtime.contracts.model_contract import ModelAccessContract, LLMResponse
+from mas.runtime.contracts.model_contract import ModelContract, LLMResponse
 from mas.library.standard.mock_llm import (
     load_cache,
     lookup_response,
@@ -29,14 +29,14 @@ _ZERO_USAGE: Dict[str, int] = {
 }
 
 
-class MockModelAccess(ModelAccessContract):
+class MockModelAccess(ModelContract):
     """Model access that serves cached/mock responses.
 
     Parameters
     ----------
     cache_path : str | Path | None
         Explicit path to the cache JSON file.
-    fallback : ModelAccessContract | None
+    fallback : ModelContract | None
         Optional live access plugin used in *cache-first* mode.
     cache_write : bool
         Whether to persist fallback responses into the cache.
@@ -49,7 +49,7 @@ class MockModelAccess(ModelAccessContract):
     def __init__(
         self,
         cache_path: Optional[str | Path] = None,
-        fallback: Optional[ModelAccessContract] = None,
+        fallback: Optional[ModelContract] = None,
         cache_write: bool = False,
         cache_write_mode: str = "overwrite",
     ) -> None:
@@ -65,7 +65,7 @@ class MockModelAccess(ModelAccessContract):
             self._cache_data = load_cache(self._cache_path)
         return self._cache_data
 
-    # -- ModelAccessContract implementation ------------------------------
+    # -- ModelContract implementation ------------------------------
 
     def complete(
         self,
@@ -90,7 +90,7 @@ class MockModelAccess(ModelAccessContract):
 
         # 2. Fallback to live access (cache-first mode)
         if self._fallback and self._fallback.available:
-            response = self._fallback.complete(model, messages, temperature, max_tokens)
+            response = self._fallback.complete(model, messages, temperature, max_tokens, tools=tools)
             if self._cache_write:
                 store_response(
                     self._cache_path,

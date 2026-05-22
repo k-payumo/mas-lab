@@ -27,16 +27,6 @@ from typing import Any, Optional, List
 
 logger = logging.getLogger(__name__)
 
-# Plugin name → (registry URN, priority)
-# Higher priority = fires later.  Native at 9000 = always last (logs final payload).
-# NativeObservabilityPlugin accepts an optional feed_path for UI feed streaming
-# (auto-read from MAS_LOG_FEED / UI_FEED_PATH env vars).
-_PLUGIN_DISPATCH = {
-    "native":      ("mas.plugin.observability.native", 9000),
-    "otel":        ("mas.plugin.observability.otel", 3),
-    "observe-sdk": ("mas.plugin.observability.observe_sdk", 2),
-}
-
 # Output filenames per plugin (relative to run_output_dir/traces/)
 _OUTPUT_FILENAMES = {
     "otel":        "otel_sdk_spans.jsonl",

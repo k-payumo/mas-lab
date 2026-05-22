@@ -16,7 +16,7 @@ Design principle
 ----------------
 All three async signal sources (sensor, operator steer, peer agent message)
 are routed through the same ``on_inbox_event()`` hook inherited from
-``DesignPatternContract``, making EventLoopDP the minimal-overhead composition
+``DPContract``, making EventLoopDP the minimal-overhead composition
 of SensorContract + ControlContract + TransportContract.
 
 The ``WAIT_EVENT`` phase is NOT ``FINALIZE``:
@@ -40,7 +40,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from mas.runtime.contracts.dp_contract import (
-    DesignPatternContract,
+    DPContract,
     DPAction,
     DPPhase,
     DPState,
@@ -48,7 +48,7 @@ from mas.runtime.contracts.dp_contract import (
 from ..core_plugins import TypeDPlugin
 
 
-class EventLoopDP(TypeDPlugin, DesignPatternContract):
+class EventLoopDP(TypeDPlugin, DPContract):
     """Persistent event-loop design pattern.
 
     Registered as a TypeD (TRANSFORMATION-phase) plugin.
@@ -81,7 +81,7 @@ class EventLoopDP(TypeDPlugin, DesignPatternContract):
         self.system_prompt = system_prompt
 
     # ------------------------------------------------------------------
-    # DesignPatternContract — required abstract methods
+    # DPContract — required abstract methods
     # ------------------------------------------------------------------
 
     def start(self, context: Dict[str, Any]) -> DPState:

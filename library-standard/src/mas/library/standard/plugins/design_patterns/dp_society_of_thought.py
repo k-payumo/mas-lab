@@ -22,7 +22,7 @@ from __future__ import annotations
 from typing import Any, Dict, List
 
 from mas.runtime.contracts.dp_contract import (
-    DesignPatternContract,
+    DPContract,
     DPAction,
     DPPhase,
     DPState,
@@ -37,7 +37,7 @@ _DEFAULT_VOICES: List[str] = [
 ]
 
 
-class SocietyOfThoughtDP(TypeDPlugin, DesignPatternContract):
+class SocietyOfThoughtDP(TypeDPlugin, DPContract):
     """Society of Thought (SoT) Design Pattern.
 
     The model is instructed to internally simulate a structured debate among

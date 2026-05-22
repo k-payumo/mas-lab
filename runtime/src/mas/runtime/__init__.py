@@ -36,19 +36,9 @@ def __getattr__(name):
         return globals()[name]
     raise AttributeError(f"module 'mas.runtime' has no attribute {name!r}")
 
-from mas.runtime.llm_factory import LLMFactory, LLMConfig, create_llm
 from mas.runtime.logging_setup import setup_logging, log_progress
 from mas.runtime.structured_logging import Fields, AsyncFields, LoggingFilter
 from mas.runtime.progress import ProgressEvent
-
-# Flavour system
-from mas.runtime.plugin_flavours import (
-    Flavour,
-    PluginFlavourRegistry,
-    get_plugin,
-    register_plugin,
-    set_default_flavour,
-)
 
 # Factories (canonical location: contracts/)
 from mas.runtime.contracts.dp_factory import DPFactory
@@ -58,12 +48,9 @@ __all__ = [
     "PluginRegistry", "PluginEntry",
     "MealyMachine", "AgentState", "Input", "Output", "create_standard_agent_machine",
     "PromptManagerPlugin", "PromptManager",
-    "LLMFactory", "LLMConfig", "create_llm",
     "setup_logging", "log_progress",
     "Fields", "AsyncFields", "LoggingFilter",
     "ProgressEvent",
-    "Flavour", "PluginFlavourRegistry",
-    "get_plugin", "register_plugin", "set_default_flavour",
     "DPFactory", "CMFactory",
 ]
 

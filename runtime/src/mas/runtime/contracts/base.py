@@ -16,31 +16,23 @@ Contract taxonomy
 ─────────────────
 
     ContractBase (abstract)
+    ├── InfrastructureContract  — SUBSTRATE (transport, session, observability)
+    │   ├── TransportContract    (inter-agent message delivery)
+    │   ├── SessionContract      (durable per-contact state)
+    │   └── ObservabilityContract(telemetry & recording)
+    │
     ├── CapabilityContract      — WHAT the agent can access
     │   ├── ToolContract         (tool execution boundary)
-    │   ├── PromptContract       (prompt template fetching)
+    │   ├── ModelContract         (LLM inference)
     │   ├── MemoryContract       (memory read/write)
-    │   ├── SensorContract       (inbound signal boundary)
-    │   ├── SessionContract      (durable session state)
-    │   ├── TransportContract    (inter-agent messaging)
-    │   ├── MessageContract      (simple message send)
-    │   ├── RecorderContract     (telemetry emit)
-    │   ├── ControlContract      (pause/resume/abort/steer)
-    │   ├── SharedContextContract(shared state coordination)
-    │   ├── DelegationContract   (agent-as-tool)
-    │   ├── ModelAccessContract  (model selection/routing)
-    │   ├── ContextContract      (prompt assembly)
-    │   ├── LLMContract          (direct LLM call)
-    │   └── DesignPatternContract(reasoning pattern realizability)
+    │   └── ContextContract      (prompt assembly & context sources)
     │
     ├── OrchestrationContract   — HOW control flows between agents
-    │   └── WorkflowContract     (execution topology: dynamic, supervised, sequential…)
+    │   ├── DPContract           (intra-agent design pattern)
+    │   └── CoordinationContract (inter-agent dispatch & topology)
     │
     └── GovernanceContract      — POLICY over capabilities
-        ├── BudgetContract       (token / cost / call-rate ceilings)
-        ├── SandboxContract      (filesystem + shell + network isolation)
-        ├── TBACContract         (task-based access control)
-        └── RoutingContract      (topology / edge policy)        ← ROADMAP F2
+        └── (composable rules: Budget, Sandbox, Access, Routing, Calibration)
 
 Key distinctions
 ────────────────
@@ -318,6 +310,8 @@ class ContractRegistry:
         for cid, ccls in sorted(cls._registry.items()):
             if issubclass(ccls, GovernanceContract):
                 label = "governance"
+            elif issubclass(ccls, InfrastructureContract):
+                label = "infrastructure"
             elif issubclass(ccls, CapabilityContract):
                 label = "capability"
             elif issubclass(ccls, OrchestrationContract):
@@ -354,6 +348,34 @@ class ContractBase(ABC):
         cid = cls.__dict__.get("contract_id")
         if cid and not str(cid).startswith("_"):
             ContractRegistry.register(cid, cls)
+
+
+# ---------------------------------------------------------------------------
+# InfrastructureContract
+# ---------------------------------------------------------------------------
+
+class InfrastructureContract(ContractBase):
+    """Base for contracts that define SUBSTRATE services.
+
+    Infrastructure contracts provide the plumbing that other contracts depend
+    on: message delivery (Transport), state persistence (Session), and
+    telemetry (Observability). They are always present, not pluggable at the
+    same level as capabilities.
+
+    Characteristic properties:
+    - Provides substrate services consumed by capability/orchestration contracts
+    - Has start/stop lifecycle methods
+    - Is never governed (governance contracts don't constrain infrastructure)
+    - Multiple implementations are substitutable (in-memory for tests, Redis for prod)
+
+    Formal distinction:
+      InfrastructureContract  ↔  substrate  (OS kernel services)
+      CapabilityContract      ↔  resource boundary  (POSIX syscall surface)
+      OrchestrationContract   ↔  control topology  (scheduler / dispatch policy)
+      GovernanceContract      ↔  policy boundary  (kernel security check)
+    """
+
+    contract_id: ClassVar[Optional[str]] = None
 
 
 # ---------------------------------------------------------------------------
@@ -403,7 +425,7 @@ class OrchestrationContract(ContractBase):
     - Does NOT enforce policy (no ``check()`` method)
     - Receives a fully wired ``MasRuntime`` and a resolved ``task`` dict
     - Multiple orchestration strategies are compositionally equivalent; any
-      ``OrchestrationContract`` can be combined with any ``DesignPatternContract``
+      ``OrchestrationContract`` can be combined with any ``DPContract``
 
     Formal distinction:
       CapabilityContract  ↔  resource boundary  (POSIX syscall surface)
