@@ -15,7 +15,8 @@ description: >
   visualization — all driven by a single 14-event ReAct trace fixture.
 version: "3.0"
 authors: ["MAS Lab Team"]
-tags: [normalization, verification, knowledge-graph, otel, visualization, tutorial]
+tags:
+  [normalization, verification, knowledge-graph, otel, visualization, tutorial]
 prerequisites:
   - "Python 3.11+"
   - "mas-lab installed and on PATH (uv pip install -e lab)"
@@ -36,8 +37,6 @@ sections:
       - type: slide
         title: "Tutorial Outline"
         content: |
-          # Normalization & Verification Pipeline
-
           **What you will learn:**
 
           1. Inspect a raw `events.jsonl` trace with `mas-lab telemetry`
@@ -71,8 +70,9 @@ sections:
                                                     └─▶  mas-lab graph events-to-otel  ──▶  otel.jsonl
           ```
 
-          The KG is the **single source of truth** for all downstream analytics:
-          metrics, benchmarks, facet queries, and OTel traces all derive from it.
+          The KG is the **semantic layer** built on top of heterogeneous OTel traces.
+          Raw OTel lacks dimensions, facets, and agent-level semantics — the KG enriches it,
+          enabling efficient query languages for agents, analysis, and plots.
 
       - type: narrative
         title: "The Fixture — a ReAct agent trace"
@@ -99,22 +99,11 @@ sections:
     title: "Inspecting the Trace"
     description: "Use mas-lab telemetry to explore events.jsonl."
     steps:
-      - type: narrative
-        title: "mas-lab telemetry show"
-        content: |
-          `mas-lab telemetry show` prints a session summary and (optionally)
-          a filtered event log.
-
-          Without `--filter` it shows the **header**: event count, agents,
-          time range, and a breakdown by event kind.
-
-          With `--filter <prefix>` it prints matching events in chronological
-          order, one line each.
-
       - type: command
-        title: "Session summary"
+        title: "mas-lab telemetry show"
         command: "mas-lab telemetry show fixtures/events.jsonl"
         cache_key: telemetry-show
+        allowed_modes: [offline]
         expected_exit_code: 0
         expected_output: "Events: 14"
 
@@ -127,6 +116,22 @@ sections:
           - **Agents: mas, qa** — the orchestrator and the ReAct agent
           - A per-kind count table — useful for a quick sanity check after
             a benchmark run
+
+      - type: narrative
+        title: "Output & filtering"
+        content: |
+          The summary breaks down events by kind. Use `--filter <prefix>` to
+          drill into a specific category — it matches any **event kind prefix**:
+
+          | Filter | Matches |
+          |--------|---------|
+          | `llm_call` | `llm_call_start`, `llm_call_end` |
+          | `tool_call` | `tool_call_start`, `tool_call_end` |
+          | `memory_` | `memory_read_start`, `memory_write_start`, … |
+          | `mas_call` | `mas_call_start`, `mas_call_end` |
+
+          Each filtered line shows: **timestamp · event kind · agent · dp_state**
+          (design-pattern phase + iteration).
 
       - type: command
         title: "Filter: LLM calls only"
@@ -141,21 +146,6 @@ sections:
         cache_key: telemetry-filter-tool
         expected_exit_code: 0
         expected_output: "tool_call_start"
-
-      - type: narrative
-        title: "Filter prefix rules"
-        content: |
-          `--filter` matches any **event kind prefix**:
-
-          | Filter | Matches |
-          |--------|---------|
-          | `llm_call` | `llm_call_start`, `llm_call_end` |
-          | `tool_call` | `tool_call_start`, `tool_call_end` |
-          | `memory_` | `memory_read_start`, `memory_write_start`, … |
-          | `mas_call` | `mas_call_start`, `mas_call_end` |
-
-          Each printed line shows: timestamp · event kind · agent · dp_state
-          (design-pattern phase + iteration).
 
   # ──────────────────────────────────────────────────
   # 03  Graph Normalization
@@ -192,7 +182,9 @@ sections:
       - type: command
         title: "Dry-run preview (no file written)"
         command: "mas-lab graph normalize fixtures/events.jsonl --dry-run"
+        requires: ["mas.library.analysis"]
         cache_key: normalize-dry
+        allowed_modes: [offline, cached, online]
         expected_exit_code: 0
         expected_output: "NODES"
 
@@ -212,9 +204,11 @@ sections:
           raw trace. This represents the implicit prompt-engineering phase.
 
       - type: command
-        title: "Normalize → /tmp/norm-verify/kg.json"
-        command: "mas-lab graph normalize fixtures/events.jsonl -o /tmp/norm-verify/kg.json"
+        title: "Normalize → output/kg.json"
+        command: "mas-lab graph normalize fixtures/events.jsonl -o output/kg.json"
+        requires: ["mas.library.analysis"]
         cache_key: normalize-write
+        allowed_modes: [offline, cached, online]
         expected_exit_code: 0
         expected_output: "events   : 14"
 
@@ -229,7 +223,7 @@ sections:
                           LLMCall:3, ToolCall:2, ProcessingCall:1,
                           State:12, Transition:6, Tool:2, LLM:1, Skill:1}
           edges    : 64  {contains:8, hasCall:8, executedBy:7, …}
-          kg       → /tmp/norm-verify/kg.json
+          kg       → output/kg.json
           ```
 
           The `run_id` is derived from the file path when not overridden with
@@ -238,7 +232,7 @@ sections:
 
       - type: artifact
         title: "Knowledge Graph (kg.json)"
-        artifact_path: /tmp/norm-verify/kg.json
+        artifact_path: output/kg.json
         artifact_type: kg
 
   # ──────────────────────────────────────────────────
@@ -269,8 +263,10 @@ sections:
 
       - type: command
         title: "Validate kg.json"
-        command: "mas-lab graph validate /tmp/norm-verify/kg.json"
+        command: "mas-lab graph validate output/kg.json"
+        requires: ["mas.library.analysis"]
         cache_key: graph-validate
+        allowed_modes: [offline, cached, online]
         expected_exit_code: 0
         expected_output: "✓ containment_chain"
 
@@ -295,54 +291,88 @@ sections:
     title: "OpenTelemetry Export"
     description: "Convert events to OTel spans for Jaeger / Tempo."
     steps:
-      - type: slide
-        title: "OTel export"
+      - type: narrative
+        title: "Why export to OTel?"
         content: |
-          # OpenTelemetry Export
+          **Goal**: by the end of this section you will have converted the 14 raw
+          MAS events into 7 OpenTelemetry spans and understand exactly how the two
+          representations relate.
 
-          `mas-lab graph events-to-otel` converts MAS events to
-          **OpenTelemetry spans** compatible with any OTLP backend.
+          MAS events are pairwise: every `*_start` event is paired with a
+          `*_end` event. `events-to-otel` fuses each pair into a single
+          **OTel span** with a computed duration, parent-child links, and
+          MAS-specific attributes:
 
-          | MAS event pair | OTel span |
-          |----------------|-----------|
-          | `mas_call_start/end` | root span |
-          | `execution_start/end` | child span (agent) |
-          | `llm_call_start/end` | child span (llm) |
-          | `tool_call_start/end` | child span (tool) |
+          | Event pair | Span name | Level |
+          |---|---|---|
+          | `mas_call_start/end` | `TaskCall` | root |
+          | `execution_start/end` | `AgentCall` | agent |
+          | `llm_call_start/end` | `LLMCall` | call |
+          | `tool_call_start/end` | `ToolCall` | call |
 
-          7 spans for 14 events (one span per start/end pair + root).
+          14 events (7 pairs) → **7 spans** arranged in a parent-child tree.
 
-          Push to a collector with `mas-lab telemetry push`.
-        duration_s: 15
+          The result is a standard OTLP-JSON file any observability backend
+          understands: Jaeger, Grafana Tempo, Honeycomb, Datadog — without
+          any MAS-specific plugin.
 
       - type: command
-        title: "Export → /tmp/norm-verify/otel.jsonl"
+        title: "Export events → otel.jsonl"
+        requires: ["mas.library.analysis"]
         command: >-
           mas-lab graph events-to-otel fixtures/events.jsonl
-          -o /tmp/norm-verify/otel.jsonl
+          -o output/otel.jsonl
         cache_key: events-to-otel
+        allowed_modes: [offline, cached, online]
         expected_exit_code: 0
         expected_output: "spans    : 7"
 
+      - type: narrative
+        title: "Reading the output"
+        content: |
+          The summary confirms the reduction: **14 events → 7 spans**.
+
+          The spans form this tree (each level indented under its parent):
+
+          ```
+          TaskCall             root     14 000 ms   ← the MASCall envelope
+            └─ AgentCall       qa       12 000 ms   ← the agent execution
+                 ├─ LLMCall    qa        1 000 ms   ← first LLM call
+                 ├─ ToolCall   qa        1 000 ms   ← calculator
+                 ├─ LLMCall    qa        1 000 ms   ← second LLM call
+                 ├─ ToolCall   qa        1 500 ms   ← verify_fact
+                 └─ LLMCall    qa        2 000 ms   ← final answer
+          ```
+
+          Every span carries `mas.*` attributes. For example a `LLMCall` span
+          includes `mas.llm.model`, `mas.agent.id`, and `mas.llm.messages`.
+          A `ToolCall` span includes `mas.tool.name` and `mas.tool.input`.
+          These become searchable in any OTLP backend.
+
       - type: artifact
-        title: "OTel spans (otel.jsonl)"
-        artifact_path: /tmp/norm-verify/otel.jsonl
+        title: "OTel span tree (otel_sdk_spans.jsonl)"
+        artifact_path: fixtures/otel_sdk_spans.jsonl
         artifact_type: otel
 
       - type: narrative
-        title: "Using the OTel output"
+        title: "Sending spans to a collector"
         content: |
-          The output file is an OTLP-JSON spans file (one span per line).
-          It can be pushed directly to a collector:
+          Push the file to any OTLP-HTTP endpoint with `mas-lab telemetry push`:
 
           ```bash
-          mas-lab telemetry push /tmp/norm-verify/otel.jsonl \
+          mas-lab telemetry push output/otel.jsonl \
               --endpoint http://localhost:4318
           ```
 
-          Or imported into Grafana Tempo, Jaeger, or Honeycomb via their
-          OTLP HTTP endpoint. Each span carries MAS-specific attributes
-          (`mas.agent_id`, `mas.call_id`, `mas.dp_state`) as span attributes.
+          Or point directly at a running collector:
+
+          | Backend | Docker one-liner |
+          |---------|-----------------|
+          | Jaeger | `docker run -p 16686:16686 -p 4318:4318 jaegertracing/all-in-one` |
+          | Grafana Tempo | `docker run -p 4318:4318 grafana/tempo -config.file=/etc/tempo.yaml` |
+
+          Once imported you can query spans by `mas.agent.id` or `mas.boundary`
+          to drill into any individual call.
 
   # ──────────────────────────────────────────────────
   # 06  Trajectory Visualization
@@ -369,28 +399,28 @@ sections:
         title: "Trajectory → SVG"
         command: >-
           mas-lab plot trajectory fixtures/events.jsonl
-          --format svg -o /tmp/norm-verify/trajectory.svg
+          --format svg -o output/trajectory.svg
         cache_key: plot-trajectory
         expected_exit_code: 0
         expected_output: "Written to"
 
       - type: artifact
         title: "Agent trajectory"
-        artifact_path: /tmp/norm-verify/trajectory.svg
+        artifact_path: output/trajectory.svg
         artifact_type: svg
 
       - type: command
         title: "Multilevel swimlane → HTML"
         command: >-
           mas-lab plot multilevel-trajectory fixtures/events.jsonl
-          --format html -o /tmp/norm-verify/swimlane.html
+          --format html -o output/swimlane.html
         cache_key: plot-swimlane
         expected_exit_code: 0
         expected_output: "Written to"
 
       - type: artifact
         title: "Multilevel trajectory (interactive)"
-        artifact_path: /tmp/norm-verify/swimlane.html
+        artifact_path: output/swimlane.html
         artifact_type: html-embed
 
   # ──────────────────────────────────────────────────
@@ -448,4 +478,3 @@ sections:
 
           Launches an interactive UI to browse session facets, KG node
           counts, and metric distributions across a benchmark run.
-

@@ -42,46 +42,88 @@ def render(content: str, data: Any = None) -> str:
 
 
 def render_otel(content: str, data: Any = None) -> str:
-    """Render OTel JSONL as span cards showing name, duration, and attributes."""
-    lines = [l.strip() for l in content.splitlines() if l.strip()]
-    total = len(lines)
+    """Render OTel JSONL as an indented span tree with computed durations and MAS attributes."""
+    from datetime import datetime, timezone
 
-    spans = []
+    lines = [l.strip() for l in content.splitlines() if l.strip()]
+
+    spans: list[dict] = []
     for line in lines:
         try:
             spans.append(json.loads(line))
         except (json.JSONDecodeError, ValueError):
-            spans.append({"name": "(parse error)", "_raw": line})
+            continue  # skip malformed lines
 
-    parts = [
+    if not spans:
+        return '<div class="artifact-viewer artifact-otel"><em>No spans found.</em></div>'
+
+    # Build id → span index and parent map
+    def _span_id(s: dict) -> str:
+        return s.get("context", {}).get("span_id", "") or s.get("spanId", "")
+
+    id_map: dict[str, dict] = {_span_id(s): s for s in spans if _span_id(s)}
+    children: dict[str, list[str]] = {sid: [] for sid in id_map}
+    roots: list[str] = []
+    for sid, s in id_map.items():
+        pid = s.get("parent_id") or s.get("parentSpanId")
+        if pid and pid in id_map:
+            children[pid].append(sid)
+        else:
+            roots.append(sid)
+
+    def _dur(s: dict) -> str:
+        try:
+            t0 = datetime.fromisoformat(s["start_time"].replace("Z", "+00:00"))
+            t1 = datetime.fromisoformat(s["end_time"].replace("Z", "+00:00"))
+            ms = (t1 - t0).total_seconds() * 1000
+            return f"{ms:.0f} ms"
+        except Exception:
+            ns = s.get("duration", s.get("durationNano", 0))
+            try:
+                return f"{int(ns) / 1_000_000:.0f} ms"
+            except Exception:
+                return "—"
+
+    def _mas_hint(s: dict) -> str:
+        attrs = s.get("attributes", {})
+        hints: list[str] = []
+        for key in ("mas.agent.id", "mas.llm.model", "mas.tool.name",
+                    "mas.boundary", "mas.agent.name"):
+            v = attrs.get(key)
+            if v:
+                short_key = key.split(".")[-1]
+                hints.append(f'{short_key}=<em>{_escape(str(v))}</em>')
+        return "  " + "  ".join(hints) if hints else ""
+
+    parts: list[str] = [
         f'<div class="artifact-viewer artifact-otel">'
-        f'<div class="otel-summary">{total} spans</div>'
-        '<div class="otel-spans">'
+        f'<div class="otel-summary">{len(spans)} spans — OTel trace</div>'
+        '<div class="otel-tree">'
     ]
 
-    for span in spans:
-        name = _escape(str(span.get("name", span.get("operationName", "(unnamed)"))))
-
-        # Duration (OTel uses microseconds in duration_ns / 1000 or nanoseconds)
-        duration_ns = span.get("duration", span.get("durationNano", 0))
-        try:
-            duration_ms = int(duration_ns) / 1_000_000
-            dur_str = f"{duration_ms:.1f} ms"
-        except (TypeError, ValueError):
-            dur_str = "—"
-
-        attrs = span.get("attributes", span.get("tags", {}))
+    def _render_node(sid: str, depth: int) -> None:
+        s = id_map[sid]
+        name = _escape(str(s.get("name", "(unnamed)")))
+        dur = _dur(s)
+        attrs = s.get("attributes", {})
         attr_count = len(attrs) if isinstance(attrs, dict) else 0
-
+        hint = _mas_hint(s)
+        indent = depth * 20
+        connector = "└─ " if depth > 0 else ""
         parts.append(
-            f'<div class="otel-span-card">'
-            f'<div class="otel-span-name">{name}</div>'
-            f'<div class="otel-span-meta">'
-            f'<span class="otel-dur">{dur_str}</span>'
-            f'<span class="otel-attrs">{attr_count} attrs</span>'
-            f"</div>"
-            f"</div>"
+            f'<div class="otel-row" style="padding-left:{indent}px">'
+            f'<span class="otel-connector">{connector}</span>'
+            f'<span class="otel-span-name">{name}</span>'
+            f'<span class="otel-span-dur">{dur}</span>'
+            f'<span class="otel-span-attrs">{attr_count} attrs</span>'
+            f'<span class="otel-span-hint">{hint}</span>'
+            f'</div>'
         )
+        for child_id in children.get(sid, []):
+            _render_node(child_id, depth + 1)
+
+    for root_id in roots:
+        _render_node(root_id, 0)
 
     parts.append("</div></div>")
     return "".join(parts)
