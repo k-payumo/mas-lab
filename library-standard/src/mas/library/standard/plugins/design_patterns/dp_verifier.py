@@ -22,11 +22,12 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from mas.runtime.contracts.dp_contract import (
-    DPContract,
     DPAction,
+    DPContract,
     DPPhase,
     DPState,
 )
+
 from ..core_plugins import TypeDPlugin
 
 

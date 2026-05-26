@@ -48,9 +48,9 @@ Why SharedContext ≠ AgentState:
 - SharedContext: Shared across multiple agents (coordination primitive)
 """
 
+import logging
 from abc import ABC, abstractmethod
 from typing import Any, Callable, Dict, List, Optional
-import logging
 
 logger = logging.getLogger(__name__)
 

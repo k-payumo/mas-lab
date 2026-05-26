@@ -2,10 +2,11 @@
 Tests for guardrail plugin with capability validation.
 """
 
-import pytest
 import tempfile
-import yaml
 from pathlib import Path
+
+import pytest
+import yaml
 from mas.library.standard.plugins.governance.guardrail import GuardrailPlugin
 
 
@@ -211,6 +212,7 @@ class TestLLMJudge:
         """Test LLM judge wraps OpenAI calls (mocked — no live API key required)."""
         import json
         from unittest.mock import MagicMock
+
         from mas.library.standard.plugins.governance.guardrail import LLMJudge
 
         judge = LLMJudge(api_key="test-key")

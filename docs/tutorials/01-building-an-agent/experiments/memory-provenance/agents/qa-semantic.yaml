@@ -21,7 +21,7 @@ spec:
       You can also explicitly search memory using the memory-search tool.
 
   plugins:
-    - module_path: mas.runtime.plugins.memory.memory_semantic
+    - module_path: mas.library.standard.plugins.memory.memory_semantic
       class_name: SemanticMemoryPlugin
       config:
         hybrid_enabled: true

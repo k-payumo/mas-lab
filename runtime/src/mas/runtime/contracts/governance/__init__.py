@@ -32,34 +32,34 @@ GovernanceContract:
 See §28 of formal_governance_and_ops.md for the formal proof of orthogonality.
 """
 
+from mas.runtime.contracts.base import PolicyViolation
 from mas.runtime.contracts.budget_contract import (
     BudgetContract,
     BudgetExhausted,
     BudgetUsage,
 )
+from mas.runtime.contracts.governance.policy_engine import (
+    ConditionEvaluator,
+    GovernancePolicyEngine,
+    GovernancePolicyEvent,
+    HITLRequest,
+    PolicyDefinition,
+    PolicyTrigger,
+)
+from mas.runtime.contracts.routing_contract import RoutingContract
 from mas.runtime.contracts.sandbox_contract import (
+    EgressRule,
+    IsolationLevel,
     SandboxContract,
     SandboxPolicy,
     SandboxViolation,
-    IsolationLevel,
-    EgressRule,
 )
 from mas.runtime.contracts.tbac_contract import (
-    TBACContract,
-    TBACViolation,
     LocalTBACPlugin,
     TaskContext,
     TaskType,
-)
-from mas.runtime.contracts.base import PolicyViolation
-from mas.runtime.contracts.routing_contract import RoutingContract
-from mas.runtime.contracts.governance.policy_engine import (
-    GovernancePolicyEngine,
-    PolicyDefinition,
-    PolicyTrigger,
-    ConditionEvaluator,
-    HITLRequest,
-    GovernancePolicyEvent,
+    TBACContract,
+    TBACViolation,
 )
 
 __all__ = [

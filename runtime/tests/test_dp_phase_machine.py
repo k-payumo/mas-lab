@@ -17,11 +17,11 @@ import os
 from typing import Any
 
 import pytest
-
+from mas.library.standard.plugins.design_patterns.dp_accumulator import AccumulatorDP, Signal
 from mas.runtime.contracts.dp_contract import DPAction, DPPhase, DPState
 from mas.runtime.contracts.dp_phase_machine import (
-    DPPhaseViolation,
     DPPhaseMachine,
+    DPPhaseViolation,
     GenericMealyMachine,
     PhaseEdge,
     ValidatedDP,
@@ -31,8 +31,6 @@ from mas.runtime.contracts.dp_phase_machine import (
     get_builtin_phase_machine,
     react_phase_machine,
 )
-from mas.library.standard.plugins.design_patterns.dp_accumulator import AccumulatorDP, Signal
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -497,6 +495,7 @@ class TestAccumulatorPhaseMachine:
 class TestDPFactoryLiveness:
     def test_register_good_dp_no_warning(self, caplog):
         import logging
+
         from mas.runtime.contracts.dp_factory import DPFactory
 
         with caplog.at_level(logging.WARNING, logger="mas.runtime.contracts.dp_factory"):
@@ -508,6 +507,7 @@ class TestDPFactoryLiveness:
     def test_register_bad_dp_logs_warning(self, caplog):
         """A DP declaring a stuck phase machine should log a warning."""
         import logging
+
         from mas.runtime.contracts.dp_contract import DPContract
         from mas.runtime.contracts.dp_factory import DPFactory
 
@@ -536,8 +536,8 @@ class TestDPFactoryLiveness:
 
     def test_register_never_raises(self):
         """DPFactory.register must not propagate liveness errors."""
-        from mas.runtime.contracts.dp_factory import DPFactory
         from mas.runtime.contracts.dp_contract import DPContract
+        from mas.runtime.contracts.dp_factory import DPFactory
 
         class BrokenMachineDP(DPContract):
             dp_id = "dp:broken_machine_test@v1"

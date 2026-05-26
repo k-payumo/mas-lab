@@ -46,7 +46,6 @@ from typing import Any, Callable, Dict, List, Optional
 from .base import CapabilityContract
 from .content_types import Content
 
-
 # ---------------------------------------------------------------------------
 # Channel message — normalised input from any adapter
 # ---------------------------------------------------------------------------

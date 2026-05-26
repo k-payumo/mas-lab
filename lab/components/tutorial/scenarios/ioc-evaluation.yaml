@@ -16,7 +16,8 @@ description: >
   impact analysis.
 version: "1.0"
 authors: ["MAS Lab Team"]
-tags: [ioc, evaluation, metrics, cognitive-challenges, impact-assessment, tutorial]
+tags:
+  [ioc, evaluation, metrics, cognitive-challenges, impact-assessment, tutorial]
 prerequisites:
   - "Python 3.11+"
   - "mas-lab installed and on PATH (uv pip install -e lab)"

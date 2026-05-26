@@ -21,13 +21,12 @@ TracerProvider can simultaneously write to file + push to an OTLP collector.
 
 from __future__ import annotations
 
+import logging
 import os
 import stat
 import threading
 from pathlib import Path
 from typing import Any, Sequence
-
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -39,14 +38,14 @@ OTEL_SDK_AVAILABLE = False
 try:
     from opentelemetry import context as context_api  # type: ignore[import]
     from opentelemetry import trace as trace_api  # type: ignore[import]
-    from opentelemetry.trace import Link, SpanContext, StatusCode, TraceFlags  # type: ignore[import]
+    from opentelemetry.sdk.resources import Resource  # type: ignore[import]
     from opentelemetry.sdk.trace import TracerProvider  # type: ignore[import]
     from opentelemetry.sdk.trace.export import (  # type: ignore[import]
         SimpleSpanProcessor,
         SpanExporter,
         SpanExportResult,
     )
-    from opentelemetry.sdk.resources import Resource  # type: ignore[import]
+    from opentelemetry.trace import Link, SpanContext, StatusCode, TraceFlags  # type: ignore[import]
 
     OTEL_SDK_AVAILABLE = True
 except ImportError:

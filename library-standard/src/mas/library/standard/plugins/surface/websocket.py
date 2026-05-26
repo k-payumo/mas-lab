@@ -40,8 +40,8 @@ import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional, Set
 
-from mas.runtime.contracts.surface_contract import SurfaceAdapter, SurfaceEnvelope
 from mas.runtime.contracts.content_types import Content, ContentPart, content_to_api, content_to_str
+from mas.runtime.contracts.surface_contract import SurfaceAdapter, SurfaceEnvelope
 
 logger = logging.getLogger(__name__)
 

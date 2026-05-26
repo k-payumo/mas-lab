@@ -14,14 +14,12 @@ from typing import Any, Dict, List
 from unittest.mock import MagicMock
 
 import pytest
-
 from mas.runtime.contracts.context_contract import (
     ContextContract,
     ContextPart,
     ContextPlacement,
     ContextResolver,
 )
-
 
 # =====================================================================
 # Test helpers
@@ -61,8 +59,8 @@ def _make_registry(
     registry = MagicMock()
 
     def get_plugins_by_type(plugin_type):
-        from mas.runtime.contracts.tool_contract import ToolContract
         from mas.runtime.contracts.memory_contract import MemoryContract
+        from mas.runtime.contracts.tool_contract import ToolContract
 
         if plugin_type is ToolContract:
             return tool_plugins or []

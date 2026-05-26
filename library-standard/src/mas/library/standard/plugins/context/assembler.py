@@ -73,14 +73,15 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, Dict, List, Optional
 
-from ..core_plugins import BasePlugin
 from mas.runtime.contracts.context_contract import (
+    _SYSTEM_PLACEMENTS_ORDER,
     CollectContextRequest,
     ContextPart,
     ContextPlacement,
-    _SYSTEM_PLACEMENTS_ORDER,
 )
 from mas.runtime.contracts.context_manager_contract import ContextManagerContract
+
+from ..core_plugins import BasePlugin
 
 logger = logging.getLogger(__name__)
 

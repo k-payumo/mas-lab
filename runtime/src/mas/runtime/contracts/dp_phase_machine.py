@@ -277,8 +277,8 @@ class DPPhaseMachine:
             "  rankdir=LR;",
             "  node [fontname=Helvetica];",
             "",
-            f"  // initial marker",
-            f"  _init [shape=point];",
+            "  // initial marker",
+            "  _init [shape=point];",
             f"  _init -> {_dot_name(self.initial_phase)};",
             "",
         ]

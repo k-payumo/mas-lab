@@ -217,36 +217,28 @@ properties:
             type: string
 
       observability:
-        oneOf:
-          - type: array
-            items:
-              type: string
+        type: object
+        additionalProperties: true
+        description: >
+          Distributed tracing and span export configuration (OTel, ioa_observe).
+        properties:
+          backend:
+            type: string
+            description: "otel_sdk | ioa_observe | none"
+          service_name:
+            type: string
+          output_path:
+            type: string
             description: >
-              Shorthand: list of plugin names to activate.
-              Example: [native, otel] — activates NativeObservabilityPlugin
-              and MasOtelPlugin with default settings.
-          - type: object
-            additionalProperties: true
+              Relative path inside the run folder where span JSONL files are
+              written (e.g. traces/otel).  Null disables file export.
+          otlp_endpoint_env:
+            type: string
             description: >
-              Full-form: distributed tracing and span export configuration.
-            properties:
-              backend:
-                type: string
-                description: "otel_sdk | ioa_observe | none"
-              service_name:
-                type: string
-              output_path:
-                type: string
-                description: >
-                  Relative path inside the run folder where span JSONL files are
-                  written (e.g. traces/otel).  Null disables file export.
-              otlp_endpoint_env:
-                type: string
-                description: >
-                  Env-var name that holds the live OTLP HTTP endpoint.  Value is
-                  resolved at runtime — never stored in YAML.
-              trace_content:
-                type: boolean
+              Env-var name that holds the live OTLP HTTP endpoint.  Value is
+              resolved at runtime — never stored in YAML.
+          trace_content:
+            type: boolean
 
       tools:
         type: object

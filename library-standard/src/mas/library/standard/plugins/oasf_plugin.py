@@ -12,9 +12,10 @@ HTTP endpoints (registered via AgentHTTPServerPlugin when available)
 
 import json
 import logging
-import yaml
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
+
+import yaml
 
 from .core_plugins import BasePlugin
 

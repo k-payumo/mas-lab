@@ -45,7 +45,7 @@ from collections import defaultdict, deque
 from typing import Any, Dict, List, Optional
 
 from mas.runtime.contracts.coordination_contract import CoordinationContract, CoordinationRuntimeContext
-from mas.runtime.manifest.workflow import WorkflowSpec, WorkflowEdge
+from mas.runtime.manifest.workflow import WorkflowEdge, WorkflowSpec
 
 logger = logging.getLogger(__name__)
 

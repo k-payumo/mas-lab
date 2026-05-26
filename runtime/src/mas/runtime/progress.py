@@ -8,9 +8,7 @@ from dataclasses import dataclass, field
 
 try:
     from llama_index.core.workflow import Event
-    from pydantic import Field
-    from pydantic import SerializationInfo
-    from pydantic import field_serializer
+    from pydantic import Field, SerializationInfo, field_serializer
 
     class ProgressEvent(Event):
         """Progress event compatible with llama-index workflows."""

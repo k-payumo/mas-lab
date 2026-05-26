@@ -113,8 +113,8 @@ class ShellTool(ToolContract):
         env_vars: Optional[Dict[str, str]] = None,
         **_: Any,
     ) -> Dict[str, Any]:
-        import shlex
         import os
+        import shlex
 
         tokens = shlex.split(command)
         if not tokens:

@@ -86,6 +86,7 @@ sections:
 ## Keyboard Shortcuts
 
 ### CLI
+
 - `Enter` / `n` — next step
 - `p` — previous
 - `s` — skip
@@ -93,6 +94,7 @@ sections:
 - `q` — quit
 
 ### Web
+
 - `→` / `Space` — next
 - `←` — previous
 - `p` — play/pause
@@ -107,6 +109,7 @@ demos and video recording.
 ## Recording Videos
 
 The web mode is designed for screen recording:
+
 - Clean dark UI with consistent styling
 - Keyboard-driven navigation (no mouse needed)
 - Auto-advance mode (`play` button) with configurable step delay

@@ -30,6 +30,7 @@ Architecture Note:
 """
 
 from typing import Any, Dict
+
 from mas.runtime.contracts.base import CapabilityContract  # L3->L3
 
 

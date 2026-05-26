@@ -24,7 +24,6 @@ from mas.runtime.contracts.sandbox_contract import (
     SandboxViolation,
 )
 
-
 # ===================================================================
 # E2: Sandbox lifecycle phases
 # ===================================================================

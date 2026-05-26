@@ -27,6 +27,8 @@ import signal
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from .hook_plane import HookPlane
+from .mealy_composition import MealyComposer, ParallelMealyComposer
 from .mealy_machine import (
     AgentState,
     Input,
@@ -34,8 +36,6 @@ from .mealy_machine import (
     TransitionContext,
     create_standard_agent_machine,
 )
-from .mealy_composition import MealyComposer, ParallelMealyComposer
-from .hook_plane import HookPlane
 
 logger = logging.getLogger(__name__)
 

@@ -1,16 +1,17 @@
 """Tests for SkillPlugin."""
 
-import pytest
 import sys
 from pathlib import Path
+
+import pytest
 
 # Add src to path
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from mas.library.standard.plugins.skills.plugin import (
     Skill,
-    SkillRegistry,
     SkillPlugin,
+    SkillRegistry,
     get_global_skill_registry,
 )
 
@@ -251,7 +252,8 @@ class TestSkillActivationProvenance:
 
     def test_eligibility_audit_trail(self):
         """Verify _eligibility_audit tracks load decisions."""
-        import tempfile, os
+        import os
+        import tempfile
         tmpdir = tempfile.mkdtemp()
         try:
             # Create test skill files

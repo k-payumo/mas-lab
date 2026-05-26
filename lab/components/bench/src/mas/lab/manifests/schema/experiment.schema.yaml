@@ -271,7 +271,6 @@ properties:
 
 # ── Shared definitions ────────────────────────────────────────────────────────
 $defs:
-
   # ── Artifact declarations ─────────────────────────────────────────────────
   artifact_declarations:
     type: object

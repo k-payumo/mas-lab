@@ -38,19 +38,18 @@ import uuid
 from pathlib import Path
 from typing import Any, ClassVar, Dict, Optional
 
-from opentelemetry import context as context_api
-from opentelemetry import trace as trace_api
-from opentelemetry.trace import Link, SpanContext, StatusCode, TraceFlags
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-from opentelemetry.sdk.resources import Resource
-
-from mas.runtime.contracts.base import BasePlugin
-from mas.runtime.contracts.observability_contract import ObservabilityPluginBase
 from mas.library.standard.plugins.observability.exporters import (
     JSONLineSpanExporter,
     create_multi_sink_tracer_provider,
 )
+from mas.runtime.contracts.base import BasePlugin
+from mas.runtime.contracts.observability_contract import ObservabilityPluginBase
+from opentelemetry import context as context_api
+from opentelemetry import trace as trace_api
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.trace import Link, SpanContext, StatusCode, TraceFlags
 
 logger = logging.getLogger(__name__)
 

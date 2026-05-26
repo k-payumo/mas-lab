@@ -494,7 +494,7 @@ class MealyMachine:
         lines = ["digraph MealyMachine {", "  rankdir=LR;"]
         
         # Initial state marker
-        lines.append(f'  _start [shape=point];')
+        lines.append('  _start [shape=point];')
         lines.append(f'  _start -> {self.initial_state.value};')
         
         # States

@@ -20,7 +20,7 @@ import os
 import ssl
 from typing import Any, Dict, List, Optional
 
-from mas.runtime.contracts.model_contract import ModelContract, LLMResponse
+from mas.runtime.contracts.model_contract import LLMResponse, ModelContract
 from mas.runtime.secrets import resolve_secret
 
 logger = logging.getLogger(__name__)
@@ -31,8 +31,8 @@ logger = logging.getLogger(__name__)
 # simultaneously, the lazy @cached_property imports deadlock each other.
 # Loading them here, serially, before any parallel execution starts, avoids this.
 try:
-    import openai.resources          # noqa: F401
-    import openai.resources.chat     # noqa: F401
+    import openai.resources  # noqa: F401
+    import openai.resources.chat  # noqa: F401
     import openai.resources.embeddings  # noqa: F401
 except ImportError:
     pass  # openai not installed in this environment
@@ -49,7 +49,7 @@ def _ssl_verify() -> ssl.SSLContext | str | bool:
       2. ``truststore`` → delegates to the OS native cert store
          (macOS Security.framework, Windows CryptoAPI, Linux system store).
          This is the only approach that works behind corporate SSL-inspecting
-         proxies (e.g. Cisco Secure Access) whose CA lives in the OS keychain.
+         proxies whose CA certificate lives in the OS keychain.
       3. ``certifi`` → Mozilla root store (transitive dep of httpx)
       4. ``True`` → httpx default (typically fails on standalone Python)
     """

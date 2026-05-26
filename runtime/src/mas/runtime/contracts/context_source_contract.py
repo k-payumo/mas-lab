@@ -10,5 +10,7 @@ Import from :mod:`mas.runtime.contracts.context_contract` or
 
 from mas.runtime.contracts.context_contract import (  # noqa: F401
     ContextContract as ContextSourceContract,
+)
+from mas.runtime.contracts.context_contract import (
     ContextResolver,
 )

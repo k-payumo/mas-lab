@@ -133,8 +133,8 @@ class HttpTool(ToolContract):
     @staticmethod
     def _is_private_url(url: str) -> bool:
         """Block requests to private/loopback/link-local addresses (SSRF protection)."""
-        from urllib.parse import urlparse
         import ipaddress
+        from urllib.parse import urlparse
 
         try:
             parsed = urlparse(url)

@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mas.runtime.contracts.coordination_contract import CoordinationContract
+from mas.runtime.contracts.workflow_contract import WorkflowContract
 from mas.runtime.manifest.workflow import (
     DispatchMode,
     FlowType,
@@ -18,7 +18,7 @@ from mas.runtime.manifest.workflow import (
     WorkflowNode,
     WorkflowSpec,
 )
-from mas.library.standard.plugins.workflow.graph import GraphWorkflow
+from mas.library.standard.plugins.workflow_graph import GraphWorkflow
 
 
 # ---------------------------------------------------------------------------
@@ -26,7 +26,7 @@ from mas.library.standard.plugins.workflow.graph import GraphWorkflow
 # ---------------------------------------------------------------------------
 
 def _make_runtime(agents: dict[str, dict], send_fn=None):
-    """Build a minimal CoordinationRuntimeContext mock."""
+    """Build a minimal WorkflowRuntimeContext mock."""
     rt = MagicMock()
     rt.agents = agents
 
@@ -58,14 +58,14 @@ def _spec_to_config(spec: WorkflowSpec) -> dict:
 
 class TestRegistration:
     def test_graph_registered(self):
-        assert CoordinationContract._REGISTRY.get("graph") is GraphWorkflow
+        assert WorkflowContract._REGISTRY.get("graph") is GraphWorkflow
 
     def test_build_graph(self):
-        wf = CoordinationContract.build("graph")
+        wf = WorkflowContract.build("graph")
         assert isinstance(wf, GraphWorkflow)
 
     def test_build_graph_with_kwargs(self):
-        wf = CoordinationContract.build("graph", max_supervised_rounds=3)
+        wf = WorkflowContract.build("graph", max_supervised_rounds=3)
         assert isinstance(wf, GraphWorkflow)
         assert wf._max_supervised_rounds == 3
 

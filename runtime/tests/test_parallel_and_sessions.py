@@ -13,18 +13,16 @@ Coverage
 3. ExecutionSession serialisation round-trip
 
 Note: TestParallelToolExecution, TestGenericToolResultModes, and
-TestMultiSessionIsolation require mas-library-ioa and live in
-library-ioa/tests/test_parallel_and_sessions_ioa.py (internal repo).
+TestMultiSessionIsolation require additional library plugins and live in
+a separate test module.
 """
 from __future__ import annotations
 
 import pytest
-
 from mas.runtime.contracts.execution_session import (
     CallType,
     ExecutionSession,
 )
-
 
 # ---------------------------------------------------------------------------
 # Helpers

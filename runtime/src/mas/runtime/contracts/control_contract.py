@@ -38,9 +38,9 @@ k8s_control = K8sControlPlugin(namespace="prod")
 k8s_control.checkpoint("checkpoint-v1.2.3")
 """
 
+import logging
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Optional
-import logging
 
 logger = logging.getLogger(__name__)
 

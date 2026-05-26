@@ -37,7 +37,9 @@ Architecture Note:
 import logging
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
+
 from mas.runtime.contracts.base import CapabilityContract  # L3->L3
+from mas.runtime.contracts.mixins import Mutable, Searchable
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +115,7 @@ class WorkingMemoryAnnotation:
 # ---------------------------------------------------------------------------
 
 
-class MemoryContract(CapabilityContract):
+class MemoryContract(CapabilityContract, Searchable, Mutable):
 
     contract_id = "memory"
     """Base interface for memory access using hooks.
@@ -245,6 +247,25 @@ class MemoryContract(CapabilityContract):
             Modified context
         """
         return context
+
+    # ------------------------------------------------------------------
+    # Searchable + Mutable mixin bridge (API shape compatibility)
+    # ------------------------------------------------------------------
+
+    def search(self, query: str, *, top_k: int = 5, filters=None) -> list:
+        """Searchable API: delegates to read_memory(semantic, search=query)."""
+        result = self.read_memory("semantic", search=query, limit=top_k, **(filters or {}))
+        return result.get("items", [])
+
+    def read(self, key: str, **kwargs):
+        """Mutable API: delegates to read_memory()."""
+        memory_type = kwargs.pop("memory_type", "semantic")
+        return self.read_memory(memory_type, memory_id=key, **kwargs)
+
+    def write(self, key: str, value, **kwargs) -> None:
+        """Mutable API: delegates to write_memory()."""
+        memory_type = kwargs.pop("memory_type", "semantic")
+        self.write_memory(memory_type, {"key": key, "content": value, **kwargs})
 
 
 # ---------------------------------------------------------------------------

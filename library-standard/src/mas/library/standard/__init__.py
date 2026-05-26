@@ -1,6 +1,6 @@
 """mas-library-standard-standard — standard MAS plugins: design patterns, skills, memory, observability, LLM, transport, governance."""
 
-from importlib.metadata import version, PackageNotFoundError
+from importlib.metadata import PackageNotFoundError, version
 
 try:
     __version__ = version("mas-library-standard-standard")

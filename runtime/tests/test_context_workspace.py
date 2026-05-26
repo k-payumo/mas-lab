@@ -17,7 +17,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-
 # =====================================================================
 # RunWorkspace
 # =====================================================================
@@ -202,8 +201,8 @@ class TestRoleInstructionsProvider:
 class TestRoleInstructionsIntegration:
 
     def test_with_manifest_inline_instructions(self):
-        from mas.runtime.assembly.builder import ManifestPromptProvider
         from mas.library.standard.plugins.role_instructions_provider import RoleInstructionsProvider
+        from mas.runtime.assembly.builder import ManifestPromptProvider
 
         manifest = {
             "spec": {
@@ -220,8 +219,8 @@ class TestRoleInstructionsIntegration:
         assert parts[0].content == "You are a SRE triage agent."
 
     def test_with_manifest_legacy_system_prompt(self):
-        from mas.runtime.assembly.builder import ManifestPromptProvider
         from mas.library.standard.plugins.role_instructions_provider import RoleInstructionsProvider
+        from mas.runtime.assembly.builder import ManifestPromptProvider
 
         manifest = {
             "spec": {
@@ -236,8 +235,8 @@ class TestRoleInstructionsIntegration:
         assert parts[0].content == "Legacy prompt text"
 
     def test_with_manifest_instructions_ref_file(self):
-        from mas.runtime.assembly.builder import ManifestPromptProvider
         from mas.library.standard.plugins.role_instructions_provider import RoleInstructionsProvider
+        from mas.runtime.assembly.builder import ManifestPromptProvider
 
         with tempfile.TemporaryDirectory() as tmpdir:
             prompt_file = Path(tmpdir) / "system.md"
@@ -272,8 +271,8 @@ class TestWorkspaceContextProvider:
         assert provider.collect_context() == []
 
     def test_loads_identity_file(self):
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.runtime.contracts.context_contract import ContextPlacement
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -290,8 +289,8 @@ class TestWorkspaceContextProvider:
             assert identity_parts[0].priority == 5
 
     def test_loads_agents_file(self):
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.runtime.contracts.context_contract import ContextPlacement
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -306,8 +305,8 @@ class TestWorkspaceContextProvider:
             assert "analyzer" in agent_parts[0].content
 
     def test_loads_memory_file(self):
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.runtime.contracts.context_contract import ContextPlacement
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -322,8 +321,8 @@ class TestWorkspaceContextProvider:
             assert "JSON output" in mem_parts[0].content
 
     def test_loads_all_three(self):
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
 
         with tempfile.TemporaryDirectory() as tmpdir:
             ws = RunWorkspace(run_root=tmpdir, agent_id="ag1")
@@ -337,8 +336,8 @@ class TestWorkspaceContextProvider:
 
     def test_loads_all_six(self):
         """All 6 well-known OC workspace files load into correct placements."""
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.runtime.contracts.context_contract import ContextPlacement
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -360,8 +359,8 @@ class TestWorkspaceContextProvider:
 
     def test_loads_soul_file(self):
         """SOUL.md goes into SYSTEM_HEADER at priority 7."""
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.runtime.contracts.context_contract import ContextPlacement
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -379,8 +378,8 @@ class TestWorkspaceContextProvider:
 
     def test_loads_user_file(self):
         """USER.md goes into SYSTEM_HEADER at priority 8."""
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.runtime.contracts.context_contract import ContextPlacement
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -397,8 +396,8 @@ class TestWorkspaceContextProvider:
 
     def test_loads_tools_file(self):
         """TOOLS.md goes into SYSTEM_TOOLS at priority 35."""
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.runtime.contracts.context_contract import ContextPlacement
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -415,8 +414,8 @@ class TestWorkspaceContextProvider:
 
     def test_respects_soul_load_flag(self):
         """load_soul=False suppresses SOUL.md loading."""
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
 
         with tempfile.TemporaryDirectory() as tmpdir:
             ws = RunWorkspace(run_root=tmpdir, agent_id="ag1")
@@ -432,8 +431,8 @@ class TestWorkspaceContextProvider:
 
     def test_respects_tools_load_flag(self):
         """load_tools=False suppresses TOOLS.md loading."""
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
 
         with tempfile.TemporaryDirectory() as tmpdir:
             ws = RunWorkspace(run_root=tmpdir, agent_id="ag1")
@@ -447,8 +446,8 @@ class TestWorkspaceContextProvider:
 
     def test_context_ordering_soul_before_agents(self):
         """SOUL.md (SYSTEM_HEADER, priority 7) should come before AGENTS.md (SYSTEM_AGENTS, priority 25)."""
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.runtime.contracts.context_contract import ContextPlacement
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -470,8 +469,8 @@ class TestWorkspaceContextProvider:
             assert sources.index("workspace:AGENTS.md") < sources.index("workspace:TOOLS.md")
 
     def test_skip_missing_files(self):
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
 
         with tempfile.TemporaryDirectory() as tmpdir:
             ws = RunWorkspace(run_root=tmpdir, agent_id="ag1")
@@ -483,8 +482,8 @@ class TestWorkspaceContextProvider:
             assert len(parts) == 1
 
     def test_respects_load_flags(self):
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
 
         with tempfile.TemporaryDirectory() as tmpdir:
             ws = RunWorkspace(run_root=tmpdir, agent_id="ag1")
@@ -501,8 +500,8 @@ class TestWorkspaceContextProvider:
             assert "Memory" in parts[0].content
 
     def test_loads_memory_subdir_files(self):
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.runtime.contracts.context_contract import ContextPlacement
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -519,8 +518,8 @@ class TestWorkspaceContextProvider:
             assert any("Additional notes" in p.content for p in mem_parts)
 
     def test_skips_empty_files(self):
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
 
         with tempfile.TemporaryDirectory() as tmpdir:
             ws = RunWorkspace(run_root=tmpdir, agent_id="ag1")
@@ -531,8 +530,8 @@ class TestWorkspaceContextProvider:
             assert len(parts) == 0
 
     def test_workspace_property(self):
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
 
         with tempfile.TemporaryDirectory() as tmpdir:
             ws = RunWorkspace(run_root=tmpdir, agent_id="ag1")
@@ -564,8 +563,8 @@ class TestContextAssemblyIntegration:
 
     def test_workspace_parts_have_correct_placements(self):
         """Verify workspace files get correct placement bands."""
-        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.library.standard.plugins.memory._workspace import RunWorkspace
+        from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
         from mas.runtime.contracts.context_contract import ContextPlacement
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -584,9 +583,9 @@ class TestContextAssemblyIntegration:
 
     def test_ordering_role_before_workspace_identity(self):
         """Role instructions (priority 0) should come before workspace identity (priority 5)."""
+        from mas.library.standard.plugins.memory._workspace import RunWorkspace
         from mas.library.standard.plugins.role_instructions_provider import RoleInstructionsProvider
         from mas.library.standard.plugins.workspace_context_provider import WorkspaceContextProvider
-        from mas.library.standard.plugins.memory._workspace import RunWorkspace
         from mas.runtime.contracts.context_contract import ContextPlacement
 
         mock_prompt = MagicMock()
@@ -618,7 +617,7 @@ class TestContextAssemblyIntegration:
 class TestWorkspaceExports:
 
     def test_run_workspace_importable(self):
-        from mas.library.standard.plugins.memory import RunWorkspace, WORKSPACE_PROMPT_FILES
+        from mas.library.standard.plugins.memory import WORKSPACE_PROMPT_FILES, RunWorkspace
         assert RunWorkspace is not None
         assert "IDENTITY.md" in WORKSPACE_PROMPT_FILES
 

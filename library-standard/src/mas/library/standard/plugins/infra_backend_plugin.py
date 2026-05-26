@@ -210,8 +210,8 @@ class ProcessBackend(InfraBackendPlugin):
 
     def _wait_ready(self, spec: ServiceSpec) -> None:
         """Poll health endpoint until ready or timeout."""
-        import urllib.request
         import urllib.error
+        import urllib.request
 
         url = f"http://localhost:{spec.port}{spec.health_endpoint}"
         deadline = time.monotonic() + spec.readiness_timeout

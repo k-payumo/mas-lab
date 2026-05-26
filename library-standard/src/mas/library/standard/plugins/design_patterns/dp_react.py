@@ -7,12 +7,14 @@ Self-contained plugin that uses hooks for prompt injection.
 import json
 import re
 from typing import Any, Dict, List
+
 from mas.runtime.contracts.dp_contract import (
-    DPContract,
-    DPState,
     DPAction,
+    DPContract,
     DPPhase,
+    DPState,
 )
+
 from ..core_plugins import TypeDPlugin
 
 

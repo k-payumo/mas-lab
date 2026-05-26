@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any, Dict, Union
 
 import yaml
-
 from mas.runtime.manifest.agent_manifest import AgentManifest
 from mas.runtime.manifest.contract import AgentManifestLoader
 from mas.runtime.manifest.validator import validate_manifest

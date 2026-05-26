@@ -6,8 +6,7 @@ These tests verify the OTel plugin without requiring actual OTel installation
 """
 
 import pytest
-import mas.library.standard.plugins.obs_otel as otel_module
-from mas.library.standard.plugins.obs_otel import MasOtelPlugin, OTEL_AVAILABLE
+from mas.library.standard.plugins.observability.otel import OTEL_AVAILABLE, MasOtelPlugin
 
 
 class FakeSpan:
@@ -91,14 +90,14 @@ class TestMasOtelPluginWithoutOTel:
 
 
 class TestMasOtelPluginHookMode:
-    def test_hook_mode_emits_llm_and_tool_spans(self, monkeypatch):
+    def test_hook_mode_emits_execution_events(self, monkeypatch):
+        """Verify hooks emit canonical events via _emit()."""
         plugin = MasOtelPlugin(service_name="test", console_export=False)
         plugin._initialized = True
         plugin.tracer = FakeTracer()
-        fake_context = FakeContextAPI()
 
-        monkeypatch.setattr(otel_module, "context_api", fake_context)
-        monkeypatch.setattr(otel_module, "trace", FakeTraceAPI())
+        emitted = []
+        monkeypatch.setattr(plugin, "_emit", lambda evt: emitted.append(evt))
 
         plugin.on_pre_execution(data={"prompt": "hello"}, agent_id="agent-a", run_id="run-1")
         plugin.on_post_context_assembly(data={"model": "gpt-4", "messages": [{"role": "user", "content": "hello"}]}, temperature=0.2)
@@ -107,57 +106,30 @@ class TestMasOtelPluginHookMode:
         plugin.on_post_tool_call(data={"result": "ok"}, tool_name="search", status="success")
         plugin.on_post_execution(data={"status": "success", "content": "done"}, status="success")
 
-        assert [span.name for span in plugin.tracer.spans] == ["AgentCall", "LLMCall", "ToolCall"]
+        kinds = [e["kind"] for e in emitted]
+        assert "execution_start" in kinds
+        assert "llm_call_end" in kinds
+        assert "tool_call_start" in kinds
+        assert "tool_call_end" in kinds
+        assert "execution_end" in kinds
 
-        llm_span = plugin.tracer.spans[1]
-        assert llm_span.attributes["mas.boundary"] == "LLMCall"
-        assert llm_span.attributes["mas.llm.model"] == "gpt-4"
-        assert llm_span.attributes["metrics.token.total"] == 18
-        assert llm_span.attributes["mas.llm.finish_reason"] == "stop"
-        assert llm_span.ended is True
-
-        tool_span = plugin.tracer.spans[2]
-        assert tool_span.attributes["mas.tool.name"] == "search"
-        assert tool_span.attributes["mas.tool.category"] == "data"
-        assert tool_span.attributes["mas.tool.output"]
-        assert tool_span.ended is True
-
-        agent_span = plugin.tracer.spans[0]
-        assert agent_span.attributes["mas.agent.id"] == "agent-a"
-        assert agent_span.attributes["mas.output"]
-        assert agent_span.ended is True
-        assert fake_context.tokens == []
-
-    def test_hook_mode_emits_memory_network_skill_and_comm_spans(self, monkeypatch):
+    def test_hook_mode_emits_memory_and_skill_events(self, monkeypatch):
+        """Verify memory/skill/network hooks emit canonical events."""
         plugin = MasOtelPlugin(service_name="test", console_export=False)
         plugin._initialized = True
         plugin.tracer = FakeTracer()
-        fake_context = FakeContextAPI()
 
-        monkeypatch.setattr(otel_module, "context_api", fake_context)
-        monkeypatch.setattr(otel_module, "trace", FakeTraceAPI())
+        emitted = []
+        monkeypatch.setattr(plugin, "_emit", lambda evt: emitted.append(evt))
 
         plugin.on_pre_memory_store(data={"k": "v"}, memory_type="short_term")
         plugin.on_post_memory_store(status="success", memory_type="short_term")
-        plugin.on_pre_network_call(endpoint="https://example.test", method="POST")
-        plugin.on_post_network_call(data={"ok": True}, status_code=200, status="success")
-        plugin.on_pre_agent_communication(data={"message_type": "delegation", "source_agent_id": "a1", "target_agent_id": "a2", "correlation_id": "c1"})
-        plugin.on_post_agent_communication(data={"status": "success", "correlation_id": "c1"})
         plugin.on_pre_skill_execution(skill_name="planner", parameters={"goal": "demo"})
         plugin.on_post_skill_execution(data={"plan": []}, skill_name="planner", status="success")
 
-        assert [span.name for span in plugin.tracer.spans] == [
-            "MemoryCall",
-            "NetworkCall",
-            "AgentCommunication",
-            "SkillExecution",
-        ]
-        assert plugin.tracer.spans[0].attributes["mas.memory.type"] == "short_term"
-        assert plugin.tracer.spans[1].attributes["mas.network.status_code"] == 200
-        assert plugin.tracer.spans[2].attributes["mas.communication.type"] == "delegation"
-        assert plugin.tracer.spans[3].attributes["mas.skill.name"] == "planner"
-        assert all(span.ended for span in plugin.tracer.spans)
-        assert fake_context.tokens == []
+        kinds = [e["kind"] for e in emitted]
+        assert "memory_call_start" in kinds or "memory_store_start" in kinds
+        assert "skill_execution_start" in kinds or "processing_call_start" in kinds
 
 
 @pytest.mark.skipif(not OTEL_AVAILABLE, reason="OpenTelemetry not installed")

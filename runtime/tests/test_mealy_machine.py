@@ -3,14 +3,7 @@ Tests for Mealy Machine formal model.
 """
 
 import pytest
-from mas.runtime.core import (
-    MealyMachine,
-    AgentState,
-    Input,
-    Output,
-    TransitionContext,
-    create_standard_agent_machine
-)
+from mas.runtime.core import AgentState, Input, MealyMachine, Output, TransitionContext, create_standard_agent_machine
 
 
 class TestMealyMachine:

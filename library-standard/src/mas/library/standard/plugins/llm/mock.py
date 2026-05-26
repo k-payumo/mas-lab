@@ -12,13 +12,13 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from mas.runtime.contracts.model_contract import ModelContract, LLMResponse
 from mas.library.standard.mock_llm import (
     load_cache,
     lookup_response,
     resolve_cache_path,
     store_response,
 )
+from mas.runtime.contracts.model_contract import LLMResponse, ModelContract
 
 logger = logging.getLogger(__name__)
 

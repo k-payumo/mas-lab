@@ -9,13 +9,13 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
+from mas.runtime.contracts.base import BasePlugin
 from mas.runtime.contracts.content_types import (
     Content,
     content_to_api,
     content_to_str,
     estimate_content_tokens,
 )
-from mas.runtime.contracts.base import BasePlugin
 
 logger = logging.getLogger(__name__)
 

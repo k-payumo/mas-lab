@@ -456,3 +456,7 @@ class ModelContract(CapabilityContract):
         return False
 
 
+# Backward-compatible alias used by runtime.py
+ModelAccessContract = ModelContract
+
+

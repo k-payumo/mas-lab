@@ -35,14 +35,13 @@ CAPABILITY CONTRACTS  (contracts/capability/)
   "delegation"    DelegationContract    Agent-as-tool
   "model_access"  ModelAccessContract   Model selection / routing
   "context"       ContextContract       Prompt assembly
-  "llm"           LLMContract           Direct LLM call (alias: ModelContract)
+  "llm"           LLMContract           Direct LLM call
   "dp"            DesignPatternContract Reasoning pattern realizability
 
 ─────────────────────────────────────────────────────────────────────────────
 ORCHESTRATION CONTRACTS
 ─────────────────────────────────────────────────────────────────────────────
   "workflow"    WorkflowContract      Execution topology (dynamic, supervised, sequential…)
-  (removed — merged into orchestration/ contracts)
 
   Key distinction from CapabilityContract:
     CapabilityContract  → resource boundary (POSIX syscall surface)
@@ -197,7 +196,8 @@ from .dp_bisimulation import (
     check_bisimulation,
     minimize,
 )
-from .model_contract import ModelContract as ModelAccessContract, ModelSpec, ModelCatalog, LLMResponse
+from .llm_contract import LLMContract, LLMResponse
+from .model_contract import ModelAccessContract, ModelSpec, ModelCatalog
 from .content_types import (
     Content,
     ContentPart,
@@ -213,13 +213,16 @@ from .content_types import (
 )
 from .context_contract import (
     ContextContract, ContextPart, ContextPlacement, ContextResolver,
-    CollectContextRequest, ContextProvenance,
+    CollectContextRequest, ContextProvenance, ProvenanceOp,
+    RetrievalMethod, DecisionAuthority,
 )
 from .delegation_contract import (
     DelegationContract,
     LocalAgentDelegate,
     A2AAgentDelegate,
 )
+from .workflow_contract import WorkflowContract
+from .evolution_contract import EvolutionContract, EvolutionRecord
 from .surface_contract import SurfaceAdapter, SurfaceEnvelope
 from .observability_contract import ObservabilityPluginBase, OBSERVABILITY_HOOKS
 # ── Factories (canonical location — shims in core/ for backward compat) ────
@@ -312,7 +315,11 @@ __all__ = [
     "DelegationContract",
     "LocalAgentDelegate",
     "A2AAgentDelegate",
-
+    # ── Orchestration contracts ────────────────────────────────────────────
+    "WorkflowContract",
+    # ── Evolution (L8) ─────────────────────────────────────────────────────
+    "EvolutionContract",
+    "EvolutionRecord",
     # ── Surface adapters (multi-surface) ──────────────────────────────────
     "SurfaceAdapter",
     "SurfaceEnvelope",
@@ -369,6 +376,7 @@ __all__ = [
     "ExecutionSessionContract",
     "InMemoryExecutionStore",
     # ── Backward compat aliases ───────────────────────────────────────────
+    "LLMContract",
     "LLMResponse",    # ── Factories ─────────────────────────────────────────────────────
     "DPFactory",
     "CMFactory",

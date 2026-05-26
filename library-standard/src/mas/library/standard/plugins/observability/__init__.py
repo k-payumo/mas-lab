@@ -19,15 +19,15 @@ Layout::
             plugin.py     ← ObserveSDKPlugin (ioa_observe conventions, OTel SDK only)
 """
 
+from mas.library.standard.plugins.observability.middleware import MiddlewareChain
 from mas.library.standard.plugins.observability.native.plugin import NativeObservabilityPlugin
-from mas.library.standard.plugins.observability.otel.plugin import MasOtelPlugin
 from mas.library.standard.plugins.observability.observe_sdk.plugin import ObserveSDKPlugin
+from mas.library.standard.plugins.observability.otel.plugin import MasOtelPlugin
 from mas.library.standard.plugins.observability.recorder import (
     EventRecorder,
-    NullRecorder,
     InMemoryRecorder,
+    NullRecorder,
 )
-from mas.library.standard.plugins.observability.middleware import MiddlewareChain
 
 __all__ = [
     "NativeObservabilityPlugin",

@@ -60,7 +60,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
 import yaml
-
 from mas.runtime.manifest.infra_manifest import InfraManifest
 from mas.runtime.manifest.validator import FlavourManifestValidator
 
@@ -338,10 +337,21 @@ def _resolve_infra_ref(ref: str, flavour_path: Path) -> Path:
             lib_base = (ws._path / lib_roots[lib_name]).resolve()
             return (lib_base / sub_path).resolve()
 
-        # 2. Fallback to package-bundled libs (e.g. mas-ctl ships infra libs/).
-        import contextlib, importlib.resources  # noqa: PLC0415, E401
-        for pkg in ("mas.ctl",):
+        # 2. Package-bundled libs auto-registered via entry points.
+        #    Any installed package can declare:
+        #      [project.entry-points."mas.runtime.manifest_libraries"]
+        #      <lib_name> = "<python.package.name>"
+        #    The runtime then looks for <package_root>/libs/<lib_name>/<file>.yaml.
+        #    This requires no mas-workspace.yaml entry — installing the package
+        #    is sufficient.
+        import contextlib  # noqa: PLC0415, E401
+        import importlib.resources
+        from importlib.metadata import entry_points as _eps  # noqa: PLC0415
+        for ep in _eps(group="mas.runtime.manifest_libraries"):
+            if ep.name != lib_name:
+                continue
             with contextlib.suppress(Exception):
+                pkg = ep.value
                 resource = importlib.resources.files(pkg) / "libs" / lib_name / sub_path
                 with importlib.resources.as_file(resource) as p:
                     if p.exists():
@@ -349,10 +359,11 @@ def _resolve_infra_ref(ref: str, flavour_path: Path) -> Path:
 
         raise FileNotFoundError(
             f"infra_ref '{ref}': library '{lib_name}' was not found in "
-            f"manifest_libraries (mas-workspace.yaml) and is not bundled in "
-            f"any installed package libs/. "
-            f"Add manifest_libraries: {{{lib_name}: path/to/dir}} or install "
-            f"a package that provides it."
+            f"manifest_libraries (mas-workspace.yaml) and is not registered by "
+            f"any installed package via entry point group "
+            f"'mas.runtime.manifest_libraries'. "
+            f"Add manifest_libraries: {{{lib_name}: path/to/dir}} to "
+            f"mas-workspace.yaml, or install a package that provides it."
         )
     # Legacy: resolve relative to the flavour file's directory.
     return (flavour_path.parent / ref).resolve()
@@ -384,7 +395,7 @@ class FlavourManifest:
     prefer_local: bool = False
     # Free-form deployment config (infrastructure URLs, non-secret keys, etc.).
     # These are declarative values injected at deployment time, NOT env vars.
-    # Examples: aether_api_url, arangodb_url, ndt_mcp_url, a2a_slim_endpoint
+    # Examples: api_base_url, secondary_endpoint, tool_server_url
     config: Dict[str, Any] = field(default_factory=dict)
 
     # Tool providers — maps semantic tool names to implementation bindings.

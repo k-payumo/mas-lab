@@ -101,12 +101,12 @@ class MasClient:
         except HTTPError as e:
             try:
                 error_data = json.loads(e.read().decode("utf-8"))
-                raise MasClientError(f"HTTP {e.code}: {error_data.get('error', str(e))}")
+                raise MasClientError(f"HTTP {e.code}: {error_data.get('error', str(e))}") from e
             except Exception:
-                raise MasClientError(f"HTTP {e.code}: {e.reason}")
+                raise MasClientError(f"HTTP {e.code}: {e.reason}") from e
         
         except Exception as e:
-            raise MasClientError(f"Request failed: {str(e)}")
+            raise MasClientError(f"Request failed: {str(e)}") from e
     
     def health(self) -> Dict[str, Any]:
         """Check API health.

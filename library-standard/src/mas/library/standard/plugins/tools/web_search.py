@@ -1,7 +1,8 @@
 """
 Web Search Tool Plugin using DuckDuckGo.
 """
-from typing import Dict, Any, List
+from typing import Any, Dict, List
+
 from mas.runtime.contracts import ToolContract
 
 try:

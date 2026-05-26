@@ -133,11 +133,12 @@ from enum import Enum
 from typing import Any, Dict, List, Optional
 
 from mas.runtime.contracts.dp_contract import (
-    DPContract,
     DPAction,
+    DPContract,
     DPPhase,
     DPState,
 )
+
 from ..core_plugins import TypeDPlugin
 
 logger = logging.getLogger(__name__)

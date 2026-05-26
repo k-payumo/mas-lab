@@ -13,35 +13,34 @@ All event-to-span mapping logic lives in ``converter.py``.
 from __future__ import annotations
 
 import atexit
+import logging
 import time
 import uuid
 from functools import wraps
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from mas.runtime.contracts.base import BasePlugin
-from mas.runtime.contracts.observability_contract import ObservabilityPluginBase
 from mas.library.standard.lib.observability.otel.converter import (
+    OTEL_AVAILABLE,
     JSONLineFileSpanExporter,
     MasOtelConverter,
-    OTEL_AVAILABLE,
 )
-import logging
+from mas.runtime.contracts.base import BasePlugin
+from mas.runtime.contracts.observability_contract import ObservabilityPluginBase
 
 logger = logging.getLogger(__name__)
 
 if OTEL_AVAILABLE:
+    from opentelemetry import baggage, trace
     from opentelemetry import context as context_api
-    from opentelemetry import trace
+    from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+    from opentelemetry.sdk.resources import Resource
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import (
         BatchSpanProcessor,
         ConsoleSpanExporter,
         SimpleSpanProcessor,
     )
-    from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
-    from opentelemetry.sdk.resources import Resource
-    from opentelemetry import baggage
 
 
 class MasOtelPlugin(ObservabilityPluginBase, BasePlugin):
@@ -181,7 +180,8 @@ class MasOtelPlugin(ObservabilityPluginBase, BasePlugin):
     # ------------------------------------------------------------------
 
     def on_pre_execution(self, data=None, **context) -> None:
-        import os as _os, socket as _socket
+        import os as _os
+        import socket as _socket
         agent_id = context.get("agent_id", "unknown")
         cid, parent_cid = self._push_call([self._exec_call_ids])
         self._emit({

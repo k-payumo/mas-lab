@@ -5,7 +5,6 @@ import tempfile
 
 import pytest
 
-
 # TestDailyMemoryPlugin moved to library-openclaw/tests/test_daily_memory.py
 
 
@@ -37,8 +36,8 @@ class TestSkillToolPolicy:
 
     def test_plugin_filter_tools(self):
         from mas.library.standard.plugins.skills.tool_policy import (
-            SkillToolPolicyPlugin,
             SkillToolPolicy,
+            SkillToolPolicyPlugin,
         )
         plugin = SkillToolPolicyPlugin()
         plugin.register_policy(SkillToolPolicy(
@@ -58,8 +57,8 @@ class TestSkillToolPolicy:
 
     def test_multiple_policies_intersect(self):
         from mas.library.standard.plugins.skills.tool_policy import (
-            SkillToolPolicyPlugin,
             SkillToolPolicy,
+            SkillToolPolicyPlugin,
         )
         plugin = SkillToolPolicyPlugin()
         plugin.register_policy(SkillToolPolicy(
@@ -77,8 +76,8 @@ class TestSkillToolPolicy:
 
     def test_enforcement_log(self):
         from mas.library.standard.plugins.skills.tool_policy import (
-            SkillToolPolicyPlugin,
             SkillToolPolicy,
+            SkillToolPolicyPlugin,
         )
         plugin = SkillToolPolicyPlugin()
         plugin.register_policy(SkillToolPolicy(
@@ -91,8 +90,8 @@ class TestSkillToolPolicy:
 
     def test_deregister_policy(self):
         from mas.library.standard.plugins.skills.tool_policy import (
-            SkillToolPolicyPlugin,
             SkillToolPolicy,
+            SkillToolPolicyPlugin,
         )
         plugin = SkillToolPolicyPlugin()
         plugin.register_policy(SkillToolPolicy(
@@ -113,7 +112,7 @@ class TestToolPolicyStack:
     """T2: Composable tool policy stack."""
 
     def test_single_layer_permits(self):
-        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyStack, ToolPolicyLayer
+        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyLayer, ToolPolicyStack
         stack = ToolPolicyStack()
         stack.add_layer(ToolPolicyLayer(
             layer_id="global", layer_number=1,
@@ -123,7 +122,7 @@ class TestToolPolicyStack:
         assert result["permitted"] is True
 
     def test_single_layer_denies(self):
-        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyStack, ToolPolicyLayer
+        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyLayer, ToolPolicyStack
         stack = ToolPolicyStack()
         stack.add_layer(ToolPolicyLayer(
             layer_id="global", layer_number=1,
@@ -134,7 +133,7 @@ class TestToolPolicyStack:
         assert result["blocking_layer"] == "global"
 
     def test_multi_layer_all_pass(self):
-        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyStack, ToolPolicyLayer
+        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyLayer, ToolPolicyStack
         stack = ToolPolicyStack()
         stack.add_layer(ToolPolicyLayer(layer_id="L1", layer_number=1))
         stack.add_layer(ToolPolicyLayer(layer_id="L3", layer_number=3))
@@ -142,7 +141,7 @@ class TestToolPolicyStack:
         assert result["permitted"] is True
 
     def test_multi_layer_one_blocks(self):
-        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyStack, ToolPolicyLayer
+        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyLayer, ToolPolicyStack
         stack = ToolPolicyStack()
         stack.add_layer(ToolPolicyLayer(layer_id="L1", layer_number=1))
         stack.add_layer(ToolPolicyLayer(
@@ -154,7 +153,7 @@ class TestToolPolicyStack:
         assert result["blocking_layer"] == "L3"
 
     def test_filter_tools(self):
-        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyStack, ToolPolicyLayer
+        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyLayer, ToolPolicyStack
         stack = ToolPolicyStack()
         stack.add_layer(ToolPolicyLayer(
             layer_id="L1", layer_number=1,
@@ -165,7 +164,7 @@ class TestToolPolicyStack:
         assert len(filtered) == 2
 
     def test_summary(self):
-        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyStack, ToolPolicyLayer
+        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyLayer, ToolPolicyStack
         stack = ToolPolicyStack()
         stack.add_layer(ToolPolicyLayer(layer_id="L1", layer_number=1, description="Global"))
         stack.add_layer(ToolPolicyLayer(layer_id="L5", layer_number=5, description="Group"))
@@ -174,7 +173,7 @@ class TestToolPolicyStack:
         assert s["layers"][0]["layer_id"] == "L1"
 
     def test_remove_layer(self):
-        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyStack, ToolPolicyLayer
+        from mas.library.standard.plugins.tools.policy_stack import ToolPolicyLayer, ToolPolicyStack
         stack = ToolPolicyStack()
         stack.add_layer(ToolPolicyLayer(layer_id="L1", layer_number=1))
         assert stack.layer_count == 1

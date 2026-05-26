@@ -408,16 +408,16 @@ ContractBase
 │   ├── ControlContract     (control)
 │   ├── SharedContextContract (shared_context)
 │   ├── DelegationContract  (delegation)
-│   ├── ModelContract (model_access)
+│   ├── ModelAccessContract (model_access)
 │   ├── ContextContract     (context — BasePlugin mixin)
-│   ├── ModelContract         (llm)
-│   ├── DPContract (dp)
+│   ├── LLMContract         (llm)
+│   ├── DesignPatternContract (dp)
 │   ├── GatewayContract     (gateway)
 │   ├── SurfaceAdapter      (surface)        ← NEW
 │   └── EvolutionContract   (evolution)      ← NEW
 │
 ├── OrchestrationContract  — HOW control flows
-│   └── CoordinationContract    (workflow)
+│   └── WorkflowContract    (workflow)
 │
 └── GovernanceContract      — POLICY over capabilities
     ├── BudgetContract      (budget)

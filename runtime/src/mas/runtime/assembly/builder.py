@@ -5,9 +5,9 @@ import sys as _sys
 from pathlib import Path
 from typing import Any, Dict, List, Type
 
-from mas.runtime.core import BaseAgent
-from mas.runtime.contracts.prompt_contract import PromptContract
 from mas.runtime.contracts.plugin_factory import PluginFactory
+from mas.runtime.contracts.prompt_contract import PromptContract
+from mas.runtime.core import BaseAgent
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +76,8 @@ def _import_bundled_module(module_path: str):
     ``importlib.resources.files()``, map the remaining dotted path to a
     ``.py`` file, and load it with ``importlib.util``.
     """
-    import importlib.resources as _res, contextlib
+    import contextlib
+    import importlib.resources as _res
 
     parts = module_path.split(".")
     if len(parts) < 2:
@@ -254,7 +255,7 @@ def _resolve_skill_file(name: str, manifest_dir: Path) -> "Path | None":
 _MEMORY_BUNDLES: Dict[str, List[Dict[str, Any]]] = {
     "semantic": [
         {
-            "module": "mas.library.openclaw.oc_mem_semantic",
+            "module": "mas.library.standard.plugins.memory.memory_semantic",
             "class": "SemanticMemoryPlugin",
             "name": "semantic_memory",
             "priority": 60,
@@ -266,7 +267,7 @@ _MEMORY_BUNDLES: Dict[str, List[Dict[str, Any]]] = {
     ],
     "semantic-persistent": [
         {
-            "module": "mas.library.openclaw.oc_mem_semantic",
+            "module": "mas.library.standard.plugins.memory.memory_semantic",
             "class": "SemanticMemoryPlugin",
             "name": "semantic_memory",
             "priority": 60,
@@ -779,8 +780,9 @@ class AgentBuilder:
     @classmethod
     def from_manifest(cls, manifest_path: str, agent_id: str = None, flavour: str = None) -> "AgentBuilder":
         """Build an agent from a YAML/Markdown manifest file."""
-        import yaml
         from pathlib import Path
+
+        import yaml
 
         path = Path(manifest_path)
         
@@ -1163,10 +1165,12 @@ class AgentBuilder:
 
             # 5b. spec.context[] (list) → ContextFacetProvider (can coexist with 5a)
             if isinstance(_context, list) and _context:
-                from mas.runtime.contracts.context_facet import (
-                    ContextFacet, InlineSource, parse_facets_from_manifest,
-                )
                 from mas.library.standard.plugins.context.facet_provider import ContextFacetProvider
+                from mas.runtime.contracts.context_facet import (
+                    ContextFacet,
+                    InlineSource,
+                    parse_facets_from_manifest,
+                )
                 _facets = parse_facets_from_manifest(_context)
                 if _facets:
                     _facet_provider = ContextFacetProvider(
@@ -1182,8 +1186,8 @@ class AgentBuilder:
         # 5c. FewShotPlugin — resolve spec.examples[] (inline, file ref, bundle:// ref)
         _examples_raw = spec.get("examples") or []
         if _examples_raw:
-            from mas.runtime.manifest.bundle_loader import resolve_example_entry
             from mas.library.standard.plugins.few_shot_plugin import FewShotPlugin
+            from mas.runtime.manifest.bundle_loader import resolve_example_entry
             _resolved: List[Dict[str, Any]] = []
             for _ex in _examples_raw:
                 try:
@@ -1332,6 +1336,7 @@ class AgentBuilder:
         ``spec.role.instructions``.
         """
         from pathlib import Path
+
         from mas.library.openclaw.oc_workspace_loader import load_workspace_manifest
 
         manifest, resolved_id, workspace = load_workspace_manifest(
@@ -1358,10 +1363,12 @@ class AgentBuilder:
         # --- ContextFacetProvider with OpenClaw-mapped facets ---
         # Maps IDENTITY.md → identity facet, AGENTS.md → agents facet, etc.
         # Also adds inline role.instructions as the identity facet if present.
-        from mas.runtime.contracts.context_facet import (
-            ContextFacet, InlineSource, openclaw_facets,
-        )
         from mas.library.standard.plugins.context.facet_provider import ContextFacetProvider
+        from mas.runtime.contracts.context_facet import (
+            ContextFacet,
+            InlineSource,
+            openclaw_facets,
+        )
 
         facets = openclaw_facets()
 
@@ -1417,12 +1424,13 @@ class AgentBuilder:
 
     def build(self) -> "AgentRuntime":
         """Construct the agent and register plugins."""
-        from mas.runtime.runtime import AgentRuntime
-        from mas.runtime.control import FileBasedControlPlane
-        from mas.runtime.contracts.model_contract import ModelSpec
-        from mas.library.standard.plugins.tools.delegate import DelegateTaskTool
-        from pathlib import Path
         import tempfile
+        from pathlib import Path
+
+        from mas.library.standard.plugins.tools.delegate import DelegateTaskTool
+        from mas.runtime.contracts.model_contract import ModelSpec
+        from mas.runtime.control import FileBasedControlPlane
+        from mas.runtime.runtime import AgentRuntime
         
         # Create a unique temp directory per build() call so concurrent builds
         # of the same agent_id do not share or overwrite each other's events.

@@ -1,16 +1,17 @@
 """Tests for PromptManagerPlugin."""
 
-import pytest
 import sys
 from pathlib import Path
+
+import pytest
 
 # Add src to path
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from mas.runtime.prompt_manager import (
+    COMMON_TEMPLATES,
     PromptManager,
     PromptManagerPlugin,
-    COMMON_TEMPLATES,
     create_prompt_manager_with_defaults,
 )
 

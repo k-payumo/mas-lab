@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 import os
 from pathlib import Path
-from typing import Any, Optional, List
+from typing import Any, List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -148,11 +148,11 @@ def _register_observe_sdk(
     plugin_factory: Any,
     variant: str = "",
 ) -> None:
-    """Register ObserveSDKPlugin (OTel SDK with ioa_observe conventions).
+    """Register ObserveSDKPlugin (OTel SDK with observe conventions).
 
     Requires opentelemetry-sdk (mandatory).
-    Variant 'ioa' uses the library-ioa implementation with full
-    ioa_observe SDK metrics, structured logging, and agent-to-agent linking.
+    Uses the library-standard implementation with full
+    SDK metrics, structured logging, and agent-to-agent linking.
     """
     sdk_plugin = plugin_factory.create(
         "mas.plugin.observability.observe_sdk",

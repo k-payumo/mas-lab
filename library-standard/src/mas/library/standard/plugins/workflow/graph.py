@@ -68,7 +68,7 @@ from mas.runtime.manifest.workflow import (
     WorkflowSpec,
 )
 
-from .helpers import extract_routing_decision, build_supervisor_prompt
+from .helpers import build_supervisor_prompt, extract_routing_decision
 from .sequential import _evaluate_condition, _topological_sort
 
 logger = logging.getLogger(__name__)

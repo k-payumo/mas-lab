@@ -3,8 +3,7 @@ Tests for plugin registry system.
 """
 
 import pytest
-from mas.runtime.core import PluginRegistry, PluginEntry
-from mas.runtime.core import hooks
+from mas.runtime.core import PluginEntry, PluginRegistry, hooks
 
 STANDARD_HOOKS = getattr(hooks, 'STANDARD_HOOKS', [])
 

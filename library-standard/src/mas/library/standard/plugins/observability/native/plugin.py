@@ -54,7 +54,6 @@ from typing import Any, Dict, Optional
 from mas.runtime.contracts.base import BasePlugin
 from mas.runtime.contracts.observability_contract import ObservabilityPluginBase
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -187,7 +186,8 @@ class NativeObservabilityPlugin(ObservabilityPluginBase, BasePlugin):
         # L1 — emit infrastructure_info once per agent execution.
         # Records the worker identity and any known endpoint references so
         # the KG can build mas:Worker and mas:Endpoint nodes at L1.
-        import os as _os, socket as _socket
+        import os as _os
+        import socket as _socket
         self._emit_event({
             "kind": "infrastructure_info",
             "agent_id": self.agent_id,

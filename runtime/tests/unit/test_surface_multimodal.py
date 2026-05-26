@@ -1,6 +1,7 @@
 """Tests for multimodal support in surface adapters."""
 
 import io
+
 import pytest
 from mas.library.standard.plugins.surface.cli import CLISurfaceAdapter
 from mas.library.standard.plugins.surface.websocket import WebSocketSurfaceAdapter

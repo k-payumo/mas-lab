@@ -18,14 +18,12 @@ import time
 from typing import List
 
 import pytest
-
+from mas.library.standard.plugins.design_patterns.dp_accumulator import AccumulatorDP, Signal
 from mas.runtime.contracts.dp_contract import (
     DPAction,
     DPPhase,
     DPState,
 )
-from mas.library.standard.plugins.design_patterns.dp_accumulator import AccumulatorDP, Signal
-
 
 # ---------------------------------------------------------------------------
 # Helpers

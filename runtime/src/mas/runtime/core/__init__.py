@@ -20,29 +20,30 @@ This package contains the foundational building blocks:
 """
 
 from .base_agent import BaseAgent
-from .plugin_registry import PluginRegistry, PluginEntry
-from .mealy_machine import (
-    MealyMachine,
-    AgentState,
-    Input,
-    Output,
-    TransitionContext,
-    Transition,
-    create_standard_agent_machine,
-)
+from .hook_plane import HookDecision, HookPlane, PolicyViolationError
+from .hooks import STANDARD_HOOKS, HookPoint
+from .main_loop import AgentMainLoop, Event
 from .mealy_composition import (
+    ComposerFactory,
+    ComposerMode,
+    GuardedProductComposer,
     MealyComposer,
     ParallelMealyComposer,
     ProductMealyComposer,
     ProductState,
-    GuardedProductComposer,
-    ComposerMode,
-    ComposerFactory,
 )
-from .main_loop import AgentMainLoop, Event
-from .hooks import HookPoint, STANDARD_HOOKS
-from .hook_plane import HookPlane, HookDecision, PolicyViolationError
-from .state_machine import StateEnum, Transition as StateTransition, StateTransitionEvent
+from .mealy_machine import (
+    AgentState,
+    Input,
+    MealyMachine,
+    Output,
+    Transition,
+    TransitionContext,
+    create_standard_agent_machine,
+)
+from .plugin_registry import PluginEntry, PluginRegistry
+from .state_machine import StateEnum, StateTransitionEvent
+from .state_machine import Transition as StateTransition
 
 __all__ = [
     # L2 — Hook Bus / Phase Scheduler

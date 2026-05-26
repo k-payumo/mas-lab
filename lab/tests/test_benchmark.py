@@ -1,5 +1,5 @@
 """
-Benchmark Tests for Aether MAS Lab.
+Benchmark Tests for MAS Lab.
 
 Validates the benchmark harness itself.
 """

@@ -41,7 +41,6 @@ from typing import Any
 
 from mas.runtime.converters import SpecConverter
 
-
 # Tag → OASF domain id/name mapping (extend as needed).
 _TAG_TO_DOMAIN: dict[str, tuple[int, str]] = {
     "sre":               (101, "infrastructure/sre"),

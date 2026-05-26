@@ -1,19 +1,21 @@
 
-import sys
 import os
+import sys
 
 # Adjust path to include src/
 current_dir = os.path.dirname(os.path.abspath(__file__))
 src_path = os.path.abspath(os.path.join(current_dir, "../src"))
 sys.path.insert(0, src_path)
 
-import pytest
-from hypothesis import given, strategies as st, settings
-from mas.runtime.contracts.dp_contract import DPContract, DPState, DPAction, DPPhase
-from mas.library.standard.plugins.design_patterns.dp_react import ReactDP
-from mas.library.standard.plugins.design_patterns.dp_plan_execute import PlanExecuteDP
-from mas.library.standard.plugins.design_patterns.dp_tree_of_thoughts import TreeOfThoughtsDP
 import json
+
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+from mas.library.standard.plugins.design_patterns.dp_plan_execute import PlanExecuteDP
+from mas.library.standard.plugins.design_patterns.dp_react import ReactDP
+from mas.library.standard.plugins.design_patterns.dp_tree_of_thoughts import TreeOfThoughtsDP
+from mas.runtime.contracts.dp_contract import DPAction, DPContract, DPPhase, DPState
 
 dp_classes_list = [ReactDP, PlanExecuteDP, TreeOfThoughtsDP]
 

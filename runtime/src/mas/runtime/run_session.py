@@ -255,7 +255,8 @@ def _collect_env_metadata() -> Dict[str, Any]:
     }
     # Package versions — the three co-versioned framework packages.
     try:
-        from importlib.metadata import version as _pkg_ver, PackageNotFoundError
+        from importlib.metadata import PackageNotFoundError
+        from importlib.metadata import version as _pkg_ver
         pkgs: Dict[str, str] = {}
         for _name in ("agent-runtime", "mas-lab", "mas-ctl"):
             try:

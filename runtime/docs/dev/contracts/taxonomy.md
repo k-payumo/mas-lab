@@ -10,8 +10,8 @@ correct boundary for a new runtime feature.
 
 | Family | Meaning | Typical question | Examples |
 | --- | --- | --- | --- |
-| Capability | What the runtime can access or expose | What operation is available? | `ToolContract`, `ModelContract`, `SessionContract` |
-| Orchestration | How control flows across agents | How are agents invoked and stitched together? | `CoordinationContract` |
+| Capability | What the runtime can access or expose | What operation is available? | `ToolContract`, `ModelAccessContract`, `SessionContract` |
+| Orchestration | How control flows across agents | How are agents invoked and stitched together? | `WorkflowContract` |
 | Governance | What is allowed | Is this operation permitted right now? | `BudgetContract`, `SandboxContract`, `TBACContract` |
 
 The split matters because it keeps runtime surfaces composable:
@@ -34,7 +34,7 @@ Examples:
 
 - the tool chokepoint can host `ToolContract`, `SandboxContract`,
   `BudgetContract`, and `TBACContract`
-- the model chokepoint can host `ModelContract`, `BudgetContract`, and
+- the model chokepoint can host `ModelAccessContract`, `BudgetContract`, and
   `RecorderContract`
 - the state chokepoint can host `MemoryContract`, `SessionContract`, and
   `ExecutionSessionContract`
@@ -100,7 +100,7 @@ Examples:
 
 - `ToolContract.call_tool()` is typically surrounded by `pre_tool_call` and
   `post_tool_call`
-- `ModelContract.complete()` is typically surrounded by `pre_llm_call`
+- `ModelAccessContract.complete()` is typically surrounded by `pre_llm_call`
   and `post_llm_call`
 - `SessionContract.load_session()` and `save_session()` are surrounded by
   session access hooks

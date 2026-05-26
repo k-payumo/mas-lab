@@ -19,6 +19,7 @@ import logging
 from typing import Any, Dict
 
 from mas.runtime.contracts.coordination_contract import CoordinationContract, CoordinationRuntimeContext
+
 from ..core_plugins import TypeAPlugin
 
 logger = logging.getLogger(__name__)

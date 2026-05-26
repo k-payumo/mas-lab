@@ -1,11 +1,9 @@
 """Tests for the @plugin decorator (F15)."""
 
 import pytest
-
-from mas.runtime.contracts.base import plugin, BasePlugin
-from mas.runtime.contracts.tool_contract import ToolContract
+from mas.runtime.contracts.base import BasePlugin, plugin
 from mas.runtime.contracts.memory_contract import MemoryContract
-
+from mas.runtime.contracts.tool_contract import ToolContract
 
 # ── Auto-inference tests ──────────────────────────────────────────────────
 

@@ -48,8 +48,8 @@ from __future__ import annotations
 import time
 from typing import Any, Dict, List, Optional
 
-from mas.runtime.contracts.context_contract import ContextPart
 from mas.library.standard.plugins.context.assembler import ContextStrategy, MaxTokenStrategy
+from mas.runtime.contracts.context_contract import ContextPart
 
 
 class CacheAwarePruner(ContextStrategy):

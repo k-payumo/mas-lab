@@ -28,60 +28,60 @@ Registered contract IDs
 # this package provides the new canonical path:
 #   from mas.runtime.contracts.capability import ToolContract
 
-from mas.runtime.contracts.tool_contract import ToolContract
-from mas.runtime.contracts.prompt_contract import PromptContract
-from mas.runtime.contracts.memory_contract import MemoryContract
-from mas.runtime.contracts.sensor_contract import SensorContract, SensorEvent
-from mas.runtime.contracts.session_contract import (
-    SessionContract,
-    SessionState,
-    InMemorySessionStore,
-)
-from mas.runtime.contracts.transport_contract import (
-    TransportContract,
-    MessageType,
-    MessagePriority,
-    InMemoryTransport,
-)
-from mas.runtime.contracts.message_contract import MessageContract
-from mas.runtime.contracts.recorder_contract import RecorderContract
-from mas.runtime.contracts.control_contract import ControlContract
-from mas.runtime.contracts.shared_context_contract import (
-    SharedContextContract,
-    LocalSharedContext,
-)
-from mas.runtime.contracts.delegation_contract import (
-    DelegationContract,
-    LocalAgentDelegate,
-    A2AAgentDelegate,
-)
-from mas.runtime.contracts.model_contract import ModelContract, ModelSpec, LLMResponse
 from mas.runtime.contracts.context_contract import (
     ContextContract,
     ContextPart,
     ContextPlacement,
 )
+from mas.runtime.contracts.context_manager_contract import ContextManagerContract
+from mas.runtime.contracts.control_contract import ControlContract
+from mas.runtime.contracts.delegation_contract import (
+    A2AAgentDelegate,
+    DelegationContract,
+    LocalAgentDelegate,
+)
 from mas.runtime.contracts.dp_contract import (
-    DPContract,
-    DPState,
     DPAction,
+    DPContract,
     DPPhase,
+    DPState,
     DPViolation,
     validate_dp_contract,
-)
-from mas.runtime.contracts.context_manager_contract import ContextManagerContract
-from mas.runtime.contracts.gateway_contract import (
-    GatewayContract,
-    ChannelMessage,
-    AgentInfo,
-    ArrivalPolicy,
-    ChannelBinding,
 )
 from mas.runtime.contracts.execution_session_contract import (
     ExecutionSessionContract,
     InMemoryExecutionStore,
 )
+from mas.runtime.contracts.gateway_contract import (
+    AgentInfo,
+    ArrivalPolicy,
+    ChannelBinding,
+    ChannelMessage,
+    GatewayContract,
+)
+from mas.runtime.contracts.memory_contract import MemoryContract
+from mas.runtime.contracts.message_contract import MessageContract
+from mas.runtime.contracts.model_contract import LLMResponse, ModelContract, ModelSpec
+from mas.runtime.contracts.prompt_contract import PromptContract
+from mas.runtime.contracts.recorder_contract import RecorderContract
+from mas.runtime.contracts.sensor_contract import SensorContract, SensorEvent
+from mas.runtime.contracts.session_contract import (
+    InMemorySessionStore,
+    SessionContract,
+    SessionState,
+)
+from mas.runtime.contracts.shared_context_contract import (
+    LocalSharedContext,
+    SharedContextContract,
+)
 from mas.runtime.contracts.surface_contract import SurfaceAdapter, SurfaceEnvelope
+from mas.runtime.contracts.tool_contract import ToolContract
+from mas.runtime.contracts.transport_contract import (
+    InMemoryTransport,
+    MessagePriority,
+    MessageType,
+    TransportContract,
+)
 
 __all__ = [
     "ToolContract",

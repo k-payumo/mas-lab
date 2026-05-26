@@ -10,17 +10,18 @@ This test suite validates:
 - Observability (state history, events)
 """
 
-import pytest
 import sys
 from pathlib import Path
+
+import pytest
 
 # Add src to path
 src_path = Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(src_path))
 
+from mas.library.standard.plugins.core_plugins import StateMachinePlugin
 from mas.runtime.core import BaseAgent
 from mas.runtime.core.state_machine import StateEnum, StateTransitionEvent
-from mas.library.standard.plugins.core_plugins import StateMachinePlugin
 
 
 # Define test states

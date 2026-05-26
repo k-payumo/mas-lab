@@ -411,7 +411,7 @@ class ProductMealyComposer(MealyComposer):
             raise RuntimeError("Call build() first.")
 
         lines = ["digraph ProductMealy {", "  rankdir=LR;"]
-        lines.append(f'  _start [shape=point];')
+        lines.append('  _start [shape=point];')
         lines.append(f'  "{self._initial_state}" [shape=doublecircle];')
         lines.append(f'  _start -> "{self._initial_state}";')
 

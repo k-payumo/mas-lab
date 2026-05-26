@@ -136,6 +136,8 @@ class SpecConverter(ABC):
 
 
 # Import built-in converters so they self-register on package import.
-from mas.runtime.converters import oasf_converter       # noqa: E402, F401
-from mas.runtime.converters import agentcard_converter  # noqa: E402, F401
-from mas.runtime.converters import agentspec_converter  # noqa: E402, F401
+from mas.runtime.converters import (
+    agentcard_converter,  # noqa: E402, F401
+    agentspec_converter,  # noqa: E402, F401
+    oasf_converter,  # noqa: E402, F401
+)

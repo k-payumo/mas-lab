@@ -8,14 +8,15 @@ Provides a unified CLI for:
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import logging
 import sys
 import time
-import asyncio
-from typing import Any, Dict, Optional
 from pathlib import Path
-from dotenv import load_dotenv, find_dotenv
+from typing import Any, Dict, Optional
+
+from dotenv import find_dotenv, load_dotenv
 
 logger = logging.getLogger(__name__)
 
@@ -461,8 +462,8 @@ def _start_agent_http_server(agent: Any, port: int = 8080) -> None:
 
 def _ensure_oasf_endpoints(agent: Any, http_plugin: Any) -> None:
     """Synthesise OASF spec and agent card from agent attributes if missing."""
-    from mas.library.standard.plugins.oasf_plugin import OASFPlugin
     from mas.library.ioa.ioa_agent_card import AgentCardPlugin
+    from mas.library.standard.plugins.oasf_plugin import OASFPlugin
 
     plugins_collection = getattr(agent, "plugins", None)
     has_oasf = False
@@ -556,8 +557,8 @@ def cmd_validate(args: Any) -> int:
     """
     import yaml
     from mas.runtime.manifest.validator import (
-        validate_manifest,
         ManifestValidationError,
+        validate_manifest,
     )
 
     # Determine effective strict / resolve_refs from flags, then env defaults.

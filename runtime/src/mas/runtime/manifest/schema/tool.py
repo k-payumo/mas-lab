@@ -39,7 +39,6 @@ import dataclasses
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-
 # ---------------------------------------------------------------------------
 # ToolParameter — one element of spec.parameters[]
 # ---------------------------------------------------------------------------

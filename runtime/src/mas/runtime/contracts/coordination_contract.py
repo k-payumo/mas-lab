@@ -54,9 +54,7 @@ from __future__ import annotations
 from abc import abstractmethod
 from typing import Any, ClassVar, Dict, Optional, Protocol, Type, runtime_checkable
 
-
 from .base import OrchestrationContract
-
 
 # ---------------------------------------------------------------------------
 # Protocol interfaces (structural typing for loose coupling)

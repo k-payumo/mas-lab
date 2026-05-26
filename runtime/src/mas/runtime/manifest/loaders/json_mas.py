@@ -17,9 +17,9 @@ from pathlib import Path
 from typing import Any, Dict, Union
 
 from mas.runtime.manifest.agent_manifest import AgentManifest
+from mas.runtime.manifest.contract import MASManifestLoader
 from mas.runtime.manifest.mas_manifest import MASManifest
 from mas.runtime.manifest.workflow import WorkflowSpec
-from mas.runtime.manifest.contract import MASManifestLoader
 
 
 class JSONMASLoader(MASManifestLoader):

@@ -5,12 +5,11 @@ Tests for kind: Tool manifest — ToolDocument, ToolSpec, ToolParameter, ToolImp
 import pytest
 from mas.runtime.manifest.schema import (
     ToolDocument,
-    ToolSpec,
-    ToolParameter,
-    ToolImpl,
     ToolEvent,
+    ToolImpl,
+    ToolParameter,
+    ToolSpec,
 )
-
 
 # ---------------------------------------------------------------------------
 # Fixtures

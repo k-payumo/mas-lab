@@ -14,7 +14,6 @@ Coverage:
 from __future__ import annotations
 
 import pytest
-
 from mas.runtime.contracts.dp_bisimulation import (
     BisimulationResult,
     bisimulation_classes,
@@ -30,14 +29,13 @@ from mas.runtime.contracts.dp_phase_machine import (
     react_phase_machine,
 )
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
 def _linear(n: int, dp_id: str = "dp:lin@v1") -> DPPhaseMachine:
     """Linear chain: s0 --step--> s1 --step--> … --step--> sN (terminal)."""
-    m = DPPhaseMachine(dp_id, f"s0", f"s{n}")
+    m = DPPhaseMachine(dp_id, "s0", f"s{n}")
     for i in range(n):
         m.add_transition(f"s{i}", "step", f"s{i+1}")
     return m

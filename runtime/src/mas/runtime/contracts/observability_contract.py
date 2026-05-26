@@ -1,9 +1,8 @@
 """Observability Plugin Contract — canonical method surface for telemetry plugins.
 
 This contract defines the EXACT set of contract methods that any observability
-plugin MUST implement.  NativeObservabilityPlugin (library-standard),
-MasOtelPlugin (library-standard), and ObserveSDKPlugin (library-ioa) all
-inherit from this base.
+plugin MUST implement.  NativeObservabilityPlugin (library-standard) and
+MasOtelPlugin (library-standard) all inherit from this base.
 
 Design Intent
 ─────────────
@@ -32,7 +31,6 @@ They MUST NOT implement methods that don't exist in OBSERVABILITY_HOOKS.
 from __future__ import annotations
 
 from typing import Any, ClassVar, Set
-
 
 # The canonical set of hooks that observability plugins implement.
 # This is the SINGLE SOURCE OF TRUTH for the observability hook surface.

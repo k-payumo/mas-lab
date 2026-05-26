@@ -52,10 +52,8 @@ _SKIP_DIRS = frozenset({
 })
 
 _SEARCH_ROOTS = [
-    "aether-mas",
-    "cognitive-mas/examples",
-    "agent-runtime/examples",
-    "mas-controller/examples",
+    "examples",
+    "apps",
 ]
 
 

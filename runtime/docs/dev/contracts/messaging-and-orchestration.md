@@ -160,17 +160,17 @@ from mas.runtime.contracts import LocalAgentDelegate
 # call sub-agents in-process via handle_task().
 ```
 
-## CoordinationContract
+## WorkflowContract
 
-`CoordinationContract` is the MAS execution topology boundary.
+`WorkflowContract` is the MAS execution topology boundary.
 
-### CoordinationContract purpose
+### WorkflowContract purpose
 
 - choose how agents are invoked for a request
 - keep control-flow topology separate from agent reasoning
 - let the runtime swap dynamic, supervised, and sequential workflows
 
-### CoordinationContract primary methods and parameters
+### WorkflowContract primary methods and parameters
 
 | Method | Parameters | Notes |
 | --- | --- | --- |
@@ -179,12 +179,12 @@ from mas.runtime.contracts import LocalAgentDelegate
 | `run(runtime, task)` | runtime context and task dict | Core orchestration method |
 | `on_turn_boundary(turn_number, state)` | turn index and `TurnBoundaryState` snapshot | Optional hook called between turns — governance or evaluation can inspect and abort |
 
-### CoordinationContract example
+### WorkflowContract example
 
 ```python
-from mas.runtime.contracts import CoordinationContract
+from mas.runtime.contracts import WorkflowContract
 
-# wf = CoordinationContract.build("dynamic")
+# wf = WorkflowContract.build("dynamic")
 # result = wf.run(runtime, {"prompt": "triage this incident"})
 ```
 
@@ -193,7 +193,7 @@ from mas.runtime.contracts import CoordinationContract
 ```text
 SensorContract.pull() or emit_event()
   -> SessionContract.load_session()
-  -> CoordinationContract.run()
+  -> WorkflowContract.run()
   -> DelegationContract.list_tools() and collect_context()
   -> MessageContract.send_message() or TransportContract.send()
 ```

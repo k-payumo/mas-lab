@@ -20,7 +20,7 @@ For taxonomy and selection guidance, start with [taxonomy.md](taxonomy.md).
 | `tool` | `ToolContract` | Capability | External tool execution boundary | `list_tools()`, `call_tool()` | `collect_tools`, `execute_tool`, `pre_tool_call`, `post_tool_call` | [model-and-tools.md](model-and-tools.md#toolcontract) |
 | `prompt` | `PromptContract` | Capability | Prompt template retrieval | `fetch_prompt()` | `pre_prompt_build`, `post_prompt_build` | [model-and-tools.md](model-and-tools.md#promptcontract) |
 | `memory` | `MemoryContract` | Capability | Semantic, episodic, and procedural memory I/O | `read_memory()`, `write_memory()` | `pre_memory_store`, `post_memory_store` | [model-and-tools.md](model-and-tools.md#memorycontract) |
-| `model_access` | `ModelContract` | Capability | Provider-backed model execution | `on_collect_models()`, `complete()` | `collect_models`, `pre_llm_call`, `post_llm_call` | [model-and-tools.md](model-and-tools.md#modelaccesscontract) |
+| `model_access` | `ModelAccessContract` | Capability | Provider-backed model execution | `on_collect_models()`, `complete()` | `collect_models`, `pre_llm_call`, `post_llm_call` | [model-and-tools.md](model-and-tools.md#modelaccesscontract) |
 | `sensor` | `SensorContract` | Capability | Normalize inbound signals into runtime events | `pull()`, `emit_event()`, `push_reply()` | `pre_sensor_event`, `post_sensor_event` | [messaging-and-orchestration.md](messaging-and-orchestration.md#sensorcontract) |
 | `message` | `MessageContract` | Capability | Simple inter-agent messaging | `send_message()`, `receive_message()` | `pre_agent_communication`, `post_agent_communication` | [messaging-and-orchestration.md](messaging-and-orchestration.md#messagecontract) |
 | `transport` | `TransportContract` | Capability | Physical delivery channel for inter-agent traffic | `start()`, `stop()`, `send()` | Transport injected into messaging plugins | [messaging-and-orchestration.md](messaging-and-orchestration.md#transportcontract) |
@@ -32,12 +32,12 @@ For taxonomy and selection guidance, start with [taxonomy.md](taxonomy.md).
 | `context` | `ContextContract` | Capability | Typed prompt context contribution | `collect_context()` | `collect_context` aggregation | [state-and-context.md](state-and-context.md#contextcontract) |
 | `context_manager` | `ContextManagerContract` | Supporting interface | Conversation-history trimming and summarization | `manage_history()` | Invoked by context assembly / history management | [state-and-context.md](state-and-context.md#contextmanagercontract) |
 | `delegation` | `DelegationContract` | Capability | Expose agents as tools and prompt-visible delegates | `list_tools()`, `call_tool()`, `delegate()`, `collect_context()` | Tool collection, tool execution, context assembly, agent communication hooks | [messaging-and-orchestration.md](messaging-and-orchestration.md#delegationcontract) |
-| `workflow` | `CoordinationContract` | Orchestration | MAS execution topology boundary | `run()` | Runtime-selected workflow driver | [messaging-and-orchestration.md](messaging-and-orchestration.md#workflowcontract) |
+| `workflow` | `WorkflowContract` | Orchestration | MAS execution topology boundary | `run()` | Runtime-selected workflow driver | [messaging-and-orchestration.md](messaging-and-orchestration.md#workflowcontract) |
 | `budget` | `BudgetContract` | Governance | Token, cost, and call ceilings | `on_pre_llm_call()`, `on_post_llm_call()`, `on_pre_tool_call()`, `get_usage()` | LLM and tool governance hooks | [governance.md](governance.md#budgetcontract) |
 | `sandbox` | `SandboxContract` | Governance | Filesystem, shell, and network isolation | `get_policy()`, `check_path()`, `check_command()`, `check_network()`, `on_pre_tool_call()` | Tool-call chokepoint | [governance.md](governance.md#sandboxcontract) |
 | `tbac` | `TBACContract` | Governance | Task-scoped access control | `authorize_task()`, `check_tool_in_task()`, `check_agent_communication()` | Task start, tool use, and agent communication policy | [governance.md](governance.md#tbaccontract) |
 | `routing` | `RoutingContract` | Governance | Agent-to-agent edge policy | `check()` | Routing and delegate visibility policy | [governance.md](governance.md#routingcontract) |
-| `dp` | `DPContract` | Capability | Design-pattern realizability over the runtime hook basis | `start()`, `next_action()`, `on_action_result()`, `should_continue()` | `pre_execution`, `post_llm_call`, `post_tool_call`, lifecycle checks | [design-patterns.md](design-patterns.md#designpatterncontract) |
+| `dp` | `DesignPatternContract` | Capability | Design-pattern realizability over the runtime hook basis | `start()`, `next_action()`, `on_action_result()`, `should_continue()` | `pre_execution`, `post_llm_call`, `post_tool_call`, lifecycle checks | [design-patterns.md](design-patterns.md#designpatterncontract) |
 | `evolution` | `EvolutionContract` | Capability | Agent self-modification boundary (L8) | `acquire_skill()`, `mutate_manifest()`, `tune_parameter()`, `authorize_spawn()`, `get_lineage()` | `pre_evolution`, `post_evolution` | [plugin-and-tool-authoring.md](../../plugin-and-tool-authoring.md#evolutioncontract-l8) |
 | `surface` | `SurfaceAdapter` | Capability | Multi-surface channel adapter (Slack, web, CLI, A2A) | `ingest()`, `deliver()`, `start()`, `stop()` | Surface lifecycle + hook bridge | [plugin-and-tool-authoring.md](../../plugin-and-tool-authoring.md#surfaceadapter-multi-surface) |
 
@@ -70,9 +70,9 @@ LLM/tool planner
 
 ```text
 Runtime
-  -> ModelContract.on_collect_models()
+  -> ModelAccessContract.on_collect_models()
   -> BudgetContract.on_pre_llm_call()
-  -> ModelContract.complete()
+  -> ModelAccessContract.complete()
   -> BudgetContract.on_post_llm_call()
   -> RecorderContract.emit()
 ```
@@ -80,7 +80,7 @@ Runtime
 ### Delegation and MAS orchestration
 
 ```text
-CoordinationContract.run()
+WorkflowContract.run()
   -> DelegationContract.collect_context()
   -> DelegationContract.list_tools()
   -> RoutingContract.check()

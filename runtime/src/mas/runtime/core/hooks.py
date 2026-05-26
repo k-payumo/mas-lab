@@ -5,7 +5,6 @@
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
-
 # ---------------------------------------------------------------------------
 # Hook Phase constants (MASF-08)
 #

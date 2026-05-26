@@ -53,11 +53,12 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from mas.runtime.contracts.coordination_contract import CoordinationContract, CoordinationRuntimeContext
+
 from ..core_plugins import TypeAPlugin
 from ..routing_plugin import RoutingPlugin
 from .helpers import (
-    extract_routing_decision,
     build_supervisor_prompt,
+    extract_routing_decision,
 )
 
 logger = logging.getLogger(__name__)

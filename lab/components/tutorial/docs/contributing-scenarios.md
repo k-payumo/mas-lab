@@ -5,6 +5,7 @@ reviewing tutorial scenario YAML files for the MAS Lab interactive tutorial
 runner.
 
 **Related docs:**
+
 - [User guide](../README.md) — running existing tutorials
 - [Developer guide](../../../docs/developer-guide.md) — extending the engine, adding step types, building renderers
 
@@ -145,6 +146,7 @@ Use for conceptual context, "why this matters", or transition text between comma
 ```
 
 **Rules:**
+
 - Content is rendered as Markdown (HTML, inline code, lists, headers all work)
 - Keep it short — 3–8 sentences per narrative step
 - Avoid repeating what the preceding command already printed
@@ -169,6 +171,7 @@ Use at the start of a major section to frame the concept before diving into comm
 ```
 
 **Rules:**
+
 - Use at most one slide per section (more becomes noisy)
 - `duration_s` sets the auto-advance delay in video mode
 - `notes` is shown only to the presenter; never rendered to viewers
@@ -199,11 +202,13 @@ The most important step type. A command step is **both a demo step and a test ca
   yourself before committing.  Do not use version strings, timestamps, or
   counts that may change between runs.
 - Use YAML folded scalar (`>-`) for long commands:
+
   ```yaml
   command: >-
     mas-lab plot trajectory fixtures/events.jsonl
     --format svg -o /tmp/demo/trajectory.svg
   ```
+
 - Long-running commands (>30 s) should use `cache_key` so CI doesn't time out.
 
 **Anti-patterns:**
@@ -246,6 +251,7 @@ the renderer plugin.
 | `text` | Pre-formatted text | Anything else |
 
 **Rules:**
+
 - Every `artifact` step must be preceded by a `command` step that writes the file,
   OR reference a file that is checked in (e.g., `pipelines/analysis.yaml`)
 - `artifact_path` is resolved relative to `working_dir`
@@ -270,6 +276,7 @@ config references, etc.
 ```
 
 **Rules:**
+
 - For code that _should_ be executed, use `command` instead
 - `language` drives syntax highlighting; omit for plain text
 

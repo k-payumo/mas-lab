@@ -33,7 +33,7 @@ spec:
 
   tools:
     mcp_enabled: false
-    allowed: [ "*" ]
+    allowed: ["*"]
 
   mocking:
     enabled: false

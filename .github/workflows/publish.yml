@@ -32,14 +32,13 @@ on:
         type: choice
         options:
           - github
-          - artifactory
-        default: "artifactory"
-      artifactory_repository_url:
-        description: "Artifactory PyPI repository URL"
+          - pypi
+        default: "github"
+      pypi_repository_url:
+        description: "PyPI repository URL (leave empty for default PyPI)"
         required: false
         type: string
-        default: "https://artifactory.devhub-cloud.cisco.com/artifactory/api/pypi/outsh\
-          ift-pypi"
+        default: ""
   push:
     tags:
       - "v*"
@@ -50,10 +49,7 @@ permissions:
 
 env:
   GITHUB_PYPI_REPOSITORY_URL: https://pypi.pkg.github.com/${{ github.repository_owner }}/
-  ARTIFACTORY_PYPI_REPOSITORY_URL: ${{
-    github.event.inputs.artifactory_repository_url ||
-    'https://artifactory.devhub-cloud.cisco.com/artifactory/api/pypi/outshift-pypi'
-    }}
+  PYPI_REPOSITORY_URL: ${{ github.event.inputs.pypi_repository_url || 'https://upload.pypi.org/legacy/' }}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -141,9 +137,9 @@ jobs:
         if: steps.check.outputs.should_publish == 'true'
         id: publish_target
         run: |
-          TARGET="${{ github.event.inputs.publish_target || 'artifactory' }}"
+          TARGET="${{ github.event.inputs.publish_target || 'github' }}"
           if [[ "${{ github.event_name }}" == "push" ]]; then
-            TARGET="artifactory"
+            TARGET="github"
           fi
           echo "target=${TARGET}" >> "$GITHUB_OUTPUT"
 
@@ -158,35 +154,19 @@ jobs:
             --repository-url "${GITHUB_PYPI_REPOSITORY_URL}" \
             ${{ matrix.path }}/dist/*
 
-      - name: Validate Artifactory credentials
+      - name: Publish to PyPI
         if: steps.check.outputs.should_publish == 'true' &&
-          steps.publish_target.outputs.target == 'artifactory'
+          steps.publish_target.outputs.target == 'pypi'
         env:
-          ARTIFACTORY_USERNAME: ${{ secrets.ARTIFACTORY_USERNAME }}
-          ARTIFACTORY_PASSWORD: ${{ secrets.ARTIFACTORY_PASSWORD }}
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
         run: |
-          if [[ -z "${ARTIFACTORY_PYPI_REPOSITORY_URL}" ]]; then
-            echo "Missing Artifactory repository URL" >&2
-            exit 1
+          REPO_URL="${PYPI_REPOSITORY_URL}"
+          if [[ -z "${REPO_URL}" ]]; then
+            REPO_URL="https://upload.pypi.org/legacy/"
           fi
-          if [[ -z "${ARTIFACTORY_USERNAME}" ]]; then
-            echo "Missing secret ARTIFACTORY_USERNAME" >&2
-            exit 1
-          fi
-          if [[ -z "${ARTIFACTORY_PASSWORD}" ]]; then
-            echo "Missing secret ARTIFACTORY_PASSWORD" >&2
-            exit 1
-          fi
-
-      - name: Publish to Artifactory (PyPI)
-        if: steps.check.outputs.should_publish == 'true' &&
-          steps.publish_target.outputs.target == 'artifactory'
-        env:
-          TWINE_USERNAME: ${{ secrets.ARTIFACTORY_USERNAME }}
-          TWINE_PASSWORD: ${{ secrets.ARTIFACTORY_PASSWORD }}
-        run: |
           uvx twine upload \
-            --repository-url "${ARTIFACTORY_PYPI_REPOSITORY_URL}" \
+            --repository-url "${REPO_URL}" \
             ${{ matrix.path }}/dist/*
 
       - name: Upload artifacts

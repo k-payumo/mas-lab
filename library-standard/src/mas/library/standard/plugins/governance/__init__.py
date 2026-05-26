@@ -14,11 +14,7 @@ from mas.library.standard.plugins.governance.guard_bundle import GuardBundle, Gu
 from mas.library.standard.plugins.governance.guardrail import GuardrailPlugin
 from mas.library.standard.plugins.governance.hitl import HITLPlugin
 
-# Backward-compatible alias
-BudgetGovernancePlugin = BudgetPlugin
-
 __all__ = [
-    "BudgetGovernancePlugin",
     "BudgetPlugin",
     "CircuitBreakerPlugin",
     "CircuitState",

@@ -37,7 +37,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
-
 from mas.runtime.manifest.schema.prompt_bundle import PromptBundleDocument, PromptEntry
 
 logger = logging.getLogger(__name__)

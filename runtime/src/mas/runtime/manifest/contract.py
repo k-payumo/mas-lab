@@ -38,7 +38,6 @@ from typing import Any, Dict, Union
 from mas.runtime.manifest.agent_manifest import AgentManifest
 from mas.runtime.manifest.mas_manifest import MASManifest
 
-
 # ---------------------------------------------------------------------------
 # Abstract loader interfaces
 # ---------------------------------------------------------------------------

@@ -26,9 +26,11 @@ OTel's context propagation across async tasks triggered this restriction.
 **Fix:** OTel SDK ≥ 1.42.0 (resolved upstream).
 
 **Workaround (if pinned below 1.42.0):** Suppress at the logging level:
+
 ```python
 logging.getLogger("opentelemetry.context").setLevel(logging.CRITICAL)
 ```
+
 This hides the traceback but does not affect trace correctness — spans still
 complete; the propagation context is simply not passed to child tasks.
 
@@ -48,8 +50,10 @@ No known Python-version-specific issues. Uses `>=0.20.0`.
 ## Updating
 
 To upgrade OTel in a specific venv:
+
 ```bash
 uv pip install "opentelemetry-api>=1.42.0" "opentelemetry-sdk>=1.42.0" "opentelemetry-exporter-otlp>=1.42.0"
 ```
+
 The runtime `pyproject.toml` declares `>=1.42.0` as the floor; `uv sync`
 will select the highest available compatible version by default.

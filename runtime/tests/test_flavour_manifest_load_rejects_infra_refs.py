@@ -1,5 +1,4 @@
 import pytest
-
 from mas.runtime.manifest.flavour_manifest import FlavourManifest
 from mas.runtime.manifest.validator import ManifestValidationError
 

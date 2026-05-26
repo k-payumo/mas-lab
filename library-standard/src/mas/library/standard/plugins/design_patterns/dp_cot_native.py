@@ -7,13 +7,13 @@ Injects CoT protocol instructions as a SYSTEM_PATTERN context part via
 directly via ``on_pre_llm_call``.
 """
 
-from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
 import json
 import logging
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional
 
-from mas.runtime.contracts.dp_contract import DPContract, DPState, DPAction, DPPhase
 from mas.runtime.contracts.context_contract import ContextContract, ContextPart, ContextPlacement
+from mas.runtime.contracts.dp_contract import DPAction, DPContract, DPPhase, DPState
 
 logger = logging.getLogger(__name__)
 

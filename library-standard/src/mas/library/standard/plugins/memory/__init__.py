@@ -34,35 +34,81 @@ install ``mas-library-memory``.
 """
 
 # --- Types ---
-from ._types import (MemoryEntry, MemoryFile, SessionEventType, SessionRecord)
-
-# --- Persistence backends ---
-from ._persistence import (FileBackend, InMemoryBackend, PersistenceBackend)
-
-# --- Workspace ---
-from ._workspace import (FileWorkspace, InMemoryWorkspace, RunWorkspace, WORKSPACE_PROMPT_FILES, Workspace)
-
-# --- Summarizers ---
-from ._summarizers import (PlaceholderSummarizer, Summarizer)
+# --- Citations ---
+from ._citations import (
+    DEFAULT_CITATIONS_MODE,
+    DEFAULT_MAX_SNIPPET_CHARS,
+    AutoCitationsFormatter,
+    CitationFormatter,
+    FullCitationsFormatter,
+    NoCitationsFormatter,
+    create_citation_formatter,
+)
 
 # --- Compactors ---
-from ._compactors import (BASE_CHUNK_RATIO, Compactor, CompactionMetadata, DEFAULT_RESERVE_TOKENS_FLOOR, DEFAULT_SUMMARY_INSTRUCTIONS, IDENTIFIER_PRESERVATION_INSTRUCTIONS, MIN_CHUNK_RATIO, SAFETY_MARGIN)
-
-# --- Retrievers ---
-from ._retrievers import (DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_TOKENS, DEFAULT_HYBRID_TEXT_WEIGHT, DEFAULT_HYBRID_VECTOR_WEIGHT, DEFAULT_MAX_RESULTS, DEFAULT_MIN_SCORE, DEFAULT_MMR_LAMBDA, DEFAULT_TEMPORAL_DECAY_HALF_LIFE_DAYS, FTSRetriever, Retriever)
-
-# --- Citations ---
-from ._citations import (AutoCitationsFormatter, CitationFormatter, DEFAULT_CITATIONS_MODE, DEFAULT_MAX_SNIPPET_CHARS, FullCitationsFormatter, NoCitationsFormatter, create_citation_formatter)
+from ._compactors import (
+    BASE_CHUNK_RATIO,
+    DEFAULT_RESERVE_TOKENS_FLOOR,
+    DEFAULT_SUMMARY_INSTRUCTIONS,
+    IDENTIFIER_PRESERVATION_INSTRUCTIONS,
+    MIN_CHUNK_RATIO,
+    SAFETY_MARGIN,
+    CompactionMetadata,
+    Compactor,
+)
 
 # --- File Watcher + Sync ---
-from ._file_watcher import (DEFAULT_DEBOUNCE_MS, DEFAULT_DELTA_BYTES, DEFAULT_DELTA_MESSAGES, DEFAULT_POST_COMPACTION_FORCE, DEFAULT_SYNC_INTERVAL_S, DEFAULT_WATCH_PATTERNS, FileWatcher, SyncPolicy, SyncState, SyncTrigger)
+from ._file_watcher import (
+    DEFAULT_DEBOUNCE_MS,
+    DEFAULT_DELTA_BYTES,
+    DEFAULT_DELTA_MESSAGES,
+    DEFAULT_POST_COMPACTION_FORCE,
+    DEFAULT_SYNC_INTERVAL_S,
+    DEFAULT_WATCH_PATTERNS,
+    FileWatcher,
+    SyncPolicy,
+    SyncState,
+    SyncTrigger,
+)
 
 # --- Overflow + Retry ---
-from ._overflow import (CompactionRetryPolicy, DEFAULT_AGGREGATE_TIMEOUT_S, DEFAULT_MAX_RETRIES, OVERFLOW_ERROR_PATTERNS, OverflowEvent, SUMMARIZATION_OVERHEAD_TOKENS, is_overflow_error)
+from ._overflow import (
+    DEFAULT_AGGREGATE_TIMEOUT_S,
+    DEFAULT_MAX_RETRIES,
+    OVERFLOW_ERROR_PATTERNS,
+    SUMMARIZATION_OVERHEAD_TOKENS,
+    CompactionRetryPolicy,
+    OverflowEvent,
+    is_overflow_error,
+)
+
+# --- Persistence backends ---
+from ._persistence import FileBackend, InMemoryBackend, PersistenceBackend
+
+# --- Retrievers ---
+from ._retrievers import (
+    DEFAULT_CHUNK_OVERLAP,
+    DEFAULT_CHUNK_TOKENS,
+    DEFAULT_HYBRID_TEXT_WEIGHT,
+    DEFAULT_HYBRID_VECTOR_WEIGHT,
+    DEFAULT_MAX_RESULTS,
+    DEFAULT_MIN_SCORE,
+    DEFAULT_MMR_LAMBDA,
+    DEFAULT_TEMPORAL_DECAY_HALF_LIFE_DAYS,
+    FTSRetriever,
+    Retriever,
+)
+
+# --- Summarizers ---
+from ._summarizers import PlaceholderSummarizer, Summarizer
+from ._types import MemoryEntry, MemoryFile, SessionEventType, SessionRecord
+
+# --- Workspace ---
+from ._workspace import WORKSPACE_PROMPT_FILES, FileWorkspace, InMemoryWorkspace, RunWorkspace, Workspace
+from .memory_context_plugin import MemoryContextPlugin
 
 # --- Consolidated plugin modules ---
-from .memory_plugin import MemoryPlugin, Memory, MemoryBlock
-from .memory_context_plugin import MemoryContextPlugin
+from .memory_plugin import Memory, MemoryBlock, MemoryPlugin
 from .memory_provider_plugin import MemoryProviderPlugin
 
 __all__ = [

@@ -14,7 +14,7 @@ Available Plugins:
 """
 
 import json
-from typing import Any, Dict, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Dict, Optional
 from urllib import request as urllib_request
 
 from ..core_plugins import BasePlugin
@@ -195,9 +195,9 @@ class SLIMTransportPlugin(TransportPlugin):
 # They are re-exported here for convenience.
 try:
     from .tp_grpc import (  # noqa: F401
+        GRPCAgentServer,
         GRPCTransportPlugin,
         HybridTransportPlugin,
-        GRPCAgentServer,
     )
 except Exception:
     # grpcio not installed or stubs not generated — stubs only available

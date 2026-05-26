@@ -11,7 +11,6 @@ Architecture:
 """
 
 import pytest
-
 from mas.runtime.core.base_agent import BaseAgent
 from mas.runtime.core.plugin_registry import PluginRegistry
 

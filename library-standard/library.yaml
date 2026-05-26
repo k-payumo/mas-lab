@@ -7,7 +7,6 @@ description: >
   providers, memory, skills, observability, LLM access, tool management,
   topology, governance, and runtime infrastructure.
 version: "0.1.0"
-
 dependencies:
   - mas-runtime
   - ddgs>=9.14.0
@@ -15,7 +14,6 @@ dependencies:
 module_base: mas.library.standard.plugins
 
 plugins:
-
   # ── Design Patterns ──────────────────────────────────────────────
   design-patterns:
     - module: design_patterns.dp_react

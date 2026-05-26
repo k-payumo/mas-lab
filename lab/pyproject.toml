@@ -29,10 +29,13 @@ dependencies = [
 
 [project.optional-dependencies]
 all = [
-    "mas-lab[otel]",
+    "mas-lab[otel,tutorial]",
 ]
 otel = [
     "mas-runtime[otel]",
+]
+tutorial = [
+    "mas-lab-tutorial",
 ]
 
 [project.urls]

@@ -1,8 +1,10 @@
-import pytest
 import time
 from unittest.mock import MagicMock
+
+import pytest
 from mas.library.standard.plugins.governance.circuit_breaker import CircuitBreakerPlugin, CircuitState
 from mas.runtime.core.plugin_registry import PluginRegistry
+
 
 # Mock SimpleAgentLoop to avoid dependency issues if it's broken
 class MockLoop:

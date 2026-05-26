@@ -104,13 +104,13 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
 from mas.runtime.contracts.dp_contract import (
-    DPContract,
     DPAction,
+    DPContract,
     DPPhase,
     DPState,
 )
-from ..core_plugins import TypeDPlugin
 
+from ..core_plugins import TypeDPlugin
 
 # ---------------------------------------------------------------------------
 # Signal record

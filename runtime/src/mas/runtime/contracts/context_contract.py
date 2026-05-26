@@ -77,7 +77,6 @@ from mas.runtime.contracts.memory_contract import (  # noqa: F401
     WorkingMemoryAnnotation,
 )
 
-
 # ---------------------------------------------------------------------------
 # CollectContextRequest — typed call-site context for collect_context()
 # ---------------------------------------------------------------------------
@@ -208,6 +207,12 @@ class ContextProvenance:
         if self.sensitivity:
             payload["sensitivity"] = self.sensitivity
         return payload
+
+
+# ---------------------------------------------------------------------------
+# Mixins — re-exported from mixins.py for convenience
+# ---------------------------------------------------------------------------
+from mas.runtime.contracts.mixins import Invocable, Mutable, Searchable  # noqa: F401
 
 
 # ---------------------------------------------------------------------------

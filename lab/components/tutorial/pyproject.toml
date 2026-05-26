@@ -1,0 +1,24 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mas-lab-tutorial"
+version = "0.1.0"
+description = "Interactive tutorial runner for MAS Lab — CLI, TUI, and web modes"
+requires-python = ">=3.11"
+dependencies = [
+    "click>=8.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+web = ["fastapi>=0.110", "uvicorn[standard]>=0.27", "websockets>=12.0"]
+tui = ["textual>=0.50"]
+all = ["mas-lab-tutorial[web,tui]"]
+
+[project.scripts]
+mas-tutorial = "mas.lab.tutorial.cli:tutorial_cli"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mas"]

@@ -25,8 +25,12 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, List, Optional, Set
-from mas.runtime.contracts.base import BasePlugin  # L3->L3
-from mas.runtime.contracts.base import GovernanceContract, PolicyViolation  # noqa: F401
+
+from mas.runtime.contracts.base import (  # noqa: F401
+    BasePlugin,  # L3->L3
+    GovernanceContract,
+    PolicyViolation,
+)
 
 
 class TaskType(Enum):

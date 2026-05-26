@@ -282,3 +282,107 @@ def kg_to_events(kg: dict[str, Any]) -> list[dict[str, Any]]:
 
     events.sort(key=lambda e: float(e.get("timestamp") or 0))
     return events
+
+
+# ---------------------------------------------------------------------------
+# KGView — faceted access layer over call records
+# ---------------------------------------------------------------------------
+
+class KGView:
+    """Lightweight faceted access layer over a kg.json call-record set.
+
+    Inspired by the ``dataquery.Store`` pattern:
+
+    * ``query(call_type, **field_filters)`` — filter records by type and field
+      equality (case-insensitive for strings).
+    * ``get(call_id)`` — O(1) lookup by ``call_id``.
+
+    All records use the normalized snake_case field names produced by
+    :func:`kg_to_call_records`:
+
+        call_id, parent_call_id, call_type, level,
+        agent_id, start_ts, end_ts, label, tool_name, model, …
+
+    Usage
+    -----
+    ::
+
+        view = KGView.from_kg(kg)                     # build from kg dict
+        llm_calls = view.query("LLMCall")              # all LLM calls (sorted by start_ts)
+        root_agents = view.query("AgentCall", parent_call_id=None)
+        parent = view.get(record["parent_call_id"])   # O(1) parent lookup
+    """
+
+    def __init__(self, records: list[dict[str, Any]]) -> None:
+        from collections import defaultdict
+
+        # Preserve insertion order within each type (already sorted by start_ts
+        # from kg_to_call_records).
+        self._by_type: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        self._by_id: dict[str, dict[str, Any]] = {}
+
+        for r in records:
+            self._by_type[r.get("call_type", "")].append(r)
+            cid = r.get("call_id", "")
+            if cid:
+                self._by_id[cid] = r
+
+    # ------------------------------------------------------------------
+    # Factory
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def from_kg(cls, kg: dict[str, Any]) -> "KGView":
+        """Build a KGView from a raw kg.json dict."""
+        return cls(kg_to_call_records(kg))
+
+    # ------------------------------------------------------------------
+    # Query interface
+    # ------------------------------------------------------------------
+
+    def query(
+        self,
+        call_type: str,
+        **field_filters: Any,
+    ) -> list[dict[str, Any]]:
+        """Return records of *call_type* matching *field_filters*.
+
+        Each keyword argument is an equality filter.  String comparisons are
+        case-insensitive.  Pass no filters to retrieve all records of that type.
+        Records are returned in ascending ``start_ts`` order.
+
+        Examples::
+
+            view.query("LLMCall")
+            view.query("AgentCall", parent_call_id=None)
+            view.query("ToolCall", agent_id="sre")
+        """
+        records = self._by_type.get(call_type, [])
+        if not field_filters:
+            return list(records)
+
+        def _match(record: dict[str, Any]) -> bool:
+            for k, v in field_filters.items():
+                rv = record.get(k)
+                if v is None:
+                    if rv not in (None, ""):
+                        return False
+                elif isinstance(v, str):
+                    if str(rv or "").lower() != v.lower():
+                        return False
+                else:
+                    if rv != v:
+                        return False
+            return True
+
+        return [r for r in records if _match(r)]
+
+    def get(self, call_id: str | None) -> "dict[str, Any] | None":
+        """Return the record with *call_id*, or ``None`` if not found."""
+        if not call_id:
+            return None
+        return self._by_id.get(call_id)
+
+    def types(self) -> list[str]:
+        """Return the call_type names present in this view."""
+        return list(self._by_type.keys())

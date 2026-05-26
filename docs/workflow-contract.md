@@ -1,4 +1,4 @@
-# CoordinationContract — Execution Topology for Multi-Agent Systems
+# WorkflowContract — Execution Topology for Multi-Agent Systems
 
 ## Terminology
 
@@ -7,12 +7,12 @@ The MAS framework distinguishes three levels of execution control:
 | Term | Layer | Scope | Implementation |
 |------|-------|-------|----------------|
 | **AgentMainLoop** | L1 — Kernel | Single agent | `core/main_loop.py` — Event dispatcher that advances the Mealy machine δ(s, input) → (s', output). No reasoning logic. |
-| **DPContract** | L3 — Reasoning | Single agent | `contracts/dp_contract.py` — HOW an agent reasons (ReAct, CoT, Verifier…). Intra-agent. |
-| **CoordinationContract** | L3–L5 — Orchestration | Multi-agent | `contracts/workflow_contract.py` — HOW control flows between agents. Inter-agent. |
+| **DesignPatternContract** | L3 — Reasoning | Single agent | `contracts/dp_contract.py` — HOW an agent reasons (ReAct, CoT, Verifier…). Intra-agent. |
+| **WorkflowContract** | L3–L5 — Orchestration | Multi-agent | `contracts/workflow_contract.py` — HOW control flows between agents. Inter-agent. |
 
 **Key insight**: `AgentMainLoop` is the execution engine *within* one agent.
-`DPContract` rules agent behaviour *intra-agent*.
-`CoordinationContract` defines control flow *between* agents — the **execution topology**.
+`DesignPatternContract` rules agent behaviour *intra-agent*.
+`WorkflowContract` defines control flow *between* agents — the **execution topology**.
 
 ---
 
@@ -67,6 +67,7 @@ because routing happens through structured JSON output, not tool calls.
 parity, or fresh-context-per-turn semantics.
 
 **Config**:
+
 ```yaml
 spec:
   workflow: supervised
@@ -92,6 +93,7 @@ have an optional Jinja2 condition to skip branches.
 time and does not depend on LLM decisions.
 
 **Config**:
+
 ```yaml
 workflow:
   type: sequential
@@ -123,17 +125,17 @@ LLM turn, they are dispatched concurrently via `asyncio.gather()`.
 
 **Config**: `workflow: async_dynamic`
 
-### Custom CoordinationContract (lab-local)
+### Custom WorkflowContract (lab-local)
 
-Any lab can register a custom `CoordinationContract` plugin for domain-specific
+Any lab can register a custom `WorkflowContract` plugin for domain-specific
 execution logic.  For example, `physics-research.lab` requires post-dispatch
 code-enforced behaviours (auto-review, auto-critic, circuit breakers) that go
 beyond what `SupervisedWorkflow` provides.
 
 ```python
-from mas.runtime.contracts.workflow_contract import CoordinationContract, WorkflowRuntimeContext
+from mas.runtime.contracts.workflow_contract import WorkflowContract, WorkflowRuntimeContext
 
-class PhysicsResearchWorkflow(CoordinationContract):
+class PhysicsResearchWorkflow(WorkflowContract):
     """Code-enforced research workflow matching physics-intern engine.py."""
     implements = ["workflow"]
 
@@ -141,10 +143,11 @@ class PhysicsResearchWorkflow(CoordinationContract):
         # Custom loop with post-dispatch auto-review, auto-critic, etc.
         ...
 
-CoordinationContract.register_impl("physics_research", PhysicsResearchWorkflow)
+WorkflowContract.register_impl("physics_research", PhysicsResearchWorkflow)
 ```
 
 Config in `mas.yaml`:
+
 ```yaml
 spec:
   workflow: physics_research
@@ -159,14 +162,14 @@ spec:
 
 ```
 OrchestrationContract (abstract)
-  └── CoordinationContract
+  └── WorkflowContract
         ├── DynamicWorkflow       — one bus.send(), DP drives internally
         ├── SupervisedWorkflow    — external loop, JSON routing
         ├── SequentialWorkflow    — deterministic DAG, topological order
         ├── AsyncDynamicWorkflow  — concurrent fan-out
         └── <custom>              — lab-specific logic
 
-DPContract (DP)
+DesignPatternContract (DP)
   ├── ReactDP      — Reasoning + Acting within one agent
   ├── CotDP        — Chain of Thought within one agent
   ├── VerifierDP   — Plan + Execute + Verify within one agent
@@ -178,7 +181,7 @@ GovernanceContract
   └── SandboxContract    — tool execution sandboxing
 ```
 
-**Orthogonality**: Any DP works with any CoordinationContract.
+**Orthogonality**: Any DP works with any WorkflowContract.
 
 | Combination | Topology |
 |---|---|

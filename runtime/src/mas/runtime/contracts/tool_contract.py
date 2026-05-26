@@ -65,9 +65,9 @@ import json
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Dict, List, Optional
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, create_model
-
 from mas.runtime.contracts.base import CapabilityContract  # L3->L3
+from mas.runtime.contracts.mixins import Invocable
+from pydantic import BaseModel, BeforeValidator, ConfigDict, create_model
 
 
 @dataclass
@@ -234,7 +234,7 @@ def _build_args_model(schema: Dict[str, Any]) -> "type[BaseModel] | None":
     return create_model("_ToolArgs", __config__=ConfigDict(extra="allow"), **fields)
 
 
-class ToolContract(CapabilityContract):
+class ToolContract(CapabilityContract, Invocable):
 
     contract_id = "tool"
     """Base interface for tool execution using hooks.
@@ -337,10 +337,10 @@ class ToolContract(CapabilityContract):
         """
         try:
             name = self.get_name()
-        except NotImplementedError:
+        except NotImplementedError as exc:
             raise NotImplementedError(
                 f"{self.__class__.__name__} must implement list_tools()"
-            )
+            ) from exc
         try:
             desc = self.get_description()
         except (NotImplementedError, AttributeError):
@@ -463,3 +463,15 @@ class ToolContract(CapabilityContract):
             Modified context with potentially modified result
         """
         return context
+
+    # ------------------------------------------------------------------
+    # Invocable mixin bridge (API shape compatibility)
+    # ------------------------------------------------------------------
+
+    def list_actions(self) -> List[Dict[str, Any]]:
+        """Invocable API: delegates to list_tools()."""
+        return self.list_tools()
+
+    def invoke(self, name: str, arguments: Dict[str, Any]) -> Any:
+        """Invocable API: delegates to call_tool()."""
+        return self.call_tool(name, arguments)

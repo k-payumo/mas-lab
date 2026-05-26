@@ -38,10 +38,11 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from .core_plugins import BasePlugin
-from mas.runtime.contracts.control_contract import ControlContract
 from mas.runtime.contracts.agent_state import AgentState
+from mas.runtime.contracts.control_contract import ControlContract
 from mas.runtime.control_protocol import ExecutionControlProtocol
+
+from .core_plugins import BasePlugin
 
 logger = logging.getLogger(__name__)
 

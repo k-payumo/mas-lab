@@ -55,7 +55,6 @@ class CircuitBreakerPlugin(BasePlugin):
 
     def on_pre_tool_call(self, data: Dict[str, Any], *, tool_name: str, context: Any, **kwargs) -> Dict[str, Any]:
         """Check circuit state before execution."""
-        arguments = data.get("arguments", {})
         state = self._get_state(tool_name)
         
         if state == CircuitState.OPEN:

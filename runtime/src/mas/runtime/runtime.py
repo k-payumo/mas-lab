@@ -35,8 +35,8 @@ from .control import FileBasedControlPlane
 from .contracts import ToolContract, PromptContract, MemoryContract
 from .contracts.budget_contract import BudgetExhausted, BudgetInterrupt
 from .contracts.execution_session import ExecutionSession, CallType
-from .contracts.model_contract import ModelContract, ModelSpec, LLMResponse
-from .contracts.dp_contract import DPContract, DPAction, DPPhase, AgentExecutor
+from .contracts.model_contract import ModelAccessContract, ModelSpec, LLMResponse
+from .contracts.dp_contract import DesignPatternContract, DPAction, DPPhase, AgentExecutor
 from .contracts.session_contract import SessionContract, SessionState
 from .contracts.tool_contract import ToolEvent, ToolResultEnvelope, coerce_tool_event, is_tool_event_stream
 from .contracts.plugin_factory import PluginFactory
@@ -59,31 +59,10 @@ _LLM_FALLBACK_TEMPERATURE: float = 0.7
 _LLM_FALLBACK_MAX_TOKENS: int = 1500
 
 
-def _normalize_params(raw: Any) -> Dict[str, Any]:
-    """Ensure parameters is a valid JSON Schema object.
-
-    Tool plugins may declare parameters either as a flat dict of
-    property descriptors (legacy shorthand) or as a proper JSON
-    Schema ``{"type": "object", "properties": {...}}``.  The
-    OpenAI / Azure function-calling API requires the latter.
-    """
-    if not isinstance(raw, dict):
-        return {"type": "object", "properties": {}}
-    if raw.get("type") == "object" and "properties" in raw:
-        return raw
-    props = {}
-    for k, v in raw.items():
-        if isinstance(v, dict):
-            props[k] = v
-        else:
-            props[k] = {"type": "string"}
-    return {"type": "object", "properties": props}
-
-
 class _RuntimeExecutor(AgentExecutor):
     """Private Level 2 executor wrapping an ``AgentRuntime`` instance.
 
-    Handed to ``DPContract.run()`` so a DP can call the LLM and
+    Handed to ``DesignPatternContract.run()`` so a DP can call the LLM and
     tools without going through the runtime's default Mealy-machine loop.
     The ``tool_results`` list accumulates every tool call made via this
     executor so the runtime can surface them in its return value.
@@ -134,7 +113,7 @@ class _RuntimeExecutor(AgentExecutor):
 
 
 class _CompositeModelProvider:
-    """Routes LLM calls to the registered ``ModelContract`` plugin.
+    """Routes LLM calls to the registered ``ModelAccessContract`` plugin.
 
     Resolution order:
     1. ``model_id_or_name`` found in the model registry → use the declared
@@ -153,7 +132,7 @@ class _CompositeModelProvider:
 
     @property
     def available(self) -> bool:
-        providers = self._plugins.get_plugins_by_type(ModelContract)
+        providers = self._plugins.get_plugins_by_type(ModelAccessContract)
         return any(p.available for p in providers)
 
     def supports_tool_calling_for(self, model_id_or_name: str) -> bool:
@@ -167,17 +146,17 @@ class _CompositeModelProvider:
             except RuntimeError:
                 return False
         # Fallback: first available provider
-        for p in self._plugins.get_plugins_by_type(ModelContract):
+        for p in self._plugins.get_plugins_by_type(ModelAccessContract):
             if p.available:
                 return p.supports_tool_calling
         return False
 
-    def _find_provider(self, provider_id: str) -> "ModelContract":
-        for p in self._plugins.get_plugins_by_type(ModelContract):
+    def _find_provider(self, provider_id: str) -> "ModelAccessContract":
+        for p in self._plugins.get_plugins_by_type(ModelAccessContract):
             if p.provider_id == provider_id and p.available:
                 return p
         raise RuntimeError(
-            f"No available ModelContract for provider '{provider_id}'"
+            f"No available ModelAccessContract for provider '{provider_id}'"
         )
 
     def complete(
@@ -201,7 +180,7 @@ class _CompositeModelProvider:
         # Fallback: treat as a raw model name and use the first available
         # provider.  This path fires when callers bypass llm_call() and
         # invoke model_provider.complete() directly with an unregistered name.
-        providers = self._plugins.get_plugins_by_type(ModelContract)
+        providers = self._plugins.get_plugins_by_type(ModelAccessContract)
         for p in providers:
             if p.available:
                 return p.complete(
@@ -211,7 +190,7 @@ class _CompositeModelProvider:
                     max_tokens if max_tokens is not None else _LLM_FALLBACK_MAX_TOKENS,
                     tools=tools,
                 )
-        raise RuntimeError("No ModelContract plugin available.")
+        raise RuntimeError("No ModelAccessContract plugin available.")
 
 
 class _CompositeToolProvider(ToolContract):
@@ -238,10 +217,10 @@ class AgentRuntime(BaseAgent):
     """Production agent runtime — pure plugin architecture.
 
     All capabilities are injected via plugins:
-    - LLM inference:   ModelContract plugin  (OpenAILLMPlugin, MockLLMPlugin)
+    - LLM inference:   LLMContract plugin  (OpenAILLMPlugin, MockLLMPlugin)
     - Tools:           ToolContract plugins (MCP, manifest tools, built-ins)
     - Prompts:         PromptContract plugin
-    - Patterns:        DPContract plugin (CoT, ReAct, etc.)
+    - Patterns:        DesignPatternContract plugin (CoT, ReAct, etc.)
     - Memory:          MemoryContract plugin
 
     The runtime itself contains ONLY orchestration logic:
@@ -252,7 +231,7 @@ class AgentRuntime(BaseAgent):
 
     @property
     def model_provider(self) -> _CompositeModelProvider:
-        """Composite model provider — routes calls to the right ModelContract.
+        """Composite model provider — routes calls to the right ModelAccessContract.
 
         Parallel to tool_provider::
 
@@ -293,8 +272,31 @@ class AgentRuntime(BaseAgent):
         handle_task() calls (single-shot use case).  When present, conversation
         history is loaded at the start of each call and saved at the end,
         giving the LLM memory across turns within the same session_id.
+
+        Returns None when a hook-based session store (FileSessionStore) is
+        registered — its on_pre_llm_call hook handles history injection,
+        making the runtime's built-in path unnecessary.
         """
+        # Check if a hook-based session store handles conversation injection.
+        # FileSessionStore has on_pre_llm_call, making the legacy path redundant.
+        if self._has_hook_session_store():
+            return None
         return self.plugins.get_plugin_by_type(SessionContract)
+
+    def _has_hook_session_store(self) -> bool:
+        """Check if a hook-based session plugin (e.g. FileSessionStore) is active."""
+        try:
+            for entry in self.plugins.get_plugins():
+                plugin = entry.instance
+                cls_name = type(plugin).__name__
+                if cls_name == "FileSessionStore":
+                    return True
+                if hasattr(plugin, "implements") and "memory" in getattr(plugin, "implements", []):
+                    if hasattr(plugin, "on_pre_llm_call"):
+                        return True
+        except Exception:
+            logger.debug("_has_hook_session_store check failed", exc_info=True)
+        return False
 
     # -- Lifecycle -------------------------------------------------------
 
@@ -316,7 +318,7 @@ class AgentRuntime(BaseAgent):
         self.a2a_bus = a2a_bus
         self.is_entry_agent = is_entry_agent
         # Design pattern set via register_plugin()
-        self.pattern: DPContract | None = None
+        self.pattern: DesignPatternContract | None = None
         # Per-session Mealy layer state.  Keyed by session_id so that multiple
         # concurrent requests to the same agent do not cross-contaminate each
         # other's dp_state, step budget, or in-flight call tracking.
@@ -343,10 +345,9 @@ class AgentRuntime(BaseAgent):
             self.register_plugin(dp)
 
     def register_plugin(self, instance: Any, name: str = "", priority: int = 100) -> None:
-        """Register a plugin. DPContract instances become the active pattern."""
+        """Register a plugin. DesignPatternContract instances become the active pattern."""
         super().register_plugin(instance, name=name, priority=priority)
-        self._invalidate_tool_cache()
-        if isinstance(instance, DPContract):
+        if isinstance(instance, DesignPatternContract):
             self.pattern = instance
             logger.debug("Registered design pattern: %s", type(instance).__name__)
 
@@ -365,7 +366,7 @@ class AgentRuntime(BaseAgent):
         _hooks_applied: bool = False,
         **kwargs: Any,
     ) -> Any:
-        """Issue an LLM completion via the registered ModelContract."""
+        """Issue an LLM completion via the registered ModelAccessContract."""
         resolved_model, default_temp, default_max = self._resolve_model_params()
         final_model = model or resolved_model
         final_temperature = temperature if temperature is not None else default_temp
@@ -430,8 +431,8 @@ class AgentRuntime(BaseAgent):
                     response,
                     **hook_context,
                 )
-        except Exception as _budget_exc:
-            logger.debug("Budget recording failed: %s", _budget_exc)
+        except Exception:
+            pass
         post_data = {
             "content": response.content,
             "usage": response.usage,
@@ -631,16 +632,11 @@ class AgentRuntime(BaseAgent):
         )
 
     def _tool_spec_index(self) -> Dict[str, Dict[str, Any]]:
-        if not hasattr(self, "_tool_spec_cache") or self._tool_spec_cache is None:
-            self._tool_spec_cache = {
-                spec["name"]: spec
-                for spec in self.tool_provider.list_tools()
-                if spec.get("name")
-            }
-        return self._tool_spec_cache
-
-    def _invalidate_tool_cache(self) -> None:
-        self._tool_spec_cache = None
+        return {
+            spec["name"]: spec
+            for spec in self.tool_provider.list_tools()
+            if spec.get("name")
+        }
 
     def _run_awaitable_sync(self, awaitable: Any) -> Any:
         """Run an awaitable from the sync runtime, even if a loop already exists."""
@@ -814,7 +810,7 @@ class AgentRuntime(BaseAgent):
         _last_content_fallback: str = ""
 
         # --- Level 2 IoC: let the DP own the full loop when it wants to ------
-        # DPContract.run() returns NotImplemented by default, which
+        # DesignPatternContract.run() returns NotImplemented by default, which
         # means "use the standard Mealy loop below".  Override it in a DP
         # subclass to gain full control of LLM + tool dispatch.
         if self.pattern is not None:
@@ -903,6 +899,28 @@ class AgentRuntime(BaseAgent):
                     bool(_available_tools)
                     and self.model_provider.supports_tool_calling_for(final_model)
                 )
+                def _normalize_params(raw: Any) -> Dict[str, Any]:
+                    """Ensure parameters is a valid JSON Schema object.
+
+                    Tool plugins may declare parameters either as a flat dict of
+                    property descriptors (legacy shorthand) or as a proper JSON
+                    Schema ``{"type": "object", "properties": {...}}``.  The
+                    OpenAI / Azure function-calling API requires the latter.
+                    """
+                    if not isinstance(raw, dict):
+                        return {"type": "object", "properties": {}}
+                    # Already a proper JSON Schema object
+                    if raw.get("type") == "object" and "properties" in raw:
+                        return raw
+                    # Flat shorthand: every key is a property descriptor
+                    # (has at least a "type" or "description" field)
+                    props = {}
+                    for k, v in raw.items():
+                        if isinstance(v, dict):
+                            props[k] = v
+                        else:
+                            props[k] = {"type": "string"}
+                    return {"type": "object", "properties": props}
 
                 _native_tools = (
                     [
@@ -943,8 +961,8 @@ class AgentRuntime(BaseAgent):
                         _budget_loop = self.plugins.get_plugin_by_type(BudgetContract)
                         if _budget_loop is not None:
                             _budget_loop.record_llm_call(final_messages, response, **hook_context)
-                    except Exception as _budget_exc:
-                        logger.debug("Budget recording failed: %s", _budget_exc)
+                    except Exception:
+                        pass
                 content = response.content
                 step_usage = response.usage
                 # Build a readable one-liner: prepend "[tool_calls: …]" when the
@@ -1344,7 +1362,7 @@ class AgentRuntime(BaseAgent):
                     # different governance policies for tool calls vs agent delegations.
                     "is_delegation": _is_delegation,
                     # Expose state so post_tool_call plugins can read dp_state.current_phase.
-                    # Note: on_action_result is a DPContract interface method used
+                    # Note: on_action_result is a DesignPatternContract interface method used
                     # by compliance tests and reference_dps; the runtime manages its own loop
                     # and does not call it directly.
                     "state": state,
@@ -1987,7 +2005,7 @@ class MasRuntime:
 
         if spec_context:
             # Path A — each section becomes a tracked ContextPart.
-            from mas.library.standard.plugins.context.default import DefaultContextPlugin
+            from mas.library.standard.plugins.ctx_default import DefaultContextPlugin
             agent.register_plugin(
                 DefaultContextPlugin(sections=spec_context, manifest_dir=str(manifest_dir)),
                 name="default_context", priority=95,
@@ -2053,7 +2071,7 @@ class MasRuntime:
 
         for agent_cfg in config.get("agents", []):
             agent_id = agent_cfg["id"]
-            # Resolve artifact refs (optional — absent in manifest-loaded configs
+            # Resolve artifact refs (optional — absent in OASF-loaded configs
             # where skills/tools are declared inline in the per-agent YAML).
             if agent_cfg.get("skills_ref"):
                 agent_cfg["skills_ref"] = str(resolve_ref(base_dir, agent_cfg["skills_ref"]))
@@ -2218,7 +2236,7 @@ class MasRuntime:
                 )
                 agent.register_plugin(tool_provider, name="local_tools", priority=60)
 
-            # 4b. spec_tools — list of {module_path, class_name?, params?} dicts.
+            # 4b. OASF spec_tools — list of {module_path, class_name?, params?} dicts.
             #     module_path may be a filesystem path relative to the agent YAML dir.
             #
             #     tools_remove: list of tool names to strip from spec_tools before
@@ -2471,16 +2489,15 @@ class MasRuntime:
             # 9b. Wire MemoryContract → MemoryContextPlugin (and other consumers).
             # Mirrors _wire_memory_backend() in AgentBuilder so that the MAS path
             # (where plugins are loaded declaratively from config dicts) also wires
-            # the memory backend into context plugins that declare memory=None.
+            # the memory backend into any plugin that has ._memory = None.
             try:
                 from mas.runtime.contracts.memory_contract import MemoryContract as _MC
-                from mas.runtime.contracts.context_contract import ContextContract as _CtxC
                 _all_plugin_instances = [e.instance for e in agent.plugins.get_plugins()]
                 _mem_backend = next((p for p in _all_plugin_instances if isinstance(p, _MC)), None)
                 if _mem_backend is not None:
                     for _plg in _all_plugin_instances:
-                        if isinstance(_plg, _CtxC) and not isinstance(_plg, _MC):
-                            if getattr(_plg, "_memory", ...) is None:
+                        if hasattr(_plg, "_memory") and getattr(_plg, "_memory", None) is None:
+                            if not isinstance(_plg, _MC):
                                 _plg._memory = _mem_backend
                                 logger.debug("[%s] wired %s → %s", agent_id,
                                              type(_plg).__name__, type(_mem_backend).__name__)
@@ -2504,7 +2521,7 @@ class MasRuntime:
                     isinstance(p, _CC) for p in _all_plugin_instances_9c
                 )
                 if _has_ctx_providers and not _has_assembler:
-                    from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin as _CAP
+                    from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin as _CAP
                     agent.register_plugin(_CAP(), name="context_assembler", priority=90)
                     logger.debug("[%s] 9c: auto-registered ContextAssemblerPlugin", agent_id)
             except Exception as _ctx_err:
@@ -2566,7 +2583,7 @@ class MasRuntime:
                     except Exception:
                         # Fallback: import concrete class directly so MAS can still
                         # wire delegation context even if the URN registry is stale.
-                        from mas.library.standard.plugins.workflow.prompt_injector import (  # noqa: PLC0415
+                        from mas.library.standard.plugins.workflow_prompt_injector import (  # noqa: PLC0415
                             WorkflowPromptInjector,
                         )
                     broker.register_plugin(
@@ -2588,16 +2605,16 @@ class MasRuntime:
     def _build_workflow(
         self,
         config: Dict[str, Any],
-    ) -> "CoordinationContract":
-        """Instantiate the configured CoordinationContract plugin.
+    ) -> "WorkflowContract":
+        """Instantiate the configured WorkflowContract plugin.
 
         Reads ``config["mas"]["workflow"]`` (default ``"dynamic"``).  Accepts
         an extra ``config["mas"]["workflow_config"]`` dict that is passed as
         keyword arguments to the constructor.
 
-        Implementations are discovered via ``CoordinationContract._REGISTRY``,
+        Implementations are discovered via ``WorkflowContract._REGISTRY``,
         which each plugin populates at import time via
-        ``CoordinationContract.register_impl(name, cls)``.  We import the
+        ``WorkflowContract.register_impl(name, cls)``.  We import the
         built-in plugins here to ensure they are registered before calling
         ``build()``.
 
@@ -2609,19 +2626,17 @@ class MasRuntime:
               plugin: ./plugins/physics_research_workflow.py
               entry: orchestrator
 
-        The plugin file must call ``CoordinationContract.register_impl(name, cls)``
+        The plugin file must call ``WorkflowContract.register_impl(name, cls)``
         at module scope.
         """
-        from mas.runtime.contracts.coordination_contract import CoordinationContract
+        from mas.runtime.contracts.workflow_contract import WorkflowContract
         # Import and explicitly register built-in implementations.
         # Explicit register_impl calls make the dependency obvious and prevent
         # a maintainer from silently removing these as "unused imports".
         DynamicWorkflow = PluginFactory.resolve_class("mas.plugin.workflow.dynamic")
         SupervisedWorkflow = PluginFactory.resolve_class("mas.plugin.workflow.supervised")
-        CoordinationContract.register_impl("dynamic", DynamicWorkflow)
-        CoordinationContract.register_impl("supervised", SupervisedWorkflow)
-        # F24.1: "single" is an alias for dynamic — used by single-agent overlays.
-        CoordinationContract.register_impl("single", DynamicWorkflow)
+        WorkflowContract.register_impl("dynamic", DynamicWorkflow)
+        WorkflowContract.register_impl("supervised", SupervisedWorkflow)
 
         # Load local workflow plugin from filesystem if specified.
         workflow_spec = config.get("workflow", {})
@@ -2651,7 +2666,7 @@ class MasRuntime:
             or config.get("mas", {}).get("workflow", "dynamic")
         )
         kwargs = config.get("mas", {}).get("workflow_config") or {}
-        return CoordinationContract.build(name, **kwargs)
+        return WorkflowContract.build(name, **kwargs)
 
     def run(
         self,
@@ -2659,7 +2674,7 @@ class MasRuntime:
         prompt_ref_id: str | None = None,
         session_id: str | None = None,
     ) -> Dict[str, Any]:
-        """Run the MAS for one user request via the configured CoordinationContract.
+        """Run the MAS for one user request via the configured WorkflowContract.
 
         The execution topology (dynamic vs supervised, etc.) is
         determined by ``config["mas"]["workflow"]`` — not by which DP the

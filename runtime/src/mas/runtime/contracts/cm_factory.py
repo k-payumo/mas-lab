@@ -50,8 +50,8 @@ class CMFactory:
             return
         from mas.library.standard.plugins.context.assembler import (
             ConversationStrategy,
-            StackConversation,
             SlidingWindowConversation,
+            StackConversation,
             SummarizingConversation,
         )
         cls._REGISTRY = {

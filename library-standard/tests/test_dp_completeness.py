@@ -18,19 +18,12 @@ This constitutes a CONSTRUCTIVE PROOF of DP contract completeness.
 """
 
 import json
-import pytest
-from mas.runtime.contracts.dp_contract import (
-    DPContract,
-    DPState,
-    DPAction,
-    DPPhase,
-    DPViolation,
-    validate_dp_contract
-)
-from mas.library.standard.plugins.design_patterns.dp_react import ReactDP
-from mas.library.standard.plugins.design_patterns.dp_plan_execute import PlanExecuteDP
-from mas.library.standard.plugins.design_patterns.dp_tree_of_thoughts import TreeOfThoughtsDP
 
+import pytest
+from mas.library.standard.plugins.design_patterns.dp_plan_execute import PlanExecuteDP
+from mas.library.standard.plugins.design_patterns.dp_react import ReactDP
+from mas.library.standard.plugins.design_patterns.dp_tree_of_thoughts import TreeOfThoughtsDP
+from mas.runtime.contracts.dp_contract import DPAction, DPContract, DPPhase, DPState, DPViolation, validate_dp_contract
 
 # ============================================================================
 # TEST 1: CONTRACT CONFORMANCE
@@ -271,8 +264,15 @@ class TestExecutionSimulation:
         assert action.tool_name == "deploy"
         state = pe.on_action_result(state, action, {"success": True})
         
-        # Should finalize
-        assert state.current_phase == DPPhase.FINALIZE
+        # After all plan steps, DP stays in ACT for synthesis LLM call
+        assert state.current_phase == DPPhase.ACT
+        assert pe.should_continue(state)
+        
+        # Synthesis turn: LLM produces final answer
+        action = pe.next_action(state, "All tasks completed successfully.")
+        assert action.action_type == "final"
+        assert action.phase == DPPhase.FINALIZE
+        state.current_phase = DPPhase.FINALIZE
         
         result = pe.finalize(state)
         assert result["success"] is True

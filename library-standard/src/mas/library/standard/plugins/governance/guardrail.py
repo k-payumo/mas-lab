@@ -8,11 +8,12 @@ Contract: Control Contract (pre-execution abort)
 Evaluation Dimension: Governance Completeness
 """
 
-from typing import Any, Dict, List, Optional
 import json
 import time
-import yaml
 from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import yaml
 
 from ..core_plugins import BasePlugin
 
@@ -74,7 +75,7 @@ class GuardrailPlugin(BasePlugin):
 
         except Exception as e:
             if self.strict_mode:
-                raise RuntimeError(f"Failed to load spec: {e}")
+                raise RuntimeError(f"Failed to load spec: {e}") from e
     
     def _judge_in_scope(self, tool_name: str, request: str) -> tuple[bool, str]:
         """
@@ -215,8 +216,8 @@ class LLMJudge:
             import openai
             self.client = openai.OpenAI(api_key=api_key)
             self.model = model
-        except ImportError:
-            raise ImportError("Install openai package: pip install openai")
+        except ImportError as exc:
+            raise ImportError("Install openai package: pip install openai") from exc
     
     def __call__(self, prompt: str) -> str:
         """Call LLM with prompt, return response."""

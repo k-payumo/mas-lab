@@ -1,9 +1,8 @@
 """Tests for L6 governance visibility: governance_checked and governance_denied events."""
 
 import pytest
-
-from mas.runtime.core import PluginRegistry
 from mas.runtime.contracts.base import PolicyViolation
+from mas.runtime.core import PluginRegistry
 
 
 class MockRecorder:

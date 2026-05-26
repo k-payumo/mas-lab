@@ -13,16 +13,14 @@ Coverage:
 """
 
 import pytest
-
 from mas.runtime.core.hook_plane import (
+    _OBSERVABILITY_MIN,
+    _SECURITY_MAX,
     HookContext,
     HookDecision,
     HookPlane,
     PolicyViolationError,
-    _OBSERVABILITY_MIN,
-    _SECURITY_MAX,
 )
-
 
 # ---------------------------------------------------------------------------
 # Helpers

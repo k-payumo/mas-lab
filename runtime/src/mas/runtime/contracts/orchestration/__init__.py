@@ -9,18 +9,18 @@ the workflow driver itself — the active scheduling strategy.
 
 Registered contract IDs
 ────────────────────────
-  coordination → CoordinationContract   (execution topology: dynamic, supervised, sequential, …)
+  workflow → WorkflowContract   (execution topology: dynamic, supervised, sequential, …)
 
 Key distinction
 ────────────────
   CapabilityContract   → resource boundary   (POSIX syscall surface)
   OrchestrationContract → control-flow topology  (scheduler / dispatch policy)
 
-CoordinationContract is NOT a resource; it is the workflow driver above resources.
+WorkflowContract is NOT a resource; it is the workflow driver above resources.
 """
 
-from mas.runtime.contracts.coordination_contract import CoordinationContract
+from mas.runtime.contracts.workflow_contract import WorkflowContract
 
 __all__ = [
-    "CoordinationContract",
+    "WorkflowContract",
 ]

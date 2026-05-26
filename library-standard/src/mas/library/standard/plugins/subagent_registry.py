@@ -26,6 +26,7 @@ import time
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from mas.runtime.contracts.base import BasePlugin
+
 try:
     from mas.library.openclaw.oc_subagent_types import (
         InheritanceSpec,

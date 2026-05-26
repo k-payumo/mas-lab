@@ -9,6 +9,7 @@ import math
 import operator
 import re
 from typing import Any, Dict
+
 from ..contracts import ToolContract
 
 logger = logging.getLogger(__name__)

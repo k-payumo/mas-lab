@@ -15,8 +15,8 @@ Usage:
 
 from pathlib import Path
 from typing import Any, Dict
-import yaml
 
+import yaml
 from mas.runtime.manifest.composition import merge_agent_overlay
 from mas.runtime.manifest.validator import AgentSeparationValidator, OverlayManifestValidator
 

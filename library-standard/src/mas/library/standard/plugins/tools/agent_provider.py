@@ -38,13 +38,10 @@ import logging
 import uuid
 from typing import Annotated, Any, Callable, Dict, List, Optional
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict
-
-from mas.runtime.contracts.tool_contract import _to_json_str
-
-from mas.runtime.contracts.tool_contract import ToolContract
+from mas.runtime.contracts.tool_contract import ToolContract, _to_json_str
 from mas.runtime.manifest.agent_manifest import AgentManifest
 from mas.runtime.manifest.workflow import WorkflowSpec
+from pydantic import BaseModel, BeforeValidator, ConfigDict
 
 
 class _DelegationArgs(BaseModel):

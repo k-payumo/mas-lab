@@ -57,14 +57,13 @@ logger = logging.getLogger(__name__)
 try:
     from opentelemetry import context as context_api
     from opentelemetry import trace
-    from opentelemetry.sdk.trace import ReadableSpan
+    from opentelemetry.sdk.resources import Resource
+    from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
     from opentelemetry.sdk.trace.export import (
         SimpleSpanProcessor,
         SpanExporter,
         SpanExportResult,
     )
-    from opentelemetry.sdk.resources import Resource
-    from opentelemetry.sdk.trace import TracerProvider
 
     OTEL_AVAILABLE = True
 except ImportError:

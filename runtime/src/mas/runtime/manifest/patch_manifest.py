@@ -30,7 +30,6 @@ from pathlib import Path
 
 from mas.runtime.manifest.composition import apply_merge_patch as _merge_patch
 
-
 # ---------------------------------------------------------------------------
 # PatchManifest
 # ---------------------------------------------------------------------------

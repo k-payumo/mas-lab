@@ -95,6 +95,13 @@ app.add_command(_validate_mod.validate_cmd,  name="validate")
 app.add_command(_pipe_mod.pipe_group,        name="pipe")
 app.add_command(_mcp_mod.mcp_group,          name="mcp")
 
+# Tutorial sub-CLI (optional — requires mas-lab-tutorial installed)
+try:
+    from mas.lab.tutorial.cli import tutorial_cli
+    app.add_command(tutorial_cli, name="tutorial")
+except ImportError:
+    pass
+
 # Register optional command groups from installed extension packages.
 register_extension_components(app)
 

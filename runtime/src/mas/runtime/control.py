@@ -3,7 +3,8 @@ import os
 import time
 from pathlib import Path
 from typing import Any, Dict
-from .control_protocol import ExecutionControlProtocol, AgentState
+
+from .control_protocol import AgentState, ExecutionControlProtocol
 
 logger = logging.getLogger(__name__)
 

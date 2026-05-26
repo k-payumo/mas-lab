@@ -25,7 +25,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Literal, Optional, Sequence, Union
 
-
 # ---------------------------------------------------------------------------
 # Content part — one element in a multimodal content array
 # ---------------------------------------------------------------------------

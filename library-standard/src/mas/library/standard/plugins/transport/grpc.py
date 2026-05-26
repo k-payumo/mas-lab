@@ -74,7 +74,7 @@ import threading
 import time
 from concurrent import futures
 from pathlib import Path
-from typing import Any, Dict, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from .local import TransportPlugin
 

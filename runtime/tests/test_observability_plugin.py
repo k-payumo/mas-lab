@@ -8,13 +8,13 @@ Validates the CORRECT architecture:
 - Plugin can be disabled/swapped without breaking agents
 """
 
-import pytest
 import time
 from pathlib import Path
 
+import pytest
+from mas.library.standard.plugins.observability.native.plugin import NativeObservabilityPlugin as ObservabilityPlugin
 from mas.runtime.core.base_agent import BaseAgent
 from mas.runtime.core.plugin_registry import PluginRegistry
-from mas.library.standard.plugins.observability.native.plugin import NativeObservabilityPlugin as ObservabilityPlugin
 
 
 class MockRecorder:

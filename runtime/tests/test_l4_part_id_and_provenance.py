@@ -1,16 +1,14 @@
 """Tests for L4 part_id and context_part_contributed event wiring."""
 
 import pytest
-
-from mas.runtime.core.base_agent import BaseAgent
-from mas.runtime.core.plugin_registry import PluginRegistry
+from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin
 from mas.runtime.contracts.context_contract import (
     ContextContract,
     ContextPart,
     ContextPlacement,
 )
-from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin
-
+from mas.runtime.core.base_agent import BaseAgent
+from mas.runtime.core.plugin_registry import PluginRegistry
 
 # ── Helpers ──────────────────────────────────────────────────────────────
 

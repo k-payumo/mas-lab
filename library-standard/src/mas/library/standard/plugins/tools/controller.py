@@ -30,9 +30,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
-
 from mas.runtime.contracts.tool_contract import ToolContract
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 

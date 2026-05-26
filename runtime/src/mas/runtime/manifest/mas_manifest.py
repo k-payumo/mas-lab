@@ -40,8 +40,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from mas.runtime.manifest.agent_manifest import AgentManifest
-from mas.runtime.manifest.workflow import FlowType, WorkflowSpec, WorkflowNode, NodeRole
-
+from mas.runtime.manifest.workflow import FlowType, NodeRole, WorkflowNode, WorkflowSpec
 
 # ---------------------------------------------------------------------------
 # MASManifest

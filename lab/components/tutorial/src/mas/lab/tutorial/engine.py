@@ -1,0 +1,344 @@
+"""Tutorial execution engine — runs steps with caching and state tracking."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+
+from mas.lab.tutorial.environment import build_exec_env
+from mas.lab.tutorial.schema import Scenario, Section, Step, StepType
+
+
+@dataclass
+class StepResult:
+    """Result of executing a single step."""
+
+    step: Step
+    section_id: str
+    output: str = ""
+    exit_code: int = 0
+    duration_s: float = 0.0
+    cached: bool = False
+    artifact_data: Any = None
+    error: str = ""
+
+
+@dataclass
+class EngineState:
+    """Playback state of the tutorial engine."""
+
+    current_index: int = 0          # Global flat index
+    total_steps: int = 0
+    paused: bool = False
+    results: List[StepResult] = field(default_factory=list)
+    started_at: float = 0.0
+
+    @property
+    def progress_pct(self) -> float:
+        if self.total_steps == 0:
+            return 0.0
+        return (self.current_index / self.total_steps) * 100
+
+
+class TutorialEngine:
+    """Core engine: loads scenario, executes steps, manages cache.
+
+    The engine is renderer-agnostic — it provides hooks for CLI, TUI, or
+    web frontends to subscribe to step lifecycle events.
+    """
+
+    def __init__(
+        self,
+        scenario: Scenario,
+        *,
+        working_dir: Optional[Path] = None,
+        cache_dir: Optional[Path] = None,
+        live_exec: bool = True,
+        env: Optional[Dict[str, str]] = None,
+        scenario_dir: Optional[Path] = None,
+    ) -> None:
+        self.scenario = scenario
+        self.working_dir = working_dir or Path(scenario.working_dir).resolve()
+        self.cache_dir = cache_dir or (self.working_dir / scenario.cache_dir)
+        self.live_exec = live_exec
+        self.exec_mode = "cached" if live_exec else "offline"  # online | cached | offline
+        self.scenario_dir = scenario_dir or self.working_dir
+
+        # Build execution environment with proper venv, PYTHONPATH, fixtures
+        self.env = build_exec_env(
+            scenario_dir=self.scenario_dir,
+            working_dir=self.working_dir,
+            extra_env={**(scenario.env or {}), **(env or {})},
+        )
+
+        self._flat = scenario.flat_steps()
+
+        # Prepend a virtual outline slide as step 0, unless the scenario
+        # already starts with a slide (author-provided overview/outline).
+        first_step = self._flat[0][2] if self._flat else None
+        if scenario.sections and (first_step is None or first_step.type != StepType.SLIDE):
+            lines = []
+            for i, sec in enumerate(scenario.sections, 1):
+                item = f"{i}. **{sec.title}**"
+                if sec.description:
+                    item += f" — {sec.description}"
+                lines.append(item)
+            outline_content = "\n".join(lines)
+            outline_step = Step(
+                type=StepType.SLIDE,
+                title="Outline",
+                content=outline_content,
+            )
+            _overview_sec = Section(id="00", title="Overview")
+            self._flat.insert(0, (_overview_sec, 0, outline_step))
+
+        self.state = EngineState(total_steps=len(self._flat))
+
+        # Event callbacks (set by renderers)
+        self.on_step_start: Optional[Callable[[Section, Step, int], None]] = None
+        self.on_step_complete: Optional[Callable[[StepResult], None]] = None
+        self.on_section_enter: Optional[Callable[[Section], None]] = None
+        self.on_pause: Optional[Callable[[], None]] = None
+
+    # -- Navigation --------------------------------------------------------
+
+    def current_step(self) -> Optional[tuple[Section, int, Step]]:
+        if 0 <= self.state.current_index < len(self._flat):
+            return self._flat[self.state.current_index]
+        return None
+
+    def goto(self, index: int) -> None:
+        """Jump to a specific global step index."""
+        self.state.current_index = max(0, min(index, len(self._flat) - 1))
+
+    def goto_section(self, section_id: str) -> None:
+        """Jump to the first step of a named section."""
+        for i, (sec, _, _) in enumerate(self._flat):
+            if sec.id == section_id:
+                self.state.current_index = i
+                return
+        raise ValueError(f"Section not found: {section_id}")
+
+    def next(self) -> Optional[StepResult]:
+        """Execute current step and advance."""
+        current = self.current_step()
+        if current is None:
+            return None
+
+        section, step_idx, step = current
+        result = self._execute_step(section, step)
+        self.state.results.append(result)
+        self.state.current_index += 1
+        return result
+
+    def skip(self) -> None:
+        """Skip current step without executing."""
+        self.state.current_index += 1
+
+    def prev(self) -> None:
+        """Go back one step."""
+        self.state.current_index = max(0, self.state.current_index - 1)
+
+    def pause(self) -> None:
+        self.state.paused = True
+        if self.on_pause:
+            self.on_pause()
+
+    def resume(self) -> None:
+        self.state.paused = False
+
+    # -- Execution ---------------------------------------------------------
+
+    def _execute_step(self, section: Section, step: Step) -> StepResult:
+        """Execute a single step, respecting cache."""
+        if self.on_step_start:
+            self.on_step_start(section, step, self.state.current_index)
+
+        t0 = time.monotonic()
+        result = StepResult(step=step, section_id=section.id)
+
+        if step.type == StepType.COMMAND:
+            result = self._run_command(section, step)
+        elif step.type == StepType.ARTIFACT:
+            result = self._load_artifact(section, step)
+        elif step.type in (StepType.NARRATIVE, StepType.SLIDE, StepType.CODE):
+            result = StepResult(step=step, section_id=section.id, output=step.content)
+        elif step.type == StepType.CHECKPOINT:
+            result = StepResult(step=step, section_id=section.id)
+            self.pause()
+
+        result.duration_s = time.monotonic() - t0
+
+        if self.on_step_complete:
+            self.on_step_complete(result)
+
+        return result
+
+    def _run_command(self, section: Section, step: Step) -> StepResult:
+        """Run a shell command, with optional caching.
+
+        Behavior depends on exec_mode:
+        - 'online': always execute live, then cache result
+        - 'cached' (default): use cache if available, else execute live
+        - 'offline': use cache only, never execute
+        """
+        exec_mode = getattr(self, "exec_mode", "cached")
+
+        # Check cache first (unless online mode which always re-executes)
+        if step.cache_key and exec_mode != "online":
+            cached = self._read_cache(step.cache_key)
+            if cached is not None:
+                return StepResult(
+                    step=step,
+                    section_id=section.id,
+                    output=cached,
+                    cached=True,
+                )
+
+        if not self.live_exec:
+            # Offline: use expected_output from YAML if available
+            if step.expected_output:
+                return StepResult(
+                    step=step,
+                    section_id=section.id,
+                    output=step.expected_output,
+                    cached=True,
+                )
+            return StepResult(
+                step=step,
+                section_id=section.id,
+                output="[live execution disabled — no expected_output in YAML]",
+                error="no_cache",
+            )
+
+        # Live execution
+        try:
+            proc = subprocess.run(
+                step.command,
+                shell=True,
+                capture_output=True,
+                text=True,
+                cwd=str(self.working_dir),
+                env=self.env,
+                timeout=120,
+            )
+            output = proc.stdout + proc.stderr
+            result = StepResult(
+                step=step,
+                section_id=section.id,
+                output=output,
+                exit_code=proc.returncode,
+            )
+
+            # Cache the output
+            if step.cache_key:
+                self._write_cache(step.cache_key, output)
+
+            return result
+        except subprocess.TimeoutExpired:
+            return StepResult(
+                step=step,
+                section_id=section.id,
+                error="Command timed out (120s)",
+                exit_code=124,
+            )
+        except Exception as exc:
+            return StepResult(
+                step=step,
+                section_id=section.id,
+                error=str(exc),
+                exit_code=1,
+            )
+
+    def _load_artifact(self, section: Section, step: Step) -> StepResult:
+        """Load an artifact file for display."""
+        art_path = self.working_dir / step.artifact_path
+        if not art_path.exists():
+            return StepResult(
+                step=step,
+                section_id=section.id,
+                error=f"Artifact not found: {art_path}",
+            )
+
+        try:
+            content = art_path.read_text(encoding="utf-8")
+            artifact_data = None
+            if step.artifact_type == "json":
+                artifact_data = json.loads(content)
+            elif step.artifact_type == "table":
+                artifact_data = content  # CSV or table text
+            else:
+                artifact_data = content
+
+            return StepResult(
+                step=step,
+                section_id=section.id,
+                output=content[:2000],  # Truncate for display
+                artifact_data=artifact_data,
+            )
+        except Exception as exc:
+            return StepResult(
+                step=step, section_id=section.id, error=str(exc)
+            )
+
+    # -- Cache -------------------------------------------------------------
+
+    def _cache_path(self, key: str) -> Path:
+        safe_key = hashlib.sha256(key.encode()).hexdigest()[:16]
+        return self.cache_dir / f"{safe_key}.txt"
+
+    def _read_cache(self, key: str) -> Optional[str]:
+        p = self._cache_path(key)
+        if p.exists():
+            return p.read_text(encoding="utf-8")
+        return None
+
+    def _write_cache(self, key: str, content: str) -> None:
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self._cache_path(key).write_text(content, encoding="utf-8")
+
+    # -- Outline -----------------------------------------------------------
+
+    def outline(self) -> List[Dict[str, Any]]:
+        """Return the scenario outline for navigation.
+
+        Indices returned here match the STEPS_DATA indices used in the renderer.
+        The engine may prepend a virtual overview step at flat index 0; we
+        compute the real offset by finding where the first scenario section's
+        first step sits in self._flat.
+        """
+        # Find offset: how many non-scenario steps are prepended (0 or 1)
+        offset = 0
+        if self._flat:
+            first_sec_id = self.scenario.sections[0].id if self.scenario.sections else None
+            for flat_idx, (sec, _, _) in enumerate(self._flat):
+                if sec.id == first_sec_id:
+                    offset = flat_idx
+                    break
+
+        result = []
+        global_idx = offset
+        for section in self.scenario.sections:
+            sec_entry = {
+                "id": section.id,
+                "title": section.title,
+                "description": section.description,
+                "start_index": global_idx,
+                "step_count": len(section.steps),
+                "steps": [],
+            }
+            for step in section.steps:
+                sec_entry["steps"].append({
+                    "index": global_idx,
+                    "type": step.type.value,
+                    "title": step.title or step.type.value,
+                })
+                global_idx += 1
+            result.append(sec_entry)
+        return result

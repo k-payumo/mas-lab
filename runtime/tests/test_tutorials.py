@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-
 from mas.runtime.manifest.composition import apply_merge_patch, merge_agent_overlay
 from mas.runtime.manifest.validator import validate_manifest
 
@@ -249,6 +248,7 @@ class TestPromptContractRegression:
         """When no PromptContract is registered and prompt_ref is empty,
         _resolve_prompt_text must return '' — not raise RuntimeError."""
         from unittest.mock import MagicMock
+
         from mas.runtime.runtime import AgentRuntime
 
         runtime = object.__new__(AgentRuntime)

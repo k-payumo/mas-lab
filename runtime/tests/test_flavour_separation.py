@@ -1,7 +1,6 @@
 """Tests for FlavourSeparationValidator — infra_refs must NOT appear in flavours."""
 
 import pytest
-
 from mas.runtime.manifest.validator import (
     FlavourSeparationValidator,
     ManifestValidationError,

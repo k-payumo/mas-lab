@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from mas.runtime.contracts.coordination_contract import CoordinationContract, CoordinationRuntimeContext
+
 from ..core_plugins import TypeAPlugin
 
 

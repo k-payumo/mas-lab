@@ -57,7 +57,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, ClassVar, Dict, List, Optional, Set, Type
 
-from mas.runtime.contracts import StateEnum, Transition, StateTransitionEvent  # L4→L3 ✓
+from mas.runtime.contracts import StateEnum, StateTransitionEvent, Transition  # L4→L3 ✓
 from mas.runtime.contracts.base import BasePlugin  # L4→L3 ✓
 
 logger = logging.getLogger(__name__)

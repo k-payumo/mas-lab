@@ -26,8 +26,8 @@ import sys
 import time
 from typing import Any, Dict, Optional
 
-from mas.runtime.contracts.surface_contract import SurfaceAdapter, SurfaceEnvelope
 from mas.runtime.contracts.content_types import Content, ContentPart, content_to_str, make_multimodal
+from mas.runtime.contracts.surface_contract import SurfaceAdapter, SurfaceEnvelope
 
 logger = logging.getLogger(__name__)
 

@@ -499,7 +499,7 @@ class SkillPlugin(ToolContract):
 # ---------------------------------------------------------------------------
 
 try:
-    from llama_index.core import VectorStoreIndex, SimpleDirectoryReader
+    from llama_index.core import SimpleDirectoryReader, VectorStoreIndex
     from llama_index.core.embeddings import BaseEmbedding as _BaseEmbedding
     _LLAMAINDEX_AVAILABLE = True
 except ImportError:

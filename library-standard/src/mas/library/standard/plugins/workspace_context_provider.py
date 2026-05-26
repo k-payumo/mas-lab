@@ -38,14 +38,14 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional
 
+from mas.library.standard.plugins.memory._workspace import (
+    RunWorkspace,
+    Workspace,
+)
 from mas.runtime.contracts.context_contract import (
     ContextContract,
     ContextPart,
     ContextPlacement,
-)
-from mas.library.standard.plugins.memory._workspace import (
-    RunWorkspace,
-    Workspace,
 )
 
 logger = logging.getLogger(__name__)

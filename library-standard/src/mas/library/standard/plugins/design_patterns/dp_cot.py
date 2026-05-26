@@ -4,12 +4,13 @@ This pattern breaks reasoning into sequential steps before taking action.
 Fully self-contained plugin that uses hooks for prompt injection.
 """
 
-from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
 import json
 import logging
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional
 
-from mas.runtime.contracts.dp_contract import DPContract, DPState, DPAction, DPPhase
+from mas.runtime.contracts.dp_contract import DPAction, DPContract, DPPhase, DPState
+
 from ..core_plugins import TypeDPlugin
 
 logger = logging.getLogger(__name__)

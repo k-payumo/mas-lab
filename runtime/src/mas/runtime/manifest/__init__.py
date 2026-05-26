@@ -29,48 +29,49 @@ Quickstart::
     import os; os.environ["MAS_MANIFEST_VALIDATE"] = "0"
 """
 
-from mas.runtime.manifest.agent_manifest import AgentManifest, AgentCard, AgentIdentity
-from mas.runtime.manifest.mas_manifest import MASManifest
-from mas.runtime.manifest.workflow import (
-    WorkflowSpec,
-    WorkflowNode,
-    WorkflowEdge,
-    WorkflowContext,
-    FlowType,
-    NodeRole,
-)
+from mas.runtime.manifest.agent_manifest import AgentCard, AgentIdentity, AgentManifest
+from mas.runtime.manifest.flavour_manifest import FlavourManifest
 from mas.runtime.manifest.infra_manifest import (
+    EndpointSpec,
     InfraManifest,
     MCPServerSpec,
-    EndpointSpec,
-    TokenRef,
-    ProxySpec,
-    ModelsSpec,
     ModelDefaults,
+    ModelsSpec,
+    ProxySpec,
+    TokenRef,
 )
-from mas.runtime.manifest.flavour_manifest import FlavourManifest
+from mas.runtime.manifest.mas_manifest import MASManifest
 from mas.runtime.manifest.validator import (
-    ManifestValidationError,
-    # Separation validators (step 3) — enforce model/access field ownership
-    SeparationValidator,
+    AgentManifestValidator,
     AgentSeparationValidator,
+    FlavourManifestValidator,
     FlavourSeparationValidator,
-    MASSeparationValidator,
-    OverlaySeparationValidator,
+    LegacyValidator,
+    ManifestValidationError,
     # Backward-compatible aliases for the separation validators
     ManifestValidator,
-    AgentManifestValidator,
-    FlavourManifestValidator,
     MASManifestValidator,
+    MASSeparationValidator,
     OverlayManifestValidator,
+    OverlaySeparationValidator,
+    # Separation validators (step 3) — enforce model/access field ownership
+    SeparationValidator,
+    V1Validator,
+    ValidatorFactory,
     # Versioned validators + factory
     VersionedValidator,
-    ValidatorFactory,
-    V1Validator,
-    LegacyValidator,
     # Public entry points
     validate_separation,
 )
+from mas.runtime.manifest.workflow import (
+    FlowType,
+    NodeRole,
+    WorkflowContext,
+    WorkflowEdge,
+    WorkflowNode,
+    WorkflowSpec,
+)
+
 __all__ = [
     "AgentManifest",
     "AgentCard",

@@ -1,8 +1,9 @@
-from typing import Any, Dict, List, runtime_checkable, Protocol
+from typing import Any, Dict, List, Protocol, runtime_checkable
 
 # AgentState lives in contracts/ so plugins can import it without depending
 # on this internal runtime module.  Re-exported here for backward compat.
 from mas.runtime.contracts.agent_state import AgentState  # noqa: F401
+
 
 @runtime_checkable
 class ExecutionControlProtocol(Protocol):

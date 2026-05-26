@@ -42,7 +42,6 @@ from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Union
 
 from .content_types import Content, content_to_api, content_to_str
 
-
 # ---------------------------------------------------------------------------
 # Data models
 # ---------------------------------------------------------------------------
