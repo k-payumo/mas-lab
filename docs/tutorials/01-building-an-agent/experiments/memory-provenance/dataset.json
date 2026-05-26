@@ -2,7 +2,7 @@
   "items": [
     {
       "id": "memory-conversation",
-      "prompt": "My name is Alex and I work at Cisco on the MAS framework. I build multi-agent systems. Remember this about me.",
+      "prompt": "My name is Alex and I work at Acme Corp on the MAS framework. I build multi-agent systems. Remember this about me.",
       "tags": ["multi-turn", "memory-provenance"],
       "turns": [
         {

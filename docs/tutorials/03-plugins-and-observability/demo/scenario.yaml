@@ -8,11 +8,10 @@ version: "1.0"
 authors: ["MAS Framework Team"]
 tags: ["observability", "graph", "otel", "trajectory", "pipeline"]
 estimated_duration_min: 30
-working_dir: docs/tutorials/03-plugins-and-observability  # relative to repo root when running mas-tutorial from outshift-open/mas-lab
+working_dir: docs/tutorials/03-plugins-and-observability # relative to repo root when running mas-tutorial from outshift-open/mas-lab
 cache_dir: ".demo-cache"
 
 sections:
-
   - id: intro
     title: "Introduction"
     description: What this tutorial covers
@@ -82,6 +81,7 @@ sections:
         command: "mas-lab graph normalize fixtures/events.jsonl -o output/demo-kg.json"
         cache_key: "graph-normalize"
         expected_exit_code: 0
+        requires: ["mas.library.analysis"]
 
       - type: artifact
         title: "Knowledge Graph — node/edge summary"
@@ -93,6 +93,7 @@ sections:
         command: "mas-lab graph normalize fixtures/events.jsonl --dry-run --validate"
         cache_key: "graph-dry-run"
         expected_exit_code: 0
+        requires: ["mas.library.analysis"]
 
   - id: otel
     title: "OpenTelemetry Export"
@@ -115,6 +116,7 @@ sections:
         command: "mas-lab graph events-to-otel fixtures/events.jsonl -o output/demo-otel.jsonl"
         cache_key: "events-to-otel"
         expected_exit_code: 0
+        requires: ["mas.library.analysis"]
 
       - type: artifact
         title: "OTel spans — per-span view"

@@ -426,7 +426,7 @@ mas-lab plot multilevel-trajectory logs/events.jsonl --format html -o output/tra
 ## File structure
 
 ```
-ctl/examples/trip-planner/
+library-samples/apps/trip-planner/
 ├── mas.yaml                        # MAS manifest (kind: MAS, 4 agents)
 ├── agents/
 │   ├── moderator/agent.yaml        # Broker — orchestrates delegation
@@ -440,6 +440,9 @@ ctl/examples/trip-planner/
 │   └── arborian-network.yaml       # Fictional city graph (knowledge base)
 └── overlays/                       # Scenario overlays (used in experiments)
 ```
+
+The design-space lab (`labs/design-space.lab/`) extends this app with
+pattern/topology overlays, benchmark datasets, and analysis pipelines.
 
 ---
 

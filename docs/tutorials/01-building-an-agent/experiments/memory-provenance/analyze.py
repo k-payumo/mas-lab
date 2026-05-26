@@ -76,7 +76,7 @@ def analyze_letta_run(trace: dict) -> dict:
         # Check recall accuracy for turns 3-4 (recall questions)
         if i == 2:  # "What is my name and where do I work?"
             out = turn["output"].lower()
-            score = (("alex" in out) + ("cisco" in out)) / 2.0
+            score = (("alex" in out) + ("acme" in out)) / 2.0
             recall_scores.append({"turn": 3, "question": "identity", "score": score})
         elif i == 3:  # "What programming language..."
             out = turn["output"].lower()
@@ -89,7 +89,7 @@ def analyze_letta_run(trace: dict) -> dict:
         out = turns[4]["output"].lower()
         facts_used = sum([
             "alex" in out,
-            "cisco" in out or "mas" in out,
+            "acme" in out or "mas" in out,
             "python" in out,
             "multi-agent" in out or "multi agent" in out,
         ])
@@ -113,7 +113,7 @@ def analyze_semantic_run(trace: dict) -> dict:
         # Check recall accuracy for turns 3-4
         if i == 2:
             out = turn["output"].lower()
-            score = (("alex" in out) + ("cisco" in out)) / 2.0
+            score = (("alex" in out) + ("acme" in out)) / 2.0
             recall_scores.append({"turn": 3, "question": "identity", "score": score})
         elif i == 3:
             out = turn["output"].lower()
@@ -125,7 +125,7 @@ def analyze_semantic_run(trace: dict) -> dict:
         out = turns[4]["output"].lower()
         facts_used = sum([
             "alex" in out,
-            "cisco" in out or "mas" in out,
+            "acme" in out or "mas" in out,
             "python" in out,
             "multi-agent" in out or "multi agent" in out,
         ])

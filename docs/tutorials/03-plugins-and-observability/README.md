@@ -30,6 +30,7 @@ differences in raw traces. **You must run this tutorial's benchmark first**
 
 ```bash
 # Run the 3-pattern experiment (3 scenarios × 2 items × 1 run = 6 executions)
+cd labs/design-space.lab
 mas-lab benchmark run experiment.yaml --progress
 ```
 
@@ -314,17 +315,17 @@ pipeline:
 | `scenario` | once per scenario | `{scenario_id}` |
 | `benchmark` | once total | `{output_dir}` |
 
-### Multiple experiments in the same tutorial folder
+### Lab reference
 
-This tutorial has **two** `experiment.yaml` files in the same directory:
+This tutorial uses the consolidated **design-space lab** (`labs/design-space.lab/`),
+which contains both pattern and topology experiments in a single `experiment.yaml`
+with 10 scenarios (5 patterns + 5 topologies).
 
-| File | Experiment name | Output directory |
-|------|----------------|-----------------|
-| `experiment.yaml` | `t3-observability-patterns` | `~/.mas-lab/labs/t3-observability-patterns/` |
-| `experiment-topology.yaml` | `t3-topology-comparison` | `~/.mas-lab/labs/t3-topology-comparison/` |
+| Lab | Experiment name | Output directory |
+|-----|----------------|------------------|
+| `labs/design-space.lab/` | `design-space` | `~/.mas-lab/labs/design-space/` |
 
-They never collide because each has a distinct `name:`. The experiment name
-drives the auto-derived output directory:
+The experiment name drives the auto-derived output directory:
 `~/.mas-lab/labs/<experiment_name>/`.
 
 In general, keep each experiment in its own file (named `experiment-<slug>.yaml`)
@@ -377,14 +378,14 @@ clean-environment reproducibility.
 
 ```bash
 # Full pipeline
-mas-lab benchmark pipeline run docs/tutorials/03-plugins-and-observability/pipelines/analysis.yaml
+mas-lab benchmark pipeline run labs/design-space.lab/pipelines/analysis.yaml
 
 # Single step (re-run evaluation only)
-mas-lab benchmark pipeline run docs/tutorials/03-plugins-and-observability/pipelines/analysis.yaml \
+mas-lab benchmark pipeline run labs/design-space.lab/pipelines/analysis.yaml \
   --only evaluate
 
 # Dry run
-mas-lab benchmark pipeline run docs/tutorials/03-plugins-and-observability/pipelines/analysis.yaml --dry-run
+mas-lab benchmark pipeline run labs/design-space.lab/pipelines/analysis.yaml --dry-run
 ```
 
 ### B.5 — Inline vs. standalone pipelines
@@ -578,10 +579,10 @@ experiment:
 
 ```bash
 # Validate
-mas-lab benchmark run docs/tutorials/03-plugins-and-observability/experiment-topology.yaml --dry-run
+mas-lab benchmark run labs/design-space.lab/experiment.yaml --dry-run
 
 # Full run (3 scenarios × 15 items × 3 runs = 135 executions)
-mas-lab benchmark run docs/tutorials/03-plugins-and-observability/experiment-topology.yaml \
+mas-lab benchmark run labs/design-space.lab/experiment.yaml \
   --flavour local --progress
 ```
 
@@ -726,18 +727,18 @@ trajectory shows a long serial chain of tool calls with no specialization.
 
 ```bash
 # Run the QA benchmark (reuses tuto 01 agent)
-mas-lab benchmark run docs/tutorials/03-plugins-and-observability/experiment.yaml \
+mas-lab benchmark run labs/design-space.lab/experiment.yaml \
   --flavour local --progress
 
 # Run the analysis pipeline
-mas-lab benchmark pipeline run docs/tutorials/03-plugins-and-observability/pipelines/analysis.yaml
+mas-lab benchmark pipeline run labs/design-space.lab/pipelines/analysis.yaml
 ```
 
 ### Topology comparison (Part C)
 
 ```bash
 # Full experiment: 3 topologies × 15 items × 3 runs
-mas-lab benchmark run docs/tutorials/03-plugins-and-observability/experiment-topology.yaml \
+mas-lab benchmark run labs/design-space.lab/experiment.yaml \
   --flavour local --progress
 
 # Inspect benchmark metadata and outputs
@@ -748,25 +749,34 @@ mas-lab benchmark show last -v
 
 ## File structure
 
+Lab artifacts live in `labs/` at the repository root:
+
 ```
-docs/tutorials/03-plugins-and-observability/
+labs/design-space.lab/
+├── README.md
 ├── agent.yaml                       # Q&A agent (from tuto 01)
 ├── dataset.json                     # 2 math/verification items
 ├── experiment.yaml                  # QA analysis benchmark
-├── experiment-topology.yaml         # Trip planner topology comparison
-├── dataset-topology.json            # 15-item trip planner subset
-├── flavours/local.yaml
 ├── pipelines/
 │   └── analysis.yaml                # extract trajectories from benchmark output
-├── topologies/
-│   ├── single-agent.yaml            # type: single — 1 agent, all tools
-│   ├── linear.yaml                  # type: sequential — automaton pipeline
-│   └── moderator.yaml               # type: llm-routed — moderator + 3 specialists
 ├── overlays/                        # design pattern overlays (Part A)
 │   ├── react.yaml
 │   ├── cot.yaml
 │   └── reflection.yaml
-└── output/                          # generated plots and analysis
+├── fixtures/
+│   └── events.jsonl                 # pre-baked trace for offline analysis
+└── infra/
+    └── tools.yaml
+
+labs/design-space.lab/
+├── README.md
+├── mas.yaml                         # trip planner MAS manifest
+├── dataset.json                     # 15-item trip planner subset
+├── experiment.yaml                  # topology comparison benchmark
+└── topologies/
+    ├── single-agent.yaml            # type: single — 1 agent, all tools
+    ├── linear.yaml                  # type: sequential — automaton pipeline
+    └── moderator.yaml               # type: llm-routed — moderator + 3 specialists
 ```
 
 ---
@@ -777,8 +787,8 @@ docs/tutorials/03-plugins-and-observability/
 
 ## Next
 
-Use this tutorial as your base to create additional experiments in-place:
+Use the labs as your base to create additional experiments:
 
-- duplicate an existing `experiment*.yaml`
+- duplicate an existing `labs/*.lab/experiment.yaml`
 - point it to a new dataset or topology overlay
-- run `mas-lab benchmark run ...` and compare outputs under `output/`
+- run `mas-lab benchmark run ...` and compare outputs

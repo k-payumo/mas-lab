@@ -3,28 +3,24 @@ kind: MAS
 
 metadata:
   name: trip-planner
-  version: "0.1.0"
+  version: "1.0.0"
   description: >
-    Trip Planner MAS — a four-agent system: a moderator orchestrates three
-    specialists (schedule_agent, itinerary_agent, concierge_agent) to answer
-    transport queries, plan routes, and assemble full itineraries within the
-    Arborian Network fictional city universe.
+    Trip Planner MAS — the canonical four-agent Arborian Network example.
+    A moderator orchestrates three specialists (schedule_agent,
+    itinerary_agent, concierge_agent) to answer transport queries, plan
+    routes, and assemble full itineraries.  This is the v1 baseline: no
+    memory or ontology enhancement, standard keyword-based skill retrieval.
   tags:
     - travel
     - demo
+    - tutorial
 
-# ---------------------------------------------------------------------------
-# Intent — what this system knows and can do.
-# Consumed by user emulation agents (mas-lab) and agent card queries.
-# Detailed skill definitions live in skills/<skill-name>/SKILL.md.
-# Knowledge dataset: datasets/arborian-network.yaml
-# ---------------------------------------------------------------------------
 mas_intent:
   summary: >
     I plan trips between cities in the Arborian Network (fictional city
-    universe). Tell me your destination preferences, travel dates, budget (in
-    EUR), and interests, and I will select the best city, produce a detailed
-    local guide, and assemble a complete day-by-day itinerary.
+    universe).  Tell me your destination preferences, travel dates, budget
+    (in EUR), and interests, and I will select the best city, produce a
+    detailed local guide, and assemble a complete day-by-day itinerary.
 
 spec:
   agents:
