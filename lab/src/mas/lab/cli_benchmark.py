@@ -1180,17 +1180,29 @@ def _write_run_info(
     scenario_id: str,
     item_id: Any,
     run_idx: int,
+    *,
+    app: str = "",
+    app_version: str = "",
+    mas_ref: str = "",
+    overlay_ref: str = "",
 ) -> None:
     """Write benchmark reference context to the experiment-local output directory.
 
     ``run_info.json`` lives next to ``.run_ref`` in
-    ``{output_dir}/{scenario}/item{N}/r{N}/``.  It records only the fields
+    ``{output_dir}/{scenario}/item{N}/r{N}/``.  It records the fields
     specific to how this cache entry was *referenced* in a benchmark —
-    experiment name, scenario, item position, and when it was referenced.
+    experiment name, scenario, item position, when it was referenced, and
+    which MAS app / overlay produced the run.
 
     Execution results (status, elapsed_ms, error) live in the cache's
     ``result.json``, written once during execution.  Input parameters
     (model, api_base, prompt) live in the cache's ``run.json``.
+
+    App provenance fields (all keyword-only, all optional for backward compat):
+      app:          MAS application name (e.g. "trip-planner-v1")
+      app_version:  Version string from the MAS manifest metadata
+      mas_ref:      Path to the MAS manifest that was used (relative or absolute)
+      overlay_ref:  Path to the overlay YAML applied on top of the base manifest
     """
     import json
     from datetime import datetime as _dt
@@ -1203,6 +1215,16 @@ def _write_run_info(
         "run_idx": run_idx,
         "referenced_at": _dt.utcnow().isoformat() + "Z",
     }
+    if app or app_version or mas_ref or overlay_ref:
+        info["mas"] = {
+            k: v for k, v in {
+                "app": app,
+                "app_version": app_version,
+                "mas_ref": mas_ref,
+                "overlay": scenario_id,
+                "overlay_ref": overlay_ref,
+            }.items() if v
+        }
     (run_output_dir / "run_info.json").write_text(json.dumps(info, indent=2))
 
 
@@ -1661,6 +1683,39 @@ async def run_mas_benchmark(
                 logger.warning(f"Failed to load scenario flavour '{_sc_flavour_name}': {_fe}")
 
     # ------------------------------------------------------------------
+    # Extract MAS app provenance (once, before the run loop)
+    # Used to populate run_info.json with app/version/overlay metadata.
+    # ------------------------------------------------------------------
+    _mas_app: str = ""
+    _mas_app_version: str = ""
+    _mas_ref: str = ""
+    if exp.mas and exp.mas.manifest and Path(exp.mas.manifest).exists():
+        try:
+            import yaml as _yaml
+            _mas_doc = _yaml.safe_load(Path(exp.mas.manifest).read_text())
+            _mas_meta_doc = _mas_doc.get("metadata", {})
+            _mas_app = str(_mas_meta_doc.get("name", ""))
+            _mas_app_version = str(_mas_meta_doc.get("version", ""))
+            _mas_ref = str(exp.mas.manifest)
+        except Exception:
+            pass
+
+    # Build per-scenario overlay refs for run_info
+    _scenario_overlay_refs: dict = {}  # scenario_id → overlay file path str
+    for _sid in _loaded_ids:
+        _sc_spec_ov = exp.get_scenario(_sid)
+        _overlays = getattr(_sc_spec_ov, "overlays", None) if _sc_spec_ov else None
+        if _overlays:
+            # List of overlay names; resolve first one for the ref
+            _ov_name = _overlays[0] if isinstance(_overlays, list) else str(_overlays)
+            _ov_path = (configs_dir / f"{_ov_name}.yaml") if configs_dir else None
+            _scenario_overlay_refs[_sid] = str(_ov_path) if _ov_path else _ov_name
+        elif configs_dir:
+            # Legacy: scenario_id == overlay stem
+            _ov_path = configs_dir / f"{_sid}.yaml"
+            _scenario_overlay_refs[_sid] = str(_ov_path) if _ov_path.exists() else ""
+
+    # ------------------------------------------------------------------
     # Pre-phase pipeline (phase: pre)
     # Run before the benchmark loop so dataset-generating steps can produce
     # the dataset that the loop will consume.
@@ -1877,6 +1932,10 @@ async def run_mas_benchmark(
             _write_run_info(
                 run_output_dir, _run_hash, exp.name, scenario_id,
                 item_id, run_idx,
+                app=_mas_app,
+                app_version=_mas_app_version,
+                mas_ref=_mas_ref,
+                overlay_ref=_scenario_overlay_refs.get(scenario_id, ""),
             )
             if progress:
                 print(f"  ⏩  [{scenario_id}] item={item_id} run={run_idx+1} ({_src}, skipping)")
@@ -1997,6 +2056,10 @@ async def run_mas_benchmark(
         _write_run_info(
             run_output_dir, _run_hash, exp.name, scenario_id,
             item_id, run_idx,
+            app=_mas_app,
+            app_version=_mas_app_version,
+            mas_ref=_mas_ref,
+            overlay_ref=_scenario_overlay_refs.get(scenario_id, ""),
         )
         async with _io_lock:
             results_rows.append({
