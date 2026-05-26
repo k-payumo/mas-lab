@@ -785,7 +785,7 @@ def _build_execution_plan(
 def _get_trace_cache_dir(explicit: Optional[Path] = None) -> Path:
     """Global content-addressed trace store.
 
-    Priority: explicit (CLI / YAML) > ``MAS_TRACE_CACHE`` env > ``~/.mas-lab/trace-cache``.
+    Priority: explicit (CLI / YAML) > ``MAS_TRACE_CACHE`` env > ``~/.mas-lab/data/trace-cache``.
 
     Pass *explicit* = ``cli_value or yaml_value`` to get the full
     ``CLI > YAML > env > default`` chain.

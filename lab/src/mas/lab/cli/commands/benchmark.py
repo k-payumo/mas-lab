@@ -40,7 +40,7 @@ def group() -> None:
 @click.option("-o", "--output-dir", type=Path, default=None,
               help="Output directory for benchmark results.")
 @click.option("--trace-cache", "trace_cache_dir", type=Path, default=None,
-              help="Override trace-cache directory (CLI > YAML > MAS_TRACE_CACHE > ~/.mas-lab/trace-cache).")
+              help="Override trace-cache directory (CLI > YAML > MAS_TRACE_CACHE > ~/.mas-lab/data/trace-cache).")
 @click.option("--force-lock", is_flag=True, default=False,
               help="Force break existing lock.")
 @click.option("--flavour", default=None,
