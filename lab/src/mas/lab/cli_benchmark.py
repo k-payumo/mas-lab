@@ -1470,26 +1470,33 @@ async def run_mas_benchmark(
     # When both manifest and configs_dir are declared, configs_dir takes precedence
     # so that experiment-local overlays can override the shared ones in the manifest
     # directory (e.g., experiment 02-injection uses its own overlays/ subdir).
-    configs_dir: Path
+    # configs_dir is Optional: when scenarios are explicitly listed and carry no
+    # overlay files, no configs directory is required.
+    configs_dir: Optional[Path]
     if exp.mas and exp.mas.configs_dir:
         configs_dir = exp.mas.configs_dir       # explicit always wins
     elif exp.mas and exp.mas.manifest:
         configs_dir = exp.mas.manifest.parent / "overlays"  # derived default
     else:
         configs_dir = experiment_yaml.parent / "configs"
-    if not configs_dir.is_dir():
-        logger.error(f"configs_dir not found: {configs_dir}")
-        return False
 
-    # Determine scenario list
+    # Determine scenario list — resolved before validating configs_dir so that
+    # an explicit scenario list does not require an overlay directory to exist.
     scenario_ids = exp.scenario_ids()
     if not scenario_ids:
-        # Fall back to discovery: support both *.yaml overlays and *.json configs
+        # Discovery mode requires configs_dir.
+        if not configs_dir.is_dir():
+            logger.error(f"configs_dir not found: {configs_dir}")
+            return False
         from mas.lab.lab.config import discover_scenario_stems
         scenario_ids = discover_scenario_stems(configs_dir)
-    if not scenario_ids:
-        logger.error(f"No scenarios found under {configs_dir}")
-        return False
+        if not scenario_ids:
+            logger.error(f"No scenarios found under {configs_dir}")
+            return False
+    elif not configs_dir.is_dir():
+        # Scenarios declared explicitly; overlay directory is optional.
+        logger.debug(f"configs_dir not found: {configs_dir} — no overlay files (scenarios explicitly declared)")
+        configs_dir = None
 
     # ------------------------------------------------------------------
     # Load dataset
@@ -1657,6 +1664,11 @@ async def run_mas_benchmark(
                     exp.mas.manifest, _scenario_spec.overlays,
                     overlays_dir=configs_dir,
                 )
+            elif configs_dir is None and exp.mas and exp.mas.manifest:
+                # No configs_dir and no explicit overlays: load base manifest directly.
+                from mas.runtime.manifest.loaders import YAMLMASLoader
+                _mas_man = YAMLMASLoader().load_mas(exp.mas.manifest, validate=False)
+                _cfg, _bp = dict(_mas_man._raw), exp.mas.manifest
             else:
                 # Legacy/OASF: scenario_id is the overlay file stem.
                 # Pass the explicit manifest path so overlays in a subdirectory
