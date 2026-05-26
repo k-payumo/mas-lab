@@ -1174,6 +1174,7 @@ def _write_run_result(
 
 
 def _write_run_info(
+    global_run_dir: Path,
     run_output_dir: Path,
     run_hash: str,
     experiment_name: str,
@@ -1186,13 +1187,19 @@ def _write_run_info(
     mas_ref: str = "",
     overlay_ref: str = "",
 ) -> None:
-    """Write benchmark reference context to the experiment-local output directory.
+    """Write benchmark reference context to the trace-cache entry.
 
-    ``run_info.json`` lives next to ``.run_ref`` in
-    ``{output_dir}/{scenario}/item{N}/r{N}/``.  It records the fields
-    specific to how this cache entry was *referenced* in a benchmark —
-    experiment name, scenario, item position, when it was referenced, and
-    which MAS app / overlay produced the run.
+    ``run_info.json`` is written **once** (immutable — if it already exists it
+    is left untouched) to the global cache entry
+    ``{trace_cache}/{run_hash}/run_info.json``, alongside
+    ``traces/events.jsonl``, ``run.json`` (inputs), and ``result.json``
+    (execution results).  Storing it in the content-addressed cache ensures
+    the file is identical for cache-hit re-runs and live runs — it cannot
+    contain stale values such as ``elapsed_ms: 0`` produced by a cache hit.
+
+    A symlink ``run_output_dir/run_info.json → global_run_dir/run_info.json``
+    is created so downstream pipeline steps reading from the experiment-local
+    directory continue to work unchanged.
 
     Execution results (status, elapsed_ms, error) live in the cache's
     ``result.json``, written once during execution.  Input parameters
@@ -1207,25 +1214,41 @@ def _write_run_info(
     import json
     from datetime import datetime as _dt
 
-    info = {
-        "run_hash": run_hash,
-        "experiment": experiment_name,
-        "scenario": scenario_id,
-        "item_id": str(item_id),
-        "run_idx": run_idx,
-        "referenced_at": _dt.utcnow().isoformat() + "Z",
-    }
-    if app or app_version or mas_ref or overlay_ref:
-        info["mas"] = {
-            k: v for k, v in {
-                "app": app,
-                "app_version": app_version,
-                "mas_ref": mas_ref,
-                "overlay": scenario_id,
-                "overlay_ref": overlay_ref,
-            }.items() if v
+    global_run_dir.mkdir(parents=True, exist_ok=True)
+    cache_path = global_run_dir / "run_info.json"
+    if not cache_path.exists():
+        info = {
+            "run_hash": run_hash,
+            "experiment": experiment_name,
+            "scenario": scenario_id,
+            "item_id": str(item_id),
+            "run_idx": run_idx,
+            "referenced_at": _dt.utcnow().isoformat() + "Z",
         }
-    (run_output_dir / "run_info.json").write_text(json.dumps(info, indent=2))
+        if app or app_version or mas_ref or overlay_ref:
+            info["mas"] = {
+                k: v for k, v in {
+                    "app": app,
+                    "app_version": app_version,
+                    "mas_ref": mas_ref,
+                    "overlay": scenario_id,
+                    "overlay_ref": overlay_ref,
+                }.items() if v
+            }
+        cache_path.write_text(json.dumps(info, indent=2))
+
+    # Symlink experiment-local dir → trace-cache (backward compat for readers).
+    link = run_output_dir / "run_info.json"
+    if link.is_symlink():
+        if link.resolve() == cache_path.resolve():
+            return  # already linked correctly
+        link.unlink()
+    elif link.exists():
+        return  # real file already there (e.g. historical run) — leave it
+    try:
+        link.symlink_to(cache_path)
+    except OSError:
+        pass  # cross-device or unsupported; cache copy still exists
 
 
 # ---------------------------------------------------------------------------
@@ -1930,7 +1953,7 @@ async def run_mas_benchmark(
             if _global_hit:
                 _link_trace_to_cache_entry(run_output_dir, _global_run_dir, _run_hash)
             _write_run_info(
-                run_output_dir, _run_hash, exp.name, scenario_id,
+                _global_run_dir, run_output_dir, _run_hash, exp.name, scenario_id,
                 item_id, run_idx,
                 app=_mas_app,
                 app_version=_mas_app_version,
@@ -2052,9 +2075,9 @@ async def run_mas_benchmark(
         elapsed_ms = (_time.monotonic() - t0) * 1000
         # Write execution results to the global cache (status, timing, error).
         _write_run_result(_global_run_dir, status, elapsed_ms, error or "")
-        # Write benchmark reference context to the experiment-local output dir.
+        # Write benchmark reference context to the trace-cache entry.
         _write_run_info(
-            run_output_dir, _run_hash, exp.name, scenario_id,
+            _global_run_dir, run_output_dir, _run_hash, exp.name, scenario_id,
             item_id, run_idx,
             app=_mas_app,
             app_version=_mas_app_version,
