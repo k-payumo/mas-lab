@@ -196,8 +196,9 @@ from .dp_bisimulation import (
     check_bisimulation,
     minimize,
 )
-from .llm_contract import LLMContract, LLMResponse
-from .model_contract import ModelAccessContract, ModelSpec, ModelCatalog
+from .model_contract import ModelAccessContract, ModelSpec, ModelCatalog, LLMResponse
+# LLMContract was merged into ModelContract/ModelAccessContract (refactor 4f3f13a)
+LLMContract = ModelAccessContract
 from .content_types import (
     Content,
     ContentPart,
@@ -213,8 +214,7 @@ from .content_types import (
 )
 from .context_contract import (
     ContextContract, ContextPart, ContextPlacement, ContextResolver,
-    CollectContextRequest, ContextProvenance, ProvenanceOp,
-    RetrievalMethod, DecisionAuthority,
+    CollectContextRequest, ContextProvenance,
 )
 from .delegation_contract import (
     DelegationContract,
@@ -222,7 +222,6 @@ from .delegation_contract import (
     A2AAgentDelegate,
 )
 from .workflow_contract import WorkflowContract
-from .evolution_contract import EvolutionContract, EvolutionRecord
 from .surface_contract import SurfaceAdapter, SurfaceEnvelope
 from .observability_contract import ObservabilityPluginBase, OBSERVABILITY_HOOKS
 # ── Factories (canonical location — shims in core/ for backward compat) ────
@@ -317,9 +316,6 @@ __all__ = [
     "A2AAgentDelegate",
     # ── Orchestration contracts ────────────────────────────────────────────
     "WorkflowContract",
-    # ── Evolution (L8) ─────────────────────────────────────────────────────
-    "EvolutionContract",
-    "EvolutionRecord",
     # ── Surface adapters (multi-surface) ──────────────────────────────────
     "SurfaceAdapter",
     "SurfaceEnvelope",
