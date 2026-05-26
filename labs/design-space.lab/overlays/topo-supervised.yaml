@@ -1,0 +1,14 @@
+# Overlay: Supervised topology (broker + supervisor review loop)
+# The moderator acts as supervisor, re-invoking itself after each sub-agent.
+spec:
+  patch:
+    workflow:
+      type: supervised
+      entry: moderator
+      max_rounds: 20
+      nodes:
+        - id: moderator
+          delegates_to: [schedule_agent, itinerary_agent, concierge_agent]
+        - id: schedule_agent
+        - id: itinerary_agent
+        - id: concierge_agent

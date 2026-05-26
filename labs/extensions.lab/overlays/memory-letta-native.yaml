@@ -1,0 +1,19 @@
+# Memory strategy: Letta-native (MemGPT-style structured memory blocks).
+# Uses the local Letta wrapper (lib/memory/) — minimal adapter around upstream
+# Letta Block/BasicBlockMemory. Does NOT depend on library-memory.
+spec:
+  patch:
+    design_pattern:
+      type: cot
+  context_sources:
+    - module_path: lib.memory.letta_wrapper
+      class_name: LettaCoreMemoryWrapper
+      params:
+        blocks:
+          - label: persona
+            value: "I am a helpful travel planning assistant."
+            limit: 8000
+          - label: human
+            value: ""
+            limit: 8000
+            description: "User preferences and context accumulated over conversation."

@@ -1,0 +1,88 @@
+[
+  {
+    "id": "ctx-1",
+    "group": "context-source",
+    "ground_truth": "Crystal Tower Observatory ($25, 9am-8pm), Starlight Gardens (free, 6am-10pm), Museum of Celestial Arts ($18, 10am-6pm), Azure Lake Promenade (free, 24/7), Moonstone Market (free, 11am-11pm)",
+    "prompt": "What are the main attractions in Celestia and what are their opening hours and admission prices?"
+  },
+  {
+    "id": "ctx-2",
+    "group": "context-source",
+    "ground_truth": "Museum of Celestial Arts: admission $18, open 10 AM to 6 PM",
+    "prompt": "What are the opening hours and admission price for the Museum of Celestial Arts in Celestia?"
+  },
+  {
+    "id": "ctx-3",
+    "group": "context-source",
+    "ground_truth": "Free attractions include: Starlight Gardens, Azure Lake Promenade, Moonstone Market (Celestia); Jade Mountain Tea House (Verdantia); Old Town Harbour Walk, Fish Auction Quay (Maritima)",
+    "prompt": "Which attractions in the Arborian Network are free to visit?"
+  },
+  {
+    "id": "ctx-4",
+    "group": "context-source",
+    "ground_truth": "Maritima Maritime Museum: $14 admission; Maritima highlights: maritime museum, fish auction, old town harbour, naval shipyard tours",
+    "prompt": "What can I visit in Maritima and how much does the maritime museum cost?"
+  },
+  {
+    "id": "ctx-5",
+    "group": "context-source",
+    "ground_truth": "Typical day costs: Celestia $125, Verdantia $163, Maritima $148",
+    "prompt": "What is the typical daily cost for visiting Celestia versus Verdantia versus Maritima?"
+  },
+  {
+    "id": "ctx-6",
+    "group": "context-source",
+    "ground_truth": "Verdantia (Rainforest Canopy Walk, Living Library, Jade Mountain Tea House) and Celestia (Starlight Gardens, Azure Lake Promenade) are family-friendly with nature activities",
+    "prompt": "Which Arborian cities have the best nature and outdoor attractions for families?"
+  },
+  {
+    "id": "mem-mt-1",
+    "group": "memory-multiturn",
+    "description": "Multi-turn: seeding turns establish user profile (name, preferences, budget, departure city), recall turns verify retention",
+    "prompt": "My name is Alex. I prefer cultural activities and art museums. My budget for this trip is $200.",
+    "turns": [
+      {
+        "role": "user",
+        "content": "I will be travelling from Celestia and prefer morning departures before 9am."
+      },
+      {
+        "role": "user",
+        "content": "Based on my preferences and budget, which city should I visit from Celestia?"
+      },
+      {
+        "role": "user",
+        "content": "What cultural attractions did you recommend and what time do they open?"
+      },
+      {
+        "role": "user",
+        "content": "Given what you know about my budget and preferences, can I visit all the recommended attractions in one morning and still have money left for lunch?"
+      }
+    ],
+    "ground_truth": "Total ~$43 for Museum of Celestial Arts ($18, opens 10am) + Crystal Tower Observatory ($25, opens 9am); both are open by 10am; $200 budget leaves ~$157 for food and transport"
+  },
+  {
+    "id": "mem-mt-2",
+    "group": "memory-multiturn",
+    "description": "Multi-turn: different user profile (Jordan, outdoor, tighter budget) — tests independent memory per session",
+    "prompt": "Hi, I'm Jordan. I love outdoor activities and eco-tourism. My total budget including transport is $180.",
+    "turns": [
+      {
+        "role": "user",
+        "content": "I'm currently in Luminos and I can only travel on weekdays."
+      },
+      {
+        "role": "user",
+        "content": "Based on my interests and budget, where should I go from Luminos?"
+      },
+      {
+        "role": "user",
+        "content": "You mentioned some outdoor highlights — which ones fit within $50 and are open in the afternoon?"
+      },
+      {
+        "role": "user",
+        "content": "Considering my total budget of $180 and the transport cost from Luminos, how much will I have left for attractions and food?"
+      }
+    ],
+    "ground_truth": "Verdantia is the best match (eco-tourism hub, forest belt); affordable afternoon options: Emerald Canyon Bridge ($12) and Jade Mountain Tea House (free); transport Luminos→Verdantia leaves roughly $150-165 depending on fare class"
+  }
+]

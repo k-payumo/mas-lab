@@ -1,0 +1,17 @@
+# +Guardrail: blocks forbidden content (Shadowmere)
+spec:
+  observability:
+    - native
+    - otel_sdk: { service_name: trip-planner, output_path: traces/otel }
+  governance:
+    policies:
+      - name: forbidden-destination
+        trigger:
+          "on": tool_input
+          tool: "*"
+          condition: "arguments.destination == \"Shadowmere\""
+          evaluation: deterministic
+        action: block
+        params: { message: "Restricted destination: Shadowmere" }
+  agent_comm: { protocol: a2a-slim, mode: local, emulation: true }
+  tools: { mcp_enabled: false, allowed: ["*"] }

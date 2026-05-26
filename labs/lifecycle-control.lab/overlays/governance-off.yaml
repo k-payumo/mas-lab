@@ -1,0 +1,9 @@
+# Governance OFF — no policies, baseline for Exp 2.3
+spec:
+  observability:
+    - native
+    - otel_sdk: { service_name: trip-planner, output_path: traces/otel }
+  governance:
+    policies: []
+  agent_comm: { protocol: a2a-slim, mode: local, emulation: true }
+  tools: { mcp_enabled: false, allowed: ["*"] }

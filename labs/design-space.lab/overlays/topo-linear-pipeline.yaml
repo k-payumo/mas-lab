@@ -1,0 +1,14 @@
+# Overlay: Linear pipeline topology
+# schedule_agent → itinerary_agent → concierge_agent sequential chain.
+# Each agent can only delegate to the next in the pipeline.
+spec:
+  patch:
+    workflow:
+      type: dynamic
+      entry: schedule_agent
+      nodes:
+        - id: schedule_agent
+          delegates_to: [itinerary_agent]
+        - id: itinerary_agent
+          delegates_to: [concierge_agent]
+        - id: concierge_agent

@@ -1,0 +1,7 @@
+# Overlay: Chain-of-Thought design pattern
+spec:
+  patch:
+    design_pattern:
+      type: cot
+      config:
+        max_steps: 5

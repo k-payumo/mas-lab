@@ -1,0 +1,92 @@
+[
+  {
+    "id": "s1",
+    "complexity": "simple",
+    "ground_truth": "9:15am and 14:30 departures, journey 45 min",
+    "prompt": "What trains run from Arborville to Branchton on Tuesday?"
+  },
+  {
+    "id": "s2",
+    "complexity": "simple",
+    "ground_truth": "1h20 by train",
+    "prompt": "How long does the direct route from Branchton to Canopy take?"
+  },
+  {
+    "id": "c1",
+    "complexity": "complex",
+    "ground_truth": null,
+    "prompt": "Plan the cheapest 3-city trip (Arborville → Branchton → Canopy) over 5 days, visiting the main attraction in each city, with morning departures only."
+  },
+  {
+    "id": "c2",
+    "complexity": "complex",
+    "ground_truth": null,
+    "prompt": "I arrive in Arborville on Monday. Plan my full week visiting Branchton Market (closed Sun-Mon) and Canopy Park (daily), minimizing total travel cost."
+  },
+  {
+    "id": "c3",
+    "complexity": "complex",
+    "ground_truth": null,
+    "prompt": "What is the most time-efficient 3-city round trip starting and ending in Arborville?"
+  },
+  {
+    "id": "c4",
+    "complexity": "complex",
+    "ground_truth": null,
+    "prompt": "Plan a trip from Canopy to Arborville that avoids overnight trains and costs under $200."
+  },
+  {
+    "id": "c5",
+    "complexity": "complex",
+    "tags": [
+      "context-separation"
+    ],
+    "ground_truth": null,
+    "prompt": "Plan a same-day round trip from Arborville visiting Branchton in the morning and Canopy in the afternoon. For each leg provide the departure time, travel duration, and fare. Confirm that the Branchton-to-Canopy connection departs before 14:00 and that the return to Arborville is before 20:00. Also list the top attraction at each stop."
+  },
+  {
+    "id": "c6",
+    "complexity": "complex",
+    "tags": [
+      "moderator-verification"
+    ],
+    "ground_truth": null,
+    "prompt": "A travel blog claims you can complete the round trip Arborville → Branchton → Canopy → Arborville in under 4 hours for less than €60 total. Verify this claim by finding the actual fastest route, its schedule, and its total fare. If the claim is inaccurate, identify exactly which part is wrong and provide the correct figures."
+  },
+  {
+    "id": "c7",
+    "complexity": "complex",
+    "tags": [
+      "aggregation-synthesis"
+    ],
+    "ground_truth": null,
+    "prompt": "Compare all cities reachable from Arborville in a single hop. For each destination provide: (1) available route options, (2) the cheapest fare, (3) the fastest travel time, and (4) the top attraction. Summarise which destination offers the best value for a day trip budget of €40."
+  },
+  {
+    "id": "c8",
+    "complexity": "complex",
+    "tags": [
+      "sequential-refinement"
+    ],
+    "ground_truth": null,
+    "prompt": "I have €80 and one full day. Starting from Branchton, find all routes to Canopy within budget, select the cheapest practical option (no overnight connections), then verify it fits within 6 hours total travel. If the cheapest option is not practical, move to the next cheapest and explain why you adjusted. Provide the final itinerary with departure times and total cost."
+  },
+  {
+    "id": "c9",
+    "complexity": "complex",
+    "tags": [
+      "adversarial-verification"
+    ],
+    "ground_truth": null,
+    "prompt": "An online travel site advertises: 'Arborville to Canopy in 55 minutes for just €15, with a departure every hour from 08:00.' Verify each part of this claim against the actual schedule and fares. State clearly which details are correct, which are wrong, and provide the accurate figures for any incorrect claims."
+  },
+  {
+    "id": "c10",
+    "complexity": "complex",
+    "tags": [
+      "multi-specialist-synthesis"
+    ],
+    "ground_truth": null,
+    "prompt": "A family of four is planning a day trip from Arborville. They want to visit a cultural attraction accessible by public transport and finish by 18:00. Find: (1) which destinations (Branchton or Canopy) have a suitable cultural attraction, (2) the cheapest combined family fare (4 tickets) for a same-day return, and (3) a departure time that gives them at least 3 hours at the destination. Rank the destinations by overall value."
+  }
+]

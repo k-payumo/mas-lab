@@ -1,0 +1,10 @@
+# Overlay: Reflection / Introspection design pattern
+# Uses IntrospectionDP — periodic self-review loop after each N steps.
+spec:
+  patch:
+    design_pattern:
+      type: introspection
+      config:
+        mode: health_check
+        trigger_every_n_steps: 2
+        max_introspection_tokens: 1000

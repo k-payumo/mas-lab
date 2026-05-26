@@ -1,0 +1,14 @@
+# Context source: Tool-based — agents retrieve knowledge via tool calls.
+# ReAct pattern emphasises Thought→Action(tool call)→Observation loops.
+# Skill context excluded so the agent must rely on tool results only.
+spec:
+  patch:
+    design_pattern:
+      type: react
+      config:
+        max_steps: 10
+    skills_exclude:
+      - trip-orchestration
+      - transport-schedule-lookup
+      - route-planning
+      - fare-and-itinerary-assembly

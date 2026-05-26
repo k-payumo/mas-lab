@@ -1,0 +1,102 @@
+apiVersion: mas/v1
+kind: Dataset
+metadata:
+  name: mas-necessity
+  version: "v1"
+  description: >
+    5 prompts designed to expose single-agent limitations versus MAS
+    collaboration.  Each item is tagged by the type of parallelism or
+    coordination that benefits from a multi-agent approach.
+  tags: [design-space, mas-necessity, topology]
+
+spec:
+  # ground_truth is null for all items: these tasks have no single correct
+  # numerical answer.  Evaluation is done via MCE LLM-as-judge assessing
+  # correctness, completeness, and constraint satisfaction.
+
+  items:
+
+    - id: mn1
+      group: mas-necessity
+      complexity: parallel
+      rationale: >
+        Three travelers depart from different cities simultaneously.  Optimal
+        meeting point requires evaluating all incoming routes in parallel — a
+        single agent doing this sequentially is likely to miss the global
+        optimum.
+      prompt: >
+        Alice is in Celestia, Bob is in Verdantia, and Charlie is in Luminos.
+        They want to meet in ONE city for a shared day trip.  Find the meeting
+        point that minimises the total combined transport cost for all three.
+        Show the cost of each leg, the total, and recommend 2 activities
+        everyone can enjoy together within a $30 per-person activity budget.
+      ground_truth: ~
+
+    - id: mn2
+      group: mas-necessity
+      complexity: parallel
+      rationale: >
+        Two independent itineraries must be planned simultaneously and compared.
+        A MAS can assign one itinerary per agent and produce results in parallel;
+        a single agent must alternate, risking context bleed and longer chains.
+      prompt: >
+        Plan TWO completely independent trips at the same time and compare them:
+        (A) Celestia → Verdantia → Luminos, and
+        (B) Luminos → Fortuna → Pannonia.
+        For each trip: total rail transport cost, estimated travel time, and one
+        highlight attraction per city.  Which trip is cheaper?  Can either be
+        done for under $60 in transport costs?
+      ground_truth: ~
+
+    - id: mn3
+      group: mas-necessity
+      complexity: verification
+      rationale: >
+        A planning agent proposes an itinerary; a verification agent checks
+        feasibility constraints independently.  Single-agent self-verification
+        is biased toward confirming its own plan.
+      prompt: >
+        A travel blogger claims: "You can do Celestia → Verdantia → Luminos →
+        Celestia (via air) in one day for under $150 total transport, using
+        morning departures only."  Verify this claim step by step: check each
+        leg's schedule, fare, and timing.  If the claim is wrong, identify
+        exactly which constraint is violated and provide the corrected feasible
+        itinerary.
+      ground_truth: ~
+
+    - id: mn4
+      group: mas-necessity
+      complexity: multi-constraint
+      rationale: >
+        Four hard constraints applied simultaneously across multiple city
+        options.  Benefits from parallel agent execution — each agent evaluates
+        one candidate circuit.
+      prompt: >
+        Find a round-trip circuit starting and ending in Celestia that satisfies
+        ALL of the following hard constraints:
+        (1) visits exactly 3 intermediate cities,
+        (2) total transport cost under $120,
+        (3) at least one city must be in the forest_belt region,
+        (4) all train departures before noon,
+        (5) return to Celestia within 3 days.
+        List all feasible circuits you find, ranked by total cost.  If none
+        exist, explain which constraint eliminates each candidate.
+      ground_truth: ~
+
+    - id: mn5
+      group: mas-necessity
+      complexity: multi-stakeholder
+      rationale: >
+        Two travelers with conflicting preferences and budgets.  Optimal shared
+        itinerary requires simultaneously evaluating each person's constraints —
+        a natural split for a planner agent (schedule/cost) and a concierge
+        agent (attractions per preference profile).
+      prompt: >
+        Alice (prefers outdoor and eco-tourism, personal activity budget $80)
+        and Bob (prefers cultural sites and museums, personal activity budget
+        $60) are travelling together from Celestia.  They share a transport
+        budget of $100 for the entire trip.  Find the 2-city itinerary that
+        best satisfies BOTH of their preferences — at least 2 suitable
+        activities per person in each city.  Show the trade-offs: what does
+        each person have to compromise on, and what is the total cost breakdown?
+      ground_truth: ~

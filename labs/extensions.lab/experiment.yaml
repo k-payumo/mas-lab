@@ -1,0 +1,137 @@
+# Lab 3 — Extensions & Reproducible Research
+#
+# Central claim: MAS-Stack is extended via the contract interface — new tools,
+# skills, and memories are typed context sources — and the experimental
+# infrastructure produces reproducible results.
+#
+# Primary MAS: trip planner
+# Absorbs: memory-provenance.lab concepts
+#
+# Run:
+#   mas-lab benchmark run labs/extensions.lab/experiment.yaml --progress
+
+experiment:
+  name: "extensions-reproducibility"
+  version: "v1"
+  description: >
+    Lab 3 of the MAS-Stack paper. Two sub-experiments:
+    Exp 3.1 (context sources taxonomy: tool vs skill vs memory) and
+    Exp 3.2 (memory strategy comparison on personalized tasks).
+
+  mas:
+    manifest: "../../library-samples/apps/trip-planner/mas.yaml"
+    configs_dir: "./overlays"
+
+  # ------------------------------------------------------------------
+  # Scenarios
+  # ------------------------------------------------------------------
+  scenarios:
+    # --- Exp 3.1: Context Source Taxonomy ---
+    - id: context-tool
+      description: "Knowledge via ToolContract (attractions_lookup tool)"
+      tags: ["exp-3.1", "context-source"]
+
+    - id: context-skill
+      description: "Knowledge via SkillContract (static file-prompt injection)"
+      tags: ["exp-3.1", "context-source"]
+
+    - id: context-memory
+      description: "Knowledge via MemoryContract (prior seeding + retrieval)"
+      tags: ["exp-3.1", "context-source"]
+
+    # --- Exp 3.2: Memory Strategy Comparison ---
+    - id: memory-none
+      description: "No memory — sliding window context only (baseline)"
+      tags: ["exp-3.2", "memory"]
+
+    - id: memory-letta-native
+      description: "Letta-native: MemGPT-style core memory blocks"
+      tags: ["exp-3.2", "memory"]
+
+    - id: memory-semantic
+      description: "Semantic memory: auto-extraction + vector retrieval"
+      tags: ["exp-3.2", "memory"]
+
+  # ------------------------------------------------------------------
+  # Dataset
+  # ------------------------------------------------------------------
+  dataset:
+    path: "./datasets/extensions-queries.yaml"  # YAML-first; JSON kept for backward compat
+    mode: sequential
+
+  # ------------------------------------------------------------------
+  # Evaluation
+  # ------------------------------------------------------------------
+  evaluation:
+    method: "llm_judge"
+    config:
+      criteria:
+        - correctness
+        - response_quality
+        - memory_utilization
+
+  output_dir: ~/mas-data/extensions-lab
+
+  # ------------------------------------------------------------------
+  # Execution
+  # ------------------------------------------------------------------
+  execution:
+    n_runs: 1
+    parallel_scenarios: 4
+    timeout: 300
+    pause_between_runs: 1.0
+    strategy: coverage
+    reset_state: true
+
+    emulation:
+      infra:
+        llm: live
+        tools: live
+      runtime:
+        cache: content-addressed
+
+  # ------------------------------------------------------------------
+  # Pipeline
+  #
+  # eval-quality runs once across the full output_dir (all scenarios).
+  # Quality plots use the benchmark results.csv directly.
+  # ------------------------------------------------------------------
+
+  pipeline:
+    - name: eval-quality
+      type: eval_mce_batch
+      config:
+        runs_dir: "{output_dir}"
+        max_workers: 2        # reduced concurrency avoids LLM proxy burst limit
+        fail_threshold: 0.5   # warn (not fail) if <50% items error
+        metrics:
+          - goal_success_rate
+          - response_completeness
+          - groundedness
+          - task_delegation
+
+    - name: collect-metrics
+      type: collect_metrics
+      config:
+        output_dir: "{output_dir}"
+      depends_on: [eval-quality]
+
+    - name: memory-quality-plot
+      type: plotnine
+      config:
+        data: "{output_dir}/results.csv"
+        mapping: { x: scenario, y: elapsed_ms, fill: scenario }
+        geom: col
+        labels:
+          title: "Memory Strategy Comparison"
+          x: ""
+          y: "Latency (ms)"
+        output: "{output_dir}/results/figure-4-memory-quality.png"
+
+  # ------------------------------------------------------------------
+  # Flavours
+  # ------------------------------------------------------------------
+  flavours:
+    local:
+      mode: "single_process"
+      instrumentation: "otel_file"

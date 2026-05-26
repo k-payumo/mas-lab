@@ -1,0 +1,6 @@
+# Baseline: no governance, native observability only
+spec:
+  observability:
+    - native
+  agent_comm: { protocol: a2a-slim, mode: local, emulation: true }
+  tools: { mcp_enabled: false, allowed: ["*"] }

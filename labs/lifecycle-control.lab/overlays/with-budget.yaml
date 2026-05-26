@@ -1,0 +1,16 @@
+# +Budget: adds budget governance (normal threshold)
+spec:
+  observability:
+    - native
+    - otel_sdk: { service_name: trip-planner, output_path: traces/otel }
+  governance:
+    policies:
+      - name: budget-cap
+        trigger:
+          "on": budget_threshold
+          condition: "cumulative.total_cost_usd > 0.15"
+          evaluation: deterministic
+        action: terminate
+        params: { reason: "Budget exceeded ($0.15 limit)" }
+  agent_comm: { protocol: a2a-slim, mode: local, emulation: true }
+  tools: { mcp_enabled: false, allowed: ["*"] }

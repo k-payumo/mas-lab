@@ -1,0 +1,34 @@
+# Production-like: full governance stack
+spec:
+  observability:
+    - native
+    - otel_sdk: { service_name: trip-planner, output_path: traces/otel }
+  governance:
+    policies:
+      - name: high-cost-approval
+        trigger:
+          "on": tool_output
+          tool: fare_estimation
+          condition: "result.total_cost_usd > 500"
+          evaluation: deterministic
+        action: hitl
+        params:
+          auto_approve: true
+          timeout_s: 10
+      - name: forbidden-destination
+        trigger:
+          "on": tool_input
+          tool: flight_search
+          condition: "arguments.destination in ['NK', 'SY']"
+          evaluation: deterministic
+        action: block
+        params: { message: "Sanctioned destination" }
+      - name: budget-cap
+        trigger:
+          "on": budget_threshold
+          condition: "cumulative.total_cost_usd > 0.10"
+          evaluation: deterministic
+        action: terminate
+        params: { reason: "Budget exceeded" }
+  agent_comm: { protocol: a2a-slim, mode: local, emulation: true }
+  tools: { mcp_enabled: false, allowed: ["*"] }

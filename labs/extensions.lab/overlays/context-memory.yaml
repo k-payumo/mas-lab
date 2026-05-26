@@ -1,0 +1,17 @@
+# Context source: Memory-based — agents maintain and retrieve conversation memory.
+# GovernancePolicyEngine logs all tool events for memory audit trail.
+# IntrospectionDP enables the agent to reflect on past interactions.
+spec:
+  patch:
+    design_pattern:
+      type: introspection
+      config:
+        mode: health_check
+        trigger_every_n_steps: 2
+  plugins:
+    - module_path: mas.library.standard.plugins.memory.memory_plugin
+      class_name: MemoryPlugin
+      priority: 70
+      params:
+        max_tokens: 8192
+        truncation_strategy: keep_recent

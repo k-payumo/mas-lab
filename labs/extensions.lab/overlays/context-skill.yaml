@@ -1,0 +1,12 @@
+# Context source: Skill-based — agents use injected skill knowledge.
+# CoT pattern encourages reasoning from knowledge in the system prompt.
+# Tools removed so the agent relies on skill-injected context only.
+spec:
+  patch:
+    design_pattern:
+      type: cot
+    tools_remove:
+      - lookup_schedule
+      - query_graph_database
+      - get_fares
+      - calc

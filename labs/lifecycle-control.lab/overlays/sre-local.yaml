@@ -1,0 +1,5 @@
+# SRE Triage — local flavour (no OTel, native only)
+spec:
+  mas_ref: "../../cognitive-mas/sre-triage.lab/mas.yaml"
+  observability: []
+  agent_comm: { protocol: a2a-slim, mode: local, emulation: true }

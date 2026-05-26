@@ -1,0 +1,7 @@
+# Overlay: ReAct design pattern
+spec:
+  patch:
+    design_pattern:
+      type: react
+      config:
+        max_steps: 10

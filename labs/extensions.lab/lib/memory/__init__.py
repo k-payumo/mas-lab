@@ -1,0 +1,11 @@
+"""Minimal Letta wrapper — local to this lab.
+
+This is a thin adapter around upstream Letta Block/Memory classes that
+implements the MAS ContextContract. It is intentionally minimal and
+self-contained; the full implementation lives in library-memory (released
+separately).
+"""
+
+from .letta_wrapper import LettaCoreMemoryWrapper
+
+__all__ = ["LettaCoreMemoryWrapper"]
