@@ -8,23 +8,15 @@
 # Steps:
 #   1. extract   — parse runs/{run_id}/traces/events.jsonl → trajectories.jsonl
 #   2. annotate  — compute answer relevancy (LLM judge) → metrics/answer_relevancy.jsonl
-#   3. export    — convert events → OTel spans and route to the configured destination
 #
-# OTel export destinations (set via destination config key):
-#   json  — write otel_spans.jsonl next to each events.jsonl (default, no network)
-#   mock  — push to local Docker collector at http://localhost:4318
-#           start first: docker compose -p mas-benchmark-otel \
-#             -f infra/docker-compose.otel.yml up -d --wait
-#   otlp  — push to a remote OTel collector (Claris or any OTLP HTTP endpoint)
-#           set endpoint: <url> in the export step config, or set the env var:
-#           export OTEL_EXPORTER_OTLP_ENDPOINT=https://otel.example.com
+# OTel export runs per-run (not here) — see levels.run.pipeline in mas-experiment.yaml.
 #
 # All output lands under the experiment's output_dir (./output/benchmark by default).
 
 pipeline:
   name: "trip-planner-postprocessing"
   version: "v1"
-  description: "Extract trajectories, annotate with LLM-judge metrics, and export OTel spans."
+  description: "Extract trajectories and annotate with LLM-judge metrics after a benchmark run."
 
   output:
     base_dir: ~/mas-data/trip-planner/benchmark
@@ -58,20 +50,5 @@ pipeline:
         level: "session"
         overwrite: false        # idempotent
 
-    # ------------------------------------------------------------------
-    # Step 3: Export OTel spans (runs parallel to annotate — no dependency)
-    #
-    # Change destination to "mock" or "otlp" to push spans to a collector.
-    # For destination=otlp set endpoint: https://your-otel-collector/
-    # or export OTEL_EXPORTER_OTLP_ENDPOINT before running the pipeline.
-    # ------------------------------------------------------------------
-    - name: export
-      type: export_otel
-      depends_on: [extract]
-      config:
-        runs_dir: runs
-        destination: json       # json | mock | otlp
-        service_name: trip-planner
-        overwrite: false        # skip runs already exported
-        # endpoint: http://localhost:4318   # uncomment for mock or otlp
+
 

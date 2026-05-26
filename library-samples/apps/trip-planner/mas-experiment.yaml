@@ -65,6 +65,22 @@ experiment:
       instrumentation: "otel_file"
 
   # ------------------------------------------------------------------
+  # Per-run pipeline (v2 levels format)
+  # Each step runs once immediately after a run completes.
+  # Template vars available: {run_dir} {events_jsonl} {run_idx} {item_id} {scenario_id}
+  # ------------------------------------------------------------------
+  levels:
+    run:
+      pipeline:
+        - type: export_otel
+          config:
+            events_jsonl: "{events_jsonl}"
+            destination: json     # json | mock | otlp
+            service_name: trip-planner
+            # endpoint: https://otel.example.com   # required for destination=otlp
+            # endpoint: http://localhost:4318       # used when destination=mock
+
+  # ------------------------------------------------------------------
   # Plots
   # ------------------------------------------------------------------
   plots:

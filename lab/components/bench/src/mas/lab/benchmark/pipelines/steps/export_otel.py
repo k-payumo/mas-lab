@@ -1,38 +1,55 @@
-"""ExportOtelStep — pipeline step that converts benchmark run traces to OTel
+"""ExportOtelStep — per-run pipeline step that converts a single run trace to OTel
 spans and optionally pushes them to an OTLP collector.
 
-Storage layout (same as ExtractTrajectoriesStep)::
+This step runs **once per benchmark run** (scope: ``run``), immediately after the
+run completes.  It is placed in the ``levels.run.pipeline`` section of the
+experiment YAML:
 
-    output/benchmark/
-      {scenario}/
-        {item_id}/
-          {run}/
-            traces/
-              events.jsonl          ← input
-              otel_spans.jsonl      ← written when destination=json
+.. code-block:: yaml
+
+    levels:
+      run:
+        pipeline:
+          - type: export_otel
+            config:
+              events_jsonl: "{events_jsonl}"   # resolved by the framework
+              destination: json                # json | mock | otlp
+
+The executor resolves template variables in ``config`` before calling
+``execute()``, so ``events_jsonl`` receives the absolute path to the run's trace.
+
+Template variables available at the ``run`` level::
+
+    {run_dir}       absolute path to the run's root directory
+    {events_jsonl}  absolute path to {run_dir}/traces/events.jsonl
+    {run_idx}       run index within the test (1-based)
+    {item_id}       dataset item id
+    {scenario_id}   scenario name
 
 Config keys::
 
-    runs_dir    str   relative path to the runs/ subdir (default: "runs")
-    destination str   json | otlp | mock (default: "json")
-    endpoint    str   OTLP HTTP endpoint; required for destination=otlp;
-                      defaults to http://localhost:4318 for destination=mock
-    service_name str  OTel service.name attribute (default: "agent-runtime")
-    dry_run     bool  convert but do not push for destination=otlp/mock
-    overwrite   bool  re-export even if output already exists (default: false)
-    batch_size  int   spans per HTTP request for destination=otlp/mock (default: 200)
+    events_jsonl  str   path to the events.jsonl file.  Normally set to
+                        ``{events_jsonl}`` (template var resolved at runtime).
+                        Relative paths are resolved against ctx.output_dir.
+    destination   str   json | otlp | mock (default: "json")
+    endpoint      str   OTLP HTTP endpoint; required for destination=otlp;
+                        defaults to http://localhost:4318 for destination=mock
+    service_name  str   OTel service.name resource attribute (default: "agent-runtime")
+    dry_run       bool  convert but do not push, for destination=otlp/mock
+    overwrite     bool  re-export even if output already exists (default: false)
+    batch_size    int   spans per HTTP request for destination=otlp/mock (default: 200)
 
 Destinations
 ------------
-* ``json``  — Writes ``traces/otel_spans.jsonl`` next to each ``events.jsonl``.
-  No network access required.  Use this as a baseline or for offline analysis.
+* ``json``  — Writes ``otel_spans.jsonl`` next to ``events.jsonl`` (same
+  ``traces/`` dir).  No network access required.
 
-* ``otlp``  — Pushes each run's spans to the configured OTel collector (e.g.
-  the Claris OTel server).  Requires ``endpoint`` to be set in the config or
-  via the ``OTEL_EXPORTER_OTLP_ENDPOINT`` environment variable.
+* ``otlp``  — Pushes spans to the configured OTel collector (e.g. the Claris
+  OTel server).  Requires ``endpoint`` in config or
+  ``OTEL_EXPORTER_OTLP_ENDPOINT`` env var.
 
 * ``mock``  — Same as ``otlp`` but targets the local Docker collector at
-  ``http://localhost:4318``.  Start the collector with::
+  ``http://localhost:4318``.  Start the collector first::
 
       docker compose -p mas-benchmark-otel \\
           -f infra/docker-compose.otel.yml up -d --wait
@@ -54,11 +71,11 @@ _OTLP_ENDPOINT_ENV = "OTEL_EXPORTER_OTLP_ENDPOINT"
 
 
 class ExportOtelStep(PipelineStep):
-    """Convert run traces to OTel spans and route to the configured destination.
+    """Convert a single run's events.jsonl to OTel spans and route to destination.
 
-    Iterates every run directory under ``{bench_dir}/{runs_dir}/``, finds
-    ``traces/events.jsonl``, and exports it.  Already-exported runs are
-    skipped unless ``overwrite: true`` is set.
+    Executed once per benchmark run at the ``run`` level.  The ``events_jsonl``
+    config key is resolved from the ``{events_jsonl}`` template variable before
+    the step is called.
     """
 
     type = "export_otel"
@@ -66,84 +83,74 @@ class ExportOtelStep(PipelineStep):
     async def execute(self, ctx: ExecutionContext) -> StepOutput:
         from mas.lab.telemetry.otlp_push import convert_to_jsonl, push_file
 
-        bench_dir = ctx.output_dir
-        runs_dir = self.config.get("runs_dir", "runs")
+        events_file = _resolve_events_file(self.config, ctx)
+        if events_file is None or not events_file.exists():
+            logger.warning("export_otel: events file not found: %s — skipping", events_file)
+            return StepOutput(metadata={"status": "skipped", "reason": "events file not found"})
+
         destination = self.config.get("destination", "json").lower()
         service_name = self.config.get("service_name", "agent-runtime")
         dry_run = bool(self.config.get("dry_run", False))
         overwrite = bool(self.config.get("overwrite", False))
         batch_size = int(self.config.get("batch_size", 200))
-
         endpoint = _resolve_endpoint(destination, self.config)
 
-        runs_base = bench_dir / runs_dir
-        if not runs_base.is_dir():
-            logger.warning("export_otel: runs_dir %s not found — nothing to export", runs_base)
-            return StepOutput(metadata={"exported": 0, "skipped": 0, "errors": 0})
-
-        exported = skipped = errors = 0
-        output_files: list[Path] = []
-
-        for run_dir in sorted(runs_base.rglob("traces")):
-            events_file = run_dir / "events.jsonl"
-            if not events_file.exists():
-                continue
-
-            if destination == "json":
-                out_file = run_dir / "otel_spans.jsonl"
-                if out_file.exists() and not overwrite:
-                    skipped += 1
-                    continue
-                result = convert_to_jsonl(events_file, out_file, service_name)
-                if result["status"] == "ok":
-                    logger.debug("export_otel[json]: %s → %s (%d spans)", events_file, out_file, result["spans"])
-                    exported += 1
-                    output_files.append(out_file)
-                else:
-                    logger.error("export_otel[json] failed for %s: %s", events_file, result.get("detail"))
-                    errors += 1
-            else:
-                # otlp or mock — use push_file which auto-detects format
-                result = push_file(
-                    path=events_file,
-                    endpoint=endpoint,
-                    service_name=service_name,
-                    dry_run=dry_run,
-                    batch_size=batch_size,
+        if destination == "json":
+            out_file = events_file.parent / "otel_spans.jsonl"
+            if out_file.exists() and not overwrite:
+                logger.debug("export_otel[json]: already exists, skipping %s", out_file)
+                return StepOutput(metadata={"status": "skipped", "output": str(out_file)})
+            result = convert_to_jsonl(events_file, out_file, service_name)
+            if result["status"] == "ok":
+                logger.info("export_otel[json]: %d spans → %s", result["spans"], out_file)
+                return StepOutput(
+                    files=[out_file],
+                    metadata={"status": "ok", "spans": result["spans"], "output": str(out_file)},
                 )
-                if result["status"] in ("ok", "dry-run"):
-                    logger.debug(
-                        "export_otel[%s]: %s → %s (%d spans, %s)",
-                        destination, events_file, endpoint, result["spans"], result["status"],
-                    )
-                    exported += 1
-                else:
-                    logger.error(
-                        "export_otel[%s] failed for %s: %s",
-                        destination, events_file, result.get("detail"),
-                    )
-                    errors += 1
+            logger.error("export_otel[json] failed: %s", result.get("detail"))
+            return StepOutput(metadata={"status": "error", "detail": result.get("detail")})
 
-        summary = {
-            "destination": destination,
-            "endpoint": endpoint if destination != "json" else "local",
-            "exported": exported,
-            "skipped": skipped,
-            "errors": errors,
-            "dry_run": dry_run,
-        }
-        level = logging.WARNING if errors else logging.INFO
-        logger.log(
-            level,
-            "export_otel done: %d exported, %d skipped, %d errors [destination=%s]",
-            exported, skipped, errors, destination,
+        # destination = otlp or mock — push to OTLP endpoint
+        result = push_file(
+            path=events_file,
+            endpoint=endpoint,
+            service_name=service_name,
+            dry_run=dry_run,
+            batch_size=batch_size,
         )
-        return StepOutput(files=output_files, metadata=summary)
+        status = result["status"]
+        if status in ("ok", "dry-run"):
+            logger.info(
+                "export_otel[%s]: %d spans → %s (%s)",
+                destination, result["spans"], endpoint, status,
+            )
+        else:
+            logger.error("export_otel[%s] failed: %s", destination, result.get("detail"))
+        return StepOutput(metadata={
+            "status": status,
+            "destination": destination,
+            "endpoint": endpoint,
+            "spans": result["spans"],
+            "dry_run": dry_run,
+        })
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _resolve_events_file(config: dict[str, Any], ctx: ExecutionContext) -> Path | None:
+    """Resolve the path to events.jsonl from config or context."""
+    raw = config.get("events_jsonl", "")
+    if raw:
+        p = Path(raw)
+        return p if p.is_absolute() else ctx.output_dir / p
+    # Fallback: derive from run_dir template var when events_jsonl is absent
+    run_dir_str = ctx.template_vars.get("run_dir", "")
+    if run_dir_str:
+        return Path(run_dir_str) / "traces" / "events.jsonl"
+    return None
+
 
 def _resolve_endpoint(destination: str, config: dict[str, Any]) -> str:
     """Return the OTLP endpoint URL for the given destination."""
@@ -161,3 +168,4 @@ def _resolve_endpoint(destination: str, config: dict[str, Any]) -> str:
             f"or the {_OTLP_ENDPOINT_ENV} environment variable."
         )
     return endpoint
+
