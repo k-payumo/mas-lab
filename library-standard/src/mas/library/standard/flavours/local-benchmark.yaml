@@ -1,0 +1,49 @@
+apiVersion: flavour/v1
+kind: Flavour
+
+# Bundled benchmark flavour — shipped inside the mas-library package.
+# Identical to the "local" flavour with OTel instrumentation enabled.
+# Spans are written in-process to traces/otel/traces.jsonl via
+# JSONLineFileSpanExporter — no Docker, no OTLP collector required.
+
+metadata:
+  name: local-benchmark
+  description: >
+    Generic benchmark flavour.  Extends "local" with standard OTel
+    instrumentation: spans are written in-process to traces/otel/ via
+    JSONLineFileSpanExporter.  No external collector required.
+
+    To also forward live to an OTLP collector, set OTEL_ENDPOINT and declare
+    otlp_endpoint_env: OTEL_ENDPOINT in the observability section.
+
+spec:
+  llm:
+    provider: openai
+    api_key_env: OPENAI_API_KEY
+    temperature: 0.7
+    max_tokens: 2000
+
+  skills:
+    backend: auto # RAG when embed_model is provided, keyword otherwise
+
+  agent_comm:
+    protocol: a2a-slim
+    mode: local
+    emulation: true
+
+  tools:
+    mcp_enabled: false
+    allowed: [ "*" ]
+
+  mocking:
+    enabled: false
+
+  telemetry:
+    backend: file
+    path: logs/
+
+  observability:
+    backend: otel_sdk
+    service_name: agent-runtime
+    output_path: traces/otel
+    # otlp_endpoint_env: OTEL_ENDPOINT   # uncomment to push live to a collector
