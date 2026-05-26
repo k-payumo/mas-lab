@@ -124,11 +124,13 @@ class PipelineStep(ABC):
             EvalIoCStep,
             ExtractTrajectoriesStep,
             AnnotateMetricsStep,
+            ExportOtelStep,
             GenerateDatasetStep,
             EmbedStep,
         )
         from mas.lab.benchmark.pipelines.steps.compute_drift import ComputeDriftStep
         from mas.lab.benchmark.pipelines.steps.embed_states import EmbedStatesStep
+        from mas.lab.benchmark.pipelines.steps.plot_ggplot import PlotPipelineStep
         from mas.lab.benchmark.pipelines.steps.to_impact_dataframe import ToImpactDataFrameStep
         from mas.lab.benchmark.pipelines.steps.plot_trajectory_batch import PlotTrajectoryBatchStep
         from mas.lab.benchmark.pipelines.steps.plot_multilevel_trajectory import PlotMultilevelTrajectoryStep
@@ -169,6 +171,7 @@ class PipelineStep(ABC):
                 "experiment": ExperimentStep,
                 "analysis": AnalysisStep,
                 "plot": PlotStep,
+                "ggplot": PlotPipelineStep,
                 "plot_trajectory": PlotTrajectoryStep,
                 "plot_trajectory_batch": PlotTrajectoryBatchStep,
                 "plot_multilevel_trajectory": PlotMultilevelTrajectoryStep,
@@ -182,6 +185,7 @@ class PipelineStep(ABC):
                 "eval_mce_neo4j_batch": EvalMceNeo4jBatchStep,
                 "extract_trajectories": ExtractTrajectoriesStep,
                 "annotate_metrics": AnnotateMetricsStep,
+                "export_otel": ExportOtelStep,
                 "generate_dataset": GenerateDatasetStep,
                 "embed_trajectories": EmbedStep,
                 "compute_drift": ComputeDriftStep,

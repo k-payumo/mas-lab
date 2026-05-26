@@ -21,8 +21,13 @@ experiment:
   scenarios:
     - id: "baseline"
       overlay: "overlays/baseline.yaml"
-      description: "Standard trip requests across invented cities"
+      description: "Standard trip requests across invented cities — no skills, memory, or ontology"
       tags: ["baseline"]
+
+    - id: "full"
+      overlay: "overlays/full.yaml"
+      description: "Full capabilities — skills, shared memory, and ontology alignment enabled"
+      tags: ["full", "enhanced"]
 
   # ------------------------------------------------------------------
   # Dataset

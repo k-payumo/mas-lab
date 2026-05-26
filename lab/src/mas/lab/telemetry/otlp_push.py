@@ -122,6 +122,49 @@ def push_file(
     return {"spans": len(spans), "batches": total_batches, "status": status, "detail": detail}
 
 
+def convert_to_jsonl(
+    path: str | Path,
+    output: str | Path,
+    service_name: str = "agent-runtime",
+) -> dict:
+    """Convert *path* to OTLP JSON spans and write to *output* (JSONL, no push).
+
+    Each line of *output* is a JSON-serialised OTLP ``ResourceSpans`` object.
+    The file is safe to feed to ``push_file`` later or to any OTel-aware tool.
+
+    Returns a summary dict::
+
+        {"spans": int, "status": "ok" | "error", "detail": str}
+    """
+    events = load_events(path)
+    if not events:
+        return {"spans": 0, "status": "ok", "detail": "empty file"}
+
+    first = events[0]
+    if "context" in first and isinstance(first.get("context"), dict) and "trace_id" in first["context"]:
+        spans = _sdk_spans_to_otlp(events)
+        resource_attrs = _resource_from_sdk(first)
+    else:
+        spans = _events_to_otlp(events, service_name)
+        run_id = first.get("run_id", "unknown")
+        resource_attrs = {
+            "service.name": service_name,
+            "mas.run.id": run_id,
+            "mas.source": "mas-lab-export",
+        }
+
+    if not spans:
+        return {"spans": 0, "status": "ok", "detail": "no spans generated"}
+
+    out_path = Path(output)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = _build_otlp_payload(spans, resource_attrs)
+    with open(out_path, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(payload) + "\n")
+
+    return {"spans": len(spans), "status": "ok", "detail": str(out_path)}
+
+
 # ---------------------------------------------------------------------------
 # MAS custom events → OTLP spans
 # ---------------------------------------------------------------------------
