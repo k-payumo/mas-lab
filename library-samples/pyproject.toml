@@ -17,6 +17,7 @@ dependencies = [
 # ---------------------------------------------------------------------------
 [project.entry-points."mas.apps"]
 echo-bot = "mas.library.samples.apps:echo_bot_path"
+trip-planner = "mas.library.samples.apps:trip_planner_path"
 trip-planner-v1 = "mas.library.samples.apps:trip_planner_v1_path"
 
 [tool.hatch.build.targets.wheel]
