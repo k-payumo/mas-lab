@@ -1688,7 +1688,7 @@ class MASRunBase:
                 _dataset_name = ds.get("name", "benchmark")
                 dataset = (get_app(ds["app"]) / "datasets" / f"{_dataset_name}.json").resolve()
             else:
-                dataset = (base_dir / ds["path"]).resolve()
+                dataset = resolve_path_ref(ds["path"], base_dir)
             # Filtering: group shorthand or explicit filter dict
             if "group" in ds:
                 dataset_filter["group"] = ds["group"]
