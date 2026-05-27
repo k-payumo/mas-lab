@@ -5,24 +5,32 @@
 # from this directory or any subdirectory.
 #
 # Secrets (API keys) live in .env (gitignored) only.
-# Infrastructure is configured via bundled flavours in mas-library-standard.
+# Infrastructure is configured via the infra/ directory (auto-discovered)
+# or via --infra-ref on the CLI (e.g. --infra-ref claris:llm-proxy).
+
+# ---------------------------------------------------------------------------
+# Infra bundle — auto-loaded by mas-ctl run-mas and mas-lab benchmark run.
+# Replace with your own reference if you use a different proxy.
+#   - claris:llm-proxy    → Outshift proxy (requires mas-library-claris)
+#   - infra/llm-proxy.yaml → local file (copy and fill in your endpoint)
+# ---------------------------------------------------------------------------
+infra_refs:
+  - infra/llm-proxy.yaml   # copy examples/sample-workspace/infra/llm-proxy.yaml here and fill in your endpoint
 
 # ---------------------------------------------------------------------------
 # mas-ctl
 # ---------------------------------------------------------------------------
 mas_ctl:
-  manifest: mas.yaml # MAS entry manifest (relative to this file)
+  manifest: ../../library-samples/apps/trip-planner/mas.yaml
   flavour: local # bundled in mas-library-standard
-  infra: outshift-proxy # LLM proxy — registered by mas-library-claris
   env: .env # secrets file path (gitignored)
 
 # ---------------------------------------------------------------------------
 # mas-lab
 # ---------------------------------------------------------------------------
 mas_lab:
-  manifest: mas.yaml # same manifest for check-run
+  manifest: ../../library-samples/apps/trip-planner/mas.yaml # same manifest for check-run
   flavour: local # bundled in mas-library-standard
-  infra: outshift-proxy # LLM proxy — registered by mas-library-claris
   benchmark_flavour: local-benchmark # default flavour for ``mas-lab benchmark run``
   scenario: baseline # default scenario for check-run and demo
   use_case: trip-planner # default use-case for ``mas-lab demo``
