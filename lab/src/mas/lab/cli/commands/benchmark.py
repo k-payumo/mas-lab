@@ -49,6 +49,14 @@ def group() -> None:
                   "Runtime flavour name resolved to <experiment_dir>/flavours/<name>.yaml. "
                   "Defaults to experiment's default_flavour, then 'local'."
               ))
+@click.option("--infra", "infra", default=None,
+              show_default=False,
+              help=(
+                  "Infra bundle name resolved to <experiment_dir>/infra/<name>.yaml. "
+                  "Selects which infrastructure services (OTel collector, storage, …) "
+                  "are provisioned by service_start / service_stop pipeline steps. "
+                  "Defaults to experiment's default_infra (opt-in, no default)."
+              ))
 @click.option("--strategy",
               type=click.Choice(["coverage", "depth"], case_sensitive=False),
               default=None,
@@ -69,7 +77,7 @@ def run_cmd(experiment_yaml: Path, force: bool, resume: bool, benchmark_id: str 
             progress: bool, dry_run: bool, max_runs: int | None,
             limit_scenarios: int | None, sample_scenarios: int | None,
             single_run: bool, output_dir: Path | None, trace_cache_dir: Path | None,
-            force_lock: bool, flavour: str | None, strategy: str | None,
+            force_lock: bool, flavour: str | None, infra: str | None, strategy: str | None,
             step_overrides: tuple[str, ...]) -> None:
     """Run a benchmark from an experiment YAML.
 
@@ -93,6 +101,7 @@ def run_cmd(experiment_yaml: Path, force: bool, resume: bool, benchmark_id: str 
         trace_cache_dir=trace_cache_dir,
         force_lock=force_lock,
         flavour_name=flavour,
+        infra_name=infra,
         strategy=strategy,
         step_overrides=list(step_overrides),
     ))

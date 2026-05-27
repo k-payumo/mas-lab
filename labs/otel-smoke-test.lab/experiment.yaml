@@ -1,38 +1,39 @@
 # Smoke test — export_otel step validation
 #
-# Purpose: verify that the export_otel pipeline step correctly converts
-# agent run traces to OTel spans. Three modes tested:
-#   1. destination=json  → writes otel_spans.jsonl next to events.jsonl (no network)
-#   2. destination=mock  → pushes to local Docker OTel collector at localhost:4318
-#   3. destination=mock + dry_run=true → converts but does NOT push (no Docker needed)
+# Purpose: verify the export_otel pipeline step (per-run) and the
+# service_start / service_stop steps (infra lifecycle).
 #
-# Usage:
+# Usage modes
 # ─────────────────────────────────────────────────────────────────────────────
-# Mode 1 — JSON export (no Docker):
+# Mode 1 — JSON export only (no Docker, no network):
 #   mas-lab benchmark run labs/otel-smoke-test.lab/experiment.yaml --single-run
+#   # Produces: <trace-cache>/<hash>/traces/otel_spans.jsonl
 #
-# Mode 2 — Mock OTel push (requires Docker):
-#   docker compose -p mas-otel -f infra/docker-compose.otel.yml up -d
-#   until curl -sf http://localhost:13133/ > /dev/null; do sleep 1; done
+# Mode 2 — Managed OTel collector (Docker auto-provisioned via service_start):
 #   mas-lab benchmark run labs/otel-smoke-test.lab/experiment.yaml \
-#       --set export_otel.destination=mock --single-run --force
-#   # Inspect result:
-#   cat /private/tmp/mas-otel/traces.jsonl | python3 -m json.tool | head -40
-#   docker compose -p mas-otel -f infra/docker-compose.otel.yml down
+#       --infra local-test --single-run --force
+#   # Collector is started before the run loop and stopped after.
+#   # Spans land in /private/tmp/mas-otel/traces.jsonl
 #
-# Mode 3 — Dry-run mock (no Docker):
+# Mode 3 — Dry-run (no network push, verifies span conversion only):
 #   mas-lab benchmark run labs/otel-smoke-test.lab/experiment.yaml \
-#       --set export_otel.destination=mock --set export_otel.dry_run=true \
-#       --single-run --force
+#       --infra local-test --set export_otel.dry_run=true --single-run
+#
+# Mode 4 — External / real OTel backend (claris-platform or custom):
+#   mas-lab benchmark run labs/otel-smoke-test.lab/experiment.yaml \
+#       --infra claris-platform --single-run
+#   # Requires labs/otel-smoke-test.lab/infra/claris-platform.yaml with
+#   # OTEL_EXPORTER_OTLP_ENDPOINT pointing to the real collector.
 # ─────────────────────────────────────────────────────────────────────────────
 
 experiment:
   name: "otel-smoke-test"
   version: "v1"
   description: >
-    Minimal smoke test for the export_otel pipeline step.
-    Runs a single scenario (single agent, one dataset item) and verifies
-    that the per-run export_otel step produces correct OTel spans.
+    Minimal smoke test for the export_otel pipeline step and the
+    service_start / service_stop infra lifecycle steps.
+
+  default_infra: local-test   # provisioned when --infra is not overridden
 
   mas:
     manifest: "../../library-samples/apps/trip-planner/mas.yaml"
@@ -46,8 +47,6 @@ experiment:
     path: "./datasets/smoke-queries.json"
     mode: sequential
 
-  output_dir: /tmp/mas-otel-smoke-test
-
   execution:
     n_runs: 2
     timeout: 120
@@ -59,14 +58,36 @@ experiment:
       runtime:
         cache: content-addressed
 
-  # Per-run pipeline: export each run's events.jsonl to OTel spans.
-  # Override destination via CLI: --set export_otel.destination=mock
+  # Infra lifecycle — service_start runs before the benchmark loop (phase: pre);
+  # service_stop runs after all per-run steps complete (default phase: post).
+  # Both steps read the infra bundle selected by --infra (or default_infra above).
+  # When no --infra is passed and destination: json is used, these steps are
+  # harmless no-ops (ServiceManager logs a warning for the missing YAML).
+  pipeline:
+    - type: service_start
+      name: start-otel
+      phase: pre
+      config:
+        service: otel-collector
+        # infra: local-test  ← injected from --infra / default_infra at runtime
+        health_timeout: 30
+
+    - type: service_stop
+      name: stop-otel
+      config:
+        service: otel-collector
+        # infra: local-test  ← injected from --infra / default_infra at runtime
+
+  # Per-run pipeline: convert each run's events.jsonl to OTel spans and push.
+  # destination: otlp  → reads OTEL_EXPORTER_OTLP_ENDPOINT from env (set by
+  #                       service_start via the infra bundle's env: block)
+  # destination: json  → writes otel_spans.jsonl next to events.jsonl (no network)
   run:
     pipeline:
       - type: export_otel
         config:
           events_jsonl: "{events_jsonl}"
-          destination: json          # default; override via --set
+          destination: otlp          # env var injected by service_start
           service_name: "otel-smoke-test"
           overwrite: true
 

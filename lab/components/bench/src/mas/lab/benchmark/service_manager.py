@@ -386,7 +386,7 @@ class ServiceManager:
                 "docker", "compose",
                 "-p", self._compose_project(svc),
                 "-f", str(svc.compose_file_abs),
-                "up", "-d", "--wait",
+                "up", "-d",
             ],
             env=compose_env,
             capture_output=True,

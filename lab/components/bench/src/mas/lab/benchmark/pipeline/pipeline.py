@@ -261,6 +261,17 @@ def _builtin_step_registry() -> Dict[str, type]:
     except ImportError:
         pass
 
+    # service_start / service_stop — infrastructure service lifecycle steps.
+    # Start services (e.g. fake OTel collector) before the benchmark loop and
+    # stop them afterwards.  Both steps delegate to ServiceManager.
+    try:
+        from mas.lab.benchmark.pipeline.steps.service_start import ServiceStartStep
+        from mas.lab.benchmark.pipeline.steps.service_stop import ServiceStopStep
+        registry["service_start"] = ServiceStartStep
+        registry["service_stop"] = ServiceStopStep
+    except ImportError:
+        pass
+
     # export_otel — per-run OTel span export (v2 levels.run pipeline).
     # Bridges the pipelines/ per-run step into the batch pipeline registry.
     try:
@@ -275,6 +286,14 @@ def _builtin_step_registry() -> Dict[str, type]:
             """
 
             type = "export_otel"
+
+            def outputs_exist(self, output_dir: Path) -> bool:
+                # OTLP push steps produce no deterministic on-disk output;
+                # never serve them from cache so every run actually pushes spans.
+                destination = self.config.get("destination", "json").lower()
+                if destination in ("otlp", "mock"):
+                    return False
+                return True  # "json" destination writes a file — cacheable
 
             async def execute(self, ctx: "ExecutionContext") -> StepOutput:
                 class _MinCtx:

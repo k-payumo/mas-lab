@@ -721,6 +721,119 @@ trajectory shows a long serial chain of tool calls with no specialization.
 
 ---
 
+## Infra bundles — declarative service provisioning
+
+An **infra bundle** is a YAML file (analogous to a flavour) that declares the
+infrastructure services an experiment needs — OTel collectors, databases,
+port-forwards.  Services are started before the benchmark loop and stopped after
+via the `service_start` / `service_stop` pipeline steps.
+
+### Anatomy of a bundle
+
+```
+labs/my-experiment.lab/infra/
+├── local-test.yaml     # Docker-based fake OTel collector
+└── claris-platform.yaml   # real Claris infra (port-forward or direct)
+```
+
+```yaml
+# infra/local-test.yaml
+services:
+  otel-collector:
+    description: "Fake OTel collector for local testing"
+    backend: docker-compose
+    compose_file: "../../../infra/docker-compose.otel.yml"
+    env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318"
+      OTEL_COLLECTOR_DIR: "/private/tmp/mas-otel"
+    health_check:
+      url: "http://localhost:13133/"
+      timeout: 30
+```
+
+### Wiring bundle → pipeline
+
+Declare the lifecycle steps in the flat `pipeline:` key alongside the v2
+per-run pipeline.  `service_start` runs in the **pre** phase (before any
+scenario), `service_stop` in the **post** phase (after all scenarios):
+
+```yaml
+experiment:
+  default_infra: local-test    # selected when --infra is omitted
+
+  pipeline:                    # experiment-level lifecycle steps
+    - type: service_start
+      name: start-otel
+      phase: pre               # before the benchmark loop
+      config:
+        service: otel-collector
+        health_timeout: 30
+
+    - type: service_stop
+      name: stop-otel
+      config:                  # phase: post is the default
+        service: otel-collector
+
+  run:                         # per-run OTel export
+    pipeline:
+      - type: export_otel
+        config:
+          events_jsonl: "{events_jsonl}"
+          destination: otlp    # reads OTEL_EXPORTER_OTLP_ENDPOINT from env
+          service_name: "my-experiment"
+          overwrite: true
+```
+
+### Selecting the bundle
+
+`--infra` is the CLI flag orthogonal to `--flavour`:
+
+| Flag | Selects |
+|------|---------|
+| `--flavour local` | LLM / model configuration |
+| `--infra local-test` | Infrastructure services (OTel, storage, …) |
+
+```bash
+# Local run — Docker collector auto-provisioned
+mas-lab benchmark run experiment.yaml --infra local-test --single-run
+
+# Real backend (claris-platform bundle sets OTEL_EXPORTER_OTLP_ENDPOINT
+# to the production collector endpoint)
+mas-lab benchmark run experiment.yaml --infra claris-platform
+
+# No infra (destination: json — file output only, no network)
+mas-lab benchmark run experiment.yaml
+```
+
+### How env vars flow
+
+1. `service_start` calls `ServiceManager.start()` → runs `docker compose up -d`
+2. The bundle's `env:` block is injected into the **current process** environment
+3. `export_otel` with `destination: otlp` reads `OTEL_EXPORTER_OTLP_ENDPOINT`
+   automatically from `os.environ`
+4. `service_stop` runs `docker compose down` after all runs complete
+
+> The same mechanism works for **port-forward backends** (Claris, k8s
+> port-forward) — the bundle sets `OTEL_EXPORTER_OTLP_ENDPOINT` to the
+> tunnelled address; no change to the experiment YAML is needed.
+
+### Smoke test
+
+The full end-to-end smoke test lives at
+`labs/otel-smoke-test.lab/experiment.yaml` and demonstrates all four modes
+(JSON file, managed Docker, dry-run, external backend).  Run it with:
+
+```bash
+# Mode 2: Docker auto-provisioned
+mas-lab benchmark run labs/otel-smoke-test.lab/experiment.yaml \
+    --infra local-test --single-run --force
+
+# Inspect spans
+cat /private/tmp/mas-otel/traces.jsonl | python3 -m json.tool | head -40
+```
+
+---
+
 ## Running the experiments
 
 ### QA agent analysis (Part A/B)

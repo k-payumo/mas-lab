@@ -1866,6 +1866,21 @@ class MASExperimentConfig(MASRunBase):
     default_flavour: Optional[str] = None
     """Default flavour name used when --flavour is not passed on the CLI."""
 
+    default_infra: Optional[str] = None
+    """Default infra bundle name used when --infra is not passed on the CLI.
+
+    An infra bundle is a ``services.yaml``-format YAML file in the
+    ``infra/`` directory (e.g. ``infra/local-test.yaml``).  It declares
+    the services that ``service_start`` / ``service_stop`` pipeline steps
+    can provision.  The bundle is selected by its filename stem:
+
+    .. code-block:: yaml
+
+        # experiment.yaml
+        experiment:
+          default_infra: local-test   # → infra/local-test.yaml
+    """
+
     plots: List[PlotSpec] = field(default_factory=list)
     """Post-run plot specifications."""
 
@@ -1895,7 +1910,8 @@ class MASExperimentConfig(MASRunBase):
         ]
 
         default_flavour = exp_data.get("default_flavour") or (next(iter(flavours), None))
+        default_infra = exp_data.get("default_infra") or None
 
-        config = cls(**base, execution=execution, flavours=flavours, plots=plots, default_flavour=default_flavour)
+        config = cls(**base, execution=execution, flavours=flavours, plots=plots, default_flavour=default_flavour, default_infra=default_infra)
         config._path = path
         return config

@@ -1357,6 +1357,7 @@ async def run_mas_benchmark(
     limit_scenarios: Optional[int] = None,
     single_run: bool = False,
     flavour_name: Optional[str] = None,
+    infra_name: Optional[str] = None,
     force: bool = False,
     trace_cache_dir: Optional[Path] = None,
     output_dir: Optional[Path] = None,
@@ -1514,6 +1515,15 @@ async def run_mas_benchmark(
                 )
     except ImportError:
         logger.debug("mas.ctl._runner not available — skipping infra_ref merge")
+
+    # Resolve infra bundle name.  Resolution order:
+    #   1. CLI --infra argument
+    #   2. experiment YAML default_infra
+    # (no fallback default — infra bundles are opt-in)
+    if not infra_name:
+        infra_name = getattr(exp, "default_infra", None) or None
+    if infra_name:
+        logger.info("Using infra bundle: %s", infra_name)
 
     # Resolve configs directory (abs path from exp)
     # Priority: explicit configs_dir > derived from manifest.parent/overlays > fallback.
@@ -1812,11 +1822,15 @@ async def run_mas_benchmark(
     if _inline_specs:
         for _spec in _inline_specs:
             if getattr(_spec, "phase", "post") == "pre":
+                _step_cfg = dict(_spec.config or {})
+                # Inject --infra into service_start/service_stop when not set in YAML
+                if _spec.type in ("service_start", "service_stop") and infra_name and "infra" not in _step_cfg:
+                    _step_cfg["infra"] = infra_name
                 _pre_steps_dicts.append({
                     "name": _spec.name or _spec.type,
                     "type": _spec.type,
                     "phase": "pre",
-                    "config": _spec.config,
+                    "config": _step_cfg,
                     "depends_on": _spec.depends_on,
                 })
     elif _pipeline_yaml.exists():
@@ -2432,6 +2446,9 @@ async def run_mas_benchmark(
                     _scalar_config = _copy.deepcopy(step_spec.config)
                     _scalar_config = _apply_step_overrides(_scalar_config, step_spec.type, _step_overrides_dict)
                     _scalar_config = _inject_vars(_scalar_config, {"output_dir": str(output_dir)})
+                    # Inject --infra into service_start/service_stop when not set in YAML
+                    if step_spec.type in ("service_start", "service_stop") and infra_name and "infra" not in _scalar_config:
+                        _scalar_config["infra"] = infra_name
 
                     # v2 artifact bridge for experiment-level steps
                     if _is_v2:
@@ -2441,6 +2458,7 @@ async def run_mas_benchmark(
                         }
                         _scalar_config = _v2_artifact_config(
                             step_spec, _exp_ctx, "experiment",
+                            processed_config=_scalar_config,
                         )
                         _scalar_config = _inject_vars(_scalar_config, _exp_ctx)
 
@@ -2542,6 +2560,7 @@ async def run_benchmark(
     output_dir: Optional[Path] = None,
     force_lock: bool = False,
     flavour_name: Optional[str] = None,
+    infra_name: Optional[str] = None,
     trace_cache_dir: Optional[Path] = None,
     strategy: Optional[str] = None,
     step_overrides: Optional[list] = None,
@@ -2598,6 +2617,7 @@ async def run_benchmark(
             limit_scenarios=limit_scenarios,
             single_run=single_run,
             flavour_name=flavour_name,
+            infra_name=infra_name,
             force=force,
             trace_cache_dir=trace_cache_dir,
             output_dir=output_dir,
