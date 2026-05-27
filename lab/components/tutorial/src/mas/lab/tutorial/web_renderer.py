@@ -327,6 +327,13 @@ body { font-family: var(--sans); background: var(--bg); color: var(--text);
   display: none; /* revealed when ▶ is clicked */
   padding: 0.4rem 0.2rem 0.4rem 0.6rem; min-height: 120px;
 }
+/* Offline pre-recorded output — used instead of xterm for static replay */
+.term-pre-offline {
+  font-family: var(--mono); font-size: 0.82rem; color: var(--code-text);
+  background: var(--code-bg); padding: 0.6rem 1rem; border-radius: 0 0 6px 6px;
+  overflow-x: auto; overflow-y: auto; max-height: 420px;
+  white-space: pre; line-height: 1.5; margin: 0;
+}
 .xterm-container .xterm-screen canvas { image-rendering: auto; }
 /* Light-theme overrides for the terminal (keep dark even in light mode) */
 [data-theme="light"] .vscode-terminal { border-color: #c8c8c8; }
@@ -797,7 +804,7 @@ function initTerminalUI(idx, mode, cachedOutput, command) {{
   const pills = document.getElementById('mode-pills-' + idx);
   if (pills) {{
     pills.innerHTML = '';
-    const labels = {{ offline: '📴 Off', cached: '💾 Cache', online: '⚡ Live' }};
+    const labels = {{ offline: '📴 Offline', cached: '💾 Cache', online: '⚡ Live' }};
     allowed.forEach(m => {{
       const btn = document.createElement('button');
       btn.className = 'vtab-mode-btn' + (m === mode ? ' active' : '');
@@ -837,7 +844,7 @@ function setStepMode(idx, mode) {{
   const shell = document.getElementById('shell-' + idx);
   if (!shell) return;
   const step = STEPS_DATA[idx];
-  initTerminalUI(idx, mode, shell.dataset.cachedOutput, shell.dataset.command);
+  initTerminalUI(idx, mode, (step && step.cmd_output) || '', shell.dataset.command);
   // If xterm output is already visible, re-run with new mode
   const tc = document.getElementById('term-' + idx);
   if (tc && tc.style.display !== 'none') runCmd(idx);
@@ -860,59 +867,66 @@ function runCmd(idx) {{
   if (refBadge) {{ refBadge.style.display = 'none'; }}
   if (runBtn) runBtn.classList.remove('running');
 
-  // Dispose previous terminal if any
+  // Dispose previous xterm instance if any
   if (terms[idx]) {{ try {{ terms[idx].dispose(); }} catch(e) {{}} delete terms[idx]; }}
 
+  // Read pre-recorded output directly from STEPS_DATA (not from shell.dataset)
+  // so that newlines are never lost through DOM attribute serialisation.
+  const stepData = (typeof STEPS_DATA !== 'undefined' && STEPS_DATA[idx]) ? STEPS_DATA[idx] : null;
+
+  const mode = shell.dataset.mode || 'offline';
+
+  // ── Offline replay: use a plain <pre> for reliable multiline display ──────
+  // xterm is reserved for live streaming (online / cached + WS connected).
+  if (mode === 'offline') {{
+    termContainer.innerHTML = '';
+    const pre = document.createElement('pre');
+    pre.className = 'term-pre-offline';
+    pre.textContent = (stepData && stepData.cmd_output) || '(no output)';
+    termContainer.appendChild(pre);
+    if (runBtn) runBtn.classList.remove('running');
+    _showExitBadge(idx, 0);
+    return;
+  }}
+
+  // ── Online / cached: stream via WebSocket or fall back to <pre> replay ────
   // Defer xterm init to next frame so the browser has laid out the container.
-  // Without this, fitAddon.fit() sees 0×0 dimensions (display:none→block hasn't
-  // triggered reflow yet) and the terminal renders with 0 columns — text invisible.
   requestAnimationFrame(() => {{
-    const t = _makeTerminal();
-    if (!t) {{
-      // Fallback: plain pre
-      const pre = document.createElement('pre');
-      pre.style.cssText = 'font-family:monospace;font-size:0.8rem;color:var(--code-text);padding:0.6rem;';
-      pre.textContent = shell.dataset.cachedOutput || '(no output)';
-      termContainer.innerHTML = '';
-      termContainer.appendChild(pre);
-      _showExitBadge(idx, 0);
-      return;
-    }}
-
-    const fitAddon = window.FitAddon ? new FitAddon.FitAddon() : null;
-    if (fitAddon) t.loadAddon(fitAddon);
-    t.open(termContainer);
-    if (fitAddon) fitAddon.fit();
-    terms[idx] = t;
-
-    if (runBtn) runBtn.classList.add('running');
-
-    const mode = shell.dataset.mode || 'offline';
     if (mode === 'online' || mode === 'cached') {{
-      if (!_wsConnected) {{
-        // No live server — show warning then fall through to offline replay
-        const existingWarn = document.getElementById('ws-warn-' + idx);
-        if (!existingWarn) {{
-          const w = document.createElement('div');
-          w.id = 'ws-warn-' + idx;
-          w.style.cssText = 'padding:0.4rem 1rem;font-size:0.75rem;color:var(--yellow);background:rgba(251,191,36,0.08);border-bottom:1px solid var(--border);';
-          w.textContent = mode === 'online'
-            ? '\u26a0\ufe0f No live server \u2014 replaying pre-recorded output. Run locally to use \u26a1 Live mode.'
-            : '\u26a0\ufe0f No live server \u2014 replaying pre-recorded output. Start the tutorial server to use \U0001F4BE Cached mode.';
-          termContainer.insertBefore(w, termContainer.firstChild);
+      if (_wsConnected) {{
+        const t = _makeTerminal();
+        if (t) {{
+          const fitAddon = window.FitAddon ? new FitAddon.FitAddon() : null;
+          if (fitAddon) t.loadAddon(fitAddon);
+          t.open(termContainer);
+          if (fitAddon) fitAddon.fit();
+          terms[idx] = t;
         }}
-      }} else {{
+        if (runBtn) runBtn.classList.add('running');
         const cmdEl = document.getElementById('cmd-text-' + idx);
         const cmd = (cmdEl ? cmdEl.textContent : shell.dataset.command).trim();
-        // Tell the server which exec mode to use before streaming
         wsSend('mode:' + mode);
         wsSend('exec_stream:' + idx + ':' + cmd);
         return;
       }}
+      // No live server — warn and fall back to pre-recorded output
+      const existingWarn = document.getElementById('ws-warn-' + idx);
+      if (!existingWarn) {{
+        const w = document.createElement('div');
+        w.id = 'ws-warn-' + idx;
+        w.style.cssText = 'padding:0.4rem 1rem;font-size:0.75rem;color:var(--yellow);background:rgba(251,191,36,0.08);border-bottom:1px solid var(--border);';
+        w.textContent = mode === 'online'
+          ? '\u26a0\ufe0f No live server \u2014 replaying pre-recorded output. Run locally to use \u26a1 Live mode.'
+          : '\u26a0\ufe0f No live server \u2014 replaying pre-recorded output. Start the tutorial server to use \U0001F4BE Cached mode.';
+        termContainer.insertBefore(w, termContainer.firstChild);
+      }}
     }}
-    // Offline (or fallback when no server): instant display from pre-recorded output
-    const output = shell.dataset.cachedOutput || '';
-    t.write(output.replace(/\\n/g, '\\r\\n'));
+    // Fallback: pre-recorded output as <pre>
+    termContainer.innerHTML = '';
+    const pre = document.createElement('pre');
+    pre.className = 'term-pre-offline';
+    pre.textContent = (stepData && stepData.cmd_output) || '(no output)';
+    termContainer.appendChild(pre);
     if (runBtn) runBtn.classList.remove('running');
     _showExitBadge(idx, 0);
   }});  // end requestAnimationFrame
