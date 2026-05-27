@@ -7,13 +7,35 @@ tasks:
       - task --list
 
   install:
-    desc: "Install all MAS packages into the shared venv (editable mode). Run from repo root."
+    desc: "Install core MAS packages into the shared venv (editable mode). Run from repo root."
     summary: |
-      Installs runtime, ctl, library-standard and lab as editable packages.
+      Installs runtime, ctl, library-standard and lab as editable packages (minimal core).
       Requires UV_PROJECT_ENVIRONMENT to point at your shared venv (see docs/tutorials/00-environment-setup/).
       Re-run after pulling new code that adds dependencies.
+      For the full install (all libraries + extras) use: task install-all
     cmds:
       - uv pip install -e runtime -e ctl -e library-standard -e lab
+
+  install-all:
+    desc: "Install ALL MAS packages including optional extras (non-minimal). Run from repo root."
+    summary: |
+      Full install: runtime, ctl, library-standard, lab, tutorial[all],
+      library-eval, library-lab, library-samples.
+      This is not a minimal setup — see docs/packages-reference.md for details.
+    cmds:
+      - uv pip install -e runtime -e ctl -e library-standard -e lab -e "lab/components/tutorial[all]" -e library-eval -e library-lab -e library-samples
+
+  docs-gen:
+    desc: "Regenerate docs/packages-reference.md and docs/plugins-reference.md from manifests."
+    summary: |
+      Reads pyproject.toml files and library.yaml manifests to regenerate two
+      reference pages under docs/.  Run after adding, removing, or renaming
+      any package or plugin.  The generated files are checked-in — commit them
+      together with your manifest changes (required for every PR that touches
+      packages or plugins).
+    cmds:
+      - python3 scripts/gen_docs.py --root . --output-dir docs
+      - echo "docs/packages-reference.md and docs/plugins-reference.md updated."
 
   version:
     desc: Get current lab version

@@ -48,6 +48,47 @@ task install
 uv pip install -e runtime -e ctl -e library-standard -e lab
 ```
 
+This is the **minimal core install**.  For the full set of packages —
+including evaluation metrics, the interactive tutorial runner, and community
+sample apps — run the **full install** instead:
+
+```bash
+uv pip install \
+  -e runtime \
+  -e ctl \
+  -e library-standard \
+  -e lab \
+  -e "lab/components/tutorial[all]" \
+  -e library-eval \
+  -e library-lab \
+  -e library-samples
+```
+
+> **This is not a minimal setup** — it installs every package in this
+> repository with all optional feature extras.  Use the minimal install for
+> day-to-day work and add extras as needed.
+
+### What each package provides
+
+See **[docs/packages-reference.md](../../packages-reference.md)** for the
+complete package catalogue with descriptions, dependency graphs, CLI commands,
+and optional extras for every package listed below.
+
+| Package | Layer | Install path | What you get |
+|---------|-------|--------------|-------------|
+| `mas-runtime` | Runtime core | `runtime` | Agent contracts, plugin hook plane, design-pattern base |
+| `mas-ctl` | Orchestration | `ctl` | `mas-ctl` CLI — MAS topology execution and orchestration |
+| `mas-lab` | Lab framework | `lab` | `mas-lab` CLI — benchmarks, pipelines, experiments |
+| `mas-lab-core` | Lab framework | `lab/components/core` | Core contracts, telemetry schemas (pulled by `mas-lab`) |
+| `mas-lab-bench` | Lab framework | `lab/components/bench` | Benchmark engine, plots, validation (pulled by `mas-lab`) |
+| `mas-lab-content` | Lab framework | `lab/components/content` | Markdown content engine with widget directives |
+| `mas-lab-tutorial` | Lab framework | `lab/components/tutorial` | Interactive tutorial runner — CLI, TUI, web modes |
+| `mas-library-standard` | Libraries | `library-standard` | 100+ plugins: design patterns, observability, governance, tools |
+| `mas-library-eval` | Libraries | `library-eval` | MCE evaluation — quality metrics, LLM-as-judge scoring |
+| `mas-library-lab` | Libraries | `library-lab` | Public eval providers, eval plugin extensions |
+| `mas-library-samples` | Libraries | `library-samples` | Community sample apps (trip-planner, qa-agent) and tools |
+| `mas-apps` | App registry | `apps` | `get_app()` entry-point registry (pulled by `mas-library-samples`) |
+
 Editable installs mean code changes are picked up immediately — no reinstall
 needed after a `git pull`.  If your org ships an infra library, install it the
 same way:
