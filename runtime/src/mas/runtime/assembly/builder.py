@@ -1033,7 +1033,7 @@ class AgentBuilder:
 
         if _skill_params:
             builder.with_component(
-                module_path="mas.library.standard.plugins.sk_plugin",
+                module_path="mas.library.standard.plugins.skills.plugin",
                 class_name="SkillPlugin",
                 params=_skill_params,
             )
