@@ -181,7 +181,7 @@ plugins:
     shortcuts: [openai_model]
     variants:
       builtin:
-        module: mas.library.standard.plugins.llm_openai
+        module: mas.library.standard.plugins.llm.openai
         class: OpenAIModelAccess
         version: "1.0.0"
 
@@ -191,7 +191,7 @@ plugins:
     shortcuts: [mock_model]
     variants:
       builtin:
-        module: mas.library.standard.plugins.llm_mock
+        module: mas.library.standard.plugins.llm.mock
         class: MockModelAccess
         version: "1.0.0"
 
@@ -201,7 +201,7 @@ plugins:
     shortcuts: [skill_builder]
     variants:
       builtin:
-        module: mas.library.standard.plugins.sk_plugin
+        module: mas.library.standard.plugins.skills.plugin
         class: build_skill_plugin
         version: "1.0.0"
 
@@ -211,7 +211,7 @@ plugins:
     shortcuts: [workflow_prompt_injector]
     variants:
       builtin:
-        module: mas.library.standard.plugins.workflow_prompt_injector
+        module: mas.library.standard.plugins.workflow.prompt_injector
         class: WorkflowPromptInjector
         version: "1.0.0"
 
@@ -221,7 +221,7 @@ plugins:
     shortcuts: [workflow_dynamic]
     variants:
       builtin:
-        module: mas.library.standard.plugins.workflow_dynamic
+        module: mas.library.standard.plugins.workflow.dynamic
         class: DynamicWorkflow
         version: "1.0.0"
 
@@ -231,7 +231,7 @@ plugins:
     shortcuts: [workflow_supervised]
     variants:
       builtin:
-        module: mas.library.standard.plugins.workflow_supervised
+        module: mas.library.standard.plugins.workflow.supervised
         class: SupervisedWorkflow
         version: "1.0.0"
 
@@ -271,7 +271,7 @@ plugins:
     shortcuts: [local_transport]
     variants:
       builtin:
-        module: mas.library.standard.plugins.tp_local
+        module: mas.library.standard.plugins.transport.local
         class: LocalTransportPlugin
         version: "1.0.0"
 
