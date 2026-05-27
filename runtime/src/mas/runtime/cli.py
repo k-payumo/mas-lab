@@ -125,13 +125,11 @@ def _merge_cli_infra_refs(builder: Any, refs: list, manifest_path: Path) -> None
 
 
 async def run_agent_loop(
-    manifest_path: str, 
+    manifest_path: str,
     flavour: Optional[str] = None,
     interactive: bool = False,
     record: Optional[str] = None,
     overlay_path: Optional[str] = None,
-    serve_oasf: bool = False,
-    port: int = 8080,
     query: Optional[list] = None,
     cli_overlay: Optional[dict] = None,
     infra_refs: Optional[list] = None,
@@ -193,18 +191,6 @@ async def run_agent_loop(
     logger.debug("Agent ready: %s with %d plugins", agent.agent_id, len(agent.plugins.get_plugins()))
     logger.debug("Plugins: %s", [p.instance.__class__.__name__ for p in agent.plugins.get_plugins()])
     
-    # Check for OASF spec
-    if hasattr(agent, "oasf_spec"):
-        logger.debug("OASF Spec: v%s", agent.oasf_spec.get('oasf_version'))
-        
-    # Check for Agent Card
-    if hasattr(agent, "agent_card"):
-        logger.debug("Agent Card: %s v%s", agent.agent_card.get('name'), agent.agent_card.get('version'))
-
-    # --- HTTP endpoint serving ---
-    if serve_oasf:
-        _start_agent_http_server(agent, port=port)
-
     if interactive and not query:
         await run_interactive_session(agent, record)
     elif query and len(query) > 1:
@@ -212,15 +198,6 @@ async def run_agent_loop(
         await run_scripted_session(agent, queries=query, record=record)
     else:
         # Single-shot mode: read from stdin, process, output result
-        if serve_oasf:
-            # Serve-only mode: no prompt, just expose endpoints and block.
-            print("[agent-runtime] Serving agent endpoints. Press Ctrl+C to stop.")
-            try:
-                while True:
-                    await asyncio.sleep(1)
-            except asyncio.CancelledError:
-                pass
-        else:
             await run_single_shot(agent, query=query[0] if query else None)
 
 
@@ -409,138 +386,7 @@ async def run_interactive_session(agent: Any, record_path: Optional[str] = None)
     print("\n[Session ended]")
 
 
-def _start_agent_http_server(agent: Any, port: int = 8080) -> None:
-    """Wire AgentHTTPServerPlugin to the *agent* and start the HTTP server.
 
-    Discovers a pre-attached :class:`AgentHTTPServerPlugin` or instantiates
-    and attaches one.  Then calls ``register_endpoints(http_plugin)`` on every
-    other plugin that implements the method.
-
-    If no OASFPlugin or AgentCardPlugin was loaded from static files, synthesise
-    one from the agent's runtime attributes so ``--serve-oasf`` always works.
-
-    Called by ``run_agent_loop`` when ``--serve-oasf`` is set.
-    """
-    from mas.library.standard.plugins.plugin_http_server import AgentHTTPServerPlugin
-
-    # Find a pre-configured HTTP server plugin, or create one.
-    http_plugin: Optional[AgentHTTPServerPlugin] = None
-    plugins_collection = getattr(agent, "plugins", None)
-    if plugins_collection is not None:
-        for entry in plugins_collection.get_plugins():
-            instance = getattr(entry, "instance", entry)
-            if isinstance(instance, AgentHTTPServerPlugin):
-                http_plugin = instance
-                break
-
-    if http_plugin is None:
-        http_plugin = AgentHTTPServerPlugin(port=port)
-        if plugins_collection is not None:
-            # Attach so it discovers existing endpoint providers.
-            http_plugin.attach_agent(agent)
-
-    # Ensure OASF + AgentCard endpoints exist — synthesise if not loaded
-    # from static files.
-    _ensure_oasf_endpoints(agent, http_plugin)
-
-    # Wire endpoint providers that weren't attached when the http plugin was.
-    if plugins_collection is not None:
-        for entry in plugins_collection.get_plugins():
-            instance = getattr(entry, "instance", entry)
-            if (
-                hasattr(instance, "register_endpoints")
-                and instance is not http_plugin
-            ):
-                try:
-                    instance.register_endpoints(http_plugin)
-                except Exception:
-                    pass  # non-fatal — plugin may not need HTTP
-
-    http_plugin.start()
-
-
-def _ensure_oasf_endpoints(agent: Any, http_plugin: Any) -> None:
-    """Synthesise OASF spec and agent card from agent attributes if missing."""
-    from mas.library.ioa.ioa_agent_card import AgentCardPlugin
-    from mas.library.standard.plugins.oasf_plugin import OASFPlugin
-
-    plugins_collection = getattr(agent, "plugins", None)
-    has_oasf = False
-    has_card = False
-    if plugins_collection is not None:
-        for entry in plugins_collection.get_plugins():
-            inst = getattr(entry, "instance", entry)
-            if isinstance(inst, OASFPlugin):
-                has_oasf = True
-            if isinstance(inst, AgentCardPlugin):
-                has_card = True
-
-    agent_id = getattr(agent, "agent_id", "unknown")
-
-    # Collect tool names from the agent's composite tool provider
-    tool_names = []
-    tp = getattr(agent, "tool_provider", None)
-    if tp and hasattr(tp, "list_tools"):
-        try:
-            for t in tp.list_tools():
-                name = t.get("name") if isinstance(t, dict) else getattr(t, "name", None)
-                if name:
-                    tool_names.append(name)
-        except Exception:
-            pass
-
-    # Collect skill names from SkillPlugin
-    # Markdown knowledge skills are stored in _docs; procedural skills in
-    # registry.skills.  Check both, plus _loaded_skills for subclasses.
-    skill_names: list[str] = []
-    if plugins_collection is not None:
-        for entry in plugins_collection.get_plugins():
-            inst = getattr(entry, "instance", entry)
-            for attr in ("_docs", "local_skills", "_loaded_skills"):
-                val = getattr(inst, attr, None)
-                if val and isinstance(val, dict):
-                    skill_names.extend(val.keys())
-                    break
-
-    if not has_oasf:
-        oasf_spec = {
-            "oasf_version": "1.0",
-            "agent": {
-                "id": agent_id,
-                "type": "generic",
-                "inputs": [{"type": "text", "description": "User query"}],
-                "outputs": [{"type": "text", "description": "Agent response"}],
-            },
-            "capabilities": [
-                {"name": t} for t in tool_names
-            ],
-            "skills": [
-                {"id": s, "type": "knowledge"} for s in skill_names
-            ],
-        }
-        oasf_plugin = OASFPlugin()
-        oasf_plugin.spec = oasf_spec
-        oasf_plugin.register_endpoints(http_plugin)
-        agent.oasf_spec = oasf_spec
-        logger.debug("Synthesised OASF spec for '%s' (%d tools, %d skills)",
-                      agent_id, len(tool_names), len(skill_names))
-
-    if not has_card:
-        dp = getattr(agent, "design_pattern", None)
-        dp_name = dp.__class__.__name__ if dp else "ReAct"
-        card = {
-            "name": agent_id,
-            "version": "1.0.0",
-            "description": getattr(agent, "description", f"Agent: {agent_id}"),
-            "design_pattern": dp_name,
-            "tools": tool_names,
-            "skills": skill_names,
-        }
-        card_plugin = AgentCardPlugin()
-        card_plugin.metadata = card
-        card_plugin.register_endpoints(http_plugin)
-        agent.agent_card = card
-        logger.debug("Synthesised agent card for '%s'", agent_id)
 
 
 def cmd_validate(args: Any) -> int:
@@ -699,18 +545,6 @@ def main():
                            action="append", default=[],
                            help="Apply overlay (repeatable: --overlay tools.yaml --overlay skills.yaml)")
     run_parser.add_argument(
-        "--serve-oasf",
-        action="store_true",
-        help="Serve OASF spec and agent card over HTTP (see --port)",
-    )
-    run_parser.add_argument(
-        "--port",
-        type=int,
-        default=8080,
-        metavar="PORT",
-        help="HTTP port for --serve-oasf (default: 8080)",
-    )
-    run_parser.add_argument(
         "-v", "--verbose",
         action="count",
         default=0,
@@ -861,8 +695,6 @@ def main():
                 interactive=getattr(args, "interactive", False),
                 record=getattr(args, "record", None),
                 overlay_path=getattr(args, "overlay", []),
-                serve_oasf=getattr(args, "serve_oasf", False),
-                port=getattr(args, "port", 8080),
                 query=getattr(args, "query", None) or None,
                 cli_overlay=cli_overlay,
                 infra_refs=infra_refs or None,
