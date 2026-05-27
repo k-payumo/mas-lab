@@ -128,37 +128,31 @@ tree.  A `mas-workspace.yaml` at the repository root takes precedence.
 
 ### Option B — Install a library that ships manifests
 
-If your organisation maintains a library that packages infra manifests (model
-catalogue, endpoint URLs, service registry), just install it:
+This is the preferred pattern for teams: one install command, zero per-developer
+YAML editing.
+
+If your organisation ships a library that packages infra manifests (proxy URL,
+model catalogue, service registry), install it instead of writing your own:
 
 ```bash
 uv pip install -e /path/to/your-org/mas-infra-library
 ```
 
-The library registers its manifests automatically — no YAML to write.  All you
-need to do is **set the env var** it expects (see Step 3).
-
-This is the preferred pattern for teams: one library, one install command,
-zero per-developer YAML editing.
-
-**Cisco / Claris users**: install `mas-library-claris`, which registers the
-`outshift-proxy` infra bundle automatically:
-
-```bash
-# from the mas-lab repo root
-uv pip install -e library-claris
-```
-
-Then declare it as your default infra in your project's `mas-workspace.yaml`:
+The library registers its manifests automatically at import time.  You then
+just reference the bundle by name in your project's `mas-workspace.yaml`:
 
 ```yaml
 mas_ctl:
   flavour: local
-  infra: outshift-proxy   # registered by mas-library-claris
+  infra: my-org-proxy   # name declared in the library's infra manifest
 ```
 
-No other YAML changes needed — the proxy URL and model catalogue are already
-declared inside the library.
+No `infra/` directory to maintain — the proxy URL, model catalogue, and service
+registry are versioned inside the library.  Updating the proxy config is a
+library release, not a per-project YAML edit.
+
+The only per-developer step is **setting the env var** the manifest expects
+(see Step 3 below).
 
 ---
 
