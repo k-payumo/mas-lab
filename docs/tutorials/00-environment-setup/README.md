@@ -12,6 +12,11 @@ The recommended approach is a single virtual environment shared across all your
 MAS checkouts.  CLI commands are then available from any directory without
 `uv run`, and a `git pull` in any repo is all you need to pick up new releases.
 
+> **Note — package releases**: once `mas-runtime`, `mas-ctl`, and `mas-lab` are
+> published to PyPI you will install them with a single
+> `uv pip install mas-runtime mas-ctl mas-lab` and skip this section entirely.
+> Until then, the editable-install approach below is the recommended setup.
+
 **Pick a location for the shared venv and define it once in your shell profile:**
 
 ```bash
@@ -22,17 +27,29 @@ export MAS_VENV=~/.local/share/mas-venv
 **Create the venv:**
 
 ```bash
-mkdir -p "$MAS_VENV" && cd "$MAS_VENV"
-uv venv .venv
+mkdir -p "$MAS_VENV/.venv"
+uv venv "$MAS_VENV/.venv"
 ```
 
 **Install the packages you work with (editable installs):**
 
+> **Always run these commands from the mas-lab repository root.**
+> Never run `uv sync` — it resolves the entire workspace and will fail on
+> workspace-only packages that are not yet published to PyPI.
+
 ```bash
-# Run from your mas-lab checkout directory
-uv pip install -e .
-# Add any other packages:
-# uv pip install -e /path/to/other-mas-lib
+# From the root of your mas-lab checkout:
+cd /path/to/mas-lab
+
+# Install each sub-package directly in editable mode:
+uv pip install \
+  -e runtime \
+  -e ctl \
+  -e library-standard \
+  -e lab
+
+# Add optional packages if you need them:
+# uv pip install -e /path/to/other-mas-library
 ```
 
 Editable installs mean code changes are picked up immediately — no reinstall
@@ -67,7 +84,8 @@ git pull   # from your mas-lab checkout
 If a release adds a new dependency, re-run the install once to pick it up:
 
 ```bash
-uv pip install -e .   # from your mas-lab checkout
+# From the mas-lab checkout root:
+uv pip install -e runtime -e ctl -e library-standard -e lab
 ```
 
 ---
