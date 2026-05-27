@@ -3658,6 +3658,14 @@ def export_command(args) -> int:
         benchmarks_root=_resolve_run_manager_dir(getattr(args, "output_dir", None))
     )
 
+    # Handle "last" / "latest" as alias for most-recent run
+    if benchmark_id in ("last", "latest"):
+        result = run_manager.get_last_run()
+        if not result:
+            logger.error("No benchmark runs found.")
+            return 1
+        benchmark_id = result[0].benchmark_id
+
     result = run_manager.get_run(benchmark_id)
     if not result:
         logger.error("Benchmark not found: %s", benchmark_id)
