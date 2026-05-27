@@ -1,0 +1,76 @@
+# Smoke test — export_otel step validation
+#
+# Purpose: verify that the export_otel pipeline step correctly converts
+# agent run traces to OTel spans. Three modes tested:
+#   1. destination=json  → writes otel_spans.jsonl next to events.jsonl (no network)
+#   2. destination=mock  → pushes to local Docker OTel collector at localhost:4318
+#   3. destination=mock + dry_run=true → converts but does NOT push (no Docker needed)
+#
+# Usage:
+# ─────────────────────────────────────────────────────────────────────────────
+# Mode 1 — JSON export (no Docker):
+#   mas-lab benchmark run labs/otel-smoke-test.lab/experiment.yaml --single-run
+#
+# Mode 2 — Mock OTel push (requires Docker):
+#   docker compose -p mas-otel -f infra/docker-compose.otel.yml up -d --wait
+#   mas-lab benchmark run labs/otel-smoke-test.lab/experiment.yaml \
+#       --set export_otel.destination=mock --single-run --force
+#   # Inspect result:
+#   cat /tmp/mas-otel/traces.jsonl | python3 -m json.tool | head -40
+#   docker compose -p mas-otel -f infra/docker-compose.otel.yml down
+#
+# Mode 3 — Dry-run mock (no Docker):
+#   mas-lab benchmark run labs/otel-smoke-test.lab/experiment.yaml \
+#       --set export_otel.destination=mock --set export_otel.dry_run=true \
+#       --single-run --force
+# ─────────────────────────────────────────────────────────────────────────────
+
+experiment:
+  name: "otel-smoke-test"
+  version: "v1"
+  description: >
+    Minimal smoke test for the export_otel pipeline step.
+    Runs a single scenario (single agent, one dataset item) and verifies
+    that the per-run export_otel step produces correct OTel spans.
+
+  mas:
+    manifest: "../../library-samples/apps/trip-planner/mas.yaml"
+    configs_dir: "./overlays"
+
+  scenarios:
+    - id: baseline
+      description: "Baseline single-agent run for OTel export validation"
+
+  dataset:
+    path: "./datasets/smoke-queries.json"
+    mode: sequential
+
+  output_dir: /tmp/mas-otel-smoke-test
+
+  execution:
+    n_runs: 2
+    timeout: 120
+    reset_state: true
+    emulation:
+      infra:
+        llm: live
+        tools: live
+      runtime:
+        cache: content-addressed
+
+  # Per-run pipeline: export each run's events.jsonl to OTel spans.
+  # Override destination via CLI: --set export_otel.destination=mock
+  levels:
+    run:
+      pipeline:
+        - type: export_otel
+          config:
+            events_jsonl: "{events_jsonl}"
+            destination: json          # default; override via --set
+            service_name: "otel-smoke-test"
+            overwrite: true
+
+  flavours:
+    local:
+      mode: "single_process"
+      instrumentation: "otel_file"

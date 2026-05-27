@@ -58,11 +58,19 @@ def group() -> None:
                   "any gets a second run, maximising coverage after partial execution. "
                   "depth: depth-first — complete all runs for each condition before moving on."
               ))
+@click.option("--set", "step_overrides", multiple=True, metavar="STEP.KEY=VALUE",
+              help=(
+                  "Override a pipeline step config key from the CLI. "
+                  "Format: STEP_TYPE.key=value (e.g. --set export_otel.destination=mock). "
+                  "Value is auto-coerced: 'true'/'false' → bool, integers → int. "
+                  "Can be repeated for multiple overrides."
+              ))
 def run_cmd(experiment_yaml: Path, force: bool, resume: bool, benchmark_id: str | None,
             progress: bool, dry_run: bool, max_runs: int | None,
             limit_scenarios: int | None, sample_scenarios: int | None,
             single_run: bool, output_dir: Path | None, trace_cache_dir: Path | None,
-            force_lock: bool, flavour: str | None, strategy: str | None) -> None:
+            force_lock: bool, flavour: str | None, strategy: str | None,
+            step_overrides: tuple[str, ...]) -> None:
     """Run a benchmark from an experiment YAML.
 
     By default resumes the latest run for this experiment (idempotent).
@@ -86,6 +94,7 @@ def run_cmd(experiment_yaml: Path, force: bool, resume: bool, benchmark_id: str 
         force_lock=force_lock,
         flavour_name=flavour,
         strategy=strategy,
+        step_overrides=list(step_overrides),
     ))
     raise SystemExit(0 if success else 1)
 
@@ -283,6 +292,94 @@ def analyze_cmd(benchmark_id: str, experiment_yaml: Path | None,
                            experiment_yaml=experiment_yaml,
                            output_dir=output_dir)
     raise SystemExit(analyze_command(args))
+
+
+# ---------------------------------------------------------------------------
+# benchmark export
+# ---------------------------------------------------------------------------
+
+@group.command("export")
+@click.argument("benchmark_id")
+@click.option("-o", "--output", type=Path, default=None,
+              help="Output .tar.gz path (default: <benchmark_id>.tar.gz in cwd).")
+@click.option("--no-trace-cache", is_flag=True, default=False,
+              help="Exclude trace-cache entries from the archive (smaller, not re-runnable).")
+@click.option("--output-dir", type=Path, default=None,
+              help="Benchmark runs root (default: auto-detect).")
+def export_cmd(benchmark_id: str, output: Path | None, no_trace_cache: bool,
+               output_dir: Path | None) -> None:
+    """Pack a benchmark run into a portable .tar.gz archive.
+
+    The archive includes the benchmark output directory (metadata.yaml,
+    results.csv, plots/, traces/) and, unless --no-trace-cache is set, the
+    referenced trace-cache entries.
+
+    The archive also embeds a MANIFEST.json so that ``benchmark import`` can
+    restore everything to custom directories.
+
+    \b
+    Examples
+    --------
+    mas-lab benchmark export abc123                 # → abc123.tar.gz in cwd
+    mas-lab benchmark export abc123 -o /tmp/run.tgz
+    mas-lab benchmark export abc123 --no-trace-cache  # output dir only
+    """
+    from mas.lab.cli_benchmark import export_command
+
+    args = SimpleNamespace(
+        benchmark_id=benchmark_id,
+        output=output,
+        include_trace_cache=not no_trace_cache,
+        output_dir=output_dir,
+    )
+    raise SystemExit(export_command(args))
+
+
+# ---------------------------------------------------------------------------
+# benchmark import
+# ---------------------------------------------------------------------------
+
+@group.command("import")
+@click.argument("tarball", type=Path)
+@click.option("--output-dir", type=Path, default=None,
+              help="Directory to restore the benchmark output into "
+                   "(default: ~/.mas-lab/benchmarks/<benchmark_id>).")
+@click.option("--trace-cache", "trace_cache_dir", type=Path, default=None,
+              help="Directory to restore trace-cache entries into "
+                   "(default: ~/.mas-lab/data/trace-cache or MAS_TRACE_CACHE).")
+@click.option("--dry-run", is_flag=True, default=False,
+              help="Show what would be extracted without touching the filesystem.")
+def import_cmd(tarball: Path, output_dir: Path | None,
+               trace_cache_dir: Path | None, dry_run: bool) -> None:
+    """Restore a benchmark archive produced by ``benchmark export``.
+
+    Extracts the benchmark output and trace-cache entries into the specified
+    directories, then patches absolute paths inside metadata.yaml so the
+    benchmark is immediately accessible via ``mas-lab benchmark show``.
+
+    \b
+    Examples
+    --------
+    # Restore to defaults (~/.mas-lab/)
+    mas-lab benchmark import run.tar.gz
+
+    # Restore to a temp directory for inspection / testing
+    mas-lab benchmark import run.tar.gz \\
+        --output-dir /tmp/test-bench \\
+        --trace-cache /tmp/test-trace-cache
+
+    # Preview without writing anything
+    mas-lab benchmark import run.tar.gz --dry-run
+    """
+    from mas.lab.cli_benchmark import import_command
+
+    args = SimpleNamespace(
+        tarball=tarball,
+        output_dir=output_dir,
+        trace_cache_dir=trace_cache_dir,
+        dry_run=dry_run,
+    )
+    raise SystemExit(import_command(args))
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,41 @@
+# Lightweight OTel collector for mas-lab benchmark smoke tests.
+#
+# Receives OTLP spans on ports 4317 (gRPC) and 4318 (HTTP) and writes
+# JSON-lines to a host-mounted directory.
+#
+# Usage:
+#   # From the repo root:
+#   docker compose -p mas-otel -f infra/docker-compose.otel.yml up -d --wait
+#
+#   # Then run a benchmark with the mock destination:
+#   mas-lab benchmark run <experiment.yaml> --set export_otel.destination=mock
+#
+#   # Inspect collected spans:
+#   cat /tmp/mas-otel/traces.jsonl | head -5
+#
+#   # Tear down:
+#   docker compose -p mas-otel -f infra/docker-compose.otel.yml down
+#
+# Environment variables:
+#   OTEL_COLLECTOR_DIR  Host directory mounted at /var/lib/otel inside the
+#                       container.  Defaults to /tmp/mas-otel.
+
+services:
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.121.0
+    container_name: mas-otel-collector
+    ports:
+      - "4317:4317"    # OTLP gRPC
+      - "4318:4318"    # OTLP HTTP  ← default endpoint for destination=mock
+      - "13133:13133"  # health_check extension
+    volumes:
+      - ./otel-collector.yaml:/etc/otel-collector-config.yaml:ro
+      - ${OTEL_COLLECTOR_DIR:-/tmp/mas-otel}:/var/lib/otel
+    command: ["--config", "/etc/otel-collector-config.yaml"]
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider",
+             "http://localhost:13133/"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+      start_period: 5s
