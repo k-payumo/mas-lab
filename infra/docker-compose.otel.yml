@@ -5,20 +5,25 @@
 #
 # Usage:
 #   # From the repo root:
-#   docker compose -p mas-otel -f infra/docker-compose.otel.yml up -d --wait
+#   docker compose -p mas-otel -f infra/docker-compose.otel.yml up -d
+#   # Wait for the health endpoint to respond (distroless image — no shell/wget):
+#   until curl -sf http://localhost:13133/ > /dev/null; do sleep 1; done
 #
 #   # Then run a benchmark with the mock destination:
 #   mas-lab benchmark run <experiment.yaml> --set export_otel.destination=mock
 #
 #   # Inspect collected spans:
-#   cat /tmp/mas-otel/traces.jsonl | head -5
+#   cat /private/tmp/mas-otel/traces.jsonl | head -5
 #
 #   # Tear down:
 #   docker compose -p mas-otel -f infra/docker-compose.otel.yml down
 #
 # Environment variables:
 #   OTEL_COLLECTOR_DIR  Host directory mounted at /var/lib/otel inside the
-#                       container.  Defaults to /tmp/mas-otel.
+#                       container.  Defaults to /private/tmp/mas-otel.
+#                       On macOS, /tmp is a symlink to /private/tmp; Docker
+#                       Desktop does not resolve symlinks for bind mounts, so
+#                       the /private/tmp prefix must be used explicitly.
 
 services:
   otel-collector:
@@ -30,12 +35,9 @@ services:
       - "13133:13133"  # health_check extension
     volumes:
       - ./otel-collector.yaml:/etc/otel-collector-config.yaml:ro
-      - ${OTEL_COLLECTOR_DIR:-/tmp/mas-otel}:/var/lib/otel
+      - ${OTEL_COLLECTOR_DIR:-/private/tmp/mas-otel}:/var/lib/otel
     command: ["--config", "/etc/otel-collector-config.yaml"]
+    # Note: the otel-collector-contrib image is distroless (no shell/wget).
+    # Health is verified via the host-side health_check endpoint on port 13133.
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider",
-             "http://localhost:13133/"]
-      interval: 3s
-      timeout: 2s
-      retries: 10
-      start_period: 5s
+      test: ["NONE"]

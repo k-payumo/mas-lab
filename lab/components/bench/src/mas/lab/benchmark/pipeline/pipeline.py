@@ -261,6 +261,38 @@ def _builtin_step_registry() -> Dict[str, type]:
     except ImportError:
         pass
 
+    # export_otel — per-run OTel span export (v2 levels.run pipeline).
+    # Bridges the pipelines/ per-run step into the batch pipeline registry.
+    try:
+        from mas.lab.benchmark.pipelines.steps.export_otel import ExportOtelStep as _ExportOtelImpl
+
+        class _ExportOtelAdapter(PipelineStep):
+            """Routes ``export_otel`` to the per-run pipelines/ implementation.
+
+            The ``events_jsonl`` config key is expected to already be an
+            absolute path (injected by the v2 pipeline expansion before this
+            step is registered), so ``ctx.output_dir`` is not used.
+            """
+
+            type = "export_otel"
+
+            async def execute(self, ctx: "ExecutionContext") -> StepOutput:
+                class _MinCtx:
+                    """Minimal duck-type context for ExportOtelStep."""
+                    output_dir = Path(".")
+                    template_vars: dict = {}
+
+                impl = _ExportOtelImpl(
+                    name=self.name,
+                    config=self.config,
+                    depends_on=self.depends_on,
+                )
+                return await impl.execute(_MinCtx())  # type: ignore[arg-type]
+
+        registry["export_otel"] = _ExportOtelAdapter
+    except ImportError:
+        pass
+
     return registry
 
 

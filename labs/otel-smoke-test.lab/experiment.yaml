@@ -12,11 +12,12 @@
 #   mas-lab benchmark run labs/otel-smoke-test.lab/experiment.yaml --single-run
 #
 # Mode 2 — Mock OTel push (requires Docker):
-#   docker compose -p mas-otel -f infra/docker-compose.otel.yml up -d --wait
+#   docker compose -p mas-otel -f infra/docker-compose.otel.yml up -d
+#   until curl -sf http://localhost:13133/ > /dev/null; do sleep 1; done
 #   mas-lab benchmark run labs/otel-smoke-test.lab/experiment.yaml \
 #       --set export_otel.destination=mock --single-run --force
 #   # Inspect result:
-#   cat /tmp/mas-otel/traces.jsonl | python3 -m json.tool | head -40
+#   cat /private/tmp/mas-otel/traces.jsonl | python3 -m json.tool | head -40
 #   docker compose -p mas-otel -f infra/docker-compose.otel.yml down
 #
 # Mode 3 — Dry-run mock (no Docker):
@@ -60,15 +61,14 @@ experiment:
 
   # Per-run pipeline: export each run's events.jsonl to OTel spans.
   # Override destination via CLI: --set export_otel.destination=mock
-  levels:
-    run:
-      pipeline:
-        - type: export_otel
-          config:
-            events_jsonl: "{events_jsonl}"
-            destination: json          # default; override via --set
-            service_name: "otel-smoke-test"
-            overwrite: true
+  run:
+    pipeline:
+      - type: export_otel
+        config:
+          events_jsonl: "{events_jsonl}"
+          destination: json          # default; override via --set
+          service_name: "otel-smoke-test"
+          overwrite: true
 
   flavours:
     local:

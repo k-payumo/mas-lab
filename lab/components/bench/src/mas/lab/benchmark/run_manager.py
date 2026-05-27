@@ -82,6 +82,32 @@ class BenchmarkRunInfo:
         )
 
 
+def count_cached_runs(run_dir: Path, trace_cache_root: Optional[Path] = None) -> tuple[int, int]:
+    """Return (cached, total) run counts for *run_dir*.
+
+    Walks *run_dir* for all ``run_info.json`` paths (including broken symlinks
+    that indicate a run whose trace cache is not yet available), reads each
+    ``run_hash``, and checks whether the corresponding entry exists under
+    *trace_cache_root*.
+    """
+    import json as _json
+    if trace_cache_root is None:
+        trace_cache_root = _paths.trace_cache()
+    total = 0
+    cached = 0
+    for run_info_path in run_dir.rglob("run_info.json"):
+        # Count the path regardless of whether the target exists (handles broken symlinks)
+        total += 1
+        try:
+            data = _json.loads(run_info_path.read_text())
+            run_hash = data.get("run_hash")
+            if run_hash and (trace_cache_root / run_hash).exists():
+                cached += 1
+        except Exception:
+            pass
+    return cached, total
+
+
 class BenchmarkRunManager:
     """Manages benchmark runs with persistent state."""
     
@@ -674,6 +700,12 @@ class BenchmarkRunManager:
                 lines.append(f"Hierarchy: {metadata.n_scenarios} scenarios × {n_items} items × {metadata.n_runs_per_test} runs = {metadata.total_scenarios} total")
             
             lines.append(f"Progress: {metadata.completed_scenarios}/{metadata.total_scenarios} ({metadata.completion_rate*100:.0f}% success)")
+
+            # Trace-cache coverage
+            cached, total = count_cached_runs(run_dir)
+            if total > 0:
+                pct = int(cached / total * 100)
+                lines.append(f"Cache: {cached}/{total} runs available ({pct}%)")
             
             # Show ETA for running benchmarks
             if metadata.status == BenchmarkStatus.RUNNING and metadata.eta_seconds:

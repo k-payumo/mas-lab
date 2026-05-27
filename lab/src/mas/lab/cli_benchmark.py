@@ -31,7 +31,7 @@ from dotenv import load_dotenv, find_dotenv
 from mas.lab.benchmark import ResultStorage
 from mas.lab.benchmark.experiment import ExperimentConfig
 from mas.lab.benchmark.scheduler import BenchmarkScheduler
-from mas.lab.benchmark.run_manager import BenchmarkRunManager
+from mas.lab.benchmark.run_manager import BenchmarkRunManager, count_cached_runs
 from mas.lab.benchmark.metadata import BenchmarkMetadata, BenchmarkState, BenchmarkStatus, ScenarioResult, ScenarioState
 from mas.lab.benchmark.state import EnhancedBenchmarkState
 from mas.lab.benchmark.lock import BenchmarkLock
@@ -2315,16 +2315,24 @@ async def run_mas_benchmark(
 
             def _v2_artifact_config(
                 step_spec: Any, ctx: dict, scope: str,
+                processed_config: "Optional[dict]" = None,
             ) -> dict:
                 """Auto-generate step config from v2 artifact refs.
 
                 Merges: auto-defaults (from step type) ← explicit config.
                 Both are then variable-injected.
+
+                Pass *processed_config* to preserve CLI ``--set`` overrides and
+                already-injected variables (avoids starting over from the raw
+                step_spec.config and losing caller-applied mutations).
                 """
                 factory = _V2_STEP_CONFIG_DEFAULTS.get(step_spec.type)
                 base = factory(ctx, scope) if factory else {}
+                # processed_config carries CLI overrides + prior _inject_vars;
+                # fall back to raw step_spec.config for experiment-level steps.
+                explicit = processed_config if processed_config is not None else _copy.deepcopy(step_spec.config)
                 # Explicit config wins over auto
-                merged = {**base, **_copy.deepcopy(step_spec.config)}
+                merged = {**base, **explicit}
                 return _inject_vars(merged, ctx)
 
             # Build expanded step list
@@ -2400,6 +2408,7 @@ async def run_mas_benchmark(
                         if _is_v2:
                             step_config = _v2_artifact_config(
                                 step_spec, ctx, step_spec.scope,
+                                processed_config=step_config,
                             )
 
                         # Always suffix with scenario id so that dependency
@@ -3650,15 +3659,22 @@ def export_command(args) -> int:
                     trace_path_str = row.get("trace_path", "")
                     if trace_path_str:
                         tp = Path(trace_path_str)
-                        # trace-cache entry = parent of events.jsonl
-                        if tp.name == "events.jsonl":
+                        # tc_entry = the direct child of tc_root that holds this trace
+                        # e.g. tc_root/<hash>/traces/events.jsonl → tc_root/<hash>
+                        try:
+                            tc_entry = tc_root / Path(trace_path_str).relative_to(tc_root).parts[0]
+                        except (ValueError, IndexError):
+                            # Fallback: walk up until a direct child of tc_root
                             tc_entry = tp.parent
-                        else:
-                            tc_entry = tp
-                        if tc_entry.exists() and str(tc_root) in str(tc_entry):
+                            while tc_entry.parent != tc_root and tc_entry.parent != tc_entry:
+                                tc_entry = tc_entry.parent
+                        if tc_entry.exists() and tc_entry.parent == tc_root:
                             trace_dirs.append(tc_entry.resolve())
         trace_dirs = list({str(d): d for d in trace_dirs}.values())  # deduplicate
         print(f"  Trace-cache entries: {len(trace_dirs)}")
+
+    # Count total run_info.json entries in the benchmark dir (= expected run count)
+    total_runs = sum(1 for _ in run_dir.rglob("run_info.json"))
 
     # Build MANIFEST
     manifest = {
@@ -3667,6 +3683,7 @@ def export_command(args) -> int:
         "experiment_name": metadata.experiment_name,
         "run_dir_basename": run_dir.name,
         "has_trace_cache": bool(trace_dirs),
+        "total_runs": total_runs,
         "trace_cache_entry_names": [d.name for d in trace_dirs],
     }
 
@@ -3727,6 +3744,8 @@ def import_command(args) -> int:
     short_id = manifest["short_id"]
     run_dir_basename = manifest["run_dir_basename"]
     has_trace_cache = manifest.get("has_trace_cache", False)
+    total_runs = manifest.get("total_runs", len(manifest.get("trace_cache_entry_names", [])))
+    tc_entry_names: list[str] = manifest.get("trace_cache_entry_names", [])
 
     # Resolve target directories
     output_dir_arg = getattr(args, "output_dir", None)
@@ -3735,20 +3754,34 @@ def import_command(args) -> int:
     if output_dir_arg:
         bench_target = Path(output_dir_arg).expanduser().resolve()
     else:
-        from mas.lab.lab import paths as _paths
-        bench_target = (_paths.benchmarks_root() / run_dir_basename).resolve()
+        from mas.lab import paths as _paths
+        bench_target = (_paths.benchmark_root() / run_dir_basename).resolve()
 
     trace_cache_target = _get_trace_cache_dir(explicit=trace_cache_arg)
 
-    print(f"\nImporting benchmark {short_id} from {tarball}")
-    print(f"  Benchmark dir: {bench_target}")
+    # Determine the data root for the demo hint
+    from mas.lab import paths as _paths
+    data_root = _paths.data_root()
+
+    # Count cached entries BEFORE import
+    cached_before = sum(1 for name in tc_entry_names if (trace_cache_target / name).exists())
+
+    print(f"\nImporting benchmark {short_id} from {tarball.name}")
+    print(f"  Benchmark dir:  {bench_target}")
     if has_trace_cache:
-        print(f"  Trace-cache:   {trace_cache_target}")
+        print(f"  Trace-cache:    {trace_cache_target}")
+    print()
+    print(f"  Before import — cache coverage: {cached_before}/{total_runs} runs available")
+    if cached_before == 0 and total_runs > 0:
+        print(f"  (to verify from a fresh environment, run first:)")
+        print(f"    export {_paths.MAS_DATA_ROOT_ENV}={data_root}")
+        print(f"    mas-lab benchmark show {short_id}")
+    print()
 
     if dry_run:
         with tarfile.open(tarball, "r:gz") as tar:
             members = [m.name for m in tar.getmembers() if not m.name.endswith(".json") or m.name == "MANIFEST.json"]
-            print(f"\n  [dry-run — nothing written]")
+            print(f"  [dry-run — nothing written]")
             print(f"  Archive contains {len(members)} entries")
         return 0
 
@@ -3757,6 +3790,10 @@ def import_command(args) -> int:
 
     # Extract archive, routing entries to correct destinations
     with tarfile.open(tarball, "r:gz") as tar:
+        # Build a quick lookup for trace-cache member names (for hardlink resolution)
+        tc_members_in_archive: set[str] = {
+            m.name for m in tar.getmembers() if m.name.startswith("trace-cache/")
+        }
         for member in tar.getmembers():
             name = member.name
             if name == "MANIFEST.json":
@@ -3773,6 +3810,34 @@ def import_command(args) -> int:
 
             if member.isdir():
                 dest.mkdir(parents=True, exist_ok=True)
+            elif member.islnk() or member.issym():
+                # The run_dir may contain hardlinks/symlinks pointing to trace-cache
+                # entries on the original machine. Rewrite them to the new trace-cache
+                # location or extract the referenced content from the archive.
+                linkname = member.linkname
+                # Strip the run_dir_basename prefix if present (tar hardlink format)
+                if linkname.startswith(run_dir_basename + "/"):
+                    abs_part = linkname[len(run_dir_basename) + 1:]
+                else:
+                    abs_part = linkname
+                # Find "trace-cache/<hash>/<file>" suffix in the link target
+                tc_marker = "trace-cache/"
+                idx = abs_part.rfind(tc_marker)
+                if idx >= 0:
+                    tc_rel = abs_part[idx + len(tc_marker):]  # e.g. "HASH/events.jsonl"
+                    archive_tc_name = f"trace-cache/{tc_rel}"
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    if archive_tc_name in tc_members_in_archive:
+                        # Copy content from the archived trace-cache entry
+                        fobj = tar.extractfile(archive_tc_name)
+                        if fobj is not None:
+                            dest.write_bytes(fobj.read())
+                    else:
+                        # Rewrite as symlink to new trace-cache location
+                        new_target = str(trace_cache_target / tc_rel)
+                        if dest.is_symlink() or dest.exists():
+                            dest.unlink(missing_ok=True)
+                        dest.symlink_to(new_target)
             else:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 fobj = tar.extractfile(member)
@@ -3798,8 +3863,13 @@ def import_command(args) -> int:
             meta_path.write_text(_yaml.dump(raw, default_flow_style=False))
             logger.debug("Patched metadata.yaml: %s → %s", old_prefix, new_prefix)
 
-    print(f"\n✓ Imported benchmark {short_id} → {bench_target}")
-    print(f"\n  mas-lab benchmark show {short_id}")
+    # Count cached entries AFTER import
+    cached_after = sum(1 for name in tc_entry_names if (trace_cache_target / name).exists())
+
+    print(f"✓ Imported benchmark {short_id} → {bench_target}")
+    print(f"  After import  — cache coverage: {cached_after}/{total_runs} runs available")
+    print()
+    print(f"  mas-lab benchmark show {short_id}")
     return 0
 
 
