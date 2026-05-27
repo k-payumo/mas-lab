@@ -13,6 +13,7 @@
 mas_ctl:
   manifest: mas.yaml # MAS entry manifest (relative to this file)
   flavour: local # bundled in mas-library-standard
+  infra: outshift-proxy # LLM proxy — registered by mas-library-claris
   env: .env # secrets file path (gitignored)
 
 # ---------------------------------------------------------------------------
@@ -21,6 +22,7 @@ mas_ctl:
 mas_lab:
   manifest: mas.yaml # same manifest for check-run
   flavour: local # bundled in mas-library-standard
+  infra: outshift-proxy # LLM proxy — registered by mas-library-claris
   benchmark_flavour: local-benchmark # default flavour for ``mas-lab benchmark run``
   scenario: baseline # default scenario for check-run and demo
   use_case: trip-planner # default use-case for ``mas-lab demo``

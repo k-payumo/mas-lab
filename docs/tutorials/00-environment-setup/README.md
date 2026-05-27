@@ -141,6 +141,25 @@ need to do is **set the env var** it expects (see Step 3).
 This is the preferred pattern for teams: one library, one install command,
 zero per-developer YAML editing.
 
+**Cisco / Claris users**: install `mas-library-claris`, which registers the
+`outshift-proxy` infra bundle automatically:
+
+```bash
+# from the mas-lab repo root
+uv pip install -e library-claris
+```
+
+Then declare it as your default infra in your project's `mas-workspace.yaml`:
+
+```yaml
+mas_ctl:
+  flavour: local
+  infra: outshift-proxy   # registered by mas-library-claris
+```
+
+No other YAML changes needed — the proxy URL and model catalogue are already
+declared inside the library.
+
 ---
 
 ## Step 3 — Set your API key
