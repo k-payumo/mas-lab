@@ -2188,12 +2188,12 @@ class MasRuntime:
                         agent_cfg.get('api_key_env', 'OPENAI_API_KEY'),
                     )
                 else:
-                    llm_plugin = PluginFactory.create("mas.plugin.model.mock")
-                    agent.register_plugin(llm_plugin, name="mock_llm", priority=100)
-                    logger.warning(
-                        "[%s] No LLM model configured (no flavour.yaml, no llm_model in agent config). "
-                        "Falling back to MockModelAccess — all LLM responses will be static/fake.",
-                        agent_id,
+                    raise RuntimeError(
+                        f"[{agent_id}] No LLM model configured — neither the flavour "
+                        f"nor the agent manifest provides a model. "
+                        f"Set spec.providers[*].llm_model in your flavour YAML "
+                        f"(e.g. labs/.../flavours/outshift.yaml) or add "
+                        f"spec.models[*].model to the agent manifest.",
                     )
             
             # 3. Design Pattern
@@ -2265,6 +2265,31 @@ class MasRuntime:
                     agent_dir = agent_cfg.get("_agent_dir", str(base_dir))
                     from mas.runtime.assembly.builder import _build_manifest_tool_provider
                     try:
+                        # Resolve string tool names (e.g. "calculator") to dicts via
+                        # flavour tool_providers or the standard library — mirrors
+                        # AgentBuilder.from_manifest (lines 1211-1254 in builder.py).
+                        _string_tools = [t for t in spec_tools if isinstance(t, str)]
+                        _dict_tools = [t for t in spec_tools if isinstance(t, dict)]
+                        if _string_tools:
+                            _fm = self.flavour
+                            _providers = getattr(_fm, "tool_providers", {}) if _fm else {}
+                            from mas.runtime.tools import resolve_standard_tool
+                            for _tname in _string_tools:
+                                _tp = _providers.get(_tname)
+                                if not _tp:
+                                    _tp = resolve_standard_tool(_tname)
+                                if _tp:
+                                    _dict_tools.append({
+                                        "module_path": _tp.get("module"),
+                                        "class_name": _tp.get("class_name"),
+                                        "params": _tp.get("params", {}),
+                                    })
+                                else:
+                                    logger.warning(
+                                        "[%s] tool '%s' not in tool_providers or standard library — skipped",
+                                        agent_id, _tname,
+                                    )
+                            spec_tools = _dict_tools
                         tool_provider = _build_manifest_tool_provider(spec_tools, Path(agent_dir))
                         agent.register_plugin(tool_provider, name="spec_tools", priority=60)
                     except Exception as te:
@@ -2422,12 +2447,12 @@ class MasRuntime:
                             "[%s] fault plugin registered: %s",
                             agent_id, getattr(_fp, "plugin_id", type(_fp).__name__),
                         )
-                except ImportError:
-                    logger.warning(
-                        "[%s] fault_* capabilities declared (%s) but cognitive_lib is not "
-                        "installed — plugins skipped.  Install: uv pip install -e cognitive-mas/libs",
-                        agent_id, sorted(_fault_caps),
-                    )
+                except ImportError as _e:
+                    raise RuntimeError(
+                        f"[{agent_id}] fault_* capabilities declared "
+                        f"({sorted(_fault_caps)}) but cognitive_lib is not installed. "
+                        f"Install it with: uv pip install -e cognitive-mas/libs"
+                    ) from _e
 
             # 9. Declarative plugins.
             #    Reads from two keys for backward compatibility:

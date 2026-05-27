@@ -23,7 +23,7 @@ spec:
 
   models:
     defaults:
-      llm: mock
+      llm: ""   # No default model — MockModelAccess is enabled via mocking.enabled: true
       embed: "" # No embedding model in mock mode
 
   model_access:
