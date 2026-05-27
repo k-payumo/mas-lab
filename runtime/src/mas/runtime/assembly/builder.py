@@ -1,3 +1,4 @@
+import hashlib as _hashlib
 import importlib.util as _ilu
 import inspect as _inspect
 import logging
@@ -435,20 +436,29 @@ def _build_manifest_tool_provider(
                         pkg_init = resolved.parent / "__init__.py"
                         if pkg_init.exists():
                             # Load as a package member so relative imports work.
-                            pkg_name = resolved.parent.name
-                            pkg_parent = str(resolved.parent.parent)
+                            # Use a path-hashed synthetic name to avoid collisions
+                            # when multiple tool packages share a generic folder name
+                            # (e.g. all called "tools").
+                            _pkg_dir = resolved.parent
+                            _pkg_hash = _hashlib.sha1(str(_pkg_dir).encode()).hexdigest()[:10]
+                            pkg_name = f"_mas_toolpkg_{_pkg_dir.name}_{_pkg_hash}"
+                            pkg_parent = str(_pkg_dir.parent)
                             if pkg_parent not in _sys.path:
                                 _sys.path.insert(0, pkg_parent)
-                            # Register the package itself first if not already there.
+                            # Register a lightweight package stub if not already there.
+                            # We intentionally do NOT exec __init__.py — it often
+                            # re-imports all sibling modules, which causes a circular
+                            # load under the synthetic package name.  The stub is
+                            # sufficient: Python only needs the package entry in
+                            # sys.modules with a correct __path__ so that relative
+                            # imports inside the individual tool module resolve.
                             if pkg_name not in _sys.modules:
-                                pkg_spec = _ilu.spec_from_file_location(
-                                    pkg_name, str(pkg_init),
-                                    submodule_search_locations=[str(resolved.parent)],
-                                )
-                                if pkg_spec and pkg_spec.loader:
-                                    pkg_mod = _ilu.module_from_spec(pkg_spec)
-                                    _sys.modules[pkg_name] = pkg_mod
-                                    pkg_spec.loader.exec_module(pkg_mod)  # type: ignore[union-attr]
+                                import types as _types
+                                pkg_mod = _types.ModuleType(pkg_name)
+                                pkg_mod.__path__ = [str(_pkg_dir)]  # type: ignore[assignment]
+                                pkg_mod.__package__ = pkg_name
+                                pkg_mod.__spec__ = None  # type: ignore[assignment]
+                                _sys.modules[pkg_name] = pkg_mod
                             _key = f"{pkg_name}.{resolved.stem}"
                             spec = _ilu.spec_from_file_location(_key, resolved)
                         else:
