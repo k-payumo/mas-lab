@@ -1,2 +1,0 @@
-# baseline overlay — single-agent pass-through, no extra config
-# (trip-planner MAS already sets up all agents; this overlay is a no-op baseline)
