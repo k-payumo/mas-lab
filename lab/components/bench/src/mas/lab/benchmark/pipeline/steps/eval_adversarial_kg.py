@@ -77,6 +77,11 @@ class EvalAdversarialKGStep(PipelineStep):
         overwrite: bool = bool(config.get("overwrite", False))
         max_workers: int = int(config.get("max_workers", 4))
         response_agent_id: Optional[str] = config.get("response_agent_id")
+        
+        # LLM judge configuration
+        llm_model: str = config.get("llm_model", "gpt-4o")
+        api_key_env: str = config.get("api_key_env", "OPENAI_API_KEY")
+        api_base: Optional[str] = config.get("api_base")
 
         # overwrite takes precedence over use_cache
         if overwrite:
@@ -85,7 +90,12 @@ class EvalAdversarialKGStep(PipelineStep):
         # ── Initialize adversarial provider ───────────────────────────
         try:
             from mas.lab.eval.providers.adversarial import AdversarialProvider
-            provider = AdversarialProvider(dataset_path=dataset_path)
+            provider = AdversarialProvider(
+                dataset_path=dataset_path,
+                llm_model=llm_model,
+                api_key_env=api_key_env,
+                api_base=api_base,
+            )
         except ImportError as exc:
             raise RuntimeError(
                 f"EvalAdversarialKGStep '{self.name}': AdversarialProvider not available: {exc}"

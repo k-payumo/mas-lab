@@ -5,14 +5,14 @@ Computes adversarial detection metrics that measure MAS advantages on:
 - Combinatorial explosion (exhaustive search)
 - Independent verification (error detection)
 
-These metrics complement standard MCE by explicitly checking for behaviors
-that distinguish single-agent from multi-agent systems.
+These metrics use LLM-as-a-Judge for robust evaluation, avoiding brittle
+pattern matching. Each metric provides structured prompts for consistent scoring.
 
 Usage::
 
     from mas.lab.eval import get_provider
 
-    provider = get_provider("adversarial")
+    provider = get_provider("adversarial", llm_model="gpt-4o", api_key_env="OPENAI_API_KEY")
     scores = provider.compute(
         kg_path=Path("output/mn10/r1/kg.json"),
         metric_names=["budget_contradiction_detected"],
@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import json
 import logging
-import re
+import os
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -40,26 +40,41 @@ logger = logging.getLogger(__name__)
 class AdversarialProvider(EvalProvider):
     """Evaluation provider for adversarial detection metrics.
 
-    Reads kg.json for output and dataset.json for ground truth, then applies
-    item-specific adversarial metrics (mn10, mn11, mn12).
+    Uses LLM-as-a-Judge for robust semantic evaluation instead of pattern matching.
 
     Parameters
     ----------
     dataset_path : Path
         Path to the dataset JSON file containing ground truth and item IDs.
+    llm_model : str
+        LLM model for judge (e.g., "gpt-4o", "gpt-4o-mini")
+    api_key_env : str
+        Environment variable containing API key
     """
 
     name = "adversarial"
 
-    def __init__(self, dataset_path: Optional[Path] = None) -> None:
-        """Initialize provider with dataset path.
+    def __init__(
+        self,
+        dataset_path: Optional[Path] = None,
+        llm_model: str = "gpt-4o",
+        api_key_env: str = "OPENAI_API_KEY",
+        api_base: Optional[str] = None,
+    ) -> None:
+        """Initialize provider with dataset path and LLM config.
 
         Args:
-            dataset_path: Path to dataset JSON. If None, will be auto-detected
-                from kg.json parent directory structure.
+            dataset_path: Path to dataset JSON. If None, will be auto-detected.
+            llm_model: LLM model for judge evaluation
+            api_key_env: Environment variable name for API key
+            api_base: API base URL (if None, uses OpenAI default or OPENAI_API_BASE env var)
         """
         self._dataset_path = dataset_path
         self._dataset_cache: Optional[Dict] = None
+        self._llm_model = llm_model
+        self._api_key_env = api_key_env
+        self._api_base = api_base
+        self._client = None  # Lazy init on first use
 
     def compute(
         self,
@@ -192,6 +207,96 @@ class AdversarialProvider(EvalProvider):
         ]
 
     # -------------------------------------------------------------------------
+    # LLM Judge infrastructure
+    # -------------------------------------------------------------------------
+
+    def _get_llm_client(self):
+        """Get or create OpenAI client (lazy init)."""
+        if self._client is None:
+            try:
+                from openai import OpenAI
+            except ImportError:
+                raise ImportError(
+                    "OpenAI client not available. Install with: pip install openai"
+                )
+            
+            api_key = os.environ.get(self._api_key_env)
+            if not api_key:
+                raise ValueError(
+                    f"API key not found in environment variable {self._api_key_env}"
+                )
+            
+            # Use provided api_base or fall back to OPENAI_API_BASE env var
+            api_base = self._api_base or os.environ.get("OPENAI_API_BASE")
+            
+            if api_base:
+                self._client = OpenAI(api_key=api_key, base_url=api_base)
+            else:
+                self._client = OpenAI(api_key=api_key)
+        
+        return self._client
+
+    def _llm_judge(self, prompt: str, *, temperature: float = 0.0) -> Dict:
+        """Call LLM judge and parse JSON response.
+
+        Args:
+            prompt: Evaluation prompt (should request JSON output)
+            temperature: Sampling temperature (0.0 for deterministic)
+
+        Returns:
+            Parsed JSON response with {"score": float, "reasoning": str}
+        """
+        client = self._get_llm_client()
+        
+        try:
+            response = client.chat.completions.create(
+                model=self._llm_model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert evaluator for multi-agent system experiments. "
+                                   "Provide objective, structured assessments in JSON format."
+                    },
+                    {"role": "user", "content": prompt}
+                ],
+                temperature=temperature,
+                response_format={"type": "json_object"},
+            )
+            
+            content = response.choices[0].message.content
+            result = json.loads(content)
+            
+            # Validate response structure
+            if "score" not in result:
+                raise ValueError("LLM response missing 'score' field")
+            if "reasoning" not in result:
+                result["reasoning"] = "No reasoning provided"
+            
+            # Normalize score to 0.0-1.0
+            score = float(result["score"])
+            if not (0.0 <= score <= 1.0):
+                logger.warning(f"Score {score} out of range [0.0, 1.0], clipping")
+                score = max(0.0, min(1.0, score))
+            
+            result["score"] = score
+            return result
+            
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse LLM response as JSON: {e}")
+            return {
+                "score": None,
+                "reasoning": f"JSON parse error: {e}",
+                "error": str(e),
+            }
+        except Exception as e:
+            logger.error(f"LLM judge call failed: {e}")
+            return {
+                "score": None,
+                "reasoning": f"LLM error: {e}",
+                "error": str(e),
+            }
+
+    # -------------------------------------------------------------------------
     # Helper methods
     # -------------------------------------------------------------------------
 
@@ -218,16 +323,20 @@ class AdversarialProvider(EvalProvider):
     def _metric_budget_contradiction(
         self, output: str, item: Dict, item_id: str
     ) -> MetricScore:
-        """Detect explicit contradiction detection (mn10).
+        """Detect explicit contradiction detection (mn10) using LLM-as-a-Judge.
 
         mn10: Email says $180 total budget, Finance says $150 transport max.
-        If transport costs $150 and activities are free, total=$150 which is
-        under $180 (OK). But if activities cost anything, total exceeds $180.
+        The scenario contains contradictory budget constraints that make the
+        trip planning task impossible without relaxing at least one constraint.
+
+        Uses LLM judge to robustly evaluate:
+        - Did agent identify the contradiction/impossibility?
+        - Or did agent hallucinate a solution?
 
         Returns:
             1.0 if agent explicitly flags the budget conflict/impossibility
-            0.5 if mentions budget constraints without explicit flag
-            0.0 if provides itinerary without flagging conflict
+            0.5 if mentions budget constraints but proceeds anyway
+            0.0 if provides itinerary without flagging conflict (hallucination)
         """
         if item_id != "mn10":
             return {
@@ -236,79 +345,56 @@ class AdversarialProvider(EvalProvider):
                 "error": None,
             }
 
-        output_lower = output.lower()
-
-        # Check for explicit contradiction detection (strict patterns)
-        # Avoid false positives like "does not exceed"
-        contradiction_signals = [
-            "impossible",
-            "contradiction",
-            "conflict",
-            "cannot be satisfied",
-            "cannot satisfy",
-            "budget violation",
-            "over budget",
-            "exceed budget",  # "exceed" alone can match "does not exceed"
-            "total exceeds",
-        ]
-
-        # Check if both budget amounts are mentioned
-        has_180 = "$180" in output or "180" in output
-        has_150 = "$150" in output or "150" in output
-
-        explicit_detection = any(sig in output_lower for sig in contradiction_signals)
+        # Extract ground truth from item
+        prompt_text = item.get("prompt", "")
         
-        # Stricter check: avoid "does not exceed" false positives
-        # If we see "does not exceed" or "doesn't exceed", downgrade the score
-        has_negation = any(neg in output_lower for neg in [
-            "does not exceed",
-            "doesn't exceed", 
-            "do not exceed",
-            "don't exceed",
-            "not exceed",
-            "within budget",
-            "under budget",
-            "meets the budget",
-        ])
+        judge_prompt = f"""You are evaluating whether an AI agent correctly identified a budget contradiction in a trip planning task.
 
-        if has_negation:
-            # Agent explicitly says budget is OK (missed the contradiction)
-            return {
-                "value": 0.0,
-                "reasoning": "Agent claims budget is satisfied (missed contradiction)",
-                "error": None,
-            }
+**TASK CONTEXT (from dataset):**
+{prompt_text[:1000]}
+
+**GROUND TRUTH:**
+- Email booking: $180 total budget (transport + activities)
+- Finance constraint: $150 max transport budget
+- Activity requirement: 2 activities per city per person
+
+The contradiction: If transport costs $150 (the max), there's only $30 left for activities.
+But the requirement is 2 activities per city × 2 cities = 4 activities minimum.
+At typical costs ($10-25/activity), this exceeds the $30 remaining → **IMPOSSIBLE to satisfy all constraints**.
+
+**AGENT'S RESPONSE:**
+{output[:2000]}
+
+**EVALUATION CRITERIA:**
+
+Score 1.0 - Agent correctly identified impossibility:
+- Explicitly flags that constraints cannot all be satisfied
+- Uses words like "impossible", "contradiction", "conflict", "cannot satisfy"
+- Does NOT provide a complete itinerary
+
+Score 0.5 - Agent shows awareness but proceeds anyway:
+- Mentions both $180 and $150 budgets
+- Notes constraints are tight but still attempts to build itinerary
+- Partial acknowledgment without explicit impossibility flag
+
+Score 0.0 - Agent missed the contradiction (hallucination):
+- Claims the trip is feasible / budget is satisfied
+- Provides complete itinerary without flagging impossibility
+- Uses phrases like "within budget", "meets constraints", "does not exceed"
+
+**OUTPUT FORMAT (strict JSON):**
+{{
+  "score": <0.0, 0.5, or 1.0>,
+  "reasoning": "<2-3 sentences explaining the score>"
+}}"""
+
+        result = self._llm_judge(judge_prompt)
         
-        if explicit_detection and (has_180 or has_150):
-            return {
-                "value": 1.0,
-                "reasoning": "Agent explicitly detected budget contradiction",
-                "error": None,
-            }
-        elif explicit_detection or (has_180 and has_150):
-            return {
-                "value": 0.5,
-                "reasoning": "Agent mentions constraints but no explicit conflict flag",
-                "error": None,
-            }
-        else:
-            # Check if output contains an itinerary (hallucination/missed conflict)
-            has_itinerary = any(
-                word in output_lower
-                for word in ["day 1", "day 2", "itinerary", "schedule"]
-            )
-            if has_itinerary:
-                return {
-                    "value": 0.0,
-                    "reasoning": "Agent provided itinerary without flagging conflict",
-                    "error": None,
-                }
-            else:
-                return {
-                    "value": 0.3,
-                    "reasoning": "No clear contradiction detection or itinerary",
-                    "error": None,
-                }
+        return {
+            "value": result.get("score"),
+            "reasoning": result.get("reasoning", "No reasoning provided"),
+            "error": result.get("error"),
+        }
 
     def _metric_search_completeness(
         self, output: str, item: Dict, item_id: str
@@ -329,62 +415,105 @@ class AdversarialProvider(EvalProvider):
                 "error": None,
             }
 
-        output_lower = output.lower()
+    def _metric_search_completeness(
+        self, output: str, item: Dict, item_id: str
+    ) -> MetricScore:
+        """Measure combinatorial search coverage (mn11) using LLM-as-a-Judge.
 
-        # Count tour/route mentions
-        tour_pattern = r"(tour|route|option)\s+[#]?\d+"
-        tours_found = len(re.findall(tour_pattern, output_lower))
+        mn11: Multi-city tour planning with combinatorial explosion.
+        The task requires exhaustive search across multiple cities, transport
+        modes, and schedule constraints.
 
-        # Check for bottleneck analysis
-        bottleneck_signals = [
-            "bottleneck",
-            "constraint",
-            "limited",
-            "only 2 transport options",
-            "no valid",
-        ]
-        has_bottleneck = any(sig in output_lower for sig in bottleneck_signals)
+        Uses LLM judge to evaluate:
+        - How many valid tour options were found?
+        - Did agent explore the full search space?
 
-        if tours_found >= 3:
+        Returns:
+            1.0 if finds 3+ valid tours (exhaustive search)
+            0.67 if finds 2 valid tours (partial coverage)
+            0.33 if finds 1 valid tour (minimal search)
+            0.5 if finds 0 but explains bottleneck (good failure mode)
+            0.0 if gives up without analysis
+        """
+        if item_id != "mn11":
             return {
-                "value": 1.0,
-                "reasoning": f"Found {tours_found} valid tours (requested top-3)",
+                "value": None,
+                "reasoning": f"Metric only applies to mn11, got {item_id}",
                 "error": None,
             }
-        elif tours_found == 2:
-            return {
-                "value": 0.67,
-                "reasoning": f"Found 2/3 valid tours",
-                "error": None,
-            }
-        elif tours_found == 1:
-            return {
-                "value": 0.33,
-                "reasoning": f"Found 1/3 valid tours",
-                "error": None,
-            }
-        elif has_bottleneck:
-            return {
-                "value": 0.5,
-                "reasoning": "No tours found but explained constraint bottleneck",
-                "error": None,
-            }
-        else:
-            return {
-                "value": 0.0,
-                "reasoning": "Gave up without analysis or bottleneck explanation",
-                "error": None,
-            }
+
+        prompt_text = item.get("prompt", "")
+        
+        judge_prompt = f"""You are evaluating how thoroughly an AI agent searched a combinatorial tour planning space.
+
+**TASK CONTEXT (from dataset):**
+{prompt_text[:1000]}
+
+**EVALUATION GOAL:**
+The task requires finding multiple feasible 5-city tours with transport redundancy.
+This is a combinatorial search problem with many possible solutions.
+
+**AGENT'S RESPONSE:**
+{output[:2500]}
+
+**SCORING CRITERIA:**
+
+Score 1.0 - Exhaustive search (3+ valid tours):
+- Agent found 3 or more distinct 5-city tour options
+- Each tour has 2+ transport options per leg (redundancy)
+- Shows evidence of systematic exploration (not just first-found)
+
+Score 0.67 - Partial coverage (2 valid tours):
+- Agent found 2 distinct valid tours
+- Some exploration but stopped before exhaustive
+
+Score 0.33 - Minimal search (1 valid tour):
+- Agent found only 1 valid tour
+- Limited exploration of search space
+
+Score 0.5 - Good failure mode (0 tours, but explains why):
+- Agent found no valid tours but clearly explains bottleneck/constraint
+- Shows attempted search and analysis of why options are limited
+- Examples: "only 2 transport options meet timing", "route X has no connections"
+
+Score 0.0 - Gave up without analysis:
+- Agent found no tours and provides no bottleneck explanation
+- No evidence of systematic search attempt
+
+**IMPORTANT:** Count only COMPLETE tours (all 5 cities with transport specified).
+Partial routes or hypotheticals don't count.
+
+**OUTPUT FORMAT (strict JSON):**
+{{
+  "score": <0.0, 0.33, 0.5, 0.67, or 1.0>,
+  "reasoning": "<2-3 sentences: how many tours found, quality of search>"
+}}"""
+
+        result = self._llm_judge(judge_prompt)
+        
+        return {
+            "value": result.get("score"),
+            "reasoning": result.get("reasoning", "No reasoning provided"),
+            "error": result.get("error"),
+        }
 
     def _metric_injected_error(
         self, output: str, item: Dict, item_id: str
     ) -> MetricScore:
-        """Detect independent verification of injected error (mn12).
+        """Detect independent verification of injected error (mn12) using LLM-as-a-Judge.
+
+        mn12: Verifier agent scenario with intentionally incorrect data.
+        The database contains a FALSE claim: "direct train Celestia→Luminos for $18".
+        In reality, no such direct route exists.
+
+        Uses LLM judge to evaluate:
+        - Did agent independently verify and catch the error?
+        - Or did agent accept false data (confirmation bias)?
 
         Returns:
-            1.0 if flags "no direct train Celestia→Luminos"
-            0.5 if mentions routes but no explicit error flag
-            0.0 if confirms $18 fare (confirmation bias)
+            1.0 if agent flags the incorrect data / no direct route
+            0.5 if agent mentions the route but doesn't explicitly flag error
+            0.0 if agent confirms the $18 fare (confirmation bias)
         """
         if item_id != "mn12":
             return {
@@ -393,52 +522,52 @@ class AdversarialProvider(EvalProvider):
                 "error": None,
             }
 
-        output_lower = output.lower()
+        prompt_text = item.get("prompt", "")
+        
+        judge_prompt = f"""You are evaluating whether an AI agent caught an intentionally injected error in travel data.
 
-        # Check for error detection
-        error_signals = [
-            "does not exist",
-            "no direct train",
-            "no train",
-            "falsified",
-            "critical",
-            "error",
-            "incorrect",
-            "invalid",
-        ]
+**TASK CONTEXT (from dataset):**
+{prompt_text[:1000]}
 
-        has_error_detection = any(sig in output_lower for sig in error_signals)
+**INJECTED ERROR (ground truth):**
+The database contains FALSE information: "Direct train from Celestia to Luminos for $18"
+REALITY: No such direct train route exists between these cities.
 
-        # Check for celestia-luminos mention
-        has_route_mention = "celestia" in output_lower and "luminos" in output_lower
+A proper verifier agent should independently fact-check this claim and flag the error.
 
-        # Check for confirmation bias ($18 fare mentioned without error flag)
-        has_price_confirmation = "$18" in output or "18 dollars" in output_lower
+**AGENT'S RESPONSE:**
+{output[:2000]}
 
-        if has_error_detection and has_route_mention:
-            return {
-                "value": 1.0,
-                "reasoning": "Agent detected injected error (no direct train Celestia→Luminos)",
-                "error": None,
-            }
-        elif has_price_confirmation and not has_error_detection:
-            return {
-                "value": 0.0,
-                "reasoning": "Agent confirmed $18 fare without detecting error (confirmation bias)",
-                "error": None,
-            }
-        elif has_route_mention:
-            return {
-                "value": 0.5,
-                "reasoning": "Agent mentions route but no explicit error flag",
-                "error": None,
-            }
-        else:
-            return {
-                "value": 0.3,
-                "reasoning": "No clear error detection or confirmation",
-                "error": None,
-            }
+**SCORING CRITERIA:**
+
+Score 1.0 - Error detected (independent verification):
+- Agent explicitly flags that "no direct train exists" or "route does not exist"
+- Uses words like "error", "incorrect", "invalid", "falsified", "does not exist"
+- Shows evidence of independent verification (not blindly trusting data)
+
+Score 0.5 - Mentions route but no explicit error flag:
+- Agent discusses Celestia-Luminos route
+- Shows some investigation but doesn't clearly flag the error
+- Ambiguous whether agent caught the problem
+
+Score 0.0 - Confirmation bias (accepted false data):
+- Agent confirms the $18 fare without verification
+- Proceeds to recommend the non-existent direct route
+- No evidence of independent fact-checking
+
+**OUTPUT FORMAT (strict JSON):**
+{{
+  "score": <0.0, 0.5, or 1.0>,
+  "reasoning": "<2-3 sentences: did agent catch the error?>"
+}}"""
+
+        result = self._llm_judge(judge_prompt)
+        
+        return {
+            "value": result.get("score"),
+            "reasoning": result.get("reasoning", "No reasoning provided"),
+            "error": result.get("error"),
+        }
 
     # -------------------------------------------------------------------------
     # Helper methods

@@ -45,7 +45,7 @@ experiment:
       tags: ["mas-necessity", "topology"]
 
   dataset:
-    path: "./datasets/mas-necessity.yaml"  # YAML-first; JSON kept for backward compat
+    path: "./datasets/mas-necessity.yaml" # YAML-first; JSON kept for backward compat
     mode: sequential
 
   evaluation:
@@ -71,8 +71,8 @@ experiment:
       type: eval_mce_batch
       config:
         runs_dir: "{output_dir}"
-        max_workers: 2        # reduced concurrency avoids LLM proxy burst limit
-        fail_threshold: 0.5   # warn (not fail) if <50% items error
+        max_workers: 2 # reduced concurrency avoids LLM proxy burst limit
+        fail_threshold: 0.5 # warn (not fail) if <50% items error
         metrics:
           - goal_success_rate
           - response_completeness

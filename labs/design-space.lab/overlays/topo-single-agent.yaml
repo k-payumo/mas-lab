@@ -34,4 +34,3 @@ spec:
       entry: generalist
       nodes:
         - id: generalist
-
