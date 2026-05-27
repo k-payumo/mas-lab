@@ -4,15 +4,28 @@ Design: each scenario YAML is the test spec — COMMAND steps with
 ``expected_exit_code`` and optional ``expected_output`` drive the assertions.
 Add a new scenario YAML entry to ``_SCENARIOS`` to include it automatically.
 
+Mode filtering
+--------------
+Steps declare which execution modes they support via ``allowed_modes``:
+- ``offline``  — no network or LLM required
+- ``online``   — requires a live LLM / network
+- ``cached``   — can use cached LLM responses
+
+By default (CI / offline) only steps that list ``offline`` (or have no
+``allowed_modes`` key at all) are executed.  Set the env var
+``TUTORIAL_ONLINE=1`` to also run ``online``-only steps.
+
 Run from the outshift-open/mas-lab repo root:
 
     pytest tests/tutorials/test_scenario_commands.py -v
     pytest tests/tutorials/test_scenario_commands.py -v -k norm-verify
     pytest tests/tutorials/test_scenario_commands.py -v -k tuto-03
+    TUTORIAL_ONLINE=1 pytest tests/tutorials/test_scenario_commands.py -v -k tuto-01
 """
 from __future__ import annotations
 
 import importlib
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +33,11 @@ from typing import NamedTuple
 
 import pytest
 import yaml
+
+# Set TUTORIAL_ONLINE=1 to include steps that require a live LLM / network.
+_ONLINE_MODE: bool = os.environ.get("TUTORIAL_ONLINE", "").strip().lower() in (
+    "1", "true", "yes",
+)
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -50,7 +68,17 @@ _SCENARIOS = [
         "norm-verify",
     ),
     (
-        REPO_ROOT / "docs/tutorials/03-plugins-and-observability/demo/scenario.yaml",
+        REPO_ROOT / "docs/tutorials/01-building-an-agent/demo/scenario.yaml",
+        REPO_ROOT,          # working_dir is relative to repo root (as declared in YAML)
+        "tuto-01",
+    ),
+    (
+        REPO_ROOT / "docs/tutorials/02-creating-a-mas/demo/scenario.yaml",
+        REPO_ROOT,          # working_dir is relative to repo root (as declared in YAML)
+        "tuto-02",
+    ),
+    (
+        REPO_ROOT / "docs/tutorials/03-experiments-and-analysis/demo/scenario.yaml",
         REPO_ROOT,          # working_dir is relative to repo root (as declared in YAML)
         "tuto-03",
     ),
@@ -75,6 +103,23 @@ class _CommandCase(NamedTuple):
     expected_exit_code: int
     expected_output: str   # substring; empty = not checked
     requires: tuple[str, ...] = ()  # Python modules that must be importable
+    allowed_modes: tuple[str, ...] = ()  # empty = no restriction
+
+
+def _step_runnable(step: dict) -> bool:
+    """Return True if this step should run in the current mode.
+
+    Rules:
+    - No ``allowed_modes`` key → always run (legacy / unrestricted step).
+    - Contains ``offline`` → always run.
+    - Contains only ``online`` (and/or ``cached``) → skip unless TUTORIAL_ONLINE=1.
+    """
+    modes = step.get("allowed_modes")
+    if not modes:
+        return True
+    if "offline" in modes:
+        return True
+    return _ONLINE_MODE
 
 
 def _collect_command_cases() -> list[_CommandCase]:
@@ -96,6 +141,8 @@ def _collect_command_cases() -> list[_CommandCase]:
             for step in section.get("steps", []):
                 if step.get("type") != "command":
                     continue
+                if not _step_runnable(step):
+                    continue
                 cases.append(_CommandCase(
                     scenario_id=scenario_id,
                     section_title=sec_title,
@@ -105,6 +152,7 @@ def _collect_command_cases() -> list[_CommandCase]:
                     expected_exit_code=step.get("expected_exit_code", 0),
                     expected_output=step.get("expected_output", ""),
                     requires=tuple(step.get("requires", [])),
+                    allowed_modes=tuple(step.get("allowed_modes", [])),
                 ))
     return cases
 
@@ -193,7 +241,7 @@ def test_scenario_has_commands(yaml_path: Path, _base: Path, scenario_id: str):
 
 @pytest.mark.parametrize("yaml_path,_base,scenario_id", _SCENARIOS, ids=[s[2] for s in _SCENARIOS])
 def test_scenario_fixture_exists(yaml_path: Path, _base: Path, scenario_id: str):
-    """The fixture referenced by the scenario's working_dir must exist."""
+    """If any command step references 'fixtures/events.jsonl', that file must exist."""
     if not yaml_path.exists():
         pytest.skip(f"{yaml_path} not found")
     with open(yaml_path, encoding="utf-8") as fh:
@@ -201,6 +249,16 @@ def test_scenario_fixture_exists(yaml_path: Path, _base: Path, scenario_id: str)
     working_dir_str = raw.get("working_dir", ".")
     working_dir = (_base / working_dir_str).resolve()
     fixture = working_dir / "fixtures" / "events.jsonl"
+
+    # Only require the fixture when at least one command step uses it.
+    uses_fixture = any(
+        "fixtures/events.jsonl" in step.get("command", "")
+        for section in raw.get("sections", [])
+        for step in section.get("steps", [])
+        if step.get("type") == "command"
+    )
+    if not uses_fixture:
+        pytest.skip("scenario does not reference fixtures/events.jsonl")
     assert fixture.exists(), (
         f"Fixture events.jsonl not found for scenario '{scenario_id}': {fixture}"
     )

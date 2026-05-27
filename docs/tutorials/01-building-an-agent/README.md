@@ -474,37 +474,6 @@ or extend any overlay.
 
 ---
 
-## Step 6 — Serving the agent card over HTTP
-
-```bash
-mas-runtime run-agent agent.yaml --serve-oasf
-```
-
-This starts an HTTP server (default port 8080) that exposes the agent's
-metadata for discovery:
-
-| Endpoint | Description |
-|----------|-------------|
-| `GET /health` | Liveness check |
-| `GET /.well-known/oasf` | OASF spec (agent capabilities, tools, skills) |
-| `GET /.well-known/agent-card` | Agent card (A2A-style metadata) |
-
-```bash
-curl http://localhost:8080/.well-known/oasf | jq .name
-# → "qa-agent"
-```
-
-The OASF spec and agent card are the machine-readable descriptions that
-`mas-ctl` uses to discover and orchestrate agents.  Combine with `-i`
-to serve metadata while using the REPL:
-
-```bash
-mas-runtime run-agent agent.yaml --serve-oasf --interactive \
-  --overlay overlays/tools.yaml
-```
-
----
-
 ## Overlay progression
 
 One base manifest, overlays stacked with `--overlay`:
@@ -534,7 +503,7 @@ mas-runtime validate agent-final.yaml
 5. **Skills are markdown**: domain knowledge injected into the system prompt
 6. **Memory is a resource, not a tool**: two access paths (proactive RAG injection + `memory_search` tool) share the same plugin
 7. **Flavours separate deployment from identity**: `local` (in-process, file traces) vs `prod` (gRPC, MCP, OTel) with zero manifest changes
-8. **CLI & HTTP**: same manifest — `-q` for scripted, `-i` for interactive, `--serve-oasf` for discovery
+8. **CLI flags**: same manifest — `-q` for scripted queries, `-i` for interactive REPL
 
 ---
 

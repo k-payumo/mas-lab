@@ -26,7 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 TUTORIALS = REPO_ROOT / "docs" / "tutorials"
 T01 = TUTORIALS / "01-building-an-agent"
 T02 = TUTORIALS / "02-creating-a-mas"
-T03 = TUTORIALS / "03-plugins-and-observability"
+T03 = TUTORIALS / "03-experiments-and-analysis"
 
 
 @pytest.fixture

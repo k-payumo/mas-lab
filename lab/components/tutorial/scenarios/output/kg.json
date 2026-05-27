@@ -42,7 +42,7 @@
       "agentId": "mas",
       "parentCallId": "",
       "kindBase": "mas_call",
-      "masUri": "https://outshift-open.github.io/mas-ontology/mas#MASCall",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#MASCall",
       "spanLevel": "mas",
       "runId": "events",
       "startTime": 1716100000.0,
@@ -59,7 +59,7 @@
       "agentId": "qa",
       "parentCallId": "t3-mas-001",
       "kindBase": "execution",
-      "masUri": "https://outshift-open.github.io/mas-ontology/mas#AgentCall",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#AgentCall",
       "spanLevel": "agent",
       "runId": "events",
       "startTime": 1716100001.0,
@@ -78,7 +78,7 @@
       "agentId": "qa",
       "parentCallId": "t3-exec-001",
       "kindBase": "llm_call",
-      "masUri": "https://outshift-open.github.io/mas-ontology/mas#LLMCall",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#LLMCall",
       "spanLevel": "call",
       "runId": "events",
       "startTime": 1716100002.0,
@@ -102,7 +102,7 @@
       "agentId": "qa",
       "parentCallId": "t3-llm-001",
       "kindBase": "tool_call",
-      "masUri": "https://outshift-open.github.io/mas-ontology/mas#ToolCall",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#ToolCall",
       "spanLevel": "call",
       "runId": "events",
       "startTime": 1716100004.0,
@@ -123,7 +123,7 @@
       "agentId": "qa",
       "parentCallId": "t3-exec-001",
       "kindBase": "llm_call",
-      "masUri": "https://outshift-open.github.io/mas-ontology/mas#LLMCall",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#LLMCall",
       "spanLevel": "call",
       "runId": "events",
       "startTime": 1716100006.0,
@@ -147,7 +147,7 @@
       "agentId": "qa",
       "parentCallId": "t3-llm-002",
       "kindBase": "tool_call",
-      "masUri": "https://outshift-open.github.io/mas-ontology/mas#ToolCall",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#ToolCall",
       "spanLevel": "call",
       "runId": "events",
       "startTime": 1716100008.0,
@@ -169,7 +169,7 @@
       "agentId": "qa",
       "parentCallId": "t3-exec-001",
       "kindBase": "llm_call",
-      "masUri": "https://outshift-open.github.io/mas-ontology/mas#LLMCall",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#LLMCall",
       "spanLevel": "call",
       "runId": "events",
       "startTime": 1716100010.0,
@@ -192,7 +192,7 @@
       "executionId": "exec-ProcessingCall-synth-pc",
       "agentId": "qa",
       "kindBase": "processing_call",
-      "masUri": "https://outshift-open.github.io/mas-ontology/mas#ProcessingCall",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#ProcessingCall",
       "spanLevel": "call",
       "runId": "events",
       "startTime": 1716100001.0,
@@ -415,7 +415,7 @@
       "name": "calculator",
       "callCount": 1,
       "block": "structural",
-      "masUri": "https://outshift-open.github.io/mas-ontology/mas#Tool"
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#Tool"
     },
     {
       "node_type": "Tool",
@@ -423,7 +423,7 @@
       "name": "verify_fact",
       "callCount": 1,
       "block": "structural",
-      "masUri": "https://outshift-open.github.io/mas-ontology/mas#Tool"
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#Tool"
     },
     {
       "node_type": "LLM",
@@ -431,7 +431,7 @@
       "name": "azure/gpt-4o-mini",
       "callCount": 3,
       "block": "structural",
-      "masUri": "https://outshift-open.github.io/mas-ontology/mas#LLM"
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#LLM"
     },
     {
       "node_type": "Skill",
@@ -439,7 +439,7 @@
       "name": "system_prompt_injection",
       "callCount": 1,
       "block": "structural",
-      "masUri": "https://outshift-open.github.io/mas-ontology/mas#Skill"
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#Skill"
     }
   ],
   "edges": [

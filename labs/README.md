@@ -9,7 +9,7 @@ results, and regenerate paper figures.
 
 | Lab | Paper § | Tutorial | Purpose |
 |-----|---------|----------|---------|
-| [design-space.lab](design-space.lab/) | §5.1 | [T3](../docs/tutorials/03-plugins-and-observability/) | Design pattern sweep (5 patterns) + topology sweep (5 topologies) |
+| [design-space.lab](design-space.lab/) | §5.1 | [T3](../docs/tutorials/03-experiments-and-analysis/) | Design pattern sweep (5 patterns) + topology sweep (5 topologies) |
 | [lifecycle-control.lab](lifecycle-control.lab/) | §5.2 | — | Dev→prod continuity: governance stacking, contract conformance, policy insertion |
 | [extensions.lab](extensions.lab/) | §5.3 | — | Context source taxonomy (tool/skill/memory) + memory strategy comparison (Letta wrapper) |
 

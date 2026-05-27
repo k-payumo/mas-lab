@@ -469,4 +469,4 @@ These docs are not required to complete this tutorial:
 
 ## Next
 
-→ [Tutorial 3: Analysis, Pipelines & Evaluation](../03-plugins-and-observability/) — define experiments, run benchmarks, build analysis pipelines, and compare MAS topologies with MCEv1 evaluation.
+→ [Tutorial 3: Experiments, Analysis & Evaluation](../03-experiments-and-analysis/) — define experiments, run benchmarks, build analysis pipelines, and compare MAS topologies with MCEv1 evaluation.

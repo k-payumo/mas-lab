@@ -20,7 +20,7 @@ _TUTORIALS = _WORKSPACE / "docs" / "tutorials"
 
 _T01 = _TUTORIALS / "01-building-an-agent"
 _T02 = _TUTORIALS / "02-creating-a-mas"
-_T03 = _TUTORIALS / "03-plugins-and-observability"
+_T03 = _TUTORIALS / "03-experiments-and-analysis"
 
 
 def _load(path: Path) -> dict:

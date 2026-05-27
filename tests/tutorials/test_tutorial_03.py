@@ -300,7 +300,7 @@ class TestCrossTutorialConsistency:
             assert "name" in exp["experiment"], f"{path} experiment missing 'name'"
 
     def test_all_tutorials_have_readme(self):
-        for name in ["01-building-an-agent", "02-creating-a-mas", "03-plugins-and-observability"]:
+        for name in ["01-building-an-agent", "02-creating-a-mas", "03-experiments-and-analysis"]:
             readme = Path(T01).parent / name / "README.md"
             assert readme.exists(), f"README.md missing for {name}"
             content = readme.read_text()

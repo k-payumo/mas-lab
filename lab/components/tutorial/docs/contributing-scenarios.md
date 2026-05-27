@@ -324,9 +324,9 @@ expressed as a path **relative to the repo root** (the directory from which
 # Fixtures at: lab/components/tutorial/scenarios/fixtures/events.jsonl
 working_dir: lab/components/tutorial/scenarios
 
-# Scenario at: docs/tutorials/03-plugins-and-observability/demo/scenario.yaml
-# Fixtures at: docs/tutorials/03-plugins-and-observability/fixtures/events.jsonl
-working_dir: docs/tutorials/03-plugins-and-observability
+# Scenario at: docs/tutorials/03-experiments-and-analysis/demo/scenario.yaml
+# Fixtures at: docs/tutorials/03-experiments-and-analysis/fixtures/events.jsonl
+working_dir: docs/tutorials/03-experiments-and-analysis
 ```
 
 ### Fixture file — `fixtures/events.jsonl`

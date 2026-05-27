@@ -8,7 +8,7 @@ version: "1.0"
 authors: ["MAS Framework Team"]
 tags: ["observability", "graph", "otel", "trajectory", "pipeline"]
 estimated_duration_min: 30
-working_dir: docs/tutorials/03-plugins-and-observability # relative to repo root when running mas-tutorial from outshift-open/mas-lab
+working_dir: docs/tutorials/03-experiments-and-analysis # relative to repo root when running mas-tutorial from outshift-open/mas-lab
 cache_dir: ".demo-cache"
 
 sections:

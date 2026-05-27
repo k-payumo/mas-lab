@@ -1,4 +1,4 @@
-# Tutorial 3 — Analysis, Pipelines & Evaluation
+# Tutorial 3 — Experiments, Analysis & Evaluation
 
 > **Packages:** `mas-lab`, `mas-runtime`
 > **Time:** ~60 min hands-on

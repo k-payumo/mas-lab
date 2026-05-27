@@ -25,7 +25,7 @@ traces/events.jsonl
 ## Step 1: Run the Benchmark
 
 ```bash
-$ cd tutorials/03-plugins-and-observability
+$ cd tutorials/03-experiments-and-analysis
 $ mas-lab benchmark run experiment.yaml --progress
 
 Running MAS benchmark 't3-observability-patterns'
