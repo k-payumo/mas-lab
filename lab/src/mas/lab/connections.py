@@ -140,7 +140,7 @@ def _load_infra_store(store_id: str) -> Optional[Any]:
     try:
         from mas.runtime.workspace_config import WorkspaceConfig
         from mas.runtime.manifest.infra_manifest import InfraManifest
-        from mas.runtime.manifest.flavour_manifest import _resolve_infra_ref
+        from mas.runtime.manifest.flavour_manifest import resolve_infra_ref_to_manifest
     except ImportError:
         return None
 
@@ -158,8 +158,7 @@ def _load_infra_store(store_id: str) -> Optional[Any]:
             return None
 
         fake_flavour = ws._path / "_conn.yaml"
-        infra_path = _resolve_infra_ref(infra_ref, fake_flavour)
-        infra = InfraManifest.load(infra_path)
+        infra = resolve_infra_ref_to_manifest(infra_ref, fake_flavour)
         return infra.stores.get(store_id)
     except Exception:
         return None

@@ -162,12 +162,41 @@ class WorkspaceDocument:
           team: ../../../config/infra
     """
 
+    infra_refs: List[str] = field(default_factory=list)
+    """Default infrastructure references for all commands in this workspace.
+
+    Each entry is resolved by :func:`resolve_infra_ref_to_manifest`:
+
+    * ``http://`` or ``https://`` — inline LLM endpoint URL (no YAML file).
+      ``http://localhost:11434/v1`` → Ollama, ``https://api.openai.com/v1`` → OpenAI.
+    * ``lib:name`` (e.g. ``claris:llm-proxy``) — bundle from an installed library.
+      Any library that registers a ``mas.runtime.manifest_libraries`` entry point
+      is auto-discovered when installed in editable mode (``uv pip install -e``).
+    * ``path/to/file.yaml`` — relative to the workspace file location.
+
+    CLI ``--infra-ref`` flags are **appended** to this list (workspace defaults
+    first, then CLI overrides).  The merged list is applied in order — later
+    entries win on conflicting fields (``proxy.api_base``, ``models.defaults``).
+
+    When multiple libraries are installed, the one listed here (or passed on the
+    CLI) takes precedence.  When none is listed, the flavour's own auto-discovery
+    (``flavours/../infra/*.yaml``) is used as a fallback.
+
+    Example::
+
+        infra_refs:
+          - claris:llm-proxy        # Cisco team library (must be installed)
+          # - http://localhost:11434/v1  # or inline Ollama for local testing
+    """
+
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "WorkspaceDocument":
         ctller_raw = data.get("mas_ctl", {}) or {}
         lab_raw = data.get("mas_lab", {}) or {}
+        raw_infra_refs = data.get("infra_refs") or []
         return cls(
             mas_ctl=MasCtlConfig.from_dict(ctller_raw),
             mas_lab=MasLabConfig.from_dict(lab_raw),
             manifest_libraries=data.get("manifest_libraries", {}),
+            infra_refs=[raw_infra_refs] if isinstance(raw_infra_refs, str) else list(raw_infra_refs),
         )

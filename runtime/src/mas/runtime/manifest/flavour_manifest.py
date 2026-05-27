@@ -369,6 +369,49 @@ def _resolve_infra_ref(ref: str, flavour_path: Path) -> Path:
     return (flavour_path.parent / ref).resolve()
 
 
+def resolve_infra_ref_to_manifest(ref: str, flavour_path: Path) -> "InfraManifest":
+    """Resolve an infra reference (any form) directly to an :class:`InfraManifest`.
+
+    This is the preferred API over the two-step
+    ``path = _resolve_infra_ref(ref, path); InfraManifest.load(path)`` pattern.
+
+    Three forms are supported, tried in order:
+
+    1. **Inline URL** — ``http://`` or ``https://`` prefix.
+       No YAML file needed.  Creates a synthetic manifest whose only effective
+       field is ``proxy.api_base``.  The key var defaults to ``OPENAI_API_KEY``
+       — override it in the flavour's ``spec.llm.api_key_env`` or by passing an
+       additional ``lib:`` ref that carries ``api_key_env``.
+
+       ``http://localhost:11434/v1``   → ``kind: LLMLocal``  (Ollama)
+       ``https://api.openai.com/v1``  → ``kind: LLMProxy``  (remote)
+
+    2. **Library bundle** — ``lib:name`` (e.g. ``claris:llm-proxy``).
+       Resolved via ``manifest_libraries`` in the nearest ``mas-workspace.yaml``
+       or via the ``mas.runtime.manifest_libraries`` entry-point group.
+       Any installed package that registers an entry point is auto-discovered —
+       no ``mas-workspace.yaml`` entry needed.
+
+    3. **Relative path** — any other string (e.g. ``infra/llm-proxy.yaml``).
+       Resolved relative to *flavour_path*'s directory.
+    """
+    from mas.runtime.manifest.infra_manifest import InfraManifest, ProxySpec  # noqa: PLC0415
+
+    if ref.startswith(("http://", "https://")):
+        is_local = "localhost" in ref or "127.0.0.1" in ref
+        return InfraManifest(
+            name=f"inline:{ref}",
+            kind="LLMLocal" if is_local else "LLMProxy",
+            proxy=ProxySpec(
+                api_base=ref,
+                api_key_env="OPENAI_API_KEY",
+            ),
+        )
+
+    infra_path = _resolve_infra_ref(ref, flavour_path)
+    return InfraManifest.load(infra_path)
+
+
 # ---------------------------------------------------------------------------
 # FlavourManifest
 # ---------------------------------------------------------------------------

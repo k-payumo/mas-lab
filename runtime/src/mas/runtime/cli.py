@@ -81,15 +81,14 @@ def _merge_cli_infra_refs(builder: Any, refs: list, manifest_path: Path) -> None
     try:
         from mas.runtime.manifest.flavour_manifest import (
             FlavourManifest,
-            _resolve_infra_ref,
+            resolve_infra_ref_to_manifest as _resolve,
         )
         from mas.runtime.manifest.infra_manifest import InfraManifest
 
         loaded = []
         for ref in refs:
             try:
-                infra_path = _resolve_infra_ref(ref, manifest_path)
-                loaded.append(InfraManifest.load(infra_path))
+                loaded.append(_resolve(ref, manifest_path))
                 logger.debug("CLI infra_ref loaded: %s", ref)
             except Exception as exc:
                 logger.warning("infra_ref '%s' failed: %s", ref, exc)

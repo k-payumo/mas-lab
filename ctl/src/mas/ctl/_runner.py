@@ -406,15 +406,14 @@ def _merge_infra_refs_into_flavour(
     try:
         from mas.runtime.manifest.flavour_manifest import (
             FlavourManifest as _FM,
-            _resolve_infra_ref,
+            resolve_infra_ref_to_manifest as _resolve,
         )
         from mas.runtime.manifest.infra_manifest import InfraManifest as _IM
 
         _loaded = []
         for ref in refs:
             try:
-                _infra_path = _resolve_infra_ref(ref, manifest_path)
-                _loaded.append(_IM.load(_infra_path))
+                _loaded.append(_resolve(ref, manifest_path))
                 logger.debug("CLI/workspace infra_ref loaded: %s", ref)
             except Exception as exc:
                 logger.warning("infra_ref '%s' failed: %s", ref, exc)

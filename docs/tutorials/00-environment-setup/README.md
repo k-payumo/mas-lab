@@ -33,27 +33,33 @@ uv venv "$MAS_VENV/.venv"
 
 **Install the packages you work with (editable installs):**
 
-> **Always run these commands from the mas-lab repository root.**
+> **Always run from the mas-lab repository root.**
 > Never run `uv sync` — it resolves the entire workspace and will fail on
 > workspace-only packages that are not yet published to PyPI.
 
 ```bash
-# From the root of your mas-lab checkout:
 cd /path/to/mas-lab
+task install
+```
 
-# Install each sub-package directly in editable mode:
-uv pip install \
-  -e runtime \
-  -e ctl \
-  -e library-standard \
-  -e lab
+`task install` expands to:
 
-# Add optional packages if you need them:
-# uv pip install -e /path/to/other-mas-library
+```bash
+uv pip install -e runtime -e ctl -e library-standard -e lab
 ```
 
 Editable installs mean code changes are picked up immediately — no reinstall
-needed after a `git pull`.
+needed after a `git pull`.  If your org ships an infra library, install it the
+same way:
+
+```bash
+uv pip install -e /path/to/your-org/mas-infra-library
+```
+
+The library auto-registers its infra bundles via the
+`mas.runtime.manifest_libraries` entry point — no `mas-workspace.yaml` entry
+needed for discovery.  See Step 2 for how to tell the runtime *which* bundle
+to use when several are installed.
 
 **Add two more lines to your shell profile** (`~/.zshrc` or `~/.zprofile`):
 
@@ -85,7 +91,7 @@ If a release adds a new dependency, re-run the install once to pick it up:
 
 ```bash
 # From the mas-lab checkout root:
-uv pip install -e runtime -e ctl -e library-standard -e lab
+task install
 ```
 
 ---
@@ -95,8 +101,8 @@ uv pip install -e runtime -e ctl -e library-standard -e lab
 ### The workspace config file
 
 `mas-workspace.yaml` is the central config file for a MAS project.  It sets
-defaults for `mas-ctl` and `mas-lab` — which flavour to use, which infra bundle
-provides the LLM endpoint, and where secrets live.
+defaults for `mas-ctl` and `mas-lab` — which flavour to use, which infra
+reference provides the LLM endpoint, and where secrets live.
 
 **Minimal `mas-workspace.yaml`:**
 
@@ -104,13 +110,12 @@ provides the LLM endpoint, and where secrets live.
 # mas-workspace.yaml — commit this, no secrets here
 
 mas_ctl:
-  flavour: local          # flavour name (stem of flavours/<name>.yaml)
-  infra: my-proxy         # infra bundle that provides api_base + model catalogue
-  env: .env               # secrets file (gitignored) — api key value goes here
+  flavour: local         # flavour name (stem of flavours/<name>.yaml)
+  env: .env              # secrets file (gitignored) — api key value goes here
 
-mas_lab:
-  flavour: local
-  infra: my-proxy
+# Infra refs supply the endpoint.  See "Choosing an infra-ref" below.
+infra_refs:
+  - http://localhost:11434/v1   # ← quickest start: inline Ollama URL
 ```
 
 The runtime walks up the directory tree and picks up the nearest
@@ -124,9 +129,73 @@ The runtime needs two things to call an LLM:
 1. **Where** to send the request (`api_base`) — any OpenAI-compatible endpoint
 2. **Which env var** holds the key (`api_key_env`) — the name only, never the value
 
-Both are declared in an **infra manifest**.  There are two ways to provide one.
+Both are supplied by an **infra reference** — a string passed in `infra_refs`
+(workspace) or `--infra-ref` (CLI).
 
-### Option A — Write your own infra manifest
+### Choosing an infra-ref
+
+`--infra-ref` (and `infra_refs:` in `mas-workspace.yaml`) accept three forms:
+
+| Form | Example | When to use |
+|---|---|---|
+| **Inline URL** | `http://localhost:11434/v1` | Quick start, local Ollama, no YAML needed |
+| **Installed bundle** | `claris:llm-proxy` | Team library installed via `uv pip install -e` |
+| **File path** | `infra/llm-proxy.yaml` | Per-project YAML you maintain yourself |
+
+Multiple refs can be listed — they are merged left-to-right (later entries win
+on conflicts such as `api_base`):
+
+```yaml
+infra_refs:
+  - claris:llm-proxy     # team defaults (proxy URL, model catalogue)
+  - infra/personal.yaml  # personal overrides (e.g. different api_key_env)
+```
+
+#### Form 1 — Inline URL (fastest start)
+
+Pass a URL directly — no YAML file needed.  Works on the CLI too:
+
+```bash
+mas-ctl run-mas --infra-ref http://localhost:11434/v1 --prompt "Hello"
+```
+
+`localhost` URLs become `kind: LLMLocal` (Ollama probe enabled).
+All other URLs become `kind: LLMProxy`.
+The API key env var defaults to `OPENAI_API_KEY`; set `api_key_env` in your
+flavour's `spec.llm` if you need a different var.
+
+#### Form 2 — Installed library bundle
+
+This is the preferred pattern for teams: one install command, zero per-developer
+YAML editing.
+
+If your organisation ships an infra library:
+
+```bash
+uv pip install -e /path/to/your-org/mas-infra-library
+```
+
+The library **auto-registers** its bundles via the
+`mas.runtime.manifest_libraries` Python entry point — installing the package
+is sufficient.  Reference the bundle by name:
+
+```yaml
+# mas-workspace.yaml
+infra_refs:
+  - my-org:llm-proxy   # name declared in the library's pyproject.toml
+```
+
+Or on the CLI:
+
+```bash
+mas-ctl run-mas --infra-ref my-org:llm-proxy --prompt "Hello"
+```
+
+**When multiple libraries are installed**, the one listed in `infra_refs` (or
+passed with `--infra-ref`) is used.  Only refs you list are applied — other
+installed bundles are never activated automatically.
+
+#### Form 3 — Per-project YAML file
 
 Create `infra/llm-proxy.yaml` next to your `mas-workspace.yaml`:
 
@@ -135,7 +204,7 @@ apiVersion: infra/v1
 kind: LLMProxy
 
 metadata:
-  name: my-proxy          # matches infra: my-proxy in mas-workspace.yaml
+  name: my-proxy
 
 spec:
   proxy:
@@ -143,10 +212,15 @@ spec:
     api_key_env: OPENAI_API_KEY           # ← env var name, never the value
 
   models:
-    mappings:
-      gpt-4o-mini: gpt-4o-mini
     defaults:
       llm: gpt-4o-mini
+```
+
+Then reference it in `mas-workspace.yaml`:
+
+```yaml
+infra_refs:
+  - infra/llm-proxy.yaml
 ```
 
 Common values for `api_base`:
@@ -160,34 +234,6 @@ Common values for `api_base`:
 
 The sample workspace in `examples/sample-workspace/` contains a ready-to-copy
 manifest with placeholder values.
-
-### Option B — Install a library that ships manifests
-
-This is the preferred pattern for teams: one install command, zero per-developer
-YAML editing.
-
-If your organisation ships a library that packages infra manifests (proxy URL,
-model catalogue, service registry), install it instead of writing your own:
-
-```bash
-uv pip install -e /path/to/your-org/mas-infra-library
-```
-
-The library registers its manifests automatically at import time.  You then
-just reference the bundle by name in your project's `mas-workspace.yaml`:
-
-```yaml
-mas_ctl:
-  flavour: local
-  infra: my-org-proxy   # name declared in the library's infra manifest
-```
-
-No `infra/` directory to maintain — the proxy URL, model catalogue, and service
-registry are versioned inside the library.  Updating the proxy config is a
-library release, not a per-project YAML edit.
-
-The only per-developer step is **setting the env var** the manifest expects
-(see Step 3 below).
 
 ---
 

@@ -117,7 +117,7 @@ def _resolve_infra() -> tuple[str, str, str]:
     try:
         from mas.runtime.workspace_config import WorkspaceConfig
         from mas.runtime.manifest.infra_manifest import InfraManifest
-        from mas.runtime.manifest.flavour_manifest import _resolve_infra_ref
+        from mas.runtime.manifest.flavour_manifest import resolve_infra_ref_to_manifest
     except ImportError:
         return _FALLBACK
 
@@ -131,8 +131,7 @@ def _resolve_infra() -> tuple[str, str, str]:
 
     try:
         fake_flavour = ws._path / "_eval.yaml"
-        infra_path   = _resolve_infra_ref(infra_ref, fake_flavour)
-        infra         = InfraManifest.load(infra_path)
+        infra = resolve_infra_ref_to_manifest(infra_ref, fake_flavour)
     except Exception as exc:
         logger.warning("Could not resolve infra manifest (%s): %s", infra_ref, exc)
         return _FALLBACK
