@@ -22,8 +22,6 @@ spec:
     max_tokens: 1500
   design_pattern:
     type: react
-  skills:
-  - route-planning
   tools:
   - ref: ../../tools/query_graph_database.tool.yaml
   intent: Itinerary Agent — performs graph-based route planning across the Arborian Network. Receives a RouteRequest and enumerates

@@ -30,8 +30,6 @@ spec:
     max_tokens: 2000
   design_pattern:
     type: react
-  skills:
-  - trip-orchestration
   intent: Trip Planner Moderator — entry point agent that receives a TripRequest, classifies its complexity (schedule-only,
     route-only, or full itinerary), dispatches to one or more specialists (schedule_agent, itinerary_agent, concierge_agent),
     and assembles the final Itinerary.

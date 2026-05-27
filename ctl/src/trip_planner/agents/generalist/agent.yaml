@@ -37,11 +37,6 @@ spec:
     - ref: ../../tools/query_graph_database.tool.yaml
     - ref: ../../tools/get_fares.tool.yaml
     - ref: ../../tools/calc.tool.yaml
-  skills:
-    - trip-orchestration
-    - transport-schedule-lookup
-    - route-planning
-    - fare-and-itinerary-assembly
   intent: >
     Trip Planner Generalist — single agent that handles the entire trip planning
     workflow: schedule lookup, route planning, fare estimation, and itinerary

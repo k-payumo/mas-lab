@@ -22,8 +22,6 @@ spec:
     max_tokens: 2000
   design_pattern:
     type: react
-  skills:
-  - fare-and-itinerary-assembly
   tools:
   - ref: ../../tools/get_fares.tool.yaml
   - ref: ../../tools/calc.tool.yaml
