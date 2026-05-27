@@ -5,6 +5,8 @@
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org)
 
+> **Development Note:** When working in a multi-repo workspace, use a unified venv at workspace root with all packages in editable mode. See your workspace documentation for details.
+
 MAS Lab provides a modular set of packages for building, orchestrating, and
 evaluating multi-agent systems powered by LLMs.
 

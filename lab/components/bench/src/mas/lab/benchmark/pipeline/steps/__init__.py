@@ -28,6 +28,8 @@ from mas.lab.benchmark.pipeline.steps.metrics_comparison_plot import MetricsComp
 from mas.lab.benchmark.pipeline.steps.collect_metrics        import CollectMetricsStep
 from mas.lab.benchmark.pipeline.steps.plotnine_step          import PlotNineStep
 from mas.lab.benchmark.pipeline.steps.eval_batch             import EvalBatchStep
+from mas.lab.benchmark.pipeline.steps.eval_adversarial       import EvalAdversarialStep
+from mas.lab.benchmark.pipeline.steps.eval_adversarial_kg    import EvalAdversarialKGStep
 from mas.lab.benchmark.pipeline.steps.to_dataframe           import ToDataFrameStep
 from mas.lab.benchmark.pipeline.steps.join_dataframe         import JoinDataFrameStep
 from mas.lab.benchmark.pipeline.steps.locomo                 import LoCoMoCsvEvalStep, LoCoMoIngestStep, LoCoMoMemoryBuildStep
@@ -67,6 +69,8 @@ __all__ = [
     "CollectMetricsStep",
     "PlotNineStep",
     "EvalBatchStep",
+    "EvalAdversarialStep",
+    "EvalAdversarialKGStep",
     "ToDataFrameStep",
     "JoinDataFrameStep",
     "NormalizeEventsStep",

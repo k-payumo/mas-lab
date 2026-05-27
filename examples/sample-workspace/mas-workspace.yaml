@@ -6,9 +6,9 @@
 # Project override: <project-root>/mas-workspace.yaml  (takes precedence)
 
 mas_ctl:
-  flavour: local          # flavour name — stem of flavours/<name>.yaml
-  infra: my-proxy         # infra bundle name (from infra/llm-proxy.yaml or a library)
-  env: .env               # secrets file (gitignored) — put your API key here
+  flavour: local # flavour name — stem of flavours/<name>.yaml
+  infra: my-proxy # infra bundle name (from infra/llm-proxy.yaml or a library)
+  env: .env # secrets file (gitignored) — put your API key here
 
 mas_lab:
   flavour: local

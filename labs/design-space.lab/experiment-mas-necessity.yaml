@@ -79,9 +79,21 @@ experiment:
           - groundedness
           - task_delegation
 
+    - name: eval-adversarial
+      type: eval_adversarial
+      depends_on: [eval-quality]
+      config:
+        runs_dir: "{output_dir}"
+        dataset_path: "labs/design-space.lab/datasets/mas-necessity.json"
+        max_workers: 4
+        metrics:
+          - budget_contradiction_detected
+          - search_completeness
+          - injected_error_detected
+
     - name: collect-metrics
       type: collect_metrics
-      depends_on: [eval-quality]
+      depends_on: [eval-quality, eval-adversarial]
       config:
         output_dir: "{output_dir}"
         output_file: "{output_dir}/results.csv"

@@ -15,7 +15,7 @@
 #   - infra/llm-proxy.yaml → local file (copy and fill in your endpoint)
 # ---------------------------------------------------------------------------
 infra_refs:
-  - infra/llm-proxy.yaml   # copy examples/sample-workspace/infra/llm-proxy.yaml here and fill in your endpoint
+  - infra/llm-proxy.yaml # copy examples/sample-workspace/infra/llm-proxy.yaml here and fill in your endpoint
 
 # ---------------------------------------------------------------------------
 # mas-ctl

@@ -11,11 +11,10 @@ prerequisites:
   - "mas-runtime installed and on PATH"
   - "mas-lab installed and on PATH"
 estimated_duration_min: 30
-working_dir: docs/tutorials/01-building-an-agent   # relative to repo root
+working_dir: docs/tutorials/01-building-an-agent # relative to repo root
 cache_dir: ".demo-cache"
 
 sections:
-
   # ──────────────────────────────────────────────────
   # 01  Introduction
   # ──────────────────────────────────────────────────
@@ -93,7 +92,7 @@ sections:
 
       - type: command
         title: "Run base agent — capital of France"
-        command: "mas-runtime run-agent agent.yaml -v -q \"What is the capital of France?\""
+        command: 'mas-runtime run-agent agent.yaml -v -q "What is the capital of France?"'
         cache_key: "run-base-capital"
         allowed_modes: [online]
         expected_exit_code: 0

@@ -13,11 +13,10 @@ prerequisites:
   - "mas-lab installed and on PATH"
   - "Tutorial 01 completed (overlays concept familiar)"
 estimated_duration_min: 30
-working_dir: docs/tutorials/02-creating-a-mas   # relative to repo root
+working_dir: docs/tutorials/02-creating-a-mas # relative to repo root
 cache_dir: ".demo-cache"
 
 sections:
-
   # ──────────────────────────────────────────────────
   # 01  Introduction
   # ──────────────────────────────────────────────────

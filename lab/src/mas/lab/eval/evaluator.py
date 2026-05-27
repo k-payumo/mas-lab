@@ -106,6 +106,9 @@ def _make_provider(name: str) -> EvalProvider:
     elif name == "locomo":
         from mas.lab.eval.providers.locomo import LoCoMoProvider
         return LoCoMoProvider()
+    elif name == "adversarial":
+        from mas.lab.eval.providers.adversarial import AdversarialProvider
+        return AdversarialProvider()
     else:
         raise ValueError(f"Unknown eval provider: {name!r}")
 
