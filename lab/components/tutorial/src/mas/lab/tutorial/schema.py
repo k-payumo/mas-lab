@@ -29,6 +29,7 @@ class StepType(str, Enum):
     CODE = "code"                 # Code block with optional execution
     CHECKPOINT = "checkpoint"     # Pause point — user must acknowledge
     ANIMATION = "animation"       # Animated SVG/Lottie/CSS content
+    QUIZ = "quiz"                 # Interactive quiz question
 
 
 @dataclass
