@@ -549,6 +549,85 @@ pre.with-lines code { overflow-x: auto; flex: 1; padding: 0.85rem 1rem; backgrou
 .nb-viewer-body th, .nb-viewer-body td { padding: 0.3rem 0.6rem;
                                           border: 1px solid var(--border); }
 .nb-viewer-body th { background: var(--surface2); font-weight: 600; }
+
+/* ── Viz plugin tabs ── */
+.viz-panel { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin: 0.8rem 0; }
+.viz-tab-bar {
+  display: flex; gap: 2px; background: var(--surface2);
+  border-bottom: 1px solid var(--border); padding: 0.25rem 0.5rem 0;
+}
+.viz-tab {
+  background: none; border: none; border-radius: 5px 5px 0 0;
+  color: var(--text-dim); font-size: 0.72rem; font-weight: 600;
+  padding: 0.3rem 0.75rem; cursor: pointer; transition: all 0.12s;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.viz-tab:hover { color: var(--text); background: var(--surface3); }
+.viz-tab.viz-tab-active { color: var(--accent); border-bottom-color: var(--accent); background: var(--surface); }
+.viz-pane { overflow: auto; }
+.viz-pane .artifact-viewer { border: none; border-radius: 0; margin: 0; }
+
+/* ── Event badge timeline ── */
+.artifact-events { padding: 0; font-size: 0.8rem; }
+.ev-header { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+             padding: 0.5rem 0.8rem; border-bottom: 1px solid var(--border);
+             background: var(--surface2); }
+.ev-count { font-size: 0.72rem; color: var(--text-dim); }
+.ev-legend { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.ev-agent-legend { font-size: 0.68rem; border: 1px solid; border-radius: 3px;
+                   padding: 0.1rem 0.4rem; font-weight: 600; }
+.ev-timeline { max-height: 480px; overflow-y: auto; }
+.ev-row { border-bottom: 1px solid var(--border); }
+.ev-row:last-child { border-bottom: none; }
+.ev-summary {
+  display: flex; align-items: center; gap: 0.4rem; padding: 0.32rem 0.7rem;
+  cursor: pointer; list-style: none; user-select: none; flex-wrap: wrap;
+}
+.ev-summary:hover { background: var(--surface2); }
+.ev-summary::-webkit-details-marker { display: none; }
+.ev-kind-badge {
+  font-size: 0.65rem; font-weight: 700; padding: 0.1rem 0.45rem;
+  border-radius: 3px; white-space: nowrap; font-family: var(--mono);
+}
+.ev-exec   { background: rgba(52,211,153,0.15); color: #34d399; }
+.ev-infra  { background: rgba(148,163,184,0.15); color: #94a3b8; }
+.ev-gov    { background: rgba(251,191,36,0.15); color: #fbbf24; }
+.ev-ctx    { background: rgba(99,102,241,0.15); color: #a5b4fc; }
+.ev-proc   { background: rgba(139,92,246,0.15); color: #c084fc; }
+.ev-llm    { background: rgba(96,165,250,0.15); color: #60a5fa; }
+.ev-tool   { background: rgba(251,146,60,0.15); color: #fb923c; }
+.ev-route  { background: rgba(45,212,191,0.15); color: #2dd4bf; }
+.ev-err    { background: rgba(248,113,113,0.2); color: #f87171; }
+.ev-out    { background: rgba(0,212,255,0.15); color: var(--accent); }
+.ev-other  { background: var(--surface3); color: var(--text-dim); }
+.ev-agent-badge { font-size: 0.65rem; border: 1px solid; border-radius: 3px;
+                  padding: 0.1rem 0.4rem; font-family: var(--mono); }
+.ev-ts     { font-size: 0.65rem; color: var(--text-dim); font-family: var(--mono); min-width: 5.5rem; }
+.ev-call-id { font-size: 0.62rem; color: var(--text-dim); font-family: var(--mono); }
+.ev-parent-id { font-size: 0.6rem; color: var(--text-dim); font-family: var(--mono); opacity: 0.65; }
+.ev-preview { font-size: 0.72rem; color: var(--text-dim); overflow: hidden;
+              text-overflow: ellipsis; white-space: nowrap; max-width: 32rem; }
+.ev-detail { padding: 0.5rem 1rem 0.6rem 2rem; background: var(--code-bg); }
+.ev-detail-json { font-size: 0.74rem; color: var(--code-text); font-family: var(--mono); white-space: pre-wrap; }
+.ev-more { padding: 0.4rem 0.8rem; font-size: 0.72rem; color: var(--text-dim);
+           border-top: 1px solid var(--border); background: var(--surface2); }
+
+/* ── KG graph (Cytoscape.js) ── */
+.artifact-kg-graph { padding: 0; }
+.cy-header { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+             padding: 0.5rem 0.8rem; border-bottom: 1px solid var(--border);
+             background: var(--surface2); }
+.cy-stat { font-size: 0.72rem; color: var(--text-dim); }
+.cy-legend { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.cy-legend-item { font-size: 0.65rem; padding: 0.1rem 0.45rem; border-radius: 3px; font-weight: 600; }
+.cy-note { font-size: 0.72rem; color: var(--yellow); padding: 0.3rem 0.8rem;
+           background: rgba(251,191,36,0.07); border-bottom: 1px solid var(--border); }
+.cy-container { display: flex; height: 480px; }
+.cy-canvas { flex: 1; min-width: 0; background: var(--code-bg); }
+.cy-detail { width: 220px; border-left: 1px solid var(--border); background: var(--code-bg);
+             overflow-y: auto; padding: 0.5rem; flex-shrink: 0; }
+.cy-detail-pre { font-family: var(--mono); font-size: 0.68rem; color: var(--code-text);
+                 white-space: pre-wrap; word-break: break-all; }
 """
 
 # ---------------------------------------------------------------------------
@@ -579,6 +658,8 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/lottie-web@5/build/player/lottie.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cytoscape-cose-bilkent@4.1.0/cytoscape-cose-bilkent.js"></script>
 <script src="/static/notebook.min.js"></script>
 <script>
 // Configure marked.js to route diagram fenced code blocks to their renderers
@@ -991,7 +1072,7 @@ function addLineNumbers(pre) {{
   pre.classList.add('with-lines');
 }}
 
-// ── Post-render hooks (mermaid, graphviz, katex, hljs) ────────────────────
+// ── Post-render hooks (mermaid, graphviz, katex, hljs, cytoscape) ────────
 function _postRender(c) {{
   if (window.mermaid) {{
     c.querySelectorAll('.mermaid').forEach(el => mermaid.run({{nodes: [el]}}));
@@ -1018,6 +1099,10 @@ function _postRender(c) {{
     }});
     c.querySelectorAll('pre.with-lines').forEach(addLineNumbers);
   }}
+  // Init Cytoscape graphs in all visible viz panes
+  c.querySelectorAll('.viz-pane.viz-tab-active, .artifact-kg-graph').forEach(pane => {{
+    _initCytoIfNeeded(pane);
+  }});
 }}
 
 // ── Nav state update ──────────────────────────────────────────────────────
@@ -1039,6 +1124,119 @@ function _updateNav(idx) {{
   }});
   const a = document.querySelector('.nav-step.active');
   if (a) a.scrollIntoView({{ block: 'nearest', behavior: 'smooth' }});
+}}
+
+// ── Viz plugin tab switching ──────────────────────────────────────────────
+function vizTab(btn) {{
+  const panel = btn.closest('.viz-panel');
+  if (!panel) return;
+  const target = btn.dataset.target;
+  panel.querySelectorAll('.viz-tab').forEach(b =>
+    b.classList.toggle('viz-tab-active', b === btn));
+  panel.querySelectorAll('.viz-pane').forEach(p => {{
+    const show = p.dataset.viz === target;
+    p.style.display = show ? '' : 'none';
+    p.classList.toggle('viz-tab-active', show);
+    // Lazy-init Cytoscape graph when its tab becomes visible
+    if (show) _initCytoIfNeeded(p);
+  }});
+}}
+
+// ── Cytoscape.js graph initialisation ────────────────────────────────────
+function _initCy(uid, elements, layout) {{
+  const el = document.getElementById('cy-' + uid);
+  if (!el || !window.cytoscape) return;
+  el.dataset.cyReady = '1';
+  const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+  const cy = cytoscape({{
+    container: el,
+    elements: elements,
+    style: [
+      {{
+        selector: 'node',
+        style: {{
+          'background-color': 'data(bg)',
+          'color': 'data(color)',
+          'label': 'data(label)',
+          'width': 'data(size)',
+          'height': 'data(size)',
+          'font-size': '9px',
+          'text-valign': 'center',
+          'text-halign': 'center',
+          'text-wrap': 'wrap',
+          'text-max-width': '60px',
+          'border-width': 1,
+          'border-color': isDark ? '#334155' : '#cbd5e1',
+          'text-outline-width': 1,
+          'text-outline-color': isDark ? '#0a0a0f' : '#ffffff',
+        }}
+      }},
+      {{
+        selector: 'edge',
+        style: {{
+          'width': 1,
+          'line-color': isDark ? '#334155' : '#94a3b8',
+          'target-arrow-color': isDark ? '#475569' : '#64748b',
+          'target-arrow-shape': 'triangle',
+          'curve-style': 'bezier',
+          'label': 'data(label)',
+          'font-size': '7px',
+          'color': isDark ? '#64748b' : '#94a3b8',
+          'text-background-color': isDark ? '#0a0a0f' : '#f7f7f9',
+          'text-background-opacity': 0.85,
+        }}
+      }},
+      {{
+        selector: 'node:selected',
+        style: {{
+          'border-color': 'var(--accent)',
+          'border-width': 2,
+        }}
+      }}
+    ],
+    layout: {{
+      name: layout === 'cose' ? 'cose-bilkent' : layout,
+      animate: false,
+      randomize: false,
+      nodeDimensionsIncludeLabels: true,
+      quality: 'proof',
+      padding: 20,
+    }},
+    wheelSensitivity: 0.25,
+  }});
+  // Click node → show detail
+  const detailEl = document.getElementById('cy-detail-' + uid);
+  if (detailEl) {{
+    cy.on('tap', 'node', function(evt) {{
+      const d = evt.target.data();
+      try {{
+        const parsed = JSON.parse(d.tooltip || '{{}}');
+        detailEl.querySelector('.cy-detail-pre').textContent =
+          JSON.stringify(parsed, null, 2);
+      }} catch(e) {{
+        detailEl.querySelector('.cy-detail-pre').textContent = d.tooltip || '';
+      }}
+    }});
+  }}
+}}
+
+function _initCytoIfNeeded(pane) {{
+  if (!pane) return;
+  pane.querySelectorAll('script').forEach(s => {{
+    if (s.dataset.cyExecuted) return;
+    s.dataset.cyExecuted = '1';
+    const n = document.createElement('script');
+    n.textContent = s.textContent;
+    s.replaceWith(n);
+  }});
+  // Also process any pending cy-canvas that has data-cy-pending
+  pane.querySelectorAll('.cy-canvas[data-cy-pending]').forEach(el => {{
+    try {{
+      const d = JSON.parse(el.dataset.cyPending);
+      delete el.dataset.cyPending;
+      if (window._initCy) _initCy(d.uid, d.elements, d.layout);
+    }} catch(e) {{}}
+  }});
 }}
 
 connect();
@@ -1174,6 +1372,7 @@ def render_step_html(result: StepResult) -> str:
                 step.artifact_type or "text",
                 _artifact_content,
                 result.artifact_data,
+                viz_config=step.viz,
             )
             parts.append(artifact_html)
         except ImportError:
@@ -1243,6 +1442,7 @@ def generate_index_html(engine: TutorialEngine) -> str:
                         step.artifact_type or "text",
                         _art_content,
                         art_result.artifact_data,
+                        viz_config=step.viz,
                     )
                     label = step.artifact_path.split("/")[-1]
                     baked_html += (
@@ -1253,6 +1453,30 @@ def generate_index_html(engine: TutorialEngine) -> str:
                     )
                 except Exception:
                     pass  # artifact rendering failure is non-fatal
+
+        # For COMMAND steps with output_viz: render cached/expected output as
+        # an inline artifact panel below the terminal.
+        if step.type == StepType.COMMAND and getattr(step, "output_viz", None):
+            oviz = step.output_viz
+            out_content = result.output or step.expected_output or ""
+            if out_content.strip():
+                try:
+                    from mas.lab.tutorial.renderers import render_artifact
+                    oviz_html = render_artifact(
+                        oviz.type or "json",
+                        out_content,
+                        None,
+                        viz_config=oviz,
+                    )
+                    label = oviz.label or f"Output ({oviz.type or 'json'})"
+                    baked_html += (
+                        f'<details class="inline-artifact" open>'
+                        f'<summary>\U0001f441 {label}</summary>'
+                        f'<div class="inline-artifact-body">{oviz_html}</div>'
+                        f'</details>'
+                    )
+                except Exception:
+                    pass
         steps_data.append({
             "index": i,
             "title": step.title or step.type.value,
