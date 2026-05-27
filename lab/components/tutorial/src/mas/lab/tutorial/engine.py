@@ -236,9 +236,11 @@ class TutorialEngine:
                 exit_code=proc.returncode,
             )
 
-            # Cache the output
-            if step.cache_key:
-                self._write_cache(step.cache_key, output)
+            # Cache only on success AND expected output present (prevents
+            # caching empty/wrong results from commands with unmet dependencies)
+            if step.cache_key and proc.returncode == step.expected_exit_code:
+                if not step.expected_output or step.expected_output in output:
+                    self._write_cache(step.cache_key, output)
 
             return result
         except subprocess.TimeoutExpired:
