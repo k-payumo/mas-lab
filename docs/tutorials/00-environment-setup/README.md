@@ -74,32 +74,50 @@ uv pip install -e .   # from your mas-lab checkout
 
 ## Step 2 — Wire an LLM endpoint
 
+### The workspace config file
+
+`mas-workspace.yaml` is the central config file for a MAS project.  It sets
+defaults for `mas-ctl` and `mas-lab` — which flavour to use, which infra bundle
+provides the LLM endpoint, and where secrets live.
+
+**Minimal `mas-workspace.yaml`:**
+
+```yaml
+# mas-workspace.yaml — commit this, no secrets here
+
+mas_ctl:
+  flavour: local          # flavour name (stem of flavours/<name>.yaml)
+  infra: my-proxy         # infra bundle that provides api_base + model catalogue
+  env: .env               # secrets file (gitignored) — api key value goes here
+
+mas_lab:
+  flavour: local
+  infra: my-proxy
+```
+
+The runtime walks up the directory tree and picks up the nearest
+`mas-workspace.yaml`.  Put one at your project root to override the global
+fallback at `~/.mas/mas-workspace.yaml`.
+
+---
+
 The runtime needs two things to call an LLM:
 
 1. **Where** to send the request (`api_base`) — any OpenAI-compatible endpoint
 2. **Which env var** holds the key (`api_key_env`) — the name only, never the value
 
-Both are declared in an **infra manifest** (`infra/llm-proxy.yaml`).  There are
-two ways to get one.
+Both are declared in an **infra manifest**.  There are two ways to provide one.
 
-### Option A — Write your own manifest
+### Option A — Write your own infra manifest
 
-Copy the sample workspace shipped in this repository and edit the endpoint URL:
-
-```bash
-mkdir -p ~/.mas
-cp examples/sample-workspace/mas-workspace.yaml ~/.mas/mas-workspace.yaml
-cp -R examples/sample-workspace/infra ~/.mas/
-```
-
-Edit `~/.mas/infra/llm-proxy.yaml`:
+Create `infra/llm-proxy.yaml` next to your `mas-workspace.yaml`:
 
 ```yaml
 apiVersion: infra/v1
 kind: LLMProxy
 
 metadata:
-  name: my-proxy
+  name: my-proxy          # matches infra: my-proxy in mas-workspace.yaml
 
 spec:
   proxy:
@@ -122,9 +140,8 @@ Common values for `api_base`:
 | Azure OpenAI | `https://<resource>.openai.azure.com/openai/deployments/<deploy>/` |
 | Any team proxy | your OpenAI-compatible proxy URL |
 
-`~/.mas/mas-workspace.yaml` is the global fallback — the runtime picks it up
-automatically when no `mas-workspace.yaml` is found in the current project
-tree.  A `mas-workspace.yaml` at the repository root takes precedence.
+The sample workspace in `examples/sample-workspace/` contains a ready-to-copy
+manifest with placeholder values.
 
 ### Option B — Install a library that ships manifests
 

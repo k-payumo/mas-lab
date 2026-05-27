@@ -1,16 +1,16 @@
-# Drop-in global workspace config for ~/.mas/mas-workspace.yaml
-# Copy this file and the infra/ directory next to it into ~/.mas.
+# mas-workspace.yaml — minimal project workspace config.
+# Commit this file (no secrets here).  Copy it to your project root and
+# adjust flavour, infra, and env to match your setup.
+#
+# Global fallback: ~/.mas/mas-workspace.yaml  (created by Option A in Tutorial 0)
+# Project override: <project-root>/mas-workspace.yaml  (takes precedence)
 
-version: 1
-
-manifest_libraries:
-  local: infra
-
-infra_refs:
-  - local:llm-proxy
-
-mas_runtime:
-  flavour: local
+mas_ctl:
+  flavour: local          # flavour name — stem of flavours/<name>.yaml
+  infra: my-proxy         # infra bundle name (from infra/llm-proxy.yaml or a library)
+  env: .env               # secrets file (gitignored) — put your API key here
 
 mas_lab:
-  infra: local:llm-proxy
+  flavour: local
+  infra: my-proxy
+  benchmark_flavour: local-benchmark
