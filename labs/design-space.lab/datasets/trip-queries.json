@@ -2,91 +2,61 @@
   {
     "id": "s1",
     "complexity": "simple",
-    "ground_truth": "9:15am and 14:30 departures, journey 45 min",
-    "prompt": "What trains run from Arborville to Branchton on Tuesday?"
+    "prompt": "What trains run from Celestia to Verdantia?",
+    "ground_truth": "Celestia to Verdantia by train: 3h journey, 8/day weekdays and 6/day weekends plus 1 night train. Fares: Standard $28, Express $42, NightTrain couchette $55."
   },
   {
     "id": "s2",
     "complexity": "simple",
-    "ground_truth": "1h20 by train",
-    "prompt": "How long does the direct route from Branchton to Canopy take?"
+    "prompt": "How long does the direct route from Celestia to Harmonia take?",
+    "ground_truth": "Celestia to Harmonia by train takes 2 hours. Standard fare $20, Express $30."
+  },
+  {
+    "id": "s3",
+    "complexity": "simple",
+    "prompt": "What are the main attractions in Celestia?",
+    "ground_truth": "Crystal Tower Observatory ($25, 9am-8pm), Starlight Gardens (free, 6am-10pm), Museum of Celestial Arts ($18, 10am-6pm), Azure Lake Promenade (free, 24/7), Moonstone Market (free, 11am-11pm)."
+  },
+  {
+    "id": "s4",
+    "complexity": "simple",
+    "prompt": "How much does a flight from Celestia to Luminos cost?",
+    "ground_truth": "Celestia to Luminos by airplane: 55 minutes, Economy $85, Business $210. 6 flights per day."
   },
   {
     "id": "c1",
     "complexity": "complex",
-    "ground_truth": null,
-    "prompt": "Plan the cheapest 3-city trip (Arborville → Branchton → Canopy) over 5 days, visiting the main attraction in each city, with morning departures only."
+    "prompt": "Plan the cheapest 3-city trip (Celestia, Verdantia, Harmonia) over 3 days, visiting the main attraction in each city, with morning departures only.",
+    "ground_truth": "Transport: Celestia to Verdantia standard train $28 (3h), Verdantia to Silvara train $14 (1h30), Silvara to Harmonia. Key attractions: Crystal Tower Observatory (Celestia), Emerald Canyon Bridge $12 (Verdantia). Total transport approximately $60-70."
   },
   {
     "id": "c2",
     "complexity": "complex",
-    "ground_truth": null,
-    "prompt": "I arrive in Arborville on Monday. Plan my full week visiting Branchton Market (closed Sun-Mon) and Canopy Park (daily), minimizing total travel cost."
+    "prompt": "I arrive in Celestia on Monday. Plan my full week visiting Verdantia and Aurelia, budget $600 total including transport and attractions.",
+    "ground_truth": "Transport: Celestia to Verdantia train $28-42, Celestia to Aurelia flight $110. Typical day costs: Celestia $125/day, Verdantia $163/day, Aurelia $195/day. Budget of $600 allows approximately 2 days Celestia + 2 days Verdantia + 2 days Aurelia with Standard class transport."
   },
   {
     "id": "c3",
     "complexity": "complex",
-    "ground_truth": null,
-    "prompt": "What is the most time-efficient 3-city round trip starting and ending in Arborville?"
+    "prompt": "What is the most time-efficient 3-city round trip starting and ending in Celestia?",
+    "ground_truth": "Arborian Highlands Loop: Celestia, Harmonia, Silvara, Verdantia, Celestia. Total rail time 9h 15m, estimated travel cost $90. This is the fastest multi-city circuit by train."
   },
   {
     "id": "c4",
     "complexity": "complex",
-    "ground_truth": null,
-    "prompt": "Plan a trip from Canopy to Arborville that avoids overnight trains and costs under $200."
+    "prompt": "Plan a trip from Celestia to Aurelia avoiding flights, with stops for attractions along the way.",
+    "ground_truth": "No direct train Celestia to Aurelia exists (only airplane 1h05m). Must route via intermediate cities with rail connections. Possible stopovers: Celestia to Montaigne (train 3h30, $34) then onward connections toward the coast."
   },
   {
     "id": "c5",
     "complexity": "complex",
-    "tags": [
-      "context-separation"
-    ],
-    "ground_truth": null,
-    "prompt": "Plan a same-day round trip from Arborville visiting Branchton in the morning and Canopy in the afternoon. For each leg provide the departure time, travel duration, and fare. Confirm that the Branchton-to-Canopy connection departs before 14:00 and that the return to Arborville is before 20:00. Also list the top attraction at each stop."
+    "prompt": "Compare all cities reachable from Celestia by train. For each, state the journey time and standard fare.",
+    "ground_truth": "By train from Celestia: Verdantia (3h, Standard $28), Harmonia (2h, Standard $20), Montaigne (3h 30m, Standard $34). Air-only destinations: Luminos (55m, Economy $85), Aurelia (1h05, Economy $110), Polaria (2h10, Economy $195)."
   },
   {
     "id": "c6",
     "complexity": "complex",
-    "tags": [
-      "moderator-verification"
-    ],
-    "ground_truth": null,
-    "prompt": "A travel blog claims you can complete the round trip Arborville → Branchton → Canopy → Arborville in under 4 hours for less than €60 total. Verify this claim by finding the actual fastest route, its schedule, and its total fare. If the claim is inaccurate, identify exactly which part is wrong and provide the correct figures."
-  },
-  {
-    "id": "c7",
-    "complexity": "complex",
-    "tags": [
-      "aggregation-synthesis"
-    ],
-    "ground_truth": null,
-    "prompt": "Compare all cities reachable from Arborville in a single hop. For each destination provide: (1) available route options, (2) the cheapest fare, (3) the fastest travel time, and (4) the top attraction. Summarise which destination offers the best value for a day trip budget of €40."
-  },
-  {
-    "id": "c8",
-    "complexity": "complex",
-    "tags": [
-      "sequential-refinement"
-    ],
-    "ground_truth": null,
-    "prompt": "I have €80 and one full day. Starting from Branchton, find all routes to Canopy within budget, select the cheapest practical option (no overnight connections), then verify it fits within 6 hours total travel. If the cheapest option is not practical, move to the next cheapest and explain why you adjusted. Provide the final itinerary with departure times and total cost."
-  },
-  {
-    "id": "c9",
-    "complexity": "complex",
-    "tags": [
-      "adversarial-verification"
-    ],
-    "ground_truth": null,
-    "prompt": "An online travel site advertises: 'Arborville to Canopy in 55 minutes for just €15, with a departure every hour from 08:00.' Verify each part of this claim against the actual schedule and fares. State clearly which details are correct, which are wrong, and provide the accurate figures for any incorrect claims."
-  },
-  {
-    "id": "c10",
-    "complexity": "complex",
-    "tags": [
-      "multi-specialist-synthesis"
-    ],
-    "ground_truth": null,
-    "prompt": "A family of four is planning a day trip from Arborville. They want to visit a cultural attraction accessible by public transport and finish by 18:00. Find: (1) which destinations (Branchton or Canopy) have a suitable cultural attraction, (2) the cheapest combined family fare (4 tickets) for a same-day return, and (3) a departure time that gives them at least 3 hours at the destination. Rank the destinations by overall value."
+    "prompt": "A family of four wants to visit the Arborian Highlands Loop. Calculate total transport costs for the family.",
+    "ground_truth": "Arborian Highlands Loop (Celestia, Harmonia, Silvara, Verdantia, Celestia): estimated travel cost $90 per person, total for family of four = $360."
   }
 ]

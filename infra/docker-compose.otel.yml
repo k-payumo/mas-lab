@@ -30,9 +30,9 @@ services:
     image: otel/opentelemetry-collector-contrib:0.121.0
     container_name: mas-otel-collector
     ports:
-      - "4317:4317"    # OTLP gRPC
-      - "4318:4318"    # OTLP HTTP  ← default endpoint for destination=mock
-      - "13133:13133"  # health_check extension
+      - "4317:4317" # OTLP gRPC
+      - "4318:4318" # OTLP HTTP  ← default endpoint for destination=mock
+      - "13133:13133" # health_check extension
     volumes:
       - ./otel-collector.yaml:/etc/otel-collector-config.yaml:ro
       - ${OTEL_COLLECTOR_DIR:-/private/tmp/mas-otel}:/var/lib/otel

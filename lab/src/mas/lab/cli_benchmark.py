@@ -2123,6 +2123,12 @@ async def run_mas_benchmark(
 
                 result_dict = await asyncio.to_thread(_do_mas_run)
                 output = result_dict.get("content", str(result_dict))
+                # Propagate run-level errors from the runtime — runs that
+                # return status="error" (e.g. LLM call failed, 401, timeout)
+                # must be counted as failures, not silently marked ok.
+                if result_dict.get("status") == "error":
+                    error = output or "execution error"
+                    status = "error"
                 # Write immutable input fingerprint to cache (no experiment info).
                 _write_cache_inputs(
                     _global_run_dir, _run_hash, prompt, item_id,
@@ -2135,7 +2141,10 @@ async def run_mas_benchmark(
                     total_fail += 1
             else:
                 async with _io_lock:
-                    total_ok += 1
+                    if status == "error":
+                        total_fail += 1
+                    else:
+                        total_ok += 1
             finally:
                 # Always link experiment output → global store.
                 _link_trace_to_cache_entry(run_output_dir, _global_run_dir, _run_hash)

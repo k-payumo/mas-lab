@@ -20,7 +20,7 @@ def _style_step_type(step_type: StepType) -> str:
         StepType.COMMAND: "green",
         StepType.ARTIFACT: "yellow",
         StepType.CODE: "cyan",
-        StepType.ANIMATION: "bright_magenta",
+        StepType.QUIZ: "bright_magenta",
         StepType.CHECKPOINT: "red",
     }
     return click.style(f"[{step_type.value}]", fg=colors.get(step_type, "white"))

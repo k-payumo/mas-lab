@@ -28,8 +28,8 @@ _CSS = """\
   color-scheme: dark;
 }
 
-/* ── Structural dark tokens — shared by all dark themes ──────────────── */
-[data-theme="dark"],[data-theme="cisco-outshift-dark"] {
+/* ── Dark theme (default / Outshift brand) ─────────────────────────────── */
+[data-theme="dark"] {
   --bg: #0a0a0f;
   --surface: #12121a;
   --surface2: #1a1a28;
@@ -37,6 +37,8 @@ _CSS = """\
   --border: #2a2a3d;
   --text: #eaeaf0;
   --text-dim: #7a7a9a;
+  --accent: #00d4ff;
+  --accent2: #6c63ff;
   --green: #34d399;
   --yellow: #fbbf24;
   --red: #f87171;
@@ -44,56 +46,7 @@ _CSS = """\
   --code-bg: #0d0d14;
   --code-text: #c9d1d9;
   color-scheme: dark;
-}
-
-/* ── Structural light tokens — shared by all light themes ─────────────── */
-[data-theme="light"],[data-theme="cisco-outshift-light"] {
-  --bg: #f7f7f9;
-  --surface: #ffffff;
-  --surface2: #f0f0f5;
-  --surface3: #e5e5ef;
-  --border: #d0d0e0;
-  --text: #1a1a2e;
-  --text-dim: #6a6a8a;
-  --green: #16a34a;
-  --yellow: #c97a00;
-  --red: #dc2626;
-  --magenta: #9333ea;
-  --code-bg: #f6f8fa;
-  --code-text: #24292e;
-  color-scheme: light;
-}
-
-/* ── Base dark (no brand) — neutral accent ──────────────────────────────── */
-[data-theme="dark"] {
-  --accent: #5e8fb8;
-  --accent2: #6b5fa0;
-  --glow-c1: rgba(80,140,200,0.35);
-  --glow-c2: rgba(60,100,180,0.22);
-  --glow-c3: rgba(90,70,160,0.17);
-  --glow-c4: rgba(140,40,80,0.10);
-  --glow-c5: rgba(180,80,30,0.06);
-  --glow-blur: 44px;
-  --glow-blend: screen;
-}
-
-/* ── Base light (no brand) — neutral accent ─────────────────────────────── */
-[data-theme="light"] {
-  --accent: #3a6ea8;
-  --accent2: #5a4fcf;
-  --glow-c1: rgba(58,110,168,0.15);
-  --glow-c2: rgba(38,70,160,0.10);
-  --glow-c3: rgba(80,56,180,0.08);
-  --glow-c4: rgba(140,30,60,0.05);
-  --glow-c5: rgba(180,70,20,0.03);
-  --glow-blur: 62px;
-  --glow-blend: multiply;
-}
-
-/* ── Cisco Outshift dark brand (default) ─────────────────────────────── */
-[data-theme="cisco-outshift-dark"] {
-  --accent: #00d4ff;
-  --accent2: #6c63ff;
+  /* Cisco glow — dark */
   --glow-c1: rgba(0,188,235,0.70);
   --glow-c2: rgba(35,95,255,0.50);
   --glow-c3: rgba(113,84,215,0.38);
@@ -103,10 +56,25 @@ _CSS = """\
   --glow-blend: screen;
 }
 
-/* ── Cisco Outshift light brand ─────────────────────────────────────── */
-[data-theme="cisco-outshift-light"] {
+/* ── Light theme ───────────────────────────────────────────────────────── */
+[data-theme="light"] {
+  --bg: #f7f7f9;
+  --surface: #ffffff;
+  --surface2: #f0f0f5;
+  --surface3: #e5e5ef;
+  --border: #d0d0e0;
+  --text: #1a1a2e;
+  --text-dim: #6a6a8a;
   --accent: #0066cc;
   --accent2: #5a4fcf;
+  --green: #16a34a;
+  --yellow: #c97a00;
+  --red: #dc2626;
+  --magenta: #9333ea;
+  --code-bg: #f6f8fa;
+  --code-text: #24292e;
+  color-scheme: light;
+  /* Cisco glow — light */
   --glow-c1: rgba(0,152,204,0.28);
   --glow-c2: rgba(28,72,210,0.20);
   --glow-c3: rgba(100,62,190,0.16);
@@ -114,9 +82,9 @@ _CSS = """\
   --glow-c5: rgba(222,88,0,0.06);
   --glow-blur: 62px;
   --glow-blend: multiply;
-}}
+}
 
-/* ── Brand glow — corner decoration ──────────────────────────────────── */
+/* ── Cisco brand glow — corner decoration ─────────────────────────────── */
 body::after {
   content: '';
   position: fixed;
@@ -361,9 +329,9 @@ body { font-family: var(--sans); background: var(--bg); color: var(--text);
 }
 .xterm-container .xterm-screen canvas { image-rendering: auto; }
 /* Light-theme overrides for the terminal (keep dark even in light mode) */
-:is([data-theme="light"],[data-theme="cisco-outshift-light"]) .vscode-terminal { border-color: #c8c8c8; }
-:is([data-theme="light"],[data-theme="cisco-outshift-light"]) .vtab-bar { background: #e8e8e8; border-bottom-color: #c8c8c8; }
-:is([data-theme="light"],[data-theme="cisco-outshift-light"]) .vtab-title { background: #f5f5f5; }
+[data-theme="light"] .vscode-terminal { border-color: #c8c8c8; }
+[data-theme="light"] .vtab-bar { background: #e8e8e8; border-bottom-color: #c8c8c8; }
+[data-theme="light"] .vtab-title { background: #f5f5f5; }
 
 /* === CODE BLOCKS WITH LINE NUMBERS === */
 pre.with-lines {
@@ -584,7 +552,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>(function(){{const t=localStorage.getItem('tutorial-theme')||(window.matchMedia('(prefers-color-scheme:dark)').matches?'cisco-outshift-dark':'cisco-outshift-light');document.documentElement.setAttribute('data-theme',t);}})();</script>
+<script>(function(){{const t=localStorage.getItem('tutorial-theme')||(window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t);}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <style>{css}</style>
@@ -597,7 +565,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/highlight.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
-<script>if(window.mermaid) mermaid.initialize({{startOnLoad: false, theme: (function(t){{return t==='light'||t.endsWith('-light');}})((document.documentElement.getAttribute('data-theme')||'cisco-outshift-dark'))?'default':'dark'}});</script>
+<script>if(window.mermaid) mermaid.initialize({{startOnLoad: false, theme: document.documentElement.getAttribute('data-theme')==='light'?'default':'dark'}});</script>
 <script src="https://cdn.jsdelivr.net/npm/@viz-js/viz@3.11.0/lib/viz-standalone.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16/dist/contrib/auto-render.min.js"></script>
@@ -672,37 +640,32 @@ const terms = {{}};
 let _wsConnected = false;
 
 // ── Theme management ───────────────────────────────────────────────────────
-function _isDark(t) {{ return t === 'dark' || t.endsWith('-dark'); }}
 function _applyTheme(theme) {{
   document.documentElement.setAttribute('data-theme', theme);
   localStorage.setItem('tutorial-theme', theme);
   const btn = document.getElementById('theme-btn');
-  if (btn) btn.textContent = _isDark(theme) ? '\u2600\ufe0f' : '\u263e';
+  if (btn) btn.textContent = theme === 'dark' ? '\u2600\ufe0f' : '\u263e';
   const dk = document.getElementById('hljs-dark');
   const lt = document.getElementById('hljs-light');
-  if (dk) dk.disabled = !_isDark(theme);
-  if (lt) lt.disabled = _isDark(theme);
+  if (dk) dk.disabled = (theme !== 'dark');
+  if (lt) lt.disabled = (theme !== 'light');
   // Re-init mermaid with matching theme
   if (window.mermaid) {{
-    mermaid.initialize({{startOnLoad: false, theme: _isDark(theme) ? 'dark' : 'default'}});
+    mermaid.initialize({{startOnLoad: false, theme: theme === 'light' ? 'default' : 'dark'}});
   }}
 }}
 function toggleTheme() {{
-  const t = document.documentElement.getAttribute('data-theme') || 'cisco-outshift-dark';
-  const next = _isDark(t)
-    ? (t === 'dark' ? 'light' : t.replace('-dark', '-light'))
-    : (t === 'light' ? 'dark' : t.replace('-light', '-dark'));
-  _applyTheme(next);
+  _applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
 }}
 // Sync button icon with current theme on load
 (function() {{
-  const t = document.documentElement.getAttribute('data-theme') || 'cisco-outshift-dark';
+  const t = document.documentElement.getAttribute('data-theme') || 'dark';
   const btn = document.getElementById('theme-btn');
-  if (btn) btn.textContent = _isDark(t) ? '\u2600\ufe0f' : '\u263e';
+  if (btn) btn.textContent = t === 'dark' ? '\u2600\ufe0f' : '\u263e';
   const dk = document.getElementById('hljs-dark');
   const lt = document.getElementById('hljs-light');
-  if (dk) dk.disabled = !_isDark(t);
-  if (lt) lt.disabled = _isDark(t);
+  if (dk) dk.disabled = (t !== 'dark');
+  if (lt) lt.disabled = (t !== 'light');
 }})();
 
 // ── Navigation (pure client-side) ─────────────────────────────────────────

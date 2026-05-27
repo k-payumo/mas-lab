@@ -406,6 +406,47 @@ class MasOtelPlugin(ObservabilityPluginBase, BasePlugin):
             "timestamp": time.time(),
         })
 
+    def emit_governance_event(
+        self,
+        decision_type: str,
+        *,
+        policy_id: str = "",
+        reason: str = "",
+        denied_call_id: str = "",
+        **extra,
+    ) -> None:
+        """Emit a detailed governance decision event as an OTel span.
+
+        Called by governance contracts (GovernancePolicyEngine, BudgetContract,
+        SandboxContract) for policy decisions: deny, allow, hitl_request, etc.
+        """
+        kind_map = {
+            "deny": "policy_denial",
+            "allow": "policy_allow",
+            "budget_warning": "budget_event",
+            "budget_exceeded": "budget_event",
+            "transform": "transformation_event",
+            "pause": "control_intervention",
+            "abort": "control_intervention",
+            "hitl_request": "hitl_gate",
+            "hitl_approved": "hitl_gate",
+            "hitl_rejected": "hitl_gate",
+        }
+        kind = kind_map.get(decision_type, "governance_policy")
+        event = {
+            "kind": kind,
+            "agent_id": self.agent_id if hasattr(self, "agent_id") else "unknown",
+            "parent_call_id": self._call_id_stack[-1] if self._call_id_stack else None,
+            "timestamp": time.time(),
+            "decision_type": decision_type,
+            "policy_id": policy_id,
+            "reason": reason,
+        }
+        if denied_call_id:
+            event["denied_call_id"] = denied_call_id
+        event.update(extra)
+        self._emit(event)
+
     def on_pre_prompt_build(self, data=None, **context) -> None:
         cid, parent_cid = self._push_call([self._prompt_call_ids])
         self._emit({"kind": "prompt_build_start", "call_id": cid,

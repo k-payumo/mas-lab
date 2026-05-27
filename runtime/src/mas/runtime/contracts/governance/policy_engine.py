@@ -695,19 +695,24 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
                 "tool_filter": policy.trigger.tool,
             },
         )
-        # Emit via agent recorder if available
+        event_dict = {
+            "kind": "governance_policy",
+            "policy_name": event.policy_name,
+            "trigger_point": event.trigger_point,
+            "evaluation_mode": event.evaluation_mode,
+            "outcome": event.outcome,
+            "action_taken": event.action_taken,
+            "details": event.details,
+        }
+        # Emit via agent recorder (native events.jsonl)
         if hasattr(self, "agent") and hasattr(self.agent, "recorder"):
             recorder = getattr(self.agent, "recorder", None)
             if recorder is not None:
-                recorder.emit({
-                    "kind": "governance_policy",
-                    "policy_name": event.policy_name,
-                    "trigger_point": event.trigger_point,
-                    "evaluation_mode": event.evaluation_mode,
-                    "outcome": event.outcome,
-                    "action_taken": event.action_taken,
-                    "details": event.details,
-                })
+                recorder.emit(event_dict)
+
+        # Dispatch to observability plugins via governance_event hook
+        # so OTel/ObserveSDK plugins generate spans in real-time.
+        self._dispatch_to_obs_plugins(event_dict)
 
         logger.debug(
             "Policy %s: outcome=%s action=%s",
@@ -727,17 +732,57 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
             auto_approve=policy.params.get("auto_approve", False),
             timeout_s=policy.params.get("timeout_s", 30.0),
         )
-        # Emit via recorder
+        event_dict = {
+            "kind": "hitl_request",
+            "policy_name": request.policy_name,
+            "auto_approve": request.auto_approve,
+            "timeout_s": request.timeout_s,
+            "trigger_data_keys": list(request.trigger_data.keys()),
+        }
+        # Emit via recorder (native events.jsonl)
         if hasattr(self, "agent") and hasattr(self.agent, "recorder"):
             recorder = getattr(self.agent, "recorder", None)
             if recorder is not None:
-                recorder.emit({
-                    "kind": "hitl_request",
-                    "policy_name": request.policy_name,
-                    "auto_approve": request.auto_approve,
-                    "timeout_s": request.timeout_s,
-                    "trigger_data_keys": list(request.trigger_data.keys()),
-                })
+                recorder.emit(event_dict)
+
+        # Dispatch to observability plugins (OTel spans in real-time)
+        self._dispatch_to_obs_plugins(event_dict)
+
+    def _dispatch_to_obs_plugins(self, event_dict: Dict[str, Any]) -> None:
+        """Dispatch governance event to all observability plugins via hook bus.
+
+        Fires the governance_event hook so OTel/ObserveSDK plugins can
+        generate spans in real-time (not only during offline replay).
+        Also calls emit_governance_event on plugins that support it.
+        """
+        if not hasattr(self, "agent"):
+            return
+        registry = getattr(self.agent, "plugins", None)
+        if registry is None:
+            return
+        # Fire the governance_event hook (dispatches to on_governance_event)
+        hook_cache = getattr(registry, "_hook_cache", {})
+        gov_hooks = hook_cache.get("governance_event", [])
+        for hook in gov_hooks:
+            try:
+                hook(event_dict)
+            except Exception:
+                pass  # non-blocking — never crash the agent
+        # Also call emit_governance_event on plugins that have it
+        action = event_dict.get("action_taken", "")
+        if action:
+            for entry in getattr(registry, "_plugins", []):
+                emit_fn = getattr(entry.instance, "emit_governance_event", None)
+                if callable(emit_fn):
+                    try:
+                        emit_fn(
+                            action,
+                            policy_id=event_dict.get("policy_name", ""),
+                            reason=event_dict.get("details", {}).get("condition", "")
+                            if isinstance(event_dict.get("details"), dict) else "",
+                        )
+                    except Exception:
+                        pass
 
     # -------------------------------------------------------------------
     # Class factory: from YAML config

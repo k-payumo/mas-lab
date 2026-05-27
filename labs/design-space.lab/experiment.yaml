@@ -121,8 +121,8 @@ experiment:
         fail_threshold: 0.5 # warn (not fail) if <50% items error
         metrics:
           - goal_success_rate
+          - answer_relevancy
           - response_completeness
-          - groundedness
           - task_delegation
 
     - name: collect-metrics

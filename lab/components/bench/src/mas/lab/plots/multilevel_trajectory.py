@@ -2203,9 +2203,17 @@ _D3_TEMPLATE = Path(__file__).parent / "assets" / "multilevel.html"
 
 
 def _fmt_d3_html(data: dict) -> str:
+    from ._cpr_panel import CPR_CSS, CPR_JS_COMMON
+
     chart_json = json.dumps(data, ensure_ascii=False, default=str)
     tmpl = _D3_TEMPLATE.read_text(encoding="utf-8")
-    return tmpl.replace("{title}", _esc(data["title"])).replace("{chart_json}", chart_json)
+    return (
+        tmpl
+        .replace("{title}", _esc(data["title"]))
+        .replace("{chart_json}", chart_json)
+        .replace("{cpr_styles}", CPR_CSS)
+        .replace("{cpr_scripts_common}", CPR_JS_COMMON)
+    )
 
 
 # ---------------------------------------------------------------------------

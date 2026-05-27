@@ -5,9 +5,10 @@ spec:
   patch:
     design_pattern:
       type: cot
-  context_sources:
+  plugins:
     - module_path: lib.memory.letta_wrapper
       class_name: LettaCoreMemoryWrapper
+      priority: 70
       params:
         blocks:
           - label: persona

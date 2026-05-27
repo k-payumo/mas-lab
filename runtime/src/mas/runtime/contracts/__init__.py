@@ -35,13 +35,14 @@ CAPABILITY CONTRACTS  (contracts/capability/)
   "delegation"    DelegationContract    Agent-as-tool
   "model_access"  ModelAccessContract   Model selection / routing
   "context"       ContextContract       Prompt assembly
-  "llm"           LLMContract           Direct LLM call
+  "llm"           LLMContract           Direct LLM call (alias: ModelContract)
   "dp"            DesignPatternContract Reasoning pattern realizability
 
 ─────────────────────────────────────────────────────────────────────────────
 ORCHESTRATION CONTRACTS
 ─────────────────────────────────────────────────────────────────────────────
   "workflow"    WorkflowContract      Execution topology (dynamic, supervised, sequential…)
+  (removed — merged into orchestration/ contracts)
 
   Key distinction from CapabilityContract:
     CapabilityContract  → resource boundary (POSIX syscall surface)
@@ -161,6 +162,7 @@ from .tbac_contract import (
     TaskType
 )
 from .routing_contract import RoutingContract
+from .coordination_contract import CoordinationContract
 from .gateway_contract import (
     GatewayContract,
     ChannelMessage,
@@ -196,9 +198,7 @@ from .dp_bisimulation import (
     check_bisimulation,
     minimize,
 )
-from .model_contract import ModelAccessContract, ModelSpec, ModelCatalog, LLMResponse
-# LLMContract was merged into ModelContract/ModelAccessContract (refactor 4f3f13a)
-LLMContract = ModelAccessContract
+from .model_contract import ModelContract as ModelAccessContract, ModelSpec, ModelCatalog, LLMResponse
 from .content_types import (
     Content,
     ContentPart,
@@ -221,7 +221,6 @@ from .delegation_contract import (
     LocalAgentDelegate,
     A2AAgentDelegate,
 )
-from .workflow_contract import WorkflowContract
 from .surface_contract import SurfaceAdapter, SurfaceEnvelope
 from .observability_contract import ObservabilityPluginBase, OBSERVABILITY_HOOKS
 # ── Factories (canonical location — shims in core/ for backward compat) ────
@@ -292,6 +291,7 @@ __all__ = [
     "TaskContext",
     "TaskType",
     "RoutingContract",
+    "CoordinationContract",
     # ── Capability contracts ───────────────────────────────────────────────
     "ToolContract",
     "PromptContract",
@@ -314,8 +314,7 @@ __all__ = [
     "DelegationContract",
     "LocalAgentDelegate",
     "A2AAgentDelegate",
-    # ── Orchestration contracts ────────────────────────────────────────────
-    "WorkflowContract",
+
     # ── Surface adapters (multi-surface) ──────────────────────────────────
     "SurfaceAdapter",
     "SurfaceEnvelope",
@@ -372,7 +371,6 @@ __all__ = [
     "ExecutionSessionContract",
     "InMemoryExecutionStore",
     # ── Backward compat aliases ───────────────────────────────────────────
-    "LLMContract",
     "LLMResponse",    # ── Factories ─────────────────────────────────────────────────────
     "DPFactory",
     "CMFactory",

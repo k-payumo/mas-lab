@@ -33,7 +33,7 @@ experiment:
     Minimal smoke test for the export_otel pipeline step and the
     service_start / service_stop infra lifecycle steps.
 
-  default_infra: local-test   # provisioned when --infra is not overridden
+  default_infra: local-test # provisioned when --infra is not overridden
 
   mas:
     manifest: "../../library-samples/apps/trip-planner/mas.yaml"
@@ -87,7 +87,7 @@ experiment:
       - type: export_otel
         config:
           events_jsonl: "{events_jsonl}"
-          destination: otlp          # env var injected by service_start
+          destination: otlp # env var injected by service_start
           service_name: "otel-smoke-test"
           overwrite: true
 

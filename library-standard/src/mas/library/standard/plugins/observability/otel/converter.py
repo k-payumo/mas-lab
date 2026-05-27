@@ -559,6 +559,80 @@ class MasOtelConverter:
             "mas.governance.checks_passed": int(ev.get("checks_passed") or 0),
         }, ev.get("parent_call_id"), ts_ns=ts)
 
+    def _h_governance_policy(self, ev: Dict[str, Any]) -> None:
+        """Handle governance_policy events emitted by GovernancePolicyEngine."""
+        ts = self._ts_ns(ev)
+        attrs: Dict[str, Any] = {
+            "mas.boundary": "GovernancePolicy",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.governance.policy_name": ev.get("policy_name", ""),
+            "mas.governance.trigger_point": ev.get("trigger_point", ""),
+            "mas.governance.evaluation_mode": ev.get("evaluation_mode", ""),
+            "mas.governance.outcome": ev.get("outcome", ""),
+            "mas.governance.action_taken": ev.get("action_taken", ""),
+        }
+        details = ev.get("details")
+        if isinstance(details, dict):
+            attrs["mas.governance.condition"] = details.get("condition", "")
+            attrs["mas.governance.tool_filter"] = details.get("tool_filter", "")
+        self._point("GovernancePolicy", attrs, ev.get("parent_call_id"), ts_ns=ts)
+
+    def _h_hitl_request(self, ev: Dict[str, Any]) -> None:
+        """Handle hitl_request events emitted by GovernancePolicyEngine."""
+        ts = self._ts_ns(ev)
+        self._point("HITLRequest", {
+            "mas.boundary": "HITLRequest",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.governance.policy_name": ev.get("policy_name", ""),
+            "mas.governance.auto_approve": ev.get("auto_approve", False),
+            "mas.governance.timeout_s": ev.get("timeout_s", 30.0),
+        }, ev.get("parent_call_id"), ts_ns=ts)
+
+    def _h_policy_denial(self, ev: Dict[str, Any]) -> None:
+        """Handle policy_denial events from emit_governance_event helper."""
+        ts = self._ts_ns(ev)
+        self._point("GovernanceDecision", {
+            "mas.boundary": "GovernanceDecision",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.governance.decision_type": ev.get("decision_type", "deny"),
+            "mas.governance.policy_id": ev.get("policy_id", ""),
+            "mas.governance.reason": ev.get("reason", ""),
+            "mas.governance.denied_call_id": ev.get("denied_call_id", ""),
+        }, ev.get("parent_call_id"), ts_ns=ts)
+
+    def _h_hitl_gate(self, ev: Dict[str, Any]) -> None:
+        """Handle hitl_gate events from emit_governance_event helper."""
+        ts = self._ts_ns(ev)
+        self._point("HITLGate", {
+            "mas.boundary": "HITLGate",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.governance.decision_type": ev.get("decision_type", ""),
+            "mas.governance.policy_id": ev.get("policy_id", ""),
+            "mas.governance.reason": ev.get("reason", ""),
+        }, ev.get("parent_call_id"), ts_ns=ts)
+
+    def _h_budget_event(self, ev: Dict[str, Any]) -> None:
+        """Handle budget_event events from emit_governance_event helper."""
+        ts = self._ts_ns(ev)
+        self._point("BudgetEvent", {
+            "mas.boundary": "BudgetEvent",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.governance.decision_type": ev.get("decision_type", ""),
+            "mas.governance.policy_id": ev.get("policy_id", ""),
+            "mas.governance.reason": ev.get("reason", ""),
+        }, ev.get("parent_call_id"), ts_ns=ts)
+
+    def _h_control_intervention(self, ev: Dict[str, Any]) -> None:
+        """Handle control_intervention events from emit_governance_event helper."""
+        ts = self._ts_ns(ev)
+        self._point("ControlIntervention", {
+            "mas.boundary": "ControlIntervention",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.governance.decision_type": ev.get("decision_type", ""),
+            "mas.governance.policy_id": ev.get("policy_id", ""),
+            "mas.governance.reason": ev.get("reason", ""),
+        }, ev.get("parent_call_id"), ts_ns=ts)
+
     def _h_routing(self, ev: Dict[str, Any]) -> None:
         """delegation routing event → CallAnnotation point span."""
         ts = self._ts_ns(ev)
@@ -668,6 +742,14 @@ MasOtelConverter._HANDLERS = {
     "skill_execution_end":      MasOtelConverter._h_skill_execution_end,
     "governance_event":         MasOtelConverter._h_governance_event,
     "governance_checked":       MasOtelConverter._h_governance_checked,
+    "governance_policy":        MasOtelConverter._h_governance_policy,
+    "hitl_request":             MasOtelConverter._h_hitl_request,
+    "policy_denial":            MasOtelConverter._h_policy_denial,
+    "policy_allow":             MasOtelConverter._h_policy_denial,
+    "hitl_gate":                MasOtelConverter._h_hitl_gate,
+    "budget_event":             MasOtelConverter._h_budget_event,
+    "control_intervention":     MasOtelConverter._h_control_intervention,
+    "transformation_event":     MasOtelConverter._h_governance_policy,
     "routing":                  MasOtelConverter._h_routing,
     "state_update_start":       MasOtelConverter._h_state_update_start,
     "state_update_end":         MasOtelConverter._h_state_update_end,

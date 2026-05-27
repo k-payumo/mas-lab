@@ -1,4 +1,4 @@
-"""WorkflowContract — execution topology boundary.
+"""CoordinationContract — execution topology boundary.
 
 This contract separates the WHAT (design pattern / reasoning) from the HOW
 (execution topology / workflow structure).
@@ -29,7 +29,7 @@ Implementations
 - ``AsyncDynamicWorkflow``  — async variant of DynamicWorkflow *(ROADMAP F5)*.
 - ``AsyncSupervisedWorkflow`` — async variant with fan-out *(ROADMAP F5)*.
 
-The contract is orthogonal to the DesignPatternContract:
+The contract is orthogonal to the DPContract:
 
     DP = WHAT the agent reasons about (CoT, ReAct, PlanExecute…)
     Workflow = HOW control flows between agents (dynamic, supervised, sequential…)
@@ -61,128 +61,48 @@ Or programmatically via ``MasRuntime(config, …)`` where config contains
 """
 from __future__ import annotations
 
+import warnings
 from abc import abstractmethod
 from typing import Any, ClassVar, Dict, Protocol, Type, runtime_checkable
 
-from .base import OrchestrationContract
+from .coordination_contract import (
+    BusContract,
+    CoordinationContract as _BaseCoordinationContract,
+    CoordinationRuntimeContext,
+)
+
+# Re-export for backward compatibility
+CoordinationRuntimeContext = CoordinationRuntimeContext
 
 
-@runtime_checkable
-class BusContract(Protocol):
-    """Minimal interface for the message bus used by a Workflow."""
+class CoordinationContract(_BaseCoordinationContract):
+    """Execution-topology boundary (deprecated name for CoordinationContract).
 
-    def send(self, agent_id: str, task: Dict[str, Any]) -> Dict[str, Any]: ...
+    .. deprecated::
+        Use ``CoordinationContract`` directly for new implementations.
+        ``CoordinationContract`` is maintained for backward compatibility with
+        existing workflow implementations (DynamicWorkflow, SupervisedWorkflow, etc.).
 
-
-@runtime_checkable
-class WorkflowRuntimeContext(Protocol):
-    """Minimal interface that any WorkflowContract.run() runtime must satisfy.
-
-    Defined here so that workflow plugins can type-annotate their ``run()``
-    method without importing any orchestration-layer package (e.g. mas-ctl).
-    Concrete runtimes (e.g. ``MasRuntime``) satisfy this structurally.
-    """
-
-    config: Dict[str, Any]
-    bus: BusContract
-    agents: Dict[str, Any]
-
-
-class WorkflowContract(OrchestrationContract):
-    """Abstract execution-topology boundary.
-
-    A ``WorkflowContract`` implementation decides:
-    - how many times agents are invoked for a single user request,
-    - which agent(s) receive the initial / subsequent tasks,
-    - how intermediate results are stitched together.
-
-    The contract receives a fully-initialised ``MasRuntime`` (which owns the
-    message bus, all agents, and their configurations) and a resolved ``task``
-    dict (the same dict that ``bus.send`` accepts).
-
-    Implementations must NOT contain reasoning logic — that is the DP's job.
-
-    Factory
-    ───────
-    Concrete implementations register themselves by calling::
-
-        WorkflowContract.register_impl("dynamic", DynamicWorkflow)
-
-    The runtime instantiates the configured workflow via::
-
-        WorkflowContract.build("dynamic")          # → DynamicWorkflow()
-        WorkflowContract.build("supervised", max_rounds=5)
+    All existing functionality is preserved. The ``_REGISTRY`` is shared with
+    ``CoordinationContract`` so that implementations registered via either
+    name are discoverable from both.
     """
 
     contract_id = "workflow"
 
-    # Registry populated by concrete implementations at import time (L4 → L3).
-    _REGISTRY: ClassVar[Dict[str, Type["WorkflowContract"]]] = {}
-
-    # ------------------------------------------------------------------ #
-    # Factory                                                              #
-    # ------------------------------------------------------------------ #
+    # Share the registry with CoordinationContract — registrations are visible from both
+    _REGISTRY = _BaseCoordinationContract._REGISTRY
 
     @classmethod
-    def register_impl(cls, name: str, impl_cls: Type["WorkflowContract"]) -> None:
-        """Register a named ``WorkflowContract`` implementation.
-
-        Called at module level by each concrete plugin::
-
-            WorkflowContract.register_impl("dynamic", DynamicWorkflow)
-
-        Parameters
-        ----------
-        name:
-            The string identifier used in ``mas.yaml`` / overlays.
-        impl_cls:
-            A concrete subclass of ``WorkflowContract``.
-        """
-        cls._REGISTRY[name] = impl_cls
+    def register_impl(cls, name: str, impl_cls: Type["CoordinationContract"]) -> None:
+        """Register a named workflow implementation (delegates to CoordinationContract)."""
+        _BaseCoordinationContract.register_impl(name, impl_cls)
 
     @classmethod
-    def build(cls, name: str = "dynamic", **kwargs: Any) -> "WorkflowContract":
-        """Instantiate a ``WorkflowContract`` by name.
+    def build(cls, name: str = "dynamic", **kwargs: Any) -> "CoordinationContract":
+        """Instantiate a workflow by name (delegates to CoordinationContract)."""
+        return _BaseCoordinationContract.build(name, **kwargs)  # type: ignore[return-value]
 
-        Parameters
-        ----------
-        name:
-            Workflow identifier. Must have been registered via ``register_impl``.
-        **kwargs:
-            Forwarded verbatim to the implementation constructor.
 
-        Raises
-        ------
-        ValueError
-            If *name* is not registered.
-        """
-        impl_cls = cls._REGISTRY.get(name)
-        if impl_cls is None:
-            raise ValueError(
-                f"Unknown workflow '{name}'. "
-                f"Known workflows: {sorted(cls._REGISTRY)}. "
-                "Ensure the implementation module is imported before calling build()."
-            )
-        return impl_cls(**kwargs)
-
-    # ------------------------------------------------------------------ #
-    # Abstract interface                                                   #
-    # ------------------------------------------------------------------ #
-
-    @abstractmethod
-    def run(self, runtime: WorkflowRuntimeContext, task: Dict[str, Any]) -> Dict[str, Any]:
-        """Execute the MAS for one user request.
-
-        Parameters
-        ----------
-        runtime:
-            Any object satisfying ``WorkflowRuntimeContext`` (e.g.
-            ``mas.runtime.runtime.MasRuntime``).  Use
-            ``runtime.bus.send(agent_id, task)`` to dispatch messages.
-        task:
-            The initial task dict (``{"prompt": "…"}`` or richer).
-
-        Returns
-        -------
-        The final response payload dict (must contain at least ``"content"``).
-        """
+# Backward-compatible alias used by runtime.py
+WorkflowContract = CoordinationContract

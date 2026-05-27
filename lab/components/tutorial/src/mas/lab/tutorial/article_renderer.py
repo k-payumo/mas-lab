@@ -49,8 +49,8 @@ _ARTICLE_CSS = """\
   color-scheme: dark;
 }
 
-/* ── Structural dark tokens — shared by all dark themes ──────────────── */
-[data-theme="dark"],[data-theme="cisco-outshift-dark"] {
+/* ── Dark theme (default / Outshift brand) ─────────────────────────────── */
+[data-theme="dark"] {
   --bg: #0a0a0f;
   --surface: #12121a;
   --surface2: #1a1a28;
@@ -59,6 +59,8 @@ _ARTICLE_CSS = """\
   --text: #e0e0e8;
   --text-dim: #7a7a9a;
   --text-body: #c8c8d8;
+  --accent: #00d4ff;
+  --accent2: #6c63ff;
   --green: #34d399;
   --yellow: #fbbf24;
   --red: #f87171;
@@ -68,8 +70,8 @@ _ARTICLE_CSS = """\
   color-scheme: dark;
 }
 
-/* ── Structural light tokens — shared by all light themes ─────────────── */
-[data-theme="light"],[data-theme="cisco-outshift-light"] {
+/* ── Light theme ───────────────────────────────────────────────────────── */
+[data-theme="light"] {
   --bg: #f7f7f9;
   --surface: #ffffff;
   --surface2: #f0f0f5;
@@ -78,6 +80,8 @@ _ARTICLE_CSS = """\
   --text: #1a1a2e;
   --text-dim: #6a6a8a;
   --text-body: #2e2e42;
+  --accent: #0066cc;
+  --accent2: #5a4fcf;
   --green: #16a34a;
   --yellow: #c97a00;
   --red: #dc2626;
@@ -86,15 +90,6 @@ _ARTICLE_CSS = """\
   --code-text: #24292e;
   color-scheme: light;
 }
-
-/* ── Base dark (no brand) — neutral accent ──────────────────────────────── */
-[data-theme="dark"] { --accent: #5e8fb8; --accent2: #6b5fa0; }
-/* ── Base light (no brand) — neutral accent ─────────────────────────────── */
-[data-theme="light"] { --accent: #3a6ea8; --accent2: #5a4fcf; }
-/* ── Cisco Outshift dark brand (default) ───────────────────── */
-[data-theme="cisco-outshift-dark"] { --accent: #00d4ff; --accent2: #6c63ff; }
-/* ── Cisco Outshift light brand ───────────────────────────── */
-[data-theme="cisco-outshift-light"] { --accent: #0066cc; --accent2: #5a4fcf; }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { scroll-behavior: smooth; }
@@ -310,7 +305,7 @@ _ARTICLE_HTML = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>(function(){{const t=localStorage.getItem('tutorial-theme')||(window.matchMedia('(prefers-color-scheme:dark)').matches?'cisco-outshift-dark':'cisco-outshift-light');document.documentElement.setAttribute('data-theme',t);}})();</script>
+<script>(function(){{const t=localStorage.getItem('tutorial-theme')||(window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t);}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <style>{css}</style>
@@ -322,7 +317,7 @@ _ARTICLE_HTML = """<!DOCTYPE html>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/highlight.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
-<script>if(window.mermaid) mermaid.initialize({{startOnLoad: false, theme: (function(t){{return t==='light'||t.endsWith('-light');}})((document.documentElement.getAttribute('dcisco-outshift-dark'))?'default':'dark'}});</script>
+<script>if(window.mermaid) mermaid.initialize({{startOnLoad: false, theme: document.documentElement.getAttribute('data-theme')==='light'?'default':'dark'}});</script>
 <script src="https://cdn.jsdelivr.net/npm/@viz-js/viz@3.11.0/lib/viz-standalone.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16/dist/contrib/auto-render.min.js"></script>
@@ -372,33 +367,28 @@ if (window.marked) {{
 </div>
 <script>
 // ── Theme management ───────────────────────────────────────────────────────
-function _isDark(t) {{ return t === 'dark' || t.endsWith('-dark'); }}
 function _applyTheme(theme) {{
   document.documentElement.setAttribute('data-theme', theme);
   localStorage.setItem('tutorial-theme', theme);
   const btn = document.getElementById('theme-btn');
-  if (btn) btn.textContent = _isDark(theme) ? '\u2600\ufe0f' : '\u263e';
+  if (btn) btn.textContent = theme === 'dark' ? '\u2600\ufe0f' : '\u263e';
   const dk = document.getElementById('hljs-dark');
   const lt = document.getElementById('hljs-light');
-  if (dk) dk.disabled = !_isDark(theme);
-  if (lt) lt.disabled = _isDark(theme);
+  if (dk) dk.disabled = (theme !== 'dark');
+  if (lt) lt.disabled = (theme !== 'light');
 }}
 function toggleTheme() {{
-  const t = document.documentElement.getAttribute('data-theme') || 'cisco-outshift-dark';
-  const next = _isDark(t)
-    ? (t === 'dark' ? 'light' : t.replace('-dark', '-light'))
-    : (t === 'light' ? 'dark' : t.replace('-light', '-dark'));
-  _applyTheme(next);
+  _applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
 }}
 // Sync button icon with current theme on load
 (function() {{
-  const t = document.documentElement.getAttribute('data-theme') || 'cisco-outshift-dark';
+  const t = document.documentElement.getAttribute('data-theme') || 'dark';
   const btn = document.getElementById('theme-btn');
-  if (btn) btn.textContent = _isDark(t) ? '\u2600\ufe0f' : '\u263e';
+  if (btn) btn.textContent = t === 'dark' ? '\u2600\ufe0f' : '\u263e';
   const dk = document.getElementById('hljs-dark');
   const lt = document.getElementById('hljs-light');
-  if (dk) dk.disabled = !_isDark(t);
-  if (lt) lt.disabled = _isDark(t);
+  if (dk) dk.disabled = (t !== 'dark');
+  if (lt) lt.disabled = (t !== 'light');
 }})();
 
 // Reading progress bar

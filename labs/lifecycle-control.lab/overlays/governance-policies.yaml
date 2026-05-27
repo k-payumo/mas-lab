@@ -1,5 +1,10 @@
 # Governance ON — unified policies for Exp 2.3
 # Demonstrates the GovernancePolicyEngine trigger × evaluation × action model
+#
+# HITL responses are provided by the dataset (hitl_responses field).
+# The runner selects the first matching response from the pool when
+# auto_approve is false. Semantic proximity matching is also supported
+# via hitl.resolution_mode in execution config.
 spec:
   observability:
     - native
@@ -14,8 +19,9 @@ spec:
           evaluation: deterministic
         action: hitl
         params:
-          auto_approve: true
-          timeout_s: 10
+          auto_approve: false
+          timeout_s: 30
+          resolution_mode: dataset_pool
       - name: forbidden-destination
         trigger:
           "on": tool_input

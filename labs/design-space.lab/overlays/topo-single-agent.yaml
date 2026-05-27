@@ -28,12 +28,10 @@ spec:
       - id: generalist
         ref: agents/generalist/agent.yaml
 
-    # Wire the single-node workflow.  'single' is now a registered alias for
-    # 'dynamic' (F24.1).  nodes is still required until F24.2 lands (runtime
-    # inference of nodes from the single remaining agent).
+    # Wire the single-node workflow.
     workflow:
-      type: single
+      type: dynamic
       entry: generalist
       nodes:
-        - id: generalist  # TODO(F24.2): remove once default-nodes inference lands
+        - id: generalist
 

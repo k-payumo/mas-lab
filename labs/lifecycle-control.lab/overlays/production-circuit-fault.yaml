@@ -12,7 +12,7 @@ spec:
           condition: "result.total_cost_usd > 500"
           evaluation: deterministic
         action: hitl
-        params: { auto_approve: true, timeout_s: 10 }
+        params: { auto_approve: false, timeout_s: 10, resolution_mode: dataset_pool }
       - name: forbidden-destination
         trigger:
           "on": tool_input

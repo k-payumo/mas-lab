@@ -15,7 +15,8 @@ description: >
   visualization — all driven by a single 14-event ReAct trace fixture.
 version: "3.0"
 authors: ["MAS Lab Team"]
-tags: [normalization, verification, knowledge-graph, otel, visualization, tutorial]
+tags:
+  [normalization, verification, knowledge-graph, otel, visualization, tutorial]
 prerequisites:
   - "Python 3.11+"
   - "mas-lab installed and on PATH (uv pip install -e lab)"
@@ -477,4 +478,3 @@ sections:
 
           Launches an interactive UI to browse session facets, KG node
           counts, and metric distributions across a benchmark run.
-
