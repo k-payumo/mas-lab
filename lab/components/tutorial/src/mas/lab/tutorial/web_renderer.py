@@ -1023,6 +1023,27 @@ function cmdDone(msg) {{
   if (runBtn) runBtn.classList.remove('running');
   _showExitBadge(msg.step_index, msg.exit_code);
   if (msg.reference_match) _showRefBadge(msg.step_index, msg.reference_match);
+  // ── Inline artifact panel (live output_file) ─────────────────────────────
+  // If the server resolved the output_file after running the command, inject
+  // (or replace) the inline-artifact details panel so the user sees the
+  // freshly-produced artifact, not the offline fixture.
+  if (msg.artifact_html) {{
+    const stepBody = document.getElementById('step-body');
+    if (stepBody) {{
+      const existing = stepBody.querySelector('.output-file-artifact');
+      const tmp = document.createElement('div');
+      tmp.innerHTML = msg.artifact_html;
+      const fresh = tmp.firstElementChild;
+      if (fresh) {{
+        if (existing) {{
+          existing.replaceWith(fresh);
+        }} else {{
+          stepBody.appendChild(fresh);
+        }}
+        if (typeof _postRender === 'function') _postRender(fresh);
+      }}
+    }}
+  }}
 }}
 
 function _showExitBadge(idx, exitCode) {{
@@ -1313,6 +1334,26 @@ def build_outline_html(engine: TutorialEngine) -> str:
     return "\n".join(parts)
 
 
+_EXT_TYPE_MAP: dict[str, str] = {
+    ".json":    "json",
+    ".jsonl":   "jsonl",
+    ".svg":     "svg",
+    ".html":    "html-embed",
+    ".htm":     "html-embed",
+    ".ipynb":   "ipynb",
+    ".csv":     "csv",
+    ".parquet": "table",
+    ".txt":     "text",
+    ".md":      "text",
+}
+
+
+def _infer_artifact_type(path: str) -> str:
+    """Infer an artifact type from a file-path extension."""
+    from pathlib import Path as _P
+    return _EXT_TYPE_MAP.get(_P(path).suffix.lower(), "text")
+
+
 def render_step_html(result: StepResult) -> str:
     """Render a step result as inline content (no wrapper box, no badge)."""
     step = result.step
@@ -1398,6 +1439,26 @@ def render_step_html(result: StepResult) -> str:
     elif step.type == StepType.CHECKPOINT:
         parts.append(f'<p style="color:var(--text-dim);font-size:0.9rem;margin:1rem 0;">{step.content or "Press \u2192 to continue"}</p>')
 
+    # ── Output-file artifact panel ─────────────────────────────────────────
+    # Shown for COMMAND steps that declare output_file and where the engine
+    # successfully resolved the file (live or via offline fallback).
+    # A future WS path sends artifact_ready messages for live streaming.
+    if step.output_file and result.output_file_content:
+        try:
+            from mas.lab.tutorial.renderers import render_artifact
+            art_type = step.output_file_type or _infer_artifact_type(step.output_file)
+            label = step.output_file.split("/")[-1]
+            if step.viz and step.viz.label:
+                label = step.viz.label
+            art_html = render_artifact(art_type, result.output_file_content, None, viz_config=step.viz)
+            parts.append(
+                f'<details class="inline-artifact output-file-artifact" open>'
+                f'<summary>\U0001f4c4 {label}</summary>'
+                f'<div class="inline-artifact-body">{art_html}</div>'
+                f'</details>'
+            )
+        except Exception:
+            pass
 
     parts.append("</div>")
     return "\n".join(parts)
@@ -1425,9 +1486,9 @@ def generate_index_html(engine: TutorialEngine) -> str:
             .replace("{STEP_IDX}", str(i))
             .replace("{ALLOWED_MODES}", allowed_json)
         )
-        # For COMMAND steps that declare an artifact_path, inject the artifact
-        # renderer inline below the terminal so the output file is visible
-        # without navigating to a separate step.
+        # For COMMAND steps that declare an artifact_path (legacy: separate
+        # artifact file, not produced by this command), inject the artifact
+        # renderer inline.  New steps should use output_file instead.
         if step.type == StepType.COMMAND and getattr(step, "artifact_path", ""):
             art_result = engine._load_artifact(sec, step)
             if not art_result.error:
@@ -1486,6 +1547,8 @@ def generate_index_html(engine: TutorialEngine) -> str:
             "step_type": step.type.value,
             "step_command": step.command or "",
             "cmd_output": result.output or "",
+            "output_file": step.output_file or "",
+            "output_file_content": result.output_file_content or "",
             "allowed_modes": allowed,
         })
     engine.live_exec = old_live

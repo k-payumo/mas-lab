@@ -248,11 +248,42 @@ def create_app(scenario_path: str, *, live_exec: bool = True, port: int = 8090):
         actual_output = "".join(output_lines)
         reference = eng._read_cache(step.cache_key) if step.cache_key else None
         ref_match = _compare_output(actual_output, reference, step.expected_output)
+
+        # ── Output-file artifact (live path) ────────────────────────────────
+        # After a successful live run, resolve step.output_file and render it
+        # as an HTML artifact panel sent alongside cmd_done.
+        # The frontend replaces / appends the inline-artifact panel so the
+        # visualization reflects the just-produced file rather than the
+        # offline-seeded fixture.
+        # Future: stream large files incrementally over WS (ws_artifact).
+        artifact_html = ""
+        if step.output_file and exit_code == step.expected_exit_code:
+            try:
+                path = eng._resolve_output_file(step)
+                if path:
+                    content = path.read_text(encoding="utf-8")
+                    from mas.lab.tutorial.web_renderer import _infer_artifact_type
+                    from mas.lab.tutorial.renderers import render_artifact
+                    art_type = step.output_file_type or _infer_artifact_type(step.output_file)
+                    label = step.output_file.split("/")[-1]
+                    if step.viz and step.viz.label:
+                        label = step.viz.label
+                    inner = render_artifact(art_type, content, None, viz_config=step.viz)
+                    artifact_html = (
+                        f'<details class="inline-artifact output-file-artifact" id="output-file-{step_idx}" open>'
+                        f'<summary>\U0001f4c4 {label}</summary>'
+                        f'<div class="inline-artifact-body">{inner}</div>'
+                        f'</details>'
+                    )
+            except Exception:
+                pass
+
         await ws.send_json({
             "type": "cmd_done",
             "step_index": step_idx,
             "exit_code": exit_code,
             "reference_match": ref_match,
+            "artifact_html": artifact_html,
         })
 
     async def _execute_and_send_current(ws: WebSocket, eng: TutorialEngine):

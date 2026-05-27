@@ -31,6 +31,9 @@ class StepResult:
     cached: bool = False
     artifact_data: Any = None
     error: str = ""
+    # Raw content of step.output_file (if set), populated after command runs.
+    # Used by render_step_html to display an inline artifact viz panel.
+    output_file_content: str = ""
 
 
 @dataclass
@@ -258,6 +261,60 @@ class TutorialEngine:
     def __exit__(self, *_: object) -> None:
         self.close()
 
+    # -- Output-file helpers -----------------------------------------------
+
+    def _expand_temp(self, raw: str) -> str:
+        """Expand $MAS_TEMP / ${MAS_TEMP} in a path string."""
+        raw = raw.replace("${MAS_TEMP}", str(self.temp_dir))
+        raw = raw.replace("$MAS_TEMP", str(self.temp_dir))
+        return raw
+
+    def _resolve_output_file(self, step: "Step") -> Optional[Path]:
+        """Resolve step.output_file to a readable Path.
+
+        Resolution order:
+        1. The actual file at the expanded path (exists after live command ran).
+        2. step.output_file_offline (explicit fallback declared in YAML).
+        3. Auto-fallback via fixtures_seed: if the dst filename matches the
+           output_file basename, use the seed src (e.g. fixtures/kg.json).
+        """
+        raw = step.output_file
+        if not raw:
+            return None
+
+        expanded = self._expand_temp(raw)
+        path = Path(expanded) if Path(expanded).is_absolute() else self.working_dir / expanded
+        if path.exists():
+            return path
+
+        # Explicit offline fallback
+        if step.output_file_offline:
+            fb = self.working_dir / step.output_file_offline
+            if fb.exists():
+                return fb
+
+        # Auto-fallback: match filename against fixtures_seed dst entries
+        target_name = Path(expanded).name
+        for seed in self.scenario.fixtures_seed:
+            seed_dst = seed.dst or Path(seed.src).name
+            if Path(seed_dst).name == target_name:
+                src = self.working_dir / seed.src
+                if not src.exists():
+                    src = self.scenario_dir / seed.src
+                if src.exists():
+                    return src
+
+        return None
+
+    def _attach_output_file(self, step: "Step", result: StepResult) -> None:
+        """Read step.output_file and attach its content to result."""
+        path = self._resolve_output_file(step)
+        if path:
+            try:
+                result.output_file_content = path.read_text(encoding="utf-8")
+            except OSError:
+                pass
+
     def _run_command(self, section: Section, step: Step) -> StepResult:
         """Run a shell command, with optional caching.
 
@@ -272,28 +329,27 @@ class TutorialEngine:
         if step.cache_key and exec_mode != "online":
             cached = self._read_cache(step.cache_key)
             if cached is not None:
-                return StepResult(
+                result = StepResult(
                     step=step,
                     section_id=section.id,
                     output=cached,
                     cached=True,
                 )
+                self._attach_output_file(step, result)
+                return result
 
         if not self.live_exec:
             # Offline: use expected_output from YAML if available
-            if step.expected_output:
-                return StepResult(
-                    step=step,
-                    section_id=section.id,
-                    output=step.expected_output,
-                    cached=True,
-                )
-            return StepResult(
+            r = StepResult(
                 step=step,
                 section_id=section.id,
-                output="[live execution disabled — no expected_output in YAML]",
-                error="no_cache",
+                output=step.expected_output if step.expected_output
+                    else "[live execution disabled — no expected_output in YAML]",
+                cached=True,
+                error="" if step.expected_output else "no_cache",
             )
+            self._attach_output_file(step, r)
+            return r
 
         # Live execution
         try:
@@ -320,6 +376,7 @@ class TutorialEngine:
                 if not step.expected_output or step.expected_output in output:
                     self._write_cache(step.cache_key, output)
 
+            self._attach_output_file(step, result)
             return result
         except subprocess.TimeoutExpired:
             return StepResult(

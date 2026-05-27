@@ -106,6 +106,13 @@ class Step:
     # Visualization plugins: how to display this step's artifact
     viz: Optional[VizConfig] = None      # for type=artifact — which vizzes to show
     output_viz: Optional[VizConfig] = None  # for type=command — render stdout as artifact
+    # Output file produced by this command, read after execution and shown as
+    # an inline artifact panel using the viz plugin registered for output_file_type.
+    # May contain $MAS_TEMP.  Offline fallback is auto-resolved from fixtures_seed
+    # (matching on dst filename) or from output_file_offline.
+    output_file: str = ""              # e.g. "$MAS_TEMP/kg.json"
+    output_file_type: str = ""         # artifact type (default: inferred from extension)
+    output_file_offline: str = ""      # explicit offline fallback path (optional)
 
 
 def _parse_viz_config(data: Any) -> Optional[VizConfig]:
@@ -212,6 +219,9 @@ class Scenario:
                     allowed_modes=step_data.get("allowed_modes", ["offline"]),
                     viz=_parse_viz_config(step_data.get("viz")),
                     output_viz=_parse_viz_config(step_data.get("output_viz")),
+                    output_file=step_data.get("output_file", ""),
+                    output_file_type=step_data.get("output_file_type", ""),
+                    output_file_offline=step_data.get("output_file_offline", ""),
                 ))
             sections.append(Section(
                 id=sec_data.get("id", ""),
