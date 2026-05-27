@@ -26,10 +26,10 @@ class MasCtlConfig:
     manifest: str = "mas.yaml"
     """MAS entry manifest path, relative to this file."""
 
-    flavour: str = "mock"
+    flavour: str = "local"
     """Default flavour name (stem of a file in ``flavours/``).
-    ``mock`` → offline testing (no API key required).
-    ``local`` → real LLM via proxy."""
+    ``local`` → real LLM via proxy (default).
+    ``mock`` → offline testing only (no API key required).  Must be set explicitly."""
 
     scenario: str = "baseline"
     """Default overlay stem (e.g. ``baseline``, ``full``).
@@ -64,7 +64,7 @@ class MasCtlConfig:
         raw_patches = data.get("patches") or []
         return cls(
             manifest=data.get("manifest", "mas.yaml"),
-            flavour=data.get("flavour", "mock"),
+            flavour=data.get("flavour", "local"),
             scenario=data.get("scenario", "baseline"),
             env=data.get("env", ".env.local"),
             runs_dir=data.get("runs_dir", "logs/"),
