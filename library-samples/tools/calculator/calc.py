@@ -1,6 +1,6 @@
-"""Trip-planner tool: calc
+"""Sample tool: calculator
 
-Evaluates a safe arithmetic expression for cost aggregation.
+Evaluates a safe arithmetic expression.
 Supports +, -, *, / and parentheses. Numbers only — no function calls.
 """
 

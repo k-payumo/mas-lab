@@ -17,6 +17,5 @@ Files:
 - `query_graph_database.py` — route topology and connection search
 - `lookup_schedule.py` — departures, travel times, service classes, highlights
 - `get_fares.py` — fare lookup by route and class
-- `calc.py` — arithmetic helper
 - `*.tool.yaml` — declarative tool contracts and constructor params
 - `_scene.py` — local dataset helper only; not a framework primitive

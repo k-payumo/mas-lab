@@ -2,15 +2,14 @@ apiVersion: mas/v1
 kind: Tool
 
 metadata:
-  name: calc
-  description: "Simple arithmetic calculator for cost aggregation."
+  name: calculator
+  description: "Simple arithmetic calculator."
   version: "1.0.0"
-  tags: [travel, math, cost]
+  tags: [math, sample]
 
 spec:
   description: >
     Evaluate a basic arithmetic expression and return the numeric result.
-    Use to sum fare_usd values, multiply daily costs, and compute totals.
     Supports +, -, *, / and parentheses. No external calls.
 
   parameters:

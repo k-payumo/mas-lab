@@ -1,0 +1,19 @@
+apiVersion: mas/v1
+kind: Patch
+metadata:
+  name: cot
+  description: "Chain-of-Thought variant — switches from ReAct to CoT reasoning"
+
+spec:
+  target:
+    kind: MAS
+  patch:
+    agents:
+      qa-agent:
+        design_pattern:
+          type: cot
+          config:
+            max_steps: 3
+        tools:
+          - web-search
+          - calculator

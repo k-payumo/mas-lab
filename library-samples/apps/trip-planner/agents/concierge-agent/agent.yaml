@@ -24,6 +24,6 @@ spec:
     type: react
   tools:
   - ref: ../../tools/get_fares.tool.yaml
-  - ref: ../../tools/calc.tool.yaml
+  - calculator
   intent: Concierge Agent — fare lookup, cost estimation, budget tracking, and day-by-day itinerary assembly. Receives FareQuery
     + RouteOptions from the moderator and returns FareResult with a complete cost breakdown.

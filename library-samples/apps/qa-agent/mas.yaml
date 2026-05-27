@@ -1,0 +1,23 @@
+apiVersion: mas/v1
+kind: Agent
+
+metadata:
+  name: qa-agent
+  description: "General-purpose Q&A agent with web search and calculator."
+
+spec:
+  models:
+    - model: gpt-4o-mini
+
+  context:
+    intent: "Answer general knowledge questions."
+    role: |
+      Answer questions clearly and concisely.
+      When you need to perform calculations, use the calculator tool.
+      When you need current information from the web, use the web_search tool.
+
+  tools:
+    - web-search
+    - calculator
+
+  skills_dir: ./skills/

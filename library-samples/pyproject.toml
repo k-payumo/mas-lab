@@ -16,9 +16,15 @@ dependencies = [
 # App registry entry points — same group as mas-apps (additive)
 # ---------------------------------------------------------------------------
 [project.entry-points."mas.apps"]
-echo-bot = "mas.library.samples.apps:echo_bot_path"
+qa-agent = "mas.library.samples.apps:qa_agent_path"
 trip-planner = "mas.library.samples.apps:trip_planner_path"
 trip-planner-v1 = "mas.library.samples.apps:trip_planner_v1_path"
+
+# ---------------------------------------------------------------------------
+# Tool registry entry points
+# ---------------------------------------------------------------------------
+[project.entry-points."mas.tools"]
+calculator = "mas.library.samples.tools:calculator_path"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mas"]
