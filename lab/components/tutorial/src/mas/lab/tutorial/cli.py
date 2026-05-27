@@ -25,20 +25,19 @@ def run_tutorial(scenario: str, mode: str, port: int, no_exec: bool, auto: bool)
     from mas.lab.tutorial.schema import Scenario
 
     sc = Scenario.from_yaml(Path(scenario))
-    engine = TutorialEngine(sc, live_exec=not no_exec)
+    with TutorialEngine(sc, live_exec=not no_exec) as engine:
+        if mode == "cli":
+            from mas.lab.tutorial.cli_renderer import CLIRenderer
+            renderer = CLIRenderer(engine, auto_advance=auto)
+            renderer.run()
 
-    if mode == "cli":
-        from mas.lab.tutorial.cli_renderer import CLIRenderer
-        renderer = CLIRenderer(engine, auto_advance=auto)
-        renderer.run()
+        elif mode == "web":
+            from mas.lab.tutorial.web_server import serve
+            serve(scenario, host="127.0.0.1", port=port, live_exec=not no_exec)
 
-    elif mode == "web":
-        from mas.lab.tutorial.web_server import serve
-        serve(scenario, host="127.0.0.1", port=port, live_exec=not no_exec)
-
-    elif mode == "tui":
-        from mas.lab.tutorial.tui_renderer import run_tui
-        run_tui(engine)
+        elif mode == "tui":
+            from mas.lab.tutorial.tui_renderer import run_tui
+            run_tui(engine)
 
 
 @tutorial_cli.command("export")
@@ -60,15 +59,15 @@ def export_tutorial(scenario: str, out: str | None, mode: str) -> None:
     from mas.lab.tutorial.schema import Scenario
 
     sc = Scenario.from_yaml(Path(scenario))
-    engine = TutorialEngine(sc, live_exec=False)
-    engine.exec_mode = "offline"
+    with TutorialEngine(sc, live_exec=False) as engine:
+        engine.exec_mode = "offline"
 
-    if mode == "interactive":
-        from mas.lab.tutorial.web_renderer import generate_index_html
-        html = generate_index_html(engine)
-    else:
-        from mas.lab.tutorial.article_renderer import generate_article_html
-        html = generate_article_html(engine)
+        if mode == "interactive":
+            from mas.lab.tutorial.web_renderer import generate_index_html
+            html = generate_index_html(engine)
+        else:
+            from mas.lab.tutorial.article_renderer import generate_article_html
+            html = generate_article_html(engine)
 
     out_path = Path(out) if out else Path(scenario).with_suffix(".html")
     out_path.parent.mkdir(parents=True, exist_ok=True)

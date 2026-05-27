@@ -85,11 +85,17 @@ def build_exec_env(
     working_dir: Optional[Path] = None,
     extra_env: Optional[dict[str, str]] = None,
     extra_pythonpath: Optional[list[Path]] = None,
+    temp_dir: Optional[Path] = None,
 ) -> dict[str, str]:
     """Build a complete environment dict for subprocess command execution.
 
     This is the single source of truth for how commands are run in
     tutorials, article generation, and content export.
+
+    ``temp_dir`` is the per-tutorial temp directory created by
+    ``TutorialEngine``.  It is exposed to subprocesses as ``MAS_TEMP``
+    so that YAML commands can write output to ``$MAS_TEMP/foo.json``
+    without hard-coding a system path.
 
     Returns a dict suitable for subprocess.run(env=...).
     """
@@ -167,5 +173,11 @@ def build_exec_env(
     # Merge extra env (scenario-level env: block)
     if extra_env:
         env.update(extra_env)
+
+    # Per-tutorial temp dir — exposed as MAS_TEMP for commands in YAML.
+    # Must come after extra_env so an explicit env: MAS_TEMP: ... in YAML
+    # can still override it.
+    if temp_dir and "MAS_TEMP" not in env:
+        env["MAS_TEMP"] = str(temp_dir)
 
     return env

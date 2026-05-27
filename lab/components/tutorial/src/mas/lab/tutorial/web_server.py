@@ -55,6 +55,11 @@ def create_app(scenario_path: str, *, live_exec: bool = True, port: int = 8090):
 
     app = FastAPI(title=f"Tutorial: {scenario.title}")
 
+    @app.on_event("shutdown")
+    async def _on_shutdown():
+        """Clean up the per-tutorial temp directory on server exit."""
+        engine.close()
+
     @app.get("/", response_class=HTMLResponse)
     async def index():
         return generate_index_html(engine)

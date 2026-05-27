@@ -19,6 +19,57 @@ from typing import Any, Dict, List, Optional
 import yaml
 
 
+@dataclass
+class FixtureSeed:
+    """Declares a file (or directory) to copy from fixtures into $MAS_TEMP at startup.
+
+    Used when the tutorial runs in live mode: the fixture provides offline
+    parity data that seeds $MAS_TEMP so steps that depend on earlier live
+    steps can still work even when jumping ahead in the tutorial.
+
+    Example YAML::
+
+        fixtures_seed:
+          - src: fixtures/events.jsonl
+            dst: events.jsonl          # → $MAS_TEMP/events.jsonl
+          - src: fixtures/kg.json
+            dst: kg.json
+    """
+
+    src: str    # path relative to working_dir (or scenario_dir)
+    dst: str    # path relative to $MAS_TEMP (empty = use src basename)
+
+
+@dataclass
+class VizFilter:
+    """A named pre-computed sub-view (server-side jq-style filter)."""
+
+    name: str                       # display name in the filter selector
+    expr: str = ""                  # jq expression (evaluated server-side)
+    content: str = ""               # pre-computed result (empty = compute from expr at build time)
+    viz: str = ""                   # which viz to use for the result (default: json)
+
+
+@dataclass
+class VizConfig:
+    """Per-step visualization configuration embedded in the YAML."""
+
+    # For output_viz on command steps: which artifact type to interpret the output as
+    type: str = "json"
+    # Human-readable panel label (used in inline-artifact summary)
+    label: str = ""
+    # Explicit whitelist — only these viz names are shown (empty = show all)
+    allow: List[str] = field(default_factory=list)
+    # Explicit blacklist — these viz names are hidden
+    deny: List[str] = field(default_factory=list)
+    # Which viz name is active by default (empty = first registered)
+    default: str = ""
+    # Per-viz parameters: {viz_name: {param_key: value}}
+    params: Dict[str, Any] = field(default_factory=dict)
+    # Named pre-computed filters shown as a filter selector inside a viz
+    filters: List[VizFilter] = field(default_factory=list)
+
+
 class StepType(str, Enum):
     """Types of tutorial steps."""
 
@@ -52,6 +103,38 @@ class Step:
     duration_s: float = 0.0            # Suggested display duration (for video recording)
     notes: str = ""                     # Speaker notes (not shown in tutorial)
     allowed_modes: List[str] = field(default_factory=lambda: ["offline"])  # offline always required
+    # Visualization plugins: how to display this step's artifact
+    viz: Optional[VizConfig] = None      # for type=artifact — which vizzes to show
+    output_viz: Optional[VizConfig] = None  # for type=command — render stdout as artifact
+
+
+def _parse_viz_config(data: Any) -> Optional[VizConfig]:
+    """Parse a viz/output_viz block from YAML into a VizConfig (or None)."""
+    if not data:
+        return None
+    if isinstance(data, str):
+        # shorthand: output_viz: events  → VizConfig(type="events")
+        return VizConfig(type=data)
+    if not isinstance(data, dict):
+        return None
+    filters = [
+        VizFilter(
+            name=f.get("name", ""),
+            expr=f.get("expr", ""),
+            content=f.get("content", ""),
+            viz=f.get("viz", ""),
+        )
+        for f in data.get("filters", [])
+    ]
+    return VizConfig(
+        type=data.get("type", "json"),
+        label=data.get("label", ""),
+        allow=data.get("allow", []),
+        deny=data.get("deny", []),
+        default=data.get("default", ""),
+        params=data.get("params", {}),
+        filters=filters,
+    )
 
 
 @dataclass
@@ -83,6 +166,11 @@ class Scenario:
     working_dir: str = "."
     docker_image: str = ""              # Optional Docker image with all deps pre-installed
     env: Dict[str, str] = field(default_factory=dict)
+    # Per-tutorial temp-dir prefix (default: scenario name); affects $MAS_TEMP path display.
+    temp_dir_prefix: str = ""
+    # Files/dirs to copy from fixtures → $MAS_TEMP at live startup.
+    # In offline mode these are not copied (fixtures are used in-place).
+    fixtures_seed: List[FixtureSeed] = field(default_factory=list)
 
     @classmethod
     def from_yaml(cls, path: Path) -> "Scenario":
@@ -122,6 +210,8 @@ class Scenario:
                     duration_s=step_data.get("duration_s", 0.0),
                     notes=step_data.get("notes", ""),
                     allowed_modes=step_data.get("allowed_modes", ["offline"]),
+                    viz=_parse_viz_config(step_data.get("viz")),
+                    output_viz=_parse_viz_config(step_data.get("output_viz")),
                 ))
             sections.append(Section(
                 id=sec_data.get("id", ""),
@@ -130,6 +220,14 @@ class Scenario:
                 visibility=sec_data.get("visibility", "both"),
                 steps=steps,
             ))
+
+        fixtures_seed = [
+            FixtureSeed(
+                src=f.get("src", ""),
+                dst=f.get("dst", ""),
+            )
+            for f in data.get("fixtures_seed", [])
+        ]
 
         return cls(
             name=data.get("name", ""),
@@ -145,6 +243,8 @@ class Scenario:
             working_dir=data.get("working_dir", "."),
             docker_image=data.get("docker_image", ""),
             env=data.get("env", {}),
+            temp_dir_prefix=data.get("temp_dir_prefix", ""),
+            fixtures_seed=fixtures_seed,
         )
 
     @property

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import os
+import re
+import shutil
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -70,12 +74,32 @@ class TutorialEngine:
         self.exec_mode = "cached" if live_exec else "offline"  # online | cached | offline
         self.scenario_dir = scenario_dir or self.working_dir
 
+        # ── Per-tutorial temp directory ──────────────────────────────────────
+        # Created fresh for every engine instance so parallel tutorials don't
+        # share state.  Removed on close() / atexit on a best-effort basis.
+        # Exposed to subprocesses as $MAS_TEMP.
+        prefix = (
+            scenario.temp_dir_prefix
+            or re.sub(r"[^a-z0-9-]", "-", scenario.name.lower())[:24]
+            or "tutorial"
+        )
+        self.temp_dir: Path = Path(tempfile.mkdtemp(prefix=f"mas-{prefix}-"))
+        self._temp_cleaned: bool = False
+        atexit.register(self._cleanup_temp)
+
         # Build execution environment with proper venv, PYTHONPATH, fixtures
         self.env = build_exec_env(
             scenario_dir=self.scenario_dir,
             working_dir=self.working_dir,
             extra_env={**(scenario.env or {}), **(env or {})},
+            temp_dir=self.temp_dir,
         )
+
+        # Seed fixtures into $MAS_TEMP for live mode (so later steps that
+        # depend on earlier live steps still work when jumping ahead, or when
+        # the live step has not run yet).
+        if live_exec and scenario.fixtures_seed:
+            self._seed_fixtures()
 
         self._flat = scenario.flat_steps()
 
@@ -180,6 +204,60 @@ class TutorialEngine:
 
         return result
 
+    # -- Temp dir management -----------------------------------------------
+
+    def _seed_fixtures(self) -> None:
+        """Copy fixture files declared in ``fixtures_seed`` to ``$MAS_TEMP``.
+
+        In live mode this initialises the temp dir with pre-computed offline
+        parity data so that tutorial steps which depend on earlier live steps
+        still work even when the user jumps ahead or the live command failed.
+        """
+        for seed in self.scenario.fixtures_seed:
+            if not seed.src:
+                continue
+            src = self.working_dir / seed.src
+            if not src.exists():
+                # Also try relative to scenario_dir
+                src = self.scenario_dir / seed.src
+            if not src.exists():
+                continue
+            dst_rel = seed.dst or src.name
+            dst = self.temp_dir / dst_rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                if src.is_dir():
+                    shutil.copytree(src, dst, dirs_exist_ok=True)
+                else:
+                    shutil.copy2(src, dst)
+            except OSError:
+                pass  # best-effort — don't fail the tutorial
+
+    def _cleanup_temp(self) -> None:
+        """Remove the per-tutorial temp directory (best-effort)."""
+        if self._temp_cleaned:
+            return
+        self._temp_cleaned = True
+        if self.temp_dir and self.temp_dir.exists():
+            try:
+                shutil.rmtree(self.temp_dir)
+            except OSError:
+                pass
+
+    def close(self) -> None:
+        """Release resources and clean up the temp directory.
+
+        Called automatically on process exit via atexit.  Can also be called
+        explicitly (e.g., on web-server shutdown) for prompt cleanup.
+        """
+        self._cleanup_temp()
+
+    def __enter__(self) -> "TutorialEngine":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
     def _run_command(self, section: Section, step: Step) -> StepResult:
         """Run a shell command, with optional caching.
 
@@ -259,8 +337,16 @@ class TutorialEngine:
             )
 
     def _load_artifact(self, section: Section, step: Step) -> StepResult:
-        """Load an artifact file for display."""
-        art_path = self.working_dir / step.artifact_path
+        """Load an artifact file for display.
+
+        ``step.artifact_path`` may contain ``$MAS_TEMP`` which is resolved to
+        ``self.temp_dir`` before the path is opened.
+        """
+        raw_path = step.artifact_path
+        if "$MAS_TEMP" in raw_path or "${MAS_TEMP}" in raw_path:
+            raw_path = raw_path.replace("${MAS_TEMP}", str(self.temp_dir))
+            raw_path = raw_path.replace("$MAS_TEMP", str(self.temp_dir))
+        art_path = self.working_dir / raw_path
         if not art_path.exists():
             return StepResult(
                 step=step,
