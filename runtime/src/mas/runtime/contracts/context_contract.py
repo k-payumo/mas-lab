@@ -58,6 +58,7 @@ Placement ordering (rendered top → bottom inside the system message)
 from __future__ import annotations
 
 import logging
+import inspect
 import time as _time
 import uuid
 from dataclasses import dataclass, field
@@ -660,5 +661,35 @@ class ContextContract(BasePlugin):
         self,
         request: Optional["CollectContextRequest"] = None,
     ) -> List[ContextPart]:
-        """Hook handler: delegate to ``collect_context()``."""
-        return self.collect_context(request)
+        """Hook handler: delegate to ``collect_context()``.
+
+        Backward compatibility:
+        - New plugins usually implement ``collect_context(self, request=None)``.
+        - Some existing plugins implement ``collect_context(self, **kwargs)``.
+        - A few legacy plugins still implement ``collect_context(self)``.
+
+        The hook bus always routes through this wrapper, so adaptively invoke
+        the plugin method based on its signature to avoid positional/keyword
+        argument mismatch errors.
+        """
+        method = self.collect_context
+        try:
+            sig = inspect.signature(method)
+            params = list(sig.parameters.values())
+            accepts_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params)
+            has_request_param = any(p.name == "request" for p in params)
+
+            if has_request_param or accepts_kwargs:
+                return method(request=request)
+            if params:
+                return method(request)
+            return method()
+        except Exception:
+            # Final fallback for exotic callables/decorators.
+            try:
+                return method(request=request)
+            except TypeError:
+                try:
+                    return method(request)
+                except TypeError:
+                    return method()
