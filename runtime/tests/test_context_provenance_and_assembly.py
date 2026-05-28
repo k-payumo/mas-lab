@@ -1,4 +1,4 @@
-from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin
+from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin
 from mas.library.standard.plugins.observability.native.plugin import NativeObservabilityPlugin as ObservabilityPlugin
 from mas.runtime.contracts.context_contract import ContextContract, ContextPart, ContextPlacement
 from mas.runtime.core.base_agent import BaseAgent

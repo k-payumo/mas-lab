@@ -2005,7 +2005,7 @@ class MasRuntime:
 
         if spec_context:
             # Path A — each section becomes a tracked ContextPart.
-            from mas.library.standard.plugins.ctx_default import DefaultContextPlugin
+            from mas.library.standard.plugins.context.default import DefaultContextPlugin
             agent.register_plugin(
                 DefaultContextPlugin(sections=spec_context, manifest_dir=str(manifest_dir)),
                 name="default_context", priority=95,
@@ -2546,7 +2546,7 @@ class MasRuntime:
                     isinstance(p, _CC) for p in _all_plugin_instances_9c
                 )
                 if _has_ctx_providers and not _has_assembler:
-                    from mas.library.standard.plugins.ctx_assembler import ContextAssemblerPlugin as _CAP
+                    from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin as _CAP
                     agent.register_plugin(_CAP(), name="context_assembler", priority=90)
                     logger.debug("[%s] 9c: auto-registered ContextAssemblerPlugin", agent_id)
             except Exception as _ctx_err:

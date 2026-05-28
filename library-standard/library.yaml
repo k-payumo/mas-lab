@@ -41,13 +41,13 @@ plugins:
 
   # ── Context ──────────────────────────────────────────────────────
   context:
-    - module: ctx_assembler
+    - module: context.assembler
       class: ContextAssemblerPlugin
-    - module: ctx_default
+    - module: context.default
       class: DefaultContextPlugin
-    - module: ctx_facet_provider
+    - module: context.facet_provider
       class: ContextFacetProvider
-    - module: ctx_policy
+    - module: context.policy
       class: ContextPolicyPlugin
     - module: role_instructions_provider
       class: RoleInstructionsProvider
