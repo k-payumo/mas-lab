@@ -136,6 +136,7 @@ class PipelineStep(ABC):
         from mas.lab.benchmark.pipelines.steps.plot_multilevel_trajectory import PlotMultilevelTrajectoryStep
         from mas.lab.benchmark.pipelines.steps.plot_multilevel_trajectory_batch import PlotMultilevelTrajectoryBatchStep
         from mas.lab.benchmark.pipelines.steps.plot_communication_flow import PlotCommunicationFlowStep
+        from mas.lab.benchmark.pipelines.steps.visualize_kg import VisualizeKGStep
         from mas.lab.benchmark.pipelines.steps.eval_mce_batch import EvalMceBatchStep
         from mas.lab.benchmark.pipelines.steps.list_neo4j_sessions import ListNeo4jSessionsStep
         from mas.lab.benchmark.pipelines.steps.list_clickhouse_sessions import ListClickhouseSessionsStep
@@ -177,6 +178,8 @@ class PipelineStep(ABC):
                 "plot_multilevel_trajectory": PlotMultilevelTrajectoryStep,
                 "plot_multilevel_trajectory_batch": PlotMultilevelTrajectoryBatchStep,
                 "plot_communication_flow": PlotCommunicationFlowStep,
+                "visualize-kg":       VisualizeKGStep,
+                "visualize_kg":       VisualizeKGStep,
                 "metric": MetricStep,
                 "eval_ioc": EvalIoCStep,
                 "eval_mce_batch": EvalMceBatchStep,

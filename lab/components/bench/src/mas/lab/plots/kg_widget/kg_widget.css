@@ -1,0 +1,278 @@
+/* KGWidget — Styles
+ * Companion to kg_widget.js
+ * All selectors scoped to .kg-widget to avoid conflicts when embedded.
+ */
+
+/* ── Container ───────────────────────────────────────────────────────────── */
+.kg-widget {
+  display: flex;
+  flex-direction: column;
+  background: #0f172a;
+  color: #cbd5e1;
+  font-family: 'Inter', 'Segoe UI', sans-serif;
+  font-size: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid #1e293b;
+  position: relative;
+}
+
+/* ── Toolbar ─────────────────────────────────────────────────────────────── */
+.kg-widget .kg-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: #1e293b;
+  border-bottom: 1px solid #334155;
+  flex-shrink: 0;
+}
+
+.kg-widget .kg-toolbar-right {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.kg-widget .kg-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: #94a3b8;
+  letter-spacing: 0.02em;
+}
+
+.kg-widget .kg-btn {
+  background: #334155;
+  color: #94a3b8;
+  border: 1px solid #475569;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.kg-widget .kg-btn:hover { background: #475569; color: #e2e8f0; }
+
+.kg-widget .kg-layout-select {
+  background: #334155;
+  color: #94a3b8;
+  border: 1px solid #475569;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.kg-widget .kg-layout-select:focus { outline: 1px solid #6366f1; }
+
+/* ── Body (panel + main) ─────────────────────────────────────────────────── */
+.kg-widget .kg-body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* ── Left filter panel ───────────────────────────────────────────────────── */
+.kg-widget .kg-panel {
+  width: 200px;
+  min-width: 160px;
+  max-width: 240px;
+  background: #0f172a;
+  border-right: 1px solid #1e293b;
+  overflow-y: auto;
+  flex-shrink: 0;
+  transition: width 0.2s ease, opacity 0.2s ease;
+}
+
+.kg-widget .kg-panel.kg-panel-hidden {
+  width: 0;
+  min-width: 0;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.kg-widget .kg-panel-section {
+  padding: 8px;
+  border-bottom: 1px solid #1e293b;
+}
+
+.kg-widget .kg-panel-header {
+  font-size: 10px;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.kg-widget .kg-check-all,
+.kg-widget .kg-check-none {
+  font-size: 9px;
+  color: #475569;
+  cursor: pointer;
+  padding: 1px 3px;
+  border-radius: 2px;
+  margin-left: auto;
+}
+.kg-widget .kg-check-none { margin-left: 2px; }
+.kg-widget .kg-check-all:hover,
+.kg-widget .kg-check-none:hover { background: #1e293b; color: #94a3b8; }
+
+.kg-widget .kg-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 0;
+  cursor: pointer;
+  font-size: 11px;
+}
+.kg-widget .kg-filter-row input { cursor: pointer; accent-color: #6366f1; }
+
+.kg-widget .kg-type-dot {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.kg-widget .kg-type-label {
+  color: #94a3b8;
+  font-size: 10px;
+}
+
+.kg-widget .kg-muted { color: #475569; font-size: 10px; }
+
+.kg-widget .kg-stats-section .kg-stats {
+  font-size: 10px;
+  color: #475569;
+  padding: 2px 0;
+}
+
+/* ── Cytoscape main area ─────────────────────────────────────────────────── */
+.kg-widget .kg-main {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+
+.kg-widget .kg-cy-container {
+  width: 100%;
+  height: 100%;
+  background: #0f172a;
+}
+
+/* Ensure Cytoscape canvas fills the container */
+.kg-widget .kg-cy-container canvas {
+  outline: none;
+}
+
+/* ── Details panel (right, slides in) ───────────────────────────────────── */
+.kg-widget .kg-detail {
+  position: absolute;
+  top: 0; right: 0;
+  width: 220px;
+  height: 100%;
+  background: #1e293b;
+  border-left: 1px solid #334155;
+  overflow-y: auto;
+  padding: 10px 10px 10px 12px;
+  font-size: 11px;
+  transition: transform 0.2s ease;
+  z-index: 10;
+  box-sizing: border-box;
+}
+
+.kg-widget .kg-detail.kg-detail-hidden {
+  transform: translateX(100%);
+  pointer-events: none;
+}
+
+.kg-widget .kg-detail-close {
+  float: right;
+  background: none;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 0 2px;
+}
+.kg-widget .kg-detail-close:hover { color: #e2e8f0; }
+
+.kg-widget .kg-detail strong {
+  display: block;
+  font-size: 13px;
+  color: #e2e8f0;
+  margin-bottom: 3px;
+  word-break: break-all;
+}
+
+.kg-widget .kg-detail-type {
+  display: inline-block;
+  font-size: 9px;
+  padding: 1px 5px;
+  background: #334155;
+  color: #94a3b8;
+  border-radius: 3px;
+  margin-bottom: 8px;
+}
+
+.kg-widget .kg-prop-list {
+  margin: 6px 0 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+}
+.kg-widget .kg-prop-list dt {
+  color: #64748b;
+  font-size: 10px;
+  padding-top: 1px;
+  white-space: nowrap;
+}
+.kg-widget .kg-prop-list dd {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 10px;
+  word-break: break-all;
+}
+
+.kg-widget .kg-error {
+  color: #f87171;
+  padding: 20px;
+  text-align: center;
+}
+
+/* ── Scrollbar styling ───────────────────────────────────────────────────── */
+.kg-widget .kg-panel::-webkit-scrollbar,
+.kg-widget .kg-detail::-webkit-scrollbar { width: 4px; }
+.kg-widget .kg-panel::-webkit-scrollbar-track,
+.kg-widget .kg-detail::-webkit-scrollbar-track { background: transparent; }
+.kg-widget .kg-panel::-webkit-scrollbar-thumb,
+.kg-widget .kg-detail::-webkit-scrollbar-thumb { background: #334155; border-radius: 2px; }
+
+/* ── Standalone page wrapper (used by plot kg command) ───────────────────── */
+.kg-widget-page {
+  margin: 0; padding: 0;
+  background: #0d1117;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.kg-widget-page .kg-widget {
+  flex: 1;
+  border-radius: 0;
+  border: none;
+}
+
+/* ── Inline tutorial panel (inside .inline-artifact) ────────────────────── */
+.inline-artifact .kg-widget {
+  height: 520px;
+  border-radius: 4px;
+}
