@@ -56,8 +56,7 @@ experiment:
   # Dataset
   # ------------------------------------------------------------------
   dataset:
-    name: extensions-queries
-    mode: sequential
+    path: ./datasets/extensions-queries.yaml
 
   # ------------------------------------------------------------------
   # Evaluation
@@ -106,9 +105,9 @@ experiment:
         fail_threshold: 0.5 # warn (not fail) if <50% items error
         metrics:
           - goal_success_rate
-          - answer_relevancy
+          - groundedness
           - response_completeness
-          - task_delegation
+          - workflow_cohesion_index
 
     - name: collect-metrics
       type: collect_metrics

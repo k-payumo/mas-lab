@@ -72,8 +72,7 @@ experiment:
   # Dataset — 6 items tagged by complexity
   # ------------------------------------------------------------------
   dataset:
-    name: trip-planner-queries
-    mode: sequential
+    path: ./datasets/trip-queries.yaml
 
   # ------------------------------------------------------------------
   # Evaluation — MCEv1 on traces
@@ -121,9 +120,9 @@ experiment:
         fail_threshold: 0.5 # warn (not fail) if <50% items error
         metrics:
           - goal_success_rate
-          - answer_relevancy
+          - groundedness
           - response_completeness
-          - task_delegation
+          - workflow_cohesion_index
 
     - name: collect-metrics
       type: collect_metrics

@@ -91,3 +91,10 @@ tasks:
     cmds:
       - git push origin main
       - git push origin --tags
+
+  reproduce:
+    desc: "Reproduce all 3 paper experiments. Uses content-addressed trace cache — typically completes in seconds."
+    cmds:
+      - mas-lab benchmark run labs/design-space.lab/experiment.yaml --no-progress
+      - mas-lab benchmark run labs/lifecycle-control.lab/experiment.yaml --no-progress
+      - mas-lab benchmark run labs/extensions.lab/experiment.yaml --no-progress
