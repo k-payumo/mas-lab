@@ -613,6 +613,11 @@ class MASSpec:
                 base_scenario=data.get("base_scenario", "baseline"),
             )
         # ── configs_dir: path/  (legacy) ─────────────────────────────────────
+        if "configs_dir" not in data:
+            raise ValueError(
+                "MASSpec requires one of: 'app', 'manifest', or 'configs_dir'. "
+                f"Got keys: {list(data.keys())}"
+            )
         configs_dir = resolve_path_ref(str(data["configs_dir"]), base_dir)
         return cls(
             configs_dir=configs_dir,
@@ -1210,11 +1215,19 @@ class MASExperimentConfig(MASRunBase):
         """Load a MASExperimentConfig from a ``mas-experiment.yaml`` file.
 
         Supports both ``experiment:`` as the top-level key and a bare dict.
+        Raises ``ValueError`` if the YAML does not contain an ``experiment.mas``
+        key — use ``ExperimentConfig.from_yaml`` for single-agent experiments.
         """
         data, _manifest_version = load_experiment_data(path)
 
         exp_data = data.get("experiment", data)
         base_dir = path.parent
+
+        if "mas" not in exp_data:
+            raise ValueError(
+                f"{path}: not a MAS experiment (missing 'experiment.mas' key). "
+                "Use ExperimentConfig for single-agent experiments."
+            )
 
         base = cls._load_base_fields(exp_data, base_dir, yaml_path=path)
 

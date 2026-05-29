@@ -654,25 +654,6 @@ async def _post_process_results(
 # MAS experiment format support
 # ---------------------------------------------------------------------------
 
-def _is_mas_experiment(yaml_path: Path) -> bool:
-    """Return True when *yaml_path* uses the MASExperimentConfig format.
-
-    Detection heuristic: the YAML has an ``experiment.mas`` key that contains
-    ``configs_dir``, ``manifest``, or ``app`` (but no ``experiment.agent`` key).
-    """
-    import yaml as _yaml
-    try:
-        with open(yaml_path) as _f:
-            data = _yaml.safe_load(_f)
-        exp = data.get("experiment", data)
-        if "agent" in exp:
-            return False
-        mas = exp.get("mas", {})
-        return "configs_dir" in mas or "manifest" in mas or "app" in mas
-    except Exception:
-        return False
-
-
 def _register_mas_run(
     output_dir: Path,
     experiment_yaml: Path,
@@ -2635,9 +2616,17 @@ async def run_benchmark(
     if benchmark_id:
         return await resume_benchmark(run_manager, experiment_yaml, benchmark_id, progress, force_lock=force_lock)
 
-    # Route MAS experiment format to dedicated runner
-    if _is_mas_experiment(experiment_yaml):
-        logger.info("Detected MAS experiment format — routing to MAS benchmark runner")
+    # Route based on schema: MASExperimentConfig.from_yaml raises ValueError
+    # when 'experiment.mas' is absent — no heuristic needed.
+    try:
+        from mas.lab.lab.config import MASExperimentConfig as _MASExpCfg
+        _MASExpCfg.from_yaml(experiment_yaml)  # validation only — re-parsed inside run_mas_benchmark
+        _is_mas = True
+    except ValueError:
+        _is_mas = False
+
+    if _is_mas:
+        logger.info("MAS experiment schema detected — routing to MAS benchmark runner")
         return await run_mas_benchmark(
             experiment_yaml=experiment_yaml,
             progress=progress,
