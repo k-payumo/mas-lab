@@ -41,7 +41,7 @@ from typing import Any
 from mas.lab.benchmark.codecs import get_codec
 from mas.lab.benchmark.pipelines.pipeline import PipelineStep, StepOutput, ConfigParam
 from mas.lab.benchmark.pipelines.executor import ExecutionContext
-from mas.lab.benchmark.pipelines.steps.serialize import _build_store
+from mas.lab.benchmark.pipelines.steps.serialize import _resolve_store, _build_store
 
 logger = logging.getLogger(__name__)
 
@@ -61,9 +61,15 @@ class DeserializeStep(PipelineStep):
         ConfigParam("output_key", str, default=None,
                     description="Key for the decoded artifact in the output data dict.  "
                                 "Defaults to artifact_kind."),
-        ConfigParam("store", dict,
+        ConfigParam("store", dict, default=None,
                     description="Inline DatastoreSpec: type, host/uri, port, user, "
                                 "password_env, database, path."),
+        ConfigParam("store_name", str, default=None,
+                    description="Named store ID from the workspace infra manifest. "
+                                "Alternative to inline 'store:'."),
+        ConfigParam("infra", str, default=None,
+                    description="Experiment infra bundle name. Auto-selects store "
+                                "matching artifact_kind+read."),
         ConfigParam("opts", dict, default=None,
                     description="Extra keyword arguments forwarded to Codec.decode()."),
     ]
@@ -71,10 +77,15 @@ class DeserializeStep(PipelineStep):
     async def execute(self, ctx: ExecutionContext) -> StepOutput:
         artifact_kind: str = self.config["artifact_kind"]
         output_key: str = self.config.get("output_key") or artifact_kind
-        store_cfg: dict[str, Any] = self.config["store"]
         extra_opts: dict[str, Any] = self.config.get("opts") or {}
 
-        store = _build_store(store_cfg)
+        store = _resolve_store(
+            self.name,
+            config=self.config,
+            artifact_kind=artifact_kind,
+            op="read",
+            ctx=ctx,
+        )
         codec_cls = get_codec(artifact_kind, store.type)
         codec = codec_cls(store)
 

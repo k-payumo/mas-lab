@@ -41,6 +41,9 @@ def group() -> None:
               help="Output directory for benchmark results.")
 @click.option("--trace-cache", "trace_cache_dir", type=Path, default=None,
               help="Override trace-cache directory (CLI > YAML > MAS_TRACE_CACHE > ~/.mas-lab/data/trace-cache).")
+@click.option("--data-cache", "data_cache_dir", type=Path, default=None,
+              help="Override step-cache directory (CLI > MAS_DATA_CACHE > <output_dir>/.cache). "
+                   "Use a shared path to reuse computed pipeline outputs after benchmark import.")
 @click.option("--force-lock", is_flag=True, default=False,
               help="Force break existing lock.")
 @click.option("--flavour", default=None,
@@ -77,6 +80,7 @@ def run_cmd(experiment_yaml: Path, force: bool, resume: bool, benchmark_id: str 
             progress: bool, dry_run: bool, max_runs: int | None,
             limit_scenarios: int | None, sample_scenarios: int | None,
             single_run: bool, output_dir: Path | None, trace_cache_dir: Path | None,
+            data_cache_dir: Path | None,
             force_lock: bool, flavour: str | None, infra: str | None, strategy: str | None,
             step_overrides: tuple[str, ...]) -> None:
     """Run a benchmark from an experiment YAML.
@@ -99,6 +103,7 @@ def run_cmd(experiment_yaml: Path, force: bool, resume: bool, benchmark_id: str 
         single_run=single_run,
         output_dir=output_dir,
         trace_cache_dir=trace_cache_dir,
+        data_cache_dir=data_cache_dir,
         force_lock=force_lock,
         flavour_name=flavour,
         infra_name=infra,

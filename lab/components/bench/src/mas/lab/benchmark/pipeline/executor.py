@@ -225,6 +225,7 @@ class PipelineExecutor:
         progress: bool = False,
         workspace_data: Optional[Path] = None,
         lab_name: str = "",
+        data_cache_dir: Optional[Path] = None,
     ):
         self.pipeline = pipeline
         self.resource_registry = resource_registry
@@ -261,7 +262,7 @@ class PipelineExecutor:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         
         # Setup cache
-        cache_dir = self.output_dir / ".cache"
+        cache_dir = data_cache_dir if data_cache_dir is not None else self.output_dir / ".cache"
         self.cache_manager = CacheManager(cache_dir)
         
         # Setup resolver

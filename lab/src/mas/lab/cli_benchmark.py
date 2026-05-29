@@ -1341,6 +1341,7 @@ async def run_mas_benchmark(
     infra_name: Optional[str] = None,
     force: bool = False,
     trace_cache_dir: Optional[Path] = None,
+    data_cache_dir: Optional[Path] = None,
     output_dir: Optional[Path] = None,
     strategy: Optional[str] = None,
     step_overrides: Optional[list] = None,
@@ -1836,9 +1837,10 @@ async def run_mas_benchmark(
         for _spec in _inline_specs:
             if getattr(_spec, "phase", "post") == "pre":
                 _step_cfg = dict(_spec.config or {})
-                # Inject --infra into service_start/service_stop when not set in YAML
-                if _spec.type in ("service_start", "service_stop") and infra_name and "infra" not in _step_cfg:
-                    _step_cfg["infra"] = infra_name
+                # Inject --infra into service/codec steps when not set in YAML
+                if infra_name and "infra" not in _step_cfg:
+                    if _spec.type in ("service_start", "service_stop", "serialize", "deserialize"):
+                        _step_cfg["infra"] = infra_name
                 _pre_steps_dicts.append({
                     "name": _spec.name or _spec.type,
                     "type": _spec.type,
@@ -1875,7 +1877,7 @@ async def run_mas_benchmark(
             print("Running pre-phase pipeline steps:")
             for _ps in _pre_pipe.steps:
                 print(f"  · {_ps.name} ({_ps.type})")
-            _pre_result = await _PreExec(_pre_pipe, output_dir=output_dir).run()
+            _pre_result = await _PreExec(_pre_pipe, output_dir=output_dir, data_cache_dir=data_cache_dir).run()
             print(_pre_result.summary())
         except Exception as _pre_exc:
             logger.warning("Pre-phase pipeline failed: %s", _pre_exc)
@@ -2468,9 +2470,10 @@ async def run_mas_benchmark(
                     _scalar_config = _copy.deepcopy(step_spec.config)
                     _scalar_config = _apply_step_overrides(_scalar_config, step_spec.type, _step_overrides_dict)
                     _scalar_config = _inject_vars(_scalar_config, {"output_dir": str(output_dir)})
-                    # Inject --infra into service_start/service_stop when not set in YAML
-                    if step_spec.type in ("service_start", "service_stop") and infra_name and "infra" not in _scalar_config:
-                        _scalar_config["infra"] = infra_name
+                    # Inject --infra into service/codec steps when not set in YAML
+                    if infra_name and "infra" not in _scalar_config:
+                        if step_spec.type in ("service_start", "service_stop", "serialize", "deserialize"):
+                            _scalar_config["infra"] = infra_name
 
                     # v2 artifact bridge for experiment-level steps
                     if _is_v2:
@@ -2531,6 +2534,7 @@ async def run_mas_benchmark(
                 resource_registry=_resource_registry,
                 scope_context=_scope_ctx,
                 progress=progress,
+                data_cache_dir=data_cache_dir,
             )
             # Invalidate extract fingerprint so re-extraction always runs
             _extract_fp = output_dir / ".cache" / "extract.fingerprint"
@@ -2557,7 +2561,7 @@ async def run_mas_benchmark(
                 _extract_fp.unlink()
 
             _pipeline = Pipeline.from_yaml(pipeline_yaml)
-            _executor = PipelineExecutor(_pipeline, output_dir=output_dir, progress=progress)
+            _executor = PipelineExecutor(_pipeline, output_dir=output_dir, progress=progress, data_cache_dir=data_cache_dir)
             _pipe_result = await _executor.run()
             print(_pipe_result.summary())
         except Exception as _pe:
@@ -2584,6 +2588,7 @@ async def run_benchmark(
     flavour_name: Optional[str] = None,
     infra_name: Optional[str] = None,
     trace_cache_dir: Optional[Path] = None,
+    data_cache_dir: Optional[Path] = None,
     strategy: Optional[str] = None,
     step_overrides: Optional[list] = None,
 ) -> bool:
@@ -2650,6 +2655,7 @@ async def run_benchmark(
             infra_name=infra_name,
             force=force,
             trace_cache_dir=trace_cache_dir,
+            data_cache_dir=data_cache_dir,
             output_dir=output_dir,
             strategy=strategy,
             step_overrides=step_overrides,

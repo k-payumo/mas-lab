@@ -37,6 +37,7 @@ MAS_LABS_ROOT_ENV           = "MAS_LABS_ROOT"
 MAS_LAB_DATA_ENV            = "MAS_LAB_DATA"        # ~/.mas-lab/data override
 MAS_LAB_OUTPUT_ENV          = "MAS_LAB_OUTPUT"      # legacy lab-config.yaml output
 MAS_TRACE_CACHE_ENV         = "MAS_TRACE_CACHE"
+MAS_DATA_CACHE_ENV          = "MAS_DATA_CACHE"
 MAS_RUNS_ROOT_ENV           = "MAS_RUNS_ROOT"
 MAS_STANDALONE_RUNS_ENV     = "MAS_STANDALONE_RUNS_ROOT"
 
@@ -120,6 +121,23 @@ def trace_cache(explicit: str | None = None) -> Path:
         return Path(explicit).expanduser()
     _raw = os.environ.get(MAS_TRACE_CACHE_ENV, "").strip()
     return Path(_raw).expanduser() if _raw else data_dir() / "trace-cache"
+
+
+def data_cache(explicit: str | None = None) -> Path:
+    """Return the directory used for pipeline step caching.
+
+    Stores step fingerprints and (optionally) intermediate outputs so that
+    pipeline steps are not re-executed unnecessarily — including after a
+    benchmark archive is imported on another machine.
+
+    If *explicit* is provided it overrides everything else.
+    Otherwise resolved from ``$MAS_DATA_CACHE``; defaults to
+    ``<data_dir>/data-cache``.
+    """
+    if explicit:
+        return Path(explicit).expanduser()
+    _raw = os.environ.get(MAS_DATA_CACHE_ENV, "").strip()
+    return Path(_raw).expanduser() if _raw else data_dir() / "data-cache"
 
 
 def runs_root() -> Path:

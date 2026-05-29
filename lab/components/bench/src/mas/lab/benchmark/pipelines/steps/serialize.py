@@ -52,7 +52,8 @@ Example YAML::
 from __future__ import annotations
 
 import logging
-from typing import Any
+from pathlib import Path
+from typing import Any, Optional
 
 from mas.lab.benchmark.codecs import get_codec
 from mas.lab.benchmark.pipelines.pipeline import PipelineStep, StepOutput, ConfigParam
@@ -67,6 +68,15 @@ class SerializeStep(PipelineStep):
 
     Dispatches to the registered :class:`~mas.lab.benchmark.codecs.base.Codec`
     for the declared ``artifact_kind`` and the store's ``type``.
+
+    Store resolution order
+    ----------------------
+    1. ``store:`` dict  — inline spec (all fields explicit)
+    2. ``store_name:``  — named store from the workspace infra manifest
+                          (``config/infra/*.yaml``, ``kind: Datastore``)
+    3. ``infra:``       — experiment infra bundle name; auto-selects the store
+                          that declares ``artifact_kind`` under ``artifacts:``.
+    Exactly one of the three must be provided.
     """
 
     type: str = "serialize"
@@ -79,9 +89,16 @@ class SerializeStep(PipelineStep):
         ConfigParam("source_key", str, default=None,
                     description="Key in the source step's data dict.  "
                                 "If omitted, the whole data dict is passed."),
-        ConfigParam("store", dict,
+        ConfigParam("store", dict, default=None,
                     description="Inline DatastoreSpec: type, host/uri, port, user, "
                                 "password_env, database, path."),
+        ConfigParam("store_name", str, default=None,
+                    description="Named store ID from the workspace infra manifest "
+                                "(config/infra/*.yaml).  Alternative to inline 'store:'."),
+        ConfigParam("infra", str, default=None,
+                    description="Experiment infra bundle name (e.g. 'local', 'prod'). "
+                                "Auto-selects the store matching artifact_kind+write from "
+                                "<experiment_dir>/infra/<name>.yaml."),
         ConfigParam("opts", dict, default=None,
                     description="Extra keyword arguments forwarded to Codec.encode()."),
     ]
@@ -90,10 +107,15 @@ class SerializeStep(PipelineStep):
         artifact_kind: str = self.config["artifact_kind"]
         source_step: str = self.config["source_step"]
         source_key: str | None = self.config.get("source_key")
-        store_cfg: dict[str, Any] = self.config["store"]
         extra_opts: dict[str, Any] = self.config.get("opts") or {}
 
-        store = _build_store(store_cfg)
+        store = _resolve_store(
+            self.name,
+            config=self.config,
+            artifact_kind=artifact_kind,
+            op="write",
+            ctx=ctx,
+        )
         codec_cls = get_codec(artifact_kind, store.type)
         codec = codec_cls(store)
 
@@ -112,6 +134,41 @@ class SerializeStep(PipelineStep):
         )
 
 
+# ---------------------------------------------------------------------------
+# Shared store-resolution helpers (used by DeserializeStep too)
+# ---------------------------------------------------------------------------
+
+def _resolve_store(
+    step_name: str,
+    config: dict[str, Any],
+    artifact_kind: str,
+    op: str,
+    ctx: Any,
+) -> DatastoreSpec:
+    """Resolve a :class:`DatastoreSpec` from step config.
+
+    Resolution order: ``store:`` (inline) → ``store_name:`` (workspace manifest
+    lookup) → ``infra:`` (experiment bundle auto-match by artifact_kind + op).
+    """
+    store_cfg: Optional[dict] = config.get("store")
+    store_name: Optional[str] = config.get("store_name")
+    infra_name: Optional[str] = config.get("infra")
+
+    if store_cfg:
+        return _build_store(store_cfg)
+
+    if store_name:
+        return _load_named_store(step_name, store_name)
+
+    if infra_name:
+        return _load_bundle_store(step_name, infra_name, artifact_kind, op, ctx)
+
+    raise ValueError(
+        f"Step '{step_name}': provide 'store' (inline), 'store_name' (workspace "
+        f"infra lookup), or 'infra' (bundle auto-select) in config."
+    )
+
+
 def _build_store(cfg: dict[str, Any]) -> DatastoreSpec:
     """Build a :class:`DatastoreSpec` from an inline step config dict."""
     return DatastoreSpec(
@@ -124,4 +181,62 @@ def _build_store(cfg: dict[str, Any]) -> DatastoreSpec:
         password_env=cfg.get("password_env", ""),
         database=cfg.get("database", ""),
         description=cfg.get("description", ""),
+    )
+
+
+def _load_named_store(step_name: str, store_name: str) -> DatastoreSpec:
+    """Load a :class:`DatastoreSpec` by ID from the workspace infra manifest."""
+    from mas.lab.connections import _load_infra_store
+    spec = _load_infra_store(store_name)
+    if spec is None:
+        raise ValueError(
+            f"Step '{step_name}': store '{store_name}' not found in workspace "
+            "infra manifest (config/infra/*.yaml)."
+        )
+    return spec
+
+
+def _load_bundle_store(
+    step_name: str,
+    infra_name: str,
+    artifact_kind: str,
+    op: str,
+    ctx: Any,
+) -> DatastoreSpec:
+    """Load the first store from an experiment infra bundle that handles
+    *artifact_kind* with *op* (``'read'`` or ``'write'``)."""
+    import yaml
+    config_path: Optional[Path] = getattr(
+        getattr(ctx, "pipeline", None), "config_path", None
+    )
+    exp_dir = config_path.parent if config_path else Path(".")
+    bundle_path = exp_dir / "infra" / f"{infra_name}.yaml"
+
+    if not bundle_path.exists():
+        # walk up to workspace root
+        for parent in [exp_dir, *exp_dir.parents]:
+            candidate = parent / "infra" / f"{infra_name}.yaml"
+            if candidate.exists():
+                bundle_path = candidate
+                break
+        else:
+            raise FileNotFoundError(
+                f"Step '{step_name}': infra bundle '{infra_name}.yaml' not found "
+                f"under {exp_dir} or any parent directory."
+            )
+
+    with bundle_path.open(encoding="utf-8") as fh:
+        data = yaml.safe_load(fh)
+
+    stores_raw: dict = (data or {}).get("spec", {}).get("stores", {})
+    for store_id, s in stores_raw.items():
+        for artifact in s.get("artifacts", []):
+            if artifact.get("kind") == artifact_kind and op in artifact.get("ops", []):
+                cfg = dict(s)
+                cfg["name"] = store_id
+                return _build_store(cfg)
+
+    raise ValueError(
+        f"Step '{step_name}': no store in bundle '{infra_name}' handles "
+        f"artifact_kind='{artifact_kind}' with op='{op}'."
     )
