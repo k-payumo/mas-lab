@@ -2246,8 +2246,8 @@ def build_trajectory_chart_data(
     UI / WebSocket (live)::
 
         # Server
-        data = build_trajectory_chart_data(records, events, ...)
-        await ws.send_json({"type": "viz_data", "pane_id": "kg-traj", "data": data})
+        data = build_trajectory_chart_data(events_list, title="My Trace")
+        await ws.send_json({"type": "viz_data", "pane_id": "trace-traj", "data": data})
 
         # Browser (multilevel.html postMessage listener)
         iframe.contentWindow.postMessage({type: "mas_chart_update", data: data}, "*")

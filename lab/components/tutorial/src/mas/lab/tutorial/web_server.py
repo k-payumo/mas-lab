@@ -210,6 +210,10 @@ def create_app(scenario_path: str, *, live_exec: bool = True, port: int = 8090):
             # Flow: FacetQuery → KGSource.stream(query) → plotter → viz_update
             await _handle_kg_viz(ws, eng, cmd[len("kg_viz:"):])
 
+        elif cmd.startswith("trace_viz:"):
+            # Live trajectory viz from events.jsonl — same pattern as kg_viz
+            await _handle_trace_viz(ws, eng, cmd[len("trace_viz:"):])
+
     async def _handle_kg_viz(ws: WebSocket, eng: TutorialEngine, payload: str):
         """Handle a ``kg_viz:{json}`` WebSocket command from the UI filter panel.
 
@@ -321,12 +325,28 @@ def create_app(scenario_path: str, *, live_exec: bool = True, port: int = 8090):
                 if chunk["done"]:
                     break
 
+            # Extract available agents from the KG for the filter panel
+            available_agents: list[str] = sorted({
+                n.get("agentId") or n.get("agentName", "")
+                for n in kg_dict.get("nodes", [])
+                if (n.get("agentId") or n.get("agentName", "")) and n.get("node_type") == "AgentCall"
+            } - {""})
+
             if not records:
+                # Send a proper no-data HTML so the browser can display it in
+                # the iframe (viz_update path, same as first render).
+                no_data_html = (
+                    "<html><body style='margin:0;background:#0d1117;display:flex;"
+                    "align-items:center;justify-content:center;height:100vh;'"
+                    "><p style='color:#64748b;font-family:sans-serif;font-size:.9rem'>"
+                    "No records match the current filter.</p></body></html>"
+                )
                 await ws.send_json({
-                    "type": "viz_data",
+                    "type": "viz_update",
                     "pane_id": "kg-traj",
-                    "data": None,   # signals empty result
+                    "html": no_data_html,
                     "record_count": 0,
+                    "available_agents": available_agents,
                     "query": query.to_dict() if query else {},
                 })
                 return
@@ -345,6 +365,7 @@ def create_app(scenario_path: str, *, live_exec: bool = True, port: int = 8090):
                     "data": chart_data,
                     "record_count": len(records),
                     "kg_path": kg_path,
+                    "available_agents": available_agents,
                     "query": query.to_dict() if query else {},
                 })
             else:
@@ -352,7 +373,6 @@ def create_app(scenario_path: str, *, live_exec: bool = True, port: int = 8090):
                 # Browser injects <iframe srcdoc="..."> which loads D3 and
                 # renders the chart.  Subsequent kg_viz calls should include
                 # "_has_chart": true to use the lighter viz_data path.
-                import json as _j
                 html = _fmt_d3_html(chart_data)
                 await ws.send_json({
                     "type": "viz_update",
@@ -360,6 +380,7 @@ def create_app(scenario_path: str, *, live_exec: bool = True, port: int = 8090):
                     "html": html,
                     "record_count": len(records),
                     "kg_path": kg_path,
+                    "available_agents": available_agents,
                     "query": query.to_dict() if query else {},
                 })
 
@@ -518,6 +539,109 @@ def create_app(scenario_path: str, *, live_exec: bool = True, port: int = 8090):
                 "section_id": section_id,
             },
         })
+        # Auto-trigger KG viz if the step produced a kg.json artifact
+        await _maybe_auto_kg_viz(ws, eng, result)
+
+    async def _maybe_auto_kg_viz(ws: WebSocket, eng: TutorialEngine, result: StepResult):
+        """If *result* produced a KG artifact, automatically send an initial viz_update.
+
+        This lets the trajectory panel appear immediately after a normalize/dump
+        step without the user needing to open the filter panel manually.
+        """
+        import json as _j
+        out_file = getattr(result.step, "output_file", None) or ""
+        content  = getattr(result, "output_file_content", "") or ""
+        if not content:
+            return
+        if not (out_file.endswith(".json") or "kg" in out_file.lower()):
+            return
+        try:
+            probe = _j.loads(content)
+            if "nodes" not in probe:
+                return
+        except Exception:
+            return
+        # Trigger with empty FacetQuery (full KG, no filter, first render)
+        await _handle_kg_viz(ws, eng, "{}")
+
+    async def _handle_trace_viz(ws: WebSocket, eng: TutorialEngine, payload: str):
+        """Handle a ``trace_viz:{json}`` WebSocket command.
+
+        Same pattern as :func:`_handle_kg_viz` but for ``events.jsonl`` /
+        ``normalized_trace.jsonl`` artifacts instead of ``kg.json``.
+
+        Payload keys (all optional):
+
+        .. code-block:: json
+
+            {"title": "My Trace", "_has_chart": true}
+        """
+        import json as _j
+        try:
+            raw = _j.loads(payload) if payload.strip() else {}
+        except _j.JSONDecodeError:
+            await ws.send_json({"type": "viz_error", "message": "invalid JSON payload"})
+            return
+
+        try:
+            from mas.lab.plots.multilevel_trajectory import (
+                build_trajectory_chart_data,
+                _fmt_d3_html,
+            )
+            from mas.lab.plots.trajectory import load_trace
+        except ImportError as exc:
+            await ws.send_json({"type": "viz_error", "message": f"mas.lab.plots not available: {exc}"})
+            return
+
+        has_chart: bool = bool(raw.pop("_has_chart", False))
+        title: str = raw.pop("title", "MAS Multilevel Trajectory")
+
+        # Find the most recent events.jsonl / normalized_trace.jsonl artifact
+        trace_content: str | None = None
+        _trace_exts = (".jsonl", ".ndjson")
+        _trace_names = ("events", "trace", "normalized")
+        for result in reversed(eng.state.results):
+            out_file = getattr(result.step, "output_file", None) or ""
+            content  = getattr(result, "output_file_content", "") or ""
+            if not content:
+                continue
+            fname = out_file.lower()
+            if any(fname.endswith(ext) for ext in _trace_exts) or any(k in fname for k in _trace_names):
+                trace_content = content
+                break
+
+        if trace_content is None:
+            await ws.send_json({
+                "type": "viz_error",
+                "message": "No events.jsonl / trace artifact found. Run a step that produces one first.",
+            })
+            return
+
+        try:
+            events = load_trace(trace_content.splitlines())
+            chart_data = build_trajectory_chart_data(events, title=title)
+            if not chart_data:
+                await ws.send_json({
+                    "type": "viz_error",
+                    "message": "Trace produced no renderable records.",
+                })
+                return
+
+            if has_chart:
+                await ws.send_json({
+                    "type": "viz_data",
+                    "pane_id": "trace-traj",
+                    "data": chart_data,
+                })
+            else:
+                html = _fmt_d3_html(chart_data)
+                await ws.send_json({
+                    "type": "viz_update",
+                    "pane_id": "trace-traj",
+                    "html": html,
+                })
+        except Exception as exc:
+            await ws.send_json({"type": "viz_error", "message": str(exc)})
 
     return app
 

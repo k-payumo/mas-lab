@@ -620,4 +620,10 @@ class KGSource:
             A typed dict: ``{"records": list, "events": list, "done": bool}``.
         """
         records, events = self.load(query)
+        if not records:
+            logger.warning(
+                "KGSource.stream(): load() returned 0 records "
+                "(query=%r). Yielding empty terminal chunk.",
+                query,
+            )
         yield KGStreamChunk(records=records, events=events, done=True)

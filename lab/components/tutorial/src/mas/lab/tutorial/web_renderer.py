@@ -919,6 +919,9 @@ function showStep(idx) {{
   if (idx < 0 || idx >= STEPS_DATA.length) return;
   currentIndex = idx;
   history.replaceState(null, '', '#step-' + idx);
+  // Reset KG viz state — each step has a fresh DOM, so the old iframe is gone
+  _kgTrajPane  = null;
+  _kgTrajFrame = null;
   const step = STEPS_DATA[idx];
   const w = document.getElementById('welcome');
   if (w) w.style.display = 'none';
@@ -1297,7 +1300,7 @@ function vizUpdate(msg) {{
     pane = document.createElement('div');
     pane.id = paneId;
     pane.className = 'kg-traj-pane';
-    pane.style.cssText = 'margin-top:1rem;border-radius:6px;overflow:hidden;height:520px';
+    pane.style.cssText = 'margin-top:.5rem;border-radius:6px;overflow:hidden;height:520px;position:relative';
     // Insert after step-body content, or at bottom of step-body
     const body = document.getElementById('step-body');
     if (body) body.appendChild(pane);
@@ -1311,24 +1314,33 @@ function vizUpdate(msg) {{
   _kgTrajPane  = pane;
   _kgTrajFrame = document.getElementById(paneId + '-frame');
   _updateVizBadge(msg);
+  // Render or update the filter panel above the iframe
+  _renderKgFilterPanel(paneId, msg.available_agents || [], msg.query || {{}});
 }}
 
 // vizData: subsequent filter changes — server sends chart data JSON only.
 // The iframe already has D3 loaded — just postMessage new data.
 function vizData(msg) {{
   if (!_kgTrajFrame) {{
-    // No iframe yet — request a full render by resending without _has_chart
-    return;  // caller should retry with _has_chart=false
+    // Race condition or session resume: iframe was lost (e.g. step navigation).
+    // Force a full render by resending without _has_chart so server sends viz_update.
+    kgVizQuery({{}});
+    return;
   }}
   if (!msg.data) {{
-    // Empty result after filter
+    // Empty result after filter — show "no records" inside existing iframe
+    _kgTrajFrame.contentWindow.postMessage(
+      {{type: 'mas_chart_update', data: null}}, '*'
+    );
     const badge = document.getElementById((msg.pane_id||'kg-traj') + '-badge');
-    if (badge) badge.textContent = 'No records match filter';
+    if (badge) {{ badge.textContent = '0 records'; badge.style.color = '#64748b'; }}
     return;
   }}
   _kgTrajFrame.contentWindow.postMessage(
     {{type: 'mas_chart_update', data: msg.data}}, '*'
   );
+  // Keep filter panel agent list up to date
+  if (msg.available_agents) _syncFilterAgents(msg.pane_id || 'kg-traj', msg.available_agents);
   _updateVizBadge(msg);
 }}
 
@@ -1364,6 +1376,104 @@ function kgVizQuery(transformState) {{
   wsSend('kg_viz:' + JSON.stringify(payload));
 }}
 
+// ── KG Filter Panel ──────────────────────────────────────────────────────
+// Rendered above the trajectory iframe; agent checkboxes populated from
+// viz_update msg.available_agents.
+const _KG_CALL_TYPES = ['AgentCall','LLMCall','ToolCall','ProcessingCall','MemoryCall','ThinkingCall'];
+
+function _renderKgFilterPanel(paneId, availableAgents, currentQuery) {{
+  const body = document.getElementById('step-body');
+  if (!body) return;
+  const panelId = paneId + '-filter';
+  let panel = document.getElementById(panelId);
+  const isNew = !panel;
+  if (isNew) {{
+    panel = document.createElement('div');
+    panel.id = panelId;
+    panel.style.cssText = [
+      'background:#0f1520;border:1px solid #1e2940;border-radius:6px',
+      'padding:.55rem .8rem;margin-top:.75rem;margin-bottom:.25rem',
+      'display:flex;flex-wrap:wrap;gap:.35rem .7rem;align-items:center',
+      'font-size:.76rem;color:#94a3b8',
+    ].join(';');
+    // Insert BEFORE the trajectory pane
+    const tpane = document.getElementById(paneId);
+    if (tpane) body.insertBefore(panel, tpane);
+    else body.appendChild(panel);
+  }}
+
+  const selAgents = (currentQuery && currentQuery.agent_ids) ? new Set(currentQuery.agent_ids) : null;
+  const selTypes  = (currentQuery && currentQuery.call_types)  ? new Set(currentQuery.call_types)  : null;
+
+  const agentHtml = (availableAgents || []).map(a => {{
+    const chk = (!selAgents || selAgents.has(a)) ? 'checked' : '';
+    return `<label style="display:flex;align-items:center;gap:3px;cursor:pointer;white-space:nowrap">
+      <input type="checkbox" class="kg-f-agent" value="${{a}}" ${{chk}}
+             style="accent-color:var(--accent,#6366f1);cursor:pointer"> ${{a}}
+    </label>`;
+  }}).join('');
+
+  const typeHtml = _KG_CALL_TYPES.map(ct => {{
+    const chk = (!selTypes || selTypes.has(ct)) ? 'checked' : '';
+    const short = ct.replace('Call','').replace('Query','');
+    return `<label style="display:flex;align-items:center;gap:3px;cursor:pointer;white-space:nowrap"
+             title="${{ct}}">
+      <input type="checkbox" class="kg-f-type" value="${{ct}}" ${{chk}}
+             style="accent-color:var(--accent,#6366f1);cursor:pointer"> ${{short}}
+    </label>`;
+  }}).join('');
+
+  panel.innerHTML = `
+    <span style="color:#475569;font-weight:600;font-size:.7rem;letter-spacing:.04em">FILTER</span>
+    ${{agentHtml ? `<span style="color:#1e2940;margin:0 .2rem">│</span>${{agentHtml}}` : ''}}
+    <span style="color:#1e2940;margin:0 .2rem">│</span>
+    ${{typeHtml}}
+    <button onclick="_applyKgFilter('${{paneId}}')"
+      style="margin-left:auto;padding:.2rem .65rem;background:var(--accent,#6366f1);color:#fff;
+             border:none;border-radius:4px;cursor:pointer;font-size:.75rem">Apply</button>
+    <button onclick="_resetKgFilter('${{paneId}}')"
+      style="padding:.2rem .55rem;background:#161b27;color:#64748b;
+             border:1px solid #1e2940;border-radius:4px;cursor:pointer;font-size:.75rem">Reset</button>`;
+}}
+
+function _syncFilterAgents(paneId, availableAgents) {{
+  // Non-destructively update the agent list if new agents appear
+  const panel = document.getElementById(paneId + '-filter');
+  if (!panel) return;
+  const existing = new Set([...panel.querySelectorAll('.kg-f-agent')].map(el => el.value));
+  const added = (availableAgents || []).filter(a => !existing.has(a));
+  if (!added.length) return;
+  const agentZone = panel.querySelector('.kg-f-agent');
+  if (!agentZone) return;
+  const container = agentZone.closest('div') || panel;
+  added.forEach(a => {{
+    const lbl = document.createElement('label');
+    lbl.style.cssText = 'display:flex;align-items:center;gap:3px;cursor:pointer;white-space:nowrap';
+    lbl.innerHTML = `<input type="checkbox" class="kg-f-agent" value="${{a}}" checked
+      style="accent-color:var(--accent,#6366f1);cursor:pointer"> ${{a}}`;
+    container.insertBefore(lbl, container.querySelector('button'));
+  }});
+}}
+
+function _applyKgFilter(paneId) {{
+  const panel = document.getElementById(paneId + '-filter');
+  if (!panel) {{ kgVizQuery({{}}); return; }}
+  const agents = [...panel.querySelectorAll('.kg-f-agent:checked')].map(el => el.value);
+  const types  = [...panel.querySelectorAll('.kg-f-type:checked')].map(el => el.value);
+  const all_agents = [...panel.querySelectorAll('.kg-f-agent')].length;
+  const all_types  = _KG_CALL_TYPES.length;
+  const state = {{}};
+  // Only send the filter if it's actually restricting (not "all checked")
+  if (agents.length && agents.length < all_agents) state.agent_ids = agents;
+  if (types.length  && types.length  < all_types)  state.call_types = types;
+  kgVizQuery(state);
+}}
+
+function _resetKgFilter(paneId) {{
+  const panel = document.getElementById(paneId + '-filter');
+  if (panel) panel.querySelectorAll('input[type=checkbox]').forEach(el => el.checked = true);
+  kgVizQuery({{}});
+}}
 
 
 // ── Code line numbers (post-hljs) ─────────────────────────────────────────
