@@ -58,7 +58,6 @@ Placement ordering (rendered top → bottom inside the system message)
 from __future__ import annotations
 
 import logging
-import inspect
 import time as _time
 import uuid
 from dataclasses import dataclass, field
@@ -228,7 +227,7 @@ class ContextResolver:
     instead of instantiating this directly::
 
         class MetricsPlugin(ContextContract):
-            def collect_context(self) -> List[ContextPart]:
+            def collect_context(self, request=None) -> List[ContextPart]:
                 if self.resolver is None:
                     return []
                 data = self.resolver.call_tool("fetch_metrics", {"window": "5m"})
@@ -323,8 +322,9 @@ class ContextResolver:
         for plugin in self._registry.get_plugins_by_type(MemoryContract):
             try:
                 resp = plugin.read_memory(
-                    memory_type=memory_type,
-                    query={"search": query, "limit": limit},
+                    memory_type,
+                    search=query,
+                    limit=limit,
                 )
                 items = resp.get("items", []) if isinstance(resp, dict) else []
                 results.extend(items)
@@ -592,7 +592,7 @@ class ContextContract(BasePlugin):
     collection, use the ``resolver`` property::
 
         class MetricsProvider(ContextContract):
-            def collect_context(self) -> List[ContextPart]:
+            def collect_context(self, request=None) -> List[ContextPart]:
                 if self.resolver is None:
                     return []
                 raw = self.resolver.call_tool("fetch_metrics", {"window": "5m"})
@@ -606,7 +606,7 @@ class ContextContract(BasePlugin):
     ::
 
         class MyOntologyContextProvider(ContextContract):
-            def collect_context(self) -> List[ContextPart]:
+            def collect_context(self, request=None) -> List[ContextPart]:
                 snippet = self._load_ontology_snippet()
                 return [ContextPart.system(
                     content=snippet,
@@ -661,35 +661,5 @@ class ContextContract(BasePlugin):
         self,
         request: Optional["CollectContextRequest"] = None,
     ) -> List[ContextPart]:
-        """Hook handler: delegate to ``collect_context()``.
-
-        Backward compatibility:
-        - New plugins usually implement ``collect_context(self, request=None)``.
-        - Some existing plugins implement ``collect_context(self, **kwargs)``.
-        - A few legacy plugins still implement ``collect_context(self)``.
-
-        The hook bus always routes through this wrapper, so adaptively invoke
-        the plugin method based on its signature to avoid positional/keyword
-        argument mismatch errors.
-        """
-        method = self.collect_context
-        try:
-            sig = inspect.signature(method)
-            params = list(sig.parameters.values())
-            accepts_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params)
-            has_request_param = any(p.name == "request" for p in params)
-
-            if has_request_param or accepts_kwargs:
-                return method(request=request)
-            if params:
-                return method(request)
-            return method()
-        except Exception:
-            # Final fallback for exotic callables/decorators.
-            try:
-                return method(request=request)
-            except TypeError:
-                try:
-                    return method(request)
-                except TypeError:
-                    return method()
+        """Hook handler: delegate to ``collect_context(request=request)``."""
+        return self.collect_context(request=request)

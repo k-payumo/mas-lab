@@ -48,7 +48,7 @@ class _FakeMemoryPlugin:
     def __init__(self, items: List[Dict[str, Any]]):
         self._items = items
 
-    def read_memory(self, memory_type: str, query: Dict[str, Any]) -> Dict[str, Any]:
+    def read_memory(self, memory_type: str, **kwargs) -> Dict[str, Any]:
         return {"status": "ok", "items": self._items}
 
 

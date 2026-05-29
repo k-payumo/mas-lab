@@ -355,19 +355,15 @@ class SemanticMemoryPlugin(MemoryProviderPlugin, ContextContract):
     # MemoryContract implementation
     # ------------------------------------------------------------------
 
-    def read_memory(self, memory_type: str, query: Dict[str, Any] = None, **kwargs) -> Dict[str, Any]:  # type: ignore[override]
-        # Accept both old positional-dict callers and new **kwargs callers
-        # (MemoryContract base uses **kwargs; older code passes a dict).
-        if query is None:
-            query = kwargs
-        search_text = query.get("search", "")
+    def read_memory(self, memory_type: str, **kwargs) -> Dict[str, Any]:
+        search_text = kwargs.get("search", "")
         if not search_text:
             return {"status": "ok", "items": [], "count": 0, "has_more": False}
 
         results = self.search(
             query=search_text,
-            max_results=query.get("limit", self._max_results),
-            sources=query.get("sources"),
+            max_results=kwargs.get("limit", self._max_results),
+            sources=kwargs.get("sources"),
         )
         return {
             "status": "ok",

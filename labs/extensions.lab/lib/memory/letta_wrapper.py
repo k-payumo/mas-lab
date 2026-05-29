@@ -97,7 +97,7 @@ class LettaCoreMemoryWrapper(ContextContract):
     def letta_memory(self):
         return self._memory
 
-    def collect_context(self) -> List[ContextPart]:
+    def collect_context(self, request: Optional[Any] = None) -> List[ContextPart]:
         blocks = self._memory.get_blocks()
         if not blocks:
             return []
