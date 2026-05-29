@@ -658,7 +658,7 @@ def _is_mas_experiment(yaml_path: Path) -> bool:
     """Return True when *yaml_path* uses the MASExperimentConfig format.
 
     Detection heuristic: the YAML has an ``experiment.mas`` key that contains
-    either ``configs_dir`` or ``manifest`` (but no ``experiment.agent`` key).
+    ``configs_dir``, ``manifest``, or ``app`` (but no ``experiment.agent`` key).
     """
     import yaml as _yaml
     try:
@@ -668,7 +668,7 @@ def _is_mas_experiment(yaml_path: Path) -> bool:
         if "agent" in exp:
             return False
         mas = exp.get("mas", {})
-        return "configs_dir" in mas or "manifest" in mas
+        return "configs_dir" in mas or "manifest" in mas or "app" in mas
     except Exception:
         return False
 
@@ -3683,6 +3683,7 @@ def export_command(args) -> int:
     )
 
     # Handle "last" / "latest" as alias for most-recent run
+    result = None
     if benchmark_id in ("last", "latest"):
         result = run_manager.get_last_run()
         if not result:
@@ -3690,7 +3691,8 @@ def export_command(args) -> int:
             return 1
         benchmark_id = result[0].benchmark_id
 
-    result = run_manager.get_run(benchmark_id)
+    if result is None:
+        result = run_manager.get_run(benchmark_id)
     if not result:
         logger.error("Benchmark not found: %s", benchmark_id)
         return 1
@@ -3710,7 +3712,8 @@ def export_command(args) -> int:
     # Collect trace-cache entries referenced in results.csv / metadata
     trace_dirs: list[Path] = []
     if include_trace_cache:
-        tc_root = _get_trace_cache_dir()
+        explicit_tc = getattr(args, "trace_cache_dir", None)
+        tc_root = _get_trace_cache_dir(explicit=explicit_tc)
         results_csv = run_dir / "results.csv"
         if results_csv.exists():
             import csv as _csv
@@ -3890,6 +3893,9 @@ def import_command(args) -> int:
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     if archive_tc_name in tc_members_in_archive:
                         # Copy content from the archived trace-cache entry
+                        # Unlink dangling symlinks first (e.g. after trace-cache wipe)
+                        if dest.is_symlink():
+                            dest.unlink()
                         fobj = tar.extractfile(archive_tc_name)
                         if fobj is not None:
                             dest.write_bytes(fobj.read())

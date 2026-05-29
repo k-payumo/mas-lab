@@ -320,8 +320,10 @@ def analyze_cmd(benchmark_id: str, experiment_yaml: Path | None,
               help="Exclude trace-cache entries from the archive (smaller, not re-runnable).")
 @click.option("--output-dir", type=Path, default=None,
               help="Benchmark runs root (default: auto-detect).")
+@click.option("--trace-cache", "trace_cache_dir", type=Path, default=None,
+              help="Trace-cache directory to read from (default: ~/.mas-lab/data/trace-cache).")
 def export_cmd(benchmark_id: str, output: Path | None, no_trace_cache: bool,
-               output_dir: Path | None) -> None:
+               output_dir: Path | None, trace_cache_dir: Path | None) -> None:
     """Pack a benchmark run into a portable .tar.gz archive.
 
     The archive includes the benchmark output directory (metadata.yaml,
@@ -345,6 +347,7 @@ def export_cmd(benchmark_id: str, output: Path | None, no_trace_cache: bool,
         output=output,
         include_trace_cache=not no_trace_cache,
         output_dir=output_dir,
+        trace_cache_dir=trace_cache_dir,
     )
     raise SystemExit(export_command(args))
 
