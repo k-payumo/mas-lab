@@ -246,10 +246,9 @@ class PipelineExecutor:
             execution_layers=execution_layers,
         )
         
-        # Promote cached steps whose output is needed by a step that will run.
-        # Step outputs are not persisted to disk — only fingerprints are — so a
-        # "cached" step that has a downstream step in steps_to_rerun must re-run
-        # to populate ctx.step_outputs for its dependents.
+        # Restore outputs of cached steps into ctx so their dependents can run
+        # without re-executing the (potentially slow) step.
+        # Fall back to promotion (re-run) only when the disk artifact is missing.
         promoted = True
         while promoted:
             promoted = False
@@ -258,7 +257,24 @@ class PipelineExecutor:
                     s for s in steps_to_rerun
                     if step_name in (self.pipeline.get_step(s).depends_on or [])
                 ]
-                if downstream_to_run:
+                if not downstream_to_run:
+                    continue
+
+                # Try to restore from disk first (avoids re-running slow steps)
+                step_obj = self.pipeline.get_step(step_name)
+                if step_obj is not None and step_obj.is_persistent():
+                    saved_output = self.cache_manager.load_output(step_name)
+                else:
+                    saved_output = None
+
+                if saved_output is not None:
+                    ctx.step_outputs[step_name] = saved_output
+                    logger.debug(
+                        "Restored output for cached step '%s' from disk",
+                        step_name,
+                    )
+                else:
+                    # Disk artifact missing — must re-run
                     steps_cached.remove(step_name)
                     # preserve topological order
                     steps_to_rerun = [
@@ -266,7 +282,7 @@ class PipelineExecutor:
                         if s in steps_to_rerun or s == step_name
                     ]
                     logger.info(
-                        "Promoting cached step '%s' to rerun: needed by %s",
+                        "Promoting cached step '%s' to rerun: disk artifact missing, needed by %s",
                         step_name, downstream_to_run,
                     )
                     promoted = True
@@ -420,6 +436,13 @@ class PipelineExecutor:
         }
         fingerprint = self.cache_manager.compute_fingerprint(step, dep_outputs)
         self.cache_manager.save_fingerprint(step_name, fingerprint)
+
+        # Persist output to disk so downstream steps can load it without re-run
+        if step.is_persistent():
+            try:
+                self.cache_manager.save_output(step_name, output)
+            except Exception as _save_err:
+                logger.debug("Could not persist output for '%s': %s", step_name, _save_err)
         
         logger.info(f"✓ Step '{step_name}' completed in {step_duration:.0f}ms")
     

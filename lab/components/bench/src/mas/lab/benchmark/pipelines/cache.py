@@ -169,3 +169,87 @@ class CacheManager:
             fp_file.unlink()
         
         self._fingerprints.clear()
+
+    # ------------------------------------------------------------------
+    # Intermediate artifact persistence
+    # ------------------------------------------------------------------
+
+    def save_output(self, step_name: str, output: Any) -> None:
+        """Persist a step's in-memory output to disk.
+
+        Handles DataFrames (saved as Parquet) and JSON-serialisable values.
+        Non-serialisable values (e.g. complex objects) are silently skipped —
+        the step will be re-run if loading fails later.
+        """
+        step_dir = self.cache_dir / step_name
+        step_dir.mkdir(parents=True, exist_ok=True)
+
+        data_serialized: Dict[str, Any] = {}
+        for key, value in output.data.items():
+            try:
+                import pandas as pd  # optional; skip DataFrame handling if absent
+                if isinstance(value, pd.DataFrame):
+                    pq_path = step_dir / f"{key}.parquet"
+                    value.to_parquet(pq_path, index=False)
+                    data_serialized[key] = {"__type__": "dataframe", "path": str(pq_path)}
+                    continue
+            except ImportError:
+                pass
+
+            if isinstance(value, Path):
+                data_serialized[key] = {"__type__": "path", "path": str(value)}
+                continue
+
+            try:
+                json.dumps(value, default=str)
+                data_serialized[key] = value
+            except (TypeError, ValueError):
+                pass  # skip — step will be re-run if this key is needed
+
+        meta: Dict[str, Any] = {
+            "metadata": {
+                k: v for k, v in output.metadata.items()
+                if k not in ("duration_ms",)
+            },
+            "files":    [str(f) for f in output.files],
+            "warnings": output.warnings,
+            "data":     data_serialized,
+        }
+        (step_dir / "output.json").write_text(
+            json.dumps(meta, default=str), encoding="utf-8"
+        )
+
+    def load_output(self, step_name: str) -> Optional[Any]:
+        """Load a previously persisted step output, or ``None`` if unavailable."""
+        output_file = self.cache_dir / step_name / "output.json"
+        if not output_file.exists():
+            return None
+
+        try:
+            meta = json.loads(output_file.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+
+        data: Dict[str, Any] = {}
+        for key, value in meta.get("data", {}).items():
+            if isinstance(value, dict):
+                if value.get("__type__") == "dataframe":
+                    try:
+                        import pandas as pd
+                        data[key] = pd.read_parquet(value["path"])
+                    except Exception:
+                        return None  # parquet missing/corrupt — force re-run
+                    continue
+                if value.get("__type__") == "path":
+                    data[key] = Path(value["path"])
+                    continue
+            data[key] = value
+
+        # Import here to avoid circular import at module level
+        from mas.lab.benchmark.pipelines.pipeline import StepOutput
+        return StepOutput(
+            data=data,
+            files=[Path(f) for f in meta.get("files", [])],
+            metadata=meta.get("metadata", {}),
+            warnings=meta.get("warnings", []),
+        )

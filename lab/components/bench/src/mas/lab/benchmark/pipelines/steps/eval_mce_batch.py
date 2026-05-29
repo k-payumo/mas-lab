@@ -69,6 +69,7 @@ class EvalMceBatchStep(PipelineStep):
     """
 
     type = "eval_mce_batch"
+    persistent = True  # LLM-as-judge calls are expensive; persist output to avoid re-running
 
     async def execute(self, ctx: ExecutionContext) -> StepOutput:
         from mas.lab.eval.mce.runner import (

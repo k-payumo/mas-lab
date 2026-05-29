@@ -27,26 +27,30 @@ from typing import Any, Dict, List, Optional
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# Metric registry
+# Metric registry  (public: mce_metrics_plugin from agntcy/telemetry-hub)
 # ---------------------------------------------------------------------------
 
 METRIC_MAP: Dict[str, str] = {
-    "goal_success_rate":          "mce.providers.native.metrics.quality.goal_success_rate:GoalSuccessRate",
-    "groundedness":               "mce.providers.native.metrics.quality.groundedness:Groundedness",
-    "response_completeness":      "mce.providers.native.metrics.quality.response_completeness_v2:ResponseCompletenessV2",
-    "task_delegation":            "mce.providers.native.metrics.quality.task_delegation_accuracy:TaskDelegationAccuracy",
-    "tool_utilization_accuracy":  "mce.providers.native.metrics.quality.tool_utilization_accuracy:ToolUtilizationAccuracy",
-    "answer_relevancy":           "mce.providers.native.metrics.quality.answer_relevancy:AnswerRelevancy",
-    "duration":                   "mce.providers.native.metrics.session_metrics:Duration",
+    "goal_success_rate":           "mce_metrics_plugin.session.goal_success_rate:GoalSuccessRate",
+    "groundedness":                "mce_metrics_plugin.session.groundedness:Groundedness",
+    "response_completeness":       "mce_metrics_plugin.session.response_completeness:ResponseCompleteness",
+    "workflow_cohesion_index":     "mce_metrics_plugin.session.workflow_cohesion_index:WorkflowCohesionIndex",
+    "workflow_efficiency":         "mce_metrics_plugin.session.workflow_efficiency:WorkflowEfficiency",
+    "consistency":                 "mce_metrics_plugin.session.consistency:Consistency",
+    "context_preservation":        "mce_metrics_plugin.session.context_preservation:ContextPreservation",
+    "information_retention":       "mce_metrics_plugin.session.information_retention:InformationRetention",
+    "intent_recognition_accuracy": "mce_metrics_plugin.session.intent_recognition_accuracy:IntentRecognitionAccuracy",
+    "component_conflict_rate":     "mce_metrics_plugin.session.component_conflict_rate:ComponentConflictRate",
 }
 
 ALL_SESSION_METRICS: List[str] = list(METRIC_MAP.keys())
 
 # ---------------------------------------------------------------------------
-# LLM service patching (openai SDK, no litellm)
+# LLM service setup (openai SDK via public metrics_computation_engine)
 # ---------------------------------------------------------------------------
 
-_llm_service_patched = False
+_jury: Any = None          # metrics_computation_engine.llm_judge.jury.Jury
+_jury_patched = False
 
 
 def install_openai_llm_service(
@@ -54,21 +58,18 @@ def install_openai_llm_service(
     *,
     api_key_env: Optional[str] = None,
 ) -> None:
-    """Patch MCE ``LLMService.get_completion`` to use the openai SDK directly.
+    """Create a ``Jury`` (public MCE) backed by the openai SDK.
 
-    The patch is applied at class level (idempotent: repeated calls are no-ops).
+    Patches ``LLMClient.query`` at class level so that all ``Jury`` instances
+    route through our openai client (no litellm required).  Idempotent.
+
     Configuration resolution order:
       1. *model_override* argument
       2. ``mas-workspace.yaml`` → InfraManifest
       3. Hard-coded fallback: ``vertex_ai/gemini-3-pro-preview``
-
-    Args:
-        model_override: Override model name.
-        api_key_env: Name of the env var holding the API key.
-            When given, it takes precedence over the infra manifest default.
     """
-    global _llm_service_patched
-    if _llm_service_patched and model_override is None and api_key_env is None:
+    global _jury, _jury_patched
+    if _jury_patched and model_override is None and api_key_env is None:
         return
 
     infra_api_base, infra_api_key_env, infra_model = _resolve_infra()
@@ -84,31 +85,53 @@ def install_openai_llm_service(
     from openai import OpenAI
     _client = OpenAI(api_key=effective_api_key, base_url=effective_api_base)
 
-    from mce.engine.llm import LLMService
+    from metrics_computation_engine.llm_judge.llm import LLMClient
+    from metrics_computation_engine.llm_judge.jury import Jury
 
-    def _get_completion(
-        self,
-        prompt: str,
-        model: Optional[str] = None,
-        system_prompt: Optional[str] = None,
-        **kwargs: Any,
-    ) -> str:
-        chosen_model = model or effective_model
-        messages: list = []
-        if system_prompt:
-            messages.append({"role": "system", "content": system_prompt})
-        messages.append({"role": "user", "content": prompt})
-        return _llm_call_with_retry(_client, chosen_model, messages)
+    def _query_patch(self: Any, messages: list, **kwargs: Any) -> Any:
+        # Strip response_format — some proxies don't support JSON mode;
+        # the prompt already instructs the model to return JSON.
+        kwargs.pop("response_format", None)
+        model = self.model or effective_model
+        delay = _MCE_BASE_DELAY
+        last_exc: Optional[Exception] = None
+        for attempt in range(_MCE_MAX_RETRIES + 1):
+            try:
+                return _client.chat.completions.create(
+                    model=model, messages=messages, **kwargs
+                )
+            except Exception as exc:
+                if not _is_ratelimit_error(exc) or attempt == _MCE_MAX_RETRIES:
+                    raise RuntimeError(
+                        f"MCE LLM call failed (model={model!r}): {exc}"
+                    ) from exc
+                jitter = random.uniform(0.0, delay * 0.25)
+                wait = delay + jitter
+                logger.warning(
+                    "MCE rate-limit on attempt %d/%d — retrying in %.1fs (%s)",
+                    attempt + 1, _MCE_MAX_RETRIES, wait, exc,
+                )
+                time.sleep(wait)
+                delay = min(delay * 2.0, 120.0)
+                last_exc = exc
+        raise RuntimeError(
+            f"MCE LLM call failed after {_MCE_MAX_RETRIES} retries: {last_exc}"
+        )
 
-    LLMService.get_completion = _get_completion  # type: ignore[method-assign]
+    LLMClient.query = _query_patch  # type: ignore[method-assign]
 
-    if LLMService._instance is None:
-        LLMService._instance = LLMService.__new__(LLMService)
-        LLMService._instance.mode = "live"
-        LLMService._instance.cache = {}
+    llm_config = {
+        "LLM_MODEL_NAME":    effective_model,
+        "LLM_BASE_MODEL_URL": effective_api_base or "",
+        "LLM_API_KEY":       effective_api_key,
+    }
+    _jury = Jury(llm_config)
 
-    _llm_service_patched = True
-    logger.debug("MCE LLMService patched (model=%s, base_url=%s)", effective_model, effective_api_base)
+    _jury_patched = True
+    logger.debug(
+        "MCE Jury configured (model=%s, base_url=%s)",
+        effective_model, effective_api_base,
+    )
 
 
 def _resolve_infra() -> tuple[str, str, str]:
@@ -236,24 +259,41 @@ def compute_session_metrics(
         logger.warning("%s — final_response empty (response_agent=%r)",
                        trace_path, response_agent_id or "<auto>")
 
+    # Build a minimal SessionEntity from the context dict.
+    # LLM-as-judge metrics only need input_query, final_response, and session_id;
+    # other fields default to None / empty list and are ignored by the base metrics.
+    from metrics_computation_engine.entities.models.session import SessionEntity
+    session = SessionEntity(
+        session_id=resource_id,        spans=[],  # required by pydantic; LLM-judge metrics only use input_query / final_response        input_query=context.get("input_query") or "",
+        final_response=context.get("final_response") or "",
+    )
+
+    import asyncio
+    # compute() is async in the public package; run synchronously in a dedicated loop
+    # (safe because this function is called from a ThreadPoolExecutor thread).
+    loop = asyncio.new_event_loop()
+
     results: Dict[str, Dict[str, Any]] = {}
 
-    for name in metric_names:
-        metric_cls = _import_metric(name)
-        if metric_cls is None:
-            results[name] = {"value": None, "reasoning": "", "error": f"import failed: {name}"}
-            continue
-        try:
-            metric  = metric_cls()
-            outcome = metric.compute(resource_id, context)
-            results[name] = {
-                "value":     float(outcome.value) if outcome.value is not None else None,
-                "reasoning": str(outcome.reasoning or ""),
-                "error":     str(outcome.error) if outcome.error else None,
-            }
-        except Exception as exc:
-            logger.error("MCE metric %r failed on %s: %s", name, trace_path, exc)
-            results[name] = {"value": None, "reasoning": "", "error": str(exc)}
+    try:
+        for name in metric_names:
+            metric_cls = _import_metric(name)
+            if metric_cls is None:
+                results[name] = {"value": None, "reasoning": "", "error": f"import failed: {name}"}
+                continue
+            try:
+                metric  = metric_cls(jury=_jury)
+                outcome = loop.run_until_complete(metric.compute(session))
+                results[name] = {
+                    "value":     float(outcome.value) if outcome.value is not None else None,
+                    "reasoning": str(outcome.reasoning or ""),
+                    "error":     str(outcome.error_message) if outcome.error_message else None,
+                }
+            except Exception as exc:
+                logger.error("MCE metric %r failed on %s: %s", name, trace_path, exc)
+                results[name] = {"value": None, "reasoning": "", "error": str(exc)}
+    finally:
+        loop.close()
 
     return results
 

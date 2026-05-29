@@ -15,16 +15,50 @@ from abc import ABC, abstractmethod
 
 @dataclass
 class StepOutput:
-    """Output from a pipeline step execution."""
-    
+    """Output from a pipeline step execution.
+
+    Stream / artifact duality
+    -------------------------
+    Every step that produces data should expose it **both** ways:
+
+    * ``data[key]`` — in-memory value (avoids I/O when the next step is in the
+      same process).  Use stable key names documented in each step's reference.
+    * ``files`` — artifact files on disk (serialised form of the same data).
+      Downstream steps that prefer file I/O read from ``data["<key>_path"]``
+      (the path of the corresponding file) rather than the value directly.
+
+    Sink steps (Neo4j, OTel collector) produce **no output artifacts** — they
+    only appear in ``files`` if they write a receipt / log file.
+
+    Warnings vs errors
+    ------------------
+    * Non-fatal issues (schema gaps, recommended-attribute violations) go in
+      ``warnings``.  The pipeline continues; warnings are surfaced in the run
+      report and printed at the end.
+    * Fatal issues raise a Python exception (``RuntimeError``, ``ValueError``,
+      etc.) and halt the pipeline at that step.
+    """
+
     data: Dict[str, Any] = field(default_factory=dict)
-    """In-memory data to pass to dependent steps."""
-    
+    """In-memory data to pass to dependent steps.
+
+    Keys follow the convention ``<noun>`` for objects and ``<noun>_path`` for
+    the corresponding artifact file path (e.g. ``"kg"`` / ``"kg_path"``).
+    """
+
     files: List[Path] = field(default_factory=list)
-    """Files created by this step."""
-    
+    """Artifact files written by this step (serialised form of ``data``)."""
+
     metadata: Dict[str, Any] = field(default_factory=dict)
-    """Metadata about execution (timing, counts, etc.)."""
+    """Execution metadata: timing, counts, config snapshot, etc."""
+
+    warnings: List[str] = field(default_factory=list)
+    """Non-fatal issues raised during execution.
+
+    The pipeline continues; warnings are collected into the run report and
+    surfaced to the user at the end of the run.  A step that only has warnings
+    is considered **passing**.  Use a plain ``raise`` to abort the pipeline.
+    """
 
 
 @dataclass
@@ -77,6 +111,19 @@ class PipelineStep(ABC):
     """Base class for pipeline steps."""
     
     type: str = "base"  # Override in subclasses
+
+    persistent: bool = False
+    """Whether to persist the in-memory StepOutput to disk after execution.
+
+    When ``True``, the executor serialises ``data`` / ``files`` to
+    ``.cache/<step>/output.json`` so that on the next run, a cached step
+    whose downstream needs to re-run can restore its output from disk
+    instead of being re-executed.
+
+    Subclasses that are expensive (LLM calls, large ETL) should set this
+    to ``True``.  Individual instances can also opt in via the YAML config
+    key ``persist: true``.
+    """
     
     def __init__(
         self,
@@ -90,6 +137,17 @@ class PipelineStep(ABC):
         self.depends_on = depends_on or []
         self.phase = phase
         """Execution phase: ``pre`` (before benchmark loop) or ``post`` (after)."""
+
+    def is_persistent(self) -> bool:
+        """Return True if this step's output should be persisted to disk.
+
+        Checks the YAML config key ``persist`` first; falls back to the
+        class-level ``persistent`` attribute.
+        """
+        cfg_val = self.config.get("persist")
+        if cfg_val is not None:
+            return bool(cfg_val)
+        return self.__class__.persistent
         
     @abstractmethod
     async def execute(self, ctx: "ExecutionContext") -> StepOutput:
@@ -146,19 +204,30 @@ class PipelineStep(ABC):
 
         # Graph steps are optional — requires mas-lab-graph (rdflib, neo4j)
         try:
-            from mas.lab.graph.steps import NormalizeEventsStep, NormalizeEventsBatchStep, Neo4jPushStep, ValidateKGStep, Neo4jAnnotateMetricsStep, NormalizeOtelStep, NormalizeObserveStep, CompareKGStep
+            from mas.lab.graph.steps import NormalizeEventsStep, NormalizeEventsBatchStep, Neo4jPushStep, Neo4jDumpStep, ValidateKGStep, Neo4jAnnotateMetricsStep, NormalizeOtelStep, NormalizeObserveStep, CompareKGStep
             _graph_steps: dict = {
                 "normalize_events":          NormalizeEventsStep,
                 "normalize_events_batch":    NormalizeEventsBatchStep,
                 "normalize_otel":            NormalizeOtelStep,
                 "normalize_observe":         NormalizeObserveStep,
                 "neo4j_push":                Neo4jPushStep,
+                "neo4j_dump":                Neo4jDumpStep,
                 "validate_kg":               ValidateKGStep,
                 "neo4j_annotate_metrics":    Neo4jAnnotateMetricsStep,
                 "compare_kg":               CompareKGStep,
             }
         except ImportError:
             _graph_steps = {}
+
+        # Service lifecycle steps are optional — requires mas-lab-services
+        try:
+            from mas.lab.services.steps import ServiceStartStep, ServiceStopStep
+            _service_steps: dict = {
+                "service_start": ServiceStartStep,
+                "service_stop":  ServiceStopStep,
+            }
+        except ImportError:
+            _service_steps = {}
 
         step_type = data["type"]
         
@@ -197,6 +266,7 @@ class PipelineStep(ABC):
                 "eval_batch": EvalBatchStep,
                 "collect_metrics": CollectMetricsStep,
                 **_graph_steps,
+                **_service_steps,
             }
             step_class = step_classes.get(step_type)
         
