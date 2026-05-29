@@ -5,6 +5,8 @@ Public API::
     from mas.lab.plots.trajectory import load_trace, plot_trajectory
     from mas.lab.plots.multilevel_trajectory import plot_multilevel_trajectory
     from mas.lab.plots.multilevel_trajectory import plot_multilevel_trajectory_from_kg
+    from mas.lab.plots.multilevel_trajectory import build_trajectory_chart_data
+    from mas.lab.plots.multilevel_trajectory import build_trajectory_chart_data_from_kg
     from mas.lab.plots.multilevel_trajectory_parallel import plot_multilevel_trajectory_parallel
     from mas.lab.plots.multilevel_trajectory_processor import MultilevelTrajectoryPlotter
     from mas.lab.plots.communication_flow import plot_communication_flow
@@ -16,6 +18,8 @@ Public API::
 ``plot_multilevel_trajectory`` — stable baseline (PR #11, no parallelism support).
 ``plot_multilevel_trajectory_from_kg`` — KG-backed variant with FacetQuery filtering.
 ``plot_multilevel_trajectory_parallel`` — parallel-aware version (dev branch).
+``build_trajectory_chart_data`` — data-prep stage only (returns chart dict, no HTML).
+``build_trajectory_chart_data_from_kg`` — KG-backed data-prep stage (for live WS path).
 ``plot_pipeline`` — pipeline DAG diagram (SVG static / HTML interactive).
 ``FacetQuery`` — filter spec for KG-backed trajectory queries (JSON-serialisable).
 ``KGSource`` — data source: KG + FacetQuery → (records, events).
@@ -25,6 +29,8 @@ from mas.lab.plots.trajectory import load_trace, plot_trajectory
 from mas.lab.plots.multilevel_trajectory import (
     plot_multilevel_trajectory,
     plot_multilevel_trajectory_from_kg,
+    build_trajectory_chart_data,
+    build_trajectory_chart_data_from_kg,
 )
 from mas.lab.plots.multilevel_trajectory_parallel import plot_multilevel_trajectory_parallel
 from mas.lab.plots.multilevel_trajectory_processor import MultilevelTrajectoryPlotter
