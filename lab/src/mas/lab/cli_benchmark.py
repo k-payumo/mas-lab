@@ -1403,6 +1403,22 @@ async def run_mas_benchmark(
     if _lab_dir not in _sys.path:
         _sys.path.insert(0, _lab_dir)
 
+    # Inject workspace-level library paths declared under 'libraries:' in
+    # mas-workspace.yaml.  These paths make local (not-yet-packaged) libraries
+    # importable by the same module_path convention as installed packages, and
+    # are also scanned by _resolve_dataset_by_name when a locator is given.
+    try:
+        from mas.runtime.workspace_config import WorkspaceConfig as _WsCfg
+        _ws_libs = _WsCfg.load(experiment_yaml.parent)
+        if _ws_libs.found:
+            for _lib_rel in (_ws_libs._data.get("libraries") or []):
+                _lib_abs = str((_ws_libs._path / _lib_rel).resolve())
+                if _lib_abs not in _sys.path:
+                    _sys.path.append(_lib_abs)
+                    logger.debug("Library path added to sys.path: %s", _lib_abs)
+    except Exception:
+        pass
+
     # Parse --set overrides into {step_type: {key: value}} dict
     _step_overrides_dict = _parse_step_overrides(step_overrides)
     if _step_overrides_dict:

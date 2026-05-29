@@ -87,24 +87,32 @@ properties:
         type: object
         additionalProperties: false
         description: >-
-          Benchmark dataset reference.  Reference by name (canonical v2) or by path (deprecated v1).
+          Benchmark dataset reference.  Always reference by name (v2 canonical).
           Type is implicit — this attribute always resolves a Dataset manifest.
         oneOf:
           - required: [name]
-            description: "v2 canonical form: resolve by metadata.name in the lab's datasets/ folder."
+            description: "v2 canonical form: resolve by metadata.name."
           - required: [path]
             description: "v1 legacy form: direct relative file path (deprecated — use name)."
         properties:
           name:
             type: string
             description: >-
-              Dataset name (matches metadata.name in the target Dataset manifest).
-              Resolved by scanning the lab's datasets/ folder — never a file path.
+              Dataset name — must match the metadata.name of a Dataset manifest.
+              Never a file path.
           locator:
             type: string
             description: >-
-              Optional source locator.  Absent / 'local' = lab's own datasets/ folder.
-              Future: 'library:<lab-name>' to reference another lab's dataset.
+              Where to find the dataset.  Two valid values:
+
+              absent / "local" (default): scan the lab's own datasets/ folder,
+              then the lab directory itself.
+
+              "<package-name>": find the dataset inside an installed Python
+              package (e.g. "mas.library.samples") or a local library path
+              registered under 'libraries:' in mas-workspace.yaml.
+              Cross-lab references are not supported — use a shared library
+              package for datasets needed by multiple labs.
           path:
             type: string
             description: >-

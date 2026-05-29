@@ -115,44 +115,115 @@ class PlotSpec:
         )
 
 
+def _scan_dir_for_dataset_name(directory: Path, name: str) -> Optional[Path]:
+    """Scan *directory* for a Dataset manifest whose metadata.name matches *name*.
+
+    Returns the matching Path or None.  Non-manifest YAML files (no kind:Dataset)
+    are matched by file stem as a last resort so unlabelled legacy files still work.
+    """
+    if not directory.is_dir():
+        return None
+    stem_fallback: Optional[Path] = None
+    for candidate in sorted(directory.glob("*.yaml")):
+        try:
+            data = yaml.safe_load(candidate.read_text())
+        except Exception:
+            continue
+        if not isinstance(data, dict):
+            continue
+        meta_name = (
+            (data.get("metadata") or {}).get("name")
+            or data.get("name")
+        )
+        if meta_name == name:
+            return candidate
+        # Track stem match as a fallback for files without metadata.name
+        if candidate.stem == name and stem_fallback is None:
+            stem_fallback = candidate
+    return stem_fallback
+
+
 def _resolve_dataset_by_name(
     base_dir: Path, name: str, locator: Optional[str] = None
 ) -> Path:
     """Resolve a Dataset manifest by its metadata.name.
 
-    Searches the lab's datasets/ folder (and base_dir as fallback) for a
-    Dataset manifest whose metadata.name matches *name*.  Returns the
-    resolved Path.  Raises FileNotFoundError if no match is found.
+    **locator values:**
 
-    *locator* is reserved for future use (e.g. 'library:<lab-name>') and
-    is currently ignored — all lookups are local.
+    ``None`` / ``"local"``
+        Search in the lab's own ``datasets/`` sub-folder, then ``base_dir``
+        itself.  This is the default and covers the vast majority of cases.
+
+    ``"<package-name>"``
+        Search inside an installed Python package or a workspace library path.
+        Tries (in order):
+
+        1. ``importlib.resources.files(package).joinpath("datasets")`` — works
+           for any package installed in the active venv.
+        2. sys.path scan — catches paths injected via the workspace
+           ``libraries:`` key in ``mas-workspace.yaml``.  Each entry is
+           treated as a root; the function looks for ``<root>/datasets/``.
+
+        Use this form when a dataset is shared across many labs and lives in
+        a library package (e.g. ``locator: mas.library.samples``).
+
+    Cross-lab references are deliberately **not** supported.  If a dataset is
+    needed by multiple labs, put it in a library package and install it (or
+    add the local path to ``libraries:`` in ``mas-workspace.yaml``).
     """
-    search_dirs = [base_dir / "datasets", base_dir]
-    for search_dir in search_dirs:
-        if not search_dir.is_dir():
-            continue
-        for candidate in sorted(search_dir.glob("*.yaml")):
-            try:
-                data = yaml.safe_load(candidate.read_text())
-            except Exception:
-                continue
-            if not isinstance(data, dict):
-                continue
-            meta_name = (
-                (data.get("metadata") or {}).get("name")
-                or data.get("name")
-                or candidate.stem
-            )
-            if meta_name == name:
+    if not locator or locator == "local":
+        # ── Local lookup ──────────────────────────────────────────────────
+        for search_dir in [base_dir / "datasets", base_dir]:
+            result = _scan_dir_for_dataset_name(search_dir, name)
+            if result:
+                return result
+        # Bare filename fallback (no YAML loading needed)
+        for search_dir in [base_dir / "datasets", base_dir]:
+            candidate = search_dir / f"{name}.yaml"
+            if candidate.exists():
                 return candidate
-    # Fallback: try <name>.yaml without loading (e.g. unlabelled legacy files)
-    for search_dir in search_dirs:
-        candidate = search_dir / f"{name}.yaml"
-        if candidate.exists():
-            return candidate
+        raise FileNotFoundError(
+            f"No Dataset named {name!r} found locally in {base_dir}"
+        )
+
+    # ── Package / library locator ─────────────────────────────────────────
+    return _resolve_dataset_from_package(name, locator)
+
+
+def _resolve_dataset_from_package(name: str, package: str) -> Path:
+    """Resolve dataset *name* from an installed package or workspace library.
+
+    Tries importlib.resources first (installed packages), then a sys.path
+    scan (local libraries added via ``mas-workspace.yaml libraries:``).
+    """
+    import sys
+
+    # 1. Installed package via importlib.resources
+    try:
+        import importlib.resources
+        import contextlib
+        _res = importlib.resources.files(package).joinpath("datasets")
+        with contextlib.ExitStack() as _stk:
+            pkg_dir = _stk.enter_context(importlib.resources.as_file(_res))
+            result = _scan_dir_for_dataset_name(Path(pkg_dir), name)
+            if result:
+                return result
+    except (ModuleNotFoundError, FileNotFoundError, TypeError, Exception):
+        pass
+
+    # 2. sys.path scan — for local library paths injected by mas-lab
+    # Package "my.sub" maps to "my/sub"; bare name "my-lib" stays as-is
+    pkg_subpath = package.replace(".", "/")
+    for sys_entry in sys.path:
+        for subpath in ([package] if package == pkg_subpath else [package, pkg_subpath]):
+            datasets_dir = Path(sys_entry) / subpath / "datasets"
+            result = _scan_dir_for_dataset_name(datasets_dir, name)
+            if result:
+                return result
+
     raise FileNotFoundError(
-        f"No Dataset named {name!r} found in {base_dir} "
-        f"(scanned: {[str(d) for d in search_dirs]})"
+        f"No Dataset named {name!r} in package {package!r}. "
+        f"Is the package installed or listed under 'libraries:' in mas-workspace.yaml?"
     )
 
 
