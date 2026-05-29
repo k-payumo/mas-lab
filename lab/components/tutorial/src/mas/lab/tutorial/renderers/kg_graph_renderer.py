@@ -1,22 +1,31 @@
-"""KG graph renderer — renders a Knowledge Graph using the KGWidget component.
+"""KG graph renderer — renders a Knowledge Graph using the KGWidget or KGComposer component.
 
 Embeds the standalone KGWidget JS/CSS (from mas.lab.plots.kg_widget) so the
 panel renders identically whether viewed inside a tutorial page or exported as
 a standalone HTML file via ``mas-lab plot kg``.
 
-Features (via KGWidget):
-  - Collapsible left filter panel: node-type and edge-type checkboxes,
-    check-all / check-none, layout selector
+Features (via KGWidget / KGComposer):
+  - Collapsible left filter panel (matrix icon-toggles, layered checkboxes, or flat)
   - Cytoscape.js graph (dagre / dagre-LR / cose-bilkent / cose)
   - Click-to-inspect details panel (slides in from the right)
+  - Latent-space scatter view, aggregate statistics view
   - SVG export button
   - Live-update via ``el._kgWidget.setData(newKg)`` when the WS delivers
     a fresh file via the ``artifact_ready`` message
 
 Viz params (via YAML ``viz:`` block or inline ``params:``):
-  layout      dagre | dagre-lr | cose-bilkent | cose   (default: dagre)
-  panelMode   open | closed                            (default: open)
-  maxNodes    integer                                  (default: 300)
+  component      widget | graph | composer          (default: composer when filter_panel=matrix)
+  filter_panel   matrix | layered | flat | false    (default: matrix)
+  panel_mode     open | closed                      (default: open)
+  layout         dagre | dagre-lr | cose-bilkent    (default: dagre)
+  maxNodes       integer                            (default: 300)
+  kg_view        true | false                       (default: true)
+  latent_view    true | false                       (default: false)
+  aggregate_view true | false                       (default: false)
+  compare_view   true | false                       (default: false)
+  filter_schema  true | false                       (default: true)
+  preset         string preset id                   (default: none)
+  title          string                             (default: '')
 
 Registered viz names:  ``kg-graph``  (also aliased from ``kg``)
 """
@@ -51,51 +60,102 @@ def _widget_assets() -> tuple[str, str]:
         return "", ""
 
 
+def _composer_assets() -> tuple[str, str]:
+    """Return (js_source, css_source) for KGComposer."""
+    try:
+        from mas.lab.plots.kg_widget import get_composer_js, get_composer_css  # type: ignore[import]
+        return get_composer_js(), get_composer_css()
+    except Exception:
+        return "", ""
+
+
 def render(content: str, data: Any = None, params: dict = {}) -> str:
-    """Render KG JSON as an interactive KGWidget panel."""
+    """Render KG JSON as an interactive KGWidget / KGComposer panel."""
     try:
         kg = json.loads(content) if isinstance(content, str) else (data or {})
     except (json.JSONDecodeError, ValueError):
         return '<div class="artifact-viewer artifact-kg-graph"><em>Invalid KG JSON.</em></div>'
 
-    layout     = params.get("layout",    "dagre")
-    panel_mode = params.get("panelMode", "open")
-    max_nodes  = int(params.get("maxNodes", params.get("max_nodes", 300)))
-    title      = params.get("title", "")
+    # ── Params ─────────────────────────────────────────────────────────────
+    layout         = params.get("layout",        "dagre")
+    panel_mode     = params.get("panelMode",     params.get("panel_mode",     "open"))
+    max_nodes      = int(params.get("maxNodes",  params.get("max_nodes",      300)))
+    title          = params.get("title",         "")
+    filter_panel   = params.get("filterPanel",   params.get("filter_panel",   "matrix"))
+    filter_schema  = params.get("filterSchema",  params.get("filter_schema",  True))
+    kg_view        = params.get("kgView",        params.get("kg_view",        True))
+    latent_view    = params.get("latentView",    params.get("latent_view",    False))
+    aggregate_view = params.get("aggregateView", params.get("aggregate_view", False))
+    compare_view   = params.get("compareView",   params.get("compare_view",   False))
+    preset         = params.get("preset",        None)
+
+    # Determine constructor
+    component = params.get("component", "")
+    if component == "graph":
+        js_constructor = "KGGraph"
+        use_composer   = False
+    elif component == "widget" or filter_panel in ("layered", "flat"):
+        js_constructor = "KGWidget"
+        use_composer   = False
+    else:
+        # Default: use KGComposer (matrix filter panel)
+        js_constructor = "KGComposer"
+        use_composer   = True
 
     node_count = len(kg.get("nodes", []))
     edge_count = len(kg.get("edges", []))
     uid        = hashlib.md5(content[:256].encode(), usedforsecurity=False).hexdigest()[:8]
 
-    kg_json   = json.dumps(kg, ensure_ascii=False)
-    opts_json = json.dumps({
-        "panelMode": panel_mode,
-        "layout":    layout,
-        "maxNodes":  max_nodes,
-        "title":     title,
-    }, ensure_ascii=False)
+    kg_json = json.dumps(kg, ensure_ascii=False)
 
-    widget_js, widget_css = _widget_assets()
+    if use_composer:
+        opts_json = json.dumps({
+            "layout":        layout,
+            "panelMode":     panel_mode,
+            "panel_mode":    panel_mode,
+            "maxNodes":      max_nodes,
+            "title":         title,
+            "filter_panel":  filter_panel,
+            "filter_schema": filter_schema,
+            "kg_view":       kg_view,
+            "latent_view":   latent_view,
+            "aggregate_view": aggregate_view,
+            "compare_view":  compare_view,
+            "preset":        preset,
+        }, ensure_ascii=False)
+    else:
+        opts_json = json.dumps({
+            "panelMode":   panel_mode,
+            "layout":      layout,
+            "maxNodes":    max_nodes,
+            "title":       title,
+            "filterStyle": filter_panel if filter_panel in ("flat", "layered") else "layered",
+        }, ensure_ascii=False)
 
-    # Inject CDN + widget assets once per page using a guard flag.
-    # The <script> tag appends both a <style> and the KGWidget <script>
-    # to <head> the first time any kg renderer renders on this page.
+    # ── Asset injection (once per page via guard flag) ──────────────────────
+    widget_js,   widget_css   = _widget_assets()
+    composer_js, composer_css = _composer_assets() if use_composer else ("", "")
+
     if widget_js:
+        # Inject widget assets (CSS + KGGraph / KGWidget)
+        extra_css = json.dumps(widget_css + (composer_css if use_composer else ""))
+        extra_js  = json.dumps(widget_js  + "\n" + (composer_js if use_composer else ""))
         assets_guard = (
             "<script>"
-            "if(!window.__kgWidgetLoaded){window.__kgWidgetLoaded=true;"
-            + _CDN_TAGS
-            + f"var _ks=document.createElement('style');"
-            f"_ks.textContent={json.dumps(widget_css)};"
+            "(function(){"
+            "if(window.__kgWidgetLoaded)return;"
+            "window.__kgWidgetLoaded=true;"
+            f"var _ks=document.createElement('style');"
+            f"_ks.textContent={extra_css};"
             f"document.head.appendChild(_ks);"
             f"var _kj=document.createElement('script');"
-            f"_kj.textContent={json.dumps(widget_js)};"
+            f"_kj.textContent={extra_js};"
             f"document.head.appendChild(_kj);"
-            "}"
+            "})();"
             "</script>"
         )
     else:
-        assets_guard = _CDN_TAGS  # fallback: CDN only, KGWidget won't load
+        assets_guard = ""
 
     truncated_note = (
         f'<div style="font-size:10px;color:#64748b;padding:2px 6px">'
@@ -110,15 +170,15 @@ def render(content: str, data: Any = None, params: dict = {}) -> str:
         f'<div style="font-size:10px;color:#64748b;padding:2px 6px">'
         f'{node_count} nodes · {edge_count} edges</div>'
         f'{truncated_note}'
-        f'<div id="kgw-{uid}" style="height:520px;border-radius:4px;overflow:hidden"></div>'
+        f'<div id="kgw-{uid}" style="height:580px;border-radius:4px;overflow:hidden"></div>'
         f'<script>'
         f'(function(){{'
         f'  function _boot(){{'
         f'    var el=document.getElementById("kgw-{uid}");'
-        f'    if(!el||!window.KGWidget){{setTimeout(_boot,60);return;}}'
+        f'    if(!el||!window.{js_constructor}){{setTimeout(_boot,60);return;}}'
         f'    var kg={kg_json};'
         f'    var opts={opts_json};'
-        f'    el._kgWidget=new KGWidget(el,kg,opts);'
+        f'    el._kgWidget=new {js_constructor}(el,kg,opts);'
         f'  }}'
         f'  _boot();'
         f'}})();'

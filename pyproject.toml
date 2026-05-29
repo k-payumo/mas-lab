@@ -8,6 +8,9 @@ dependencies = [
     "mas-lab",
     "mas-ctl",
     "mas-library-standard",
+    "mas-library-samples",
+    "mas-library-lab",
+    "mas-library-eval",
 ]
 
 [build-system]
@@ -30,6 +33,9 @@ members = [
     "runtime",
     "ctl",
     "library-standard",
+    "library-samples",
+    "library-lab",
+    "library-eval",
     "lab",
     "lab/components/core",
     "lab/components/bench",
@@ -42,6 +48,9 @@ members = [
 mas-runtime = { workspace = true }
 mas-ctl         = { workspace = true }
 mas-library-standard = { workspace = true }
+mas-library-samples  = { workspace = true }
+mas-library-lab      = { workspace = true }
+mas-library-eval     = { workspace = true }
 mas-lab         = { workspace = true }
 mas-lab-core    = { workspace = true }
 mas-lab-bench   = { workspace = true }

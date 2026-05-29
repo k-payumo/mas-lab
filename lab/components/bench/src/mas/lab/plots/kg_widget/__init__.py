@@ -45,6 +45,16 @@ def get_widget_css() -> str:
     return (_HERE / "kg_widget.css").read_text(encoding="utf-8")
 
 
+def get_composer_js() -> str:
+    """Return the KGComposer JavaScript source (composable views)."""
+    return (_HERE / "kg_composer.js").read_text(encoding="utf-8")
+
+
+def get_composer_css() -> str:
+    """Return the KGComposer CSS source."""
+    return (_HERE / "kg_composer.css").read_text(encoding="utf-8")
+
+
 def build_standalone_html(
     kg_data: dict | str,
     title: str = "Knowledge Graph",
@@ -62,9 +72,11 @@ def build_standalone_html(
     title:
         Page / widget title displayed in the toolbar.
     opts:
-        Widget options forwarded to ``new KGWidget(el, data, opts)``.
-        Keys: ``panelMode`` ('open'|'closed'|'hover'), ``layout``,
-        ``maxNodes``, ``title``.
+        Widget options forwarded to ``new KGWidget(el, data, opts)`` (or
+        ``new KGGraph(...)`` when ``component='graph'``).
+        Keys: ``panelMode`` ('open'|'closed'), ``layout``, ``maxNodes``,
+        ``title``, ``filterStyle`` ('flat'|'layered'),
+        ``component`` ('widget'|'graph').
     offline:
         If True, inline all JS/CSS from disk (no CDN calls).  Useful when
         the page must work without internet access.
@@ -124,7 +136,8 @@ def build_standalone_html(
       var opts = {opts_json};
       var root = document.getElementById('kg-root');
       // Give Cytoscape layout extensions time to register
-      window._kgWidget = new KGWidget(root, kg, opts);
+      var Ctor = (opts.component === 'graph') ? window.KGGraph : window.KGWidget;
+      window._kgWidget = new Ctor(root, kg, opts);
     }})();
   </script>
 </body>

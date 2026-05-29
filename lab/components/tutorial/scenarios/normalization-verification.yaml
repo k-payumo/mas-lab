@@ -1,26 +1,33 @@
 # yaml-language-server: $schema=./scenario.schema.json
-# Normalization & Verification Tutorial
-# Interactive demo of the MAS Lab normalization pipeline
+# Normalization & Verification Tutorial — Failure, Recovery & Governance
 #
-# All commands use REAL mas-lab CLI calls verified against fixtures/events.jsonl.
 # Run from the outshift-open/mas-lab repo root:
 #   mas-tutorial run lab/components/tutorial/scenarios/normalization-verification.yaml --mode web
 ---
 name: normalization-verification
-title: "MAS Lab — Normalization & Verification Pipeline"
+title: "MAS Lab — Normalization, Failure & Governance Trajectories"
 description: >
-  Walk through the complete MAS Lab pipeline from raw agent events to a validated
-  knowledge graph and OpenTelemetry export. Covers telemetry inspection,
-  graph normalization, structural validation, OTel conversion, and trajectory
-  visualization — all driven by a single 14-event ReAct trace fixture.
-version: "3.0"
+  Walk through a multi-agent travel-planning trace that demonstrates
+  governance policy enforcement, execution failure, and automatic recovery.
+  Covers the full normalization pipeline: PolicyDenial KG nodes,
+  failure_reason / failure_category event fields, and the failure→recovery
+  trajectory pattern.
+version: "1.0"
 authors: ["MAS Lab Team"]
 tags:
-  [normalization, verification, knowledge-graph, otel, visualization, tutorial]
+  [
+    normalization,
+    governance,
+    failure,
+    recovery,
+    knowledge-graph,
+    visualization,
+    tutorial,
+  ]
 prerequisites:
   - "Python 3.11+"
   - "mas-lab installed and on PATH (uv pip install -e lab)"
-estimated_duration_min: 25
+estimated_duration_min: 30
 cache_dir: .tutorial-cache
 working_dir: lab/components/tutorial/scenarios
 env:
@@ -28,76 +35,96 @@ env:
 
 sections:
   # ──────────────────────────────────────────────────
-  # 01  Introduction & Outline
+  # 01  Introduction
   # ──────────────────────────────────────────────────
   - id: "01-intro"
     title: "Introduction"
-    description: "What we will build and why normalization matters."
+    description: "What this tutorial demonstrates."
     steps:
       - type: slide
         title: "Tutorial Outline"
         content: |
           **What you will learn:**
 
-          1. Inspect a raw `events.jsonl` trace with `mas-lab telemetry`
-          2. Normalize events into a typed **Knowledge Graph** (KG)
-          3. Validate the KG structure with `mas-lab graph validate`
-          4. Export to **OpenTelemetry spans** for Jaeger / Tempo
-          5. Plot the agent **trajectory** (SVG) and multilevel **swimlane** (HTML)
+          1. Inspect a trace that contains **governance failures** and **recovery**
+          2. See `governance_denied` → `PolicyDenial` KG nodes
+          3. Read `failure_reason` / `failure_category` fields on `execution_end`
+          4. Observe how a **failed attempt** is followed by a **recovery attempt**
+             in the multilevel trajectory — by temporal ordering alone
+          5. Understand what belongs in the **analysis ontology** vs. the base KG
 
-          **Duration:** ~25 minutes · **Fixture:** 14-event ReAct trace
-        duration_s: 18
-        notes: >
-          Outline slide — let attendees read before moving on.
-          Emphasise that every step uses the same single fixture file,
-          showing how one trace feeds the entire analytics pipeline.
+          **Fixture:** 39-event travel-planning trace covering 29 distinct event
+          kinds — the widest single-file ontology exercise available:
 
-      - type: narrative
-        title: "Why Normalization?"
-        content: |
-          Raw MAS agent runs produce an `events.jsonl` file — a timestamped
-          stream of `*_start` / `*_end` pairs for every observable lifecycle
-          event (MAS calls, agent executions, LLM calls, tool calls).
+          | Layer | Kinds |
+          |-------|-------|
+          | Calls (KG nodes) | `mas_call`, `execution`, `llm_call`, `tool_call`, `rag_query`, `memory_call`, `workflow_transition` |
+          | Governance (KG nodes) | `governance_denied`, `governance_checked`, `policy_allow`, `hitl_gate`, `budget_event` |
+          | OTel annotations | `routing_result`, `user_input/output`, `parallel_group_*`, `network_call_*` |
 
-          This format is compact and easy to emit, but it is not easy to query
-          or visualise directly. **Normalization** converts it into a typed
-          **knowledge graph** (KG) with explicit node and edge semantics:
-
-          ```
-          events.jsonl
-              └─▶  mas-lab graph normalize  ──▶  kg.json
-                                                    ├─▶  mas-lab graph validate
-                                                    └─▶  mas-lab graph events-to-otel  ──▶  otel.jsonl
-          ```
-
-          The KG is the **semantic layer** built on top of heterogeneous OTel traces.
-          Raw OTel lacks dimensions, facets, and agent-level semantics — the KG enriches it,
-          enabling efficient query languages for agents, analysis, and plots.
+          **Duration:** ~30 minutes
+        duration_s: 20
 
       - type: narrative
-        title: "The Fixture — a ReAct agent trace"
+        title: "The Scenario — Travel Planning MAS"
         content: |
-          Throughout this tutorial we use a **14-event ReAct trace** committed
-          at `fixtures/events.jsonl`.
+          The fixture captures a **travel-planning MAS** with two agents:
 
-          The scenario: a Q&A agent answers *"Is 17 × 23 prime?"* using two tools:
+          | Agent | Role |
+          |-------|------|
+          | `planner` | Orchestrator — decides strategy and delegates |
+          | `itinerary_agent` | Specialist — searches flights, builds itinerary |
 
-          | Call | Tool | Result |
-          |------|------|--------|
-          | `t3-tc-001` | `calculator` | `17 × 23 = 391` |
-          | `t3-tc-002` | `verify_fact` | `391 is not prime (= 17 × 23)` |
+          **What happens:**
 
-          Three ReAct iterations (think → act → think → act → think → respond)
-          produce 3 LLM calls and 2 tool calls under a single agent execution.
+          1. `planner` starts and tries to delegate to `schedule_agent`
+          2. `RoutingPlugin` **denies** the delegation — `schedule_agent` is not
+             in the declared topology edges
+          3. The `planner` execution **fails** with
+             `failure_category = "governance"`
+          4. The MAS automatically **retries** — `planner` receives the task again
+          5. On the second attempt, `planner` delegates to `itinerary_agent` ✓
+          6. `itinerary_agent` searches for flights and builds the 3-day Paris plan
 
-          The fixture requires **no running LLM** — it is fully pre-recorded.
+          The trace captures **both attempts** — the failed path and the recovery.
+
+      - type: narrative
+        title: "Failure event fields"
+        content: |
+          The fixture includes two fields on `execution_end` that capture failure
+          metadata for downstream analysis:
+
+          ```json
+          {
+            "kind": "execution_end",
+            "agent_id": "planner",
+            "call_id": "exec-001",
+            "status": "error",
+            "output": "Routing blocked: schedule_agent is not accessible…",
+            "failure_reason": "planner → schedule_agent denied by RoutingPlugin",
+            "failure_category": "governance"
+          }
+          ```
+
+          And a standalone `governance_denied` point event (no `_start/end` suffix):
+
+          ```json
+          {
+            "kind": "governance_denied",
+            "hook": "pre_agent_communication",
+            "contract_id": "routing",
+            "reason": "planner → schedule_agent denied: not in declared edges []"
+          }
+          ```
+
+          Both kinds are handled by the normalization pipeline.
 
   # ──────────────────────────────────────────────────
-  # 02  Inspecting the Raw Trace
+  # 02  Inspecting the Trace
   # ──────────────────────────────────────────────────
   - id: "02-inspect"
     title: "Inspecting the Trace"
-    description: "Use mas-lab telemetry to explore events.jsonl."
+    description: "Explore the trace with mas-lab telemetry."
     steps:
       - type: command
         title: "mas-lab telemetry show"
@@ -105,82 +132,73 @@ sections:
         cache_key: telemetry-show
         allowed_modes: [offline]
         expected_exit_code: 0
-        expected_output: "Events: 14"
+        expected_output: "Events: 39"
 
       - type: narrative
-        title: "Reading the summary"
+        title: "Reading the event summary"
         content: |
-          The output shows:
-          - **Events: 14** — 7 start/end pairs (1 MAS call, 1 agent execution,
-            3 LLM calls, 2 tool calls)
-          - **Agents: mas, qa** — the orchestrator and the ReAct agent
-          - A per-kind count table — useful for a quick sanity check after
-            a benchmark run
+          The trace has **39 events / 29 distinct kinds**:
 
-      - type: narrative
-        title: "Output & filtering"
-        content: |
-          The summary breaks down events by kind. Use `--filter <prefix>` to
-          drill into a specific category — it matches any **event kind prefix**:
+          | Kind(s) | Count | KG node type |
+          |---------|-------|-------------|
+          | `user_input` / `user_output` | 2 | CallAnnotation (OTel) |
+          | `mas_call_start/end` | 2 | MASCall |
+          | `execution_start/end` × 3 | 6 | AgentCall (failed + recovery + sub-agent) |
+          | `workflow_transition_start/end` | 2 | Transition |
+          | `llm_call_start/end` × 4 | 8 | LLMCall |
+          | `routing_result` | 1 | CallAnnotation (OTel) |
+          | `governance_denied` | 1 | PolicyDenial |
+          | `governance_checked` / `policy_allow` | 2 | GovernanceEvent / PolicyAllow |
+          | `agent_communication_start/end` | 2 | MASCall |
+          | `memory_call_start/end` | 2 | MemoryCall |
+          | `parallel_group_start/merge/end` | 3 | CallAnnotation (OTel) |
+          | `rag_query_start/end` | 2 | RAGQuery |
+          | `tool_call_start/end` | 2 | ToolCall |
+          | `budget_event` | 1 | BudgetEvent |
+          | `network_call_start/end` | 2 | NetworkCall (OTel) |
+          | `hitl_gate` | 1 | HITLGate |
 
-          | Filter | Matches |
-          |--------|---------|
-          | `llm_call` | `llm_call_start`, `llm_call_end` |
-          | `tool_call` | `tool_call_start`, `tool_call_end` |
-          | `memory_` | `memory_read_start`, `memory_write_start`, … |
-          | `mas_call` | `mas_call_start`, `mas_call_end` |
-
-          Each filtered line shows: **timestamp · event kind · agent · dp_state**
-          (design-pattern phase + iteration).
+          Key observation: **two `execution_start` events for `planner`** — the
+          first (`exec-001`) fails, the second (`exec-002`) succeeds. Temporal
+          ordering makes the second the implicit recovery of the first.
 
       - type: command
-        title: "Filter: LLM calls only"
-        command: "mas-lab telemetry show fixtures/events.jsonl --filter llm_call"
-        cache_key: telemetry-filter-llm
+        title: "Filter: governance events"
+        command: "mas-lab telemetry show fixtures/events.jsonl --filter governance"
+        cache_key: telemetry-filter-governance
         expected_exit_code: 0
-        expected_output: "llm_call_start"
-
-      - type: command
-        title: "Filter: tool calls only"
-        command: "mas-lab telemetry show fixtures/events.jsonl --filter tool_call"
-        cache_key: telemetry-filter-tool
-        expected_exit_code: 0
-        expected_output: "tool_call_start"
+        expected_output: "governance_denied"
 
   # ──────────────────────────────────────────────────
   # 03  Graph Normalization
   # ──────────────────────────────────────────────────
   - id: "03-normalize"
     title: "Graph Normalization"
-    description: "Convert events into a typed knowledge graph."
+    description: "Normalize the trace and observe governance and failure nodes."
     steps:
       - type: slide
-        title: "What normalization produces"
+        title: "Governance & Failure KG Node Types"
         content: |
-          # Graph Normalization
+          # Governance & Failure Node Types
 
-          `mas-lab graph normalize` runs three passes:
+          | Event kind | KG node type | Notes |
+          |------------|-------------|-------|
+          | `governance_denied` | `PolicyDenial` | Governance layer (L6) |
+          | `execution_end` with `status=error` | `AgentCall` | Failure fields added |
+          | `agent_communication_start/end` | `MASCall` | Delegation span |
+          | `workflow_transition_start/end` | `Transition` | State machine step |
 
-          1. **_assign_call_ids** — FIFO pairing of `*_start` / `*_end` events
-          2. **normalize_events** — ontology class annotation + call_id assignment
-          3. **extract_graph** — node/edge extraction with State/Transition synthesis
+          The `PolicyDenial` node is a **point event** (no `_start/end`
+          suffix) that creates a KG node with a synthetic `call_id` derived
+          deterministically from `(kind, hook, contract_id, timestamp)`.
 
-          Output: a `kg.json` file with typed **nodes** and **edges**.
-
-          | Node type | From event |
-          |-----------|-----------|
-          | `Session`, `Run` | session metadata |
-          | `Agent` | `agent_id` field |
-          | `MASCall` | `mas_call_start/end` |
-          | `AgentCall` | `execution_start/end` |
-          | `LLMCall` | `llm_call_start/end` |
-          | `ToolCall` | `tool_call_start/end` |
-          | `State`, `Transition` | synthesised from call boundaries |
-        duration_s: 20
-        notes: "The State/Transition synthesis is the key insight — these nodes are not in the raw events."
+          The **failed `AgentCall`** (`exec-001`) carries two attributes:
+          - `failure_reason`: human-readable governance denial message
+          - `failure_category`: `"governance"`
+        duration_s: 18
 
       - type: command
-        title: "Dry-run preview (no file written)"
+        title: "Dry-run preview"
         command: "mas-lab graph normalize fixtures/events.jsonl --dry-run"
         requires: ["mas.library.analysis"]
         cache_key: normalize-dry
@@ -189,19 +207,25 @@ sections:
         expected_output: "NODES"
 
       - type: narrative
-        title: "Reading the dry-run output"
+        title: "Expected node count"
         content: |
-          The dry-run prints the full node and edge list to stdout without
-          writing any file. From our 14 events the normalizer produces:
+          The dry-run shows a rich set of node types:
 
-          - **34 nodes** across 13 types including synthesised `State` (12)
-            and `Transition` (6) nodes
-          - **64 edges** across 12 relationship types
+          New structural nodes beyond a basic ReAct trace:
+          - **2 AgentCall** nodes (failed + recovery for `planner`) + 1 for `itinerary_agent`
+          - **1 PolicyDenial** node (from `governance_denied` event)
+          - **1 MASCall** node (agent communication delegation)
+          - Additional `State` and `Transition` nodes from the extra call boundaries
 
-          Notice the `ProcessingCall` node: the normalizer synthesises a
-          `system_prompt_injection` processing call before the first LLMCall
-          inside every AgentCall — even though no such event appeared in the
-          raw trace. This represents the implicit prompt-engineering phase.
+          The `PolicyDenial` node has:
+          ```json
+          {
+            "node_type": "PolicyDenial",
+            "decision_type": "governance_denied",
+            "policy_id": "routing",
+            "reason": "planner \u2192 schedule_agent denied: not in declared edges []"
+          }
+          ```
 
       - type: command
         title: "Normalize → output/kg.json"
@@ -210,57 +234,19 @@ sections:
         cache_key: normalize-write
         allowed_modes: [offline, cached, online]
         expected_exit_code: 0
-        expected_output: "events   : 14"
-
-      - type: narrative
-        title: "Normalize output summary"
-        content: |
-          The summary line confirms:
-          ```
-          run_id   : scenarios
-          events   : 14
-          nodes    : 34  {Session:1, Run:1, Agent:2, MASCall:1, AgentCall:1,
-                          LLMCall:3, ToolCall:2, ProcessingCall:1,
-                          State:12, Transition:6, Tool:2, LLM:1, Skill:1}
-          edges    : 64  {contains:8, hasCall:8, executedBy:7, …}
-          kg       → output/kg.json
-          ```
-
-          The `run_id` is derived from the file path when not overridden with
-          `--run-id`. Use `--session-id` to give the session a meaningful name
-          when storing to Neo4j.
-
-      - type: artifact
-        title: "Knowledge Graph (kg.json)"
-        artifact_path: output/kg.json
-        artifact_type: kg
+        expected_output: "events   : 39"
+        output_file: output/kg.json
+        output_file_type: kg
+        viz:
+          label: "Knowledge Graph (kg.json)"
 
   # ──────────────────────────────────────────────────
   # 04  Structural Validation
   # ──────────────────────────────────────────────────
   - id: "04-validate"
     title: "Structural Validation"
-    description: "Validate the KG against structural invariants."
+    description: "Validate the KG including the failed call."
     steps:
-      - type: narrative
-        title: "mas-lab graph validate"
-        content: |
-          `mas-lab graph validate` runs a suite of **structural invariant checks**
-          against a `kg.json` file. These checks are independent of any ontology
-          and always run:
-
-          | Check | What it verifies |
-          |-------|-----------------|
-          | `session_connectivity` | All call nodes reachable from a Session |
-          | `containment_chain` | No orphan call nodes (every call has a parent) |
-          | `state_nesting` | Initial + final State on every content-bearing call |
-          | `processing_call_gate` | ProcessingCall precedes every LLMCall in AgentCall |
-          | `temporal_enclosure` | Parent timestamps enclose child timestamps |
-
-          Additional vocabulary checks (`unknown_node_types`, `unknown_edge_types`)
-          require `claris_ontology` to be installed; without it they report the
-          expected "not in ontology" warnings but do not block the structural checks.
-
       - type: command
         title: "Validate kg.json"
         command: "mas-lab graph validate output/kg.json"
@@ -271,51 +257,25 @@ sections:
         expected_output: "✓ containment_chain"
 
       - type: narrative
-        title: "Reading validation output"
+        title: "Validation and failed calls"
         content: |
-          All five structural checks pass (✓). The `✗` entries for
-          `unknown_node_types` and `unknown_edge_types` appear because
-          `claris_ontology` is not installed in this environment — they are
-          expected warnings, not failures in the structural sense.
+          All structural checks still pass even though the trace contains a
+          failed execution. The `temporal_enclosure` and `containment_chain`
+          checks validate the tree structure of the KG — the failure/recovery
+          pattern does NOT break either invariant:
 
-          `graph validate` exits **0** unless you add `--fail`, which makes it
-          exit 1 on any failed check. Use `--fail` in CI pipelines.
-
-          Use `--strict` to also enforce recommended (not just mandatory)
-          attribute conformance when the ontology is available.
+          - `exec-001` (failed) is properly enclosed by `mas-001`
+          - `exec-002` (recovery) is also enclosed by `mas-001`
+          - Both are siblings under the same `MASCall` root — the failure
+            happened, was recorded, and recovery followed in the same session
 
   # ──────────────────────────────────────────────────
   # 05  OpenTelemetry Export
   # ──────────────────────────────────────────────────
   - id: "05-otel"
     title: "OpenTelemetry Export"
-    description: "Convert events to OTel spans for Jaeger / Tempo."
+    description: "Export the trace to OTel spans, including governance events."
     steps:
-      - type: narrative
-        title: "Why export to OTel?"
-        content: |
-          **Goal**: by the end of this section you will have converted the 14 raw
-          MAS events into 7 OpenTelemetry spans and understand exactly how the two
-          representations relate.
-
-          MAS events are pairwise: every `*_start` event is paired with a
-          `*_end` event. `events-to-otel` fuses each pair into a single
-          **OTel span** with a computed duration, parent-child links, and
-          MAS-specific attributes:
-
-          | Event pair | Span name | Level |
-          |---|---|---|
-          | `mas_call_start/end` | `TaskCall` | root |
-          | `execution_start/end` | `AgentCall` | agent |
-          | `llm_call_start/end` | `LLMCall` | call |
-          | `tool_call_start/end` | `ToolCall` | call |
-
-          14 events (7 pairs) → **7 spans** arranged in a parent-child tree.
-
-          The result is a standard OTLP-JSON file any observability backend
-          understands: Jaeger, Grafana Tempo, Honeycomb, Datadog — without
-          any MAS-specific plugin.
-
       - type: command
         title: "Export events → otel.jsonl"
         requires: ["mas.library.analysis"]
@@ -325,89 +285,57 @@ sections:
         cache_key: events-to-otel
         allowed_modes: [offline, cached, online]
         expected_exit_code: 0
-        expected_output: "spans    : 7"
+        expected_output: "spans"
 
       - type: narrative
-        title: "Reading the output"
+        title: "Governance events in OTel"
         content: |
-          The summary confirms the reduction: **14 events → 7 spans**.
+          The OTel export includes spans beyond the standard call tree:
 
-          The spans form this tree (each level indented under its parent):
+          | Span name | Type | Notes |
+          |-----------|------|-------|
+          | `PolicyDenial` | point span | from `governance_denied` event |
+          | `AgentCall` (planner, failed) | span | `mas.status=error`, `mas.failure.reason`, `mas.failure.category` |
+          | `AgentCall` (planner, recovery) | span | `mas.status=success` |
 
-          ```
-          TaskCall             root     14 000 ms   ← the MASCall envelope
-            └─ AgentCall       qa       12 000 ms   ← the agent execution
-                 ├─ LLMCall    qa        1 000 ms   ← first LLM call
-                 ├─ ToolCall   qa        1 000 ms   ← calculator
-                 ├─ LLMCall    qa        1 000 ms   ← second LLM call
-                 ├─ ToolCall   qa        1 500 ms   ← verify_fact
-                 └─ LLMCall    qa        2 000 ms   ← final answer
-          ```
+          The `PolicyDenial` span carries:
+          - `mas.governance.decision_type = "deny"`
+          - `mas.governance.policy_id = "routing"`
+          - `mas.governance.reason = "planner → schedule_agent denied…"`
 
-          Every span carries `mas.*` attributes. For example a `LLMCall` span
-          includes `mas.llm.model`, `mas.agent.id`, and `mas.llm.messages`.
-          A `ToolCall` span includes `mas.tool.name` and `mas.tool.input`.
-          These become searchable in any OTLP backend.
-
-      - type: artifact
-        title: "OTel span tree (otel_sdk_spans.jsonl)"
-        artifact_path: fixtures/otel_sdk_spans.jsonl
-        artifact_type: otel
-
-      - type: narrative
-        title: "Sending spans to a collector"
-        content: |
-          Push the file to any OTLP-HTTP endpoint with `mas-lab telemetry push`:
-
-          ```bash
-          mas-lab telemetry push output/otel.jsonl \
-              --endpoint http://localhost:4318
-          ```
-
-          Or point directly at a running collector:
-
-          | Backend | Docker one-liner |
-          |---------|-----------------|
-          | Jaeger | `docker run -p 16686:16686 -p 4318:4318 jaegertracing/all-in-one` |
-          | Grafana Tempo | `docker run -p 4318:4318 grafana/tempo -config.file=/etc/tempo.yaml` |
-
-          Once imported you can query spans by `mas.agent.id` or `mas.boundary`
-          to drill into any individual call.
+          In Jaeger/Tempo, both the failed call and the `PolicyDenial` event are
+          searchable by `mas.failure.category = "governance"`.
 
   # ──────────────────────────────────────────────────
-  # 06  Trajectory Visualization
+  # 06  Trajectory Visualization — Failure/Recovery
   # ──────────────────────────────────────────────────
   - id: "06-visualize"
     title: "Trajectory Visualization"
-    description: "Plot the agent trajectory and multilevel swimlane."
+    description: "Visualize the failure/recovery pattern in the multilevel swimlane."
     steps:
       - type: narrative
-        title: "Two visualization modes"
+        title: "Reading failure/recovery in the trajectory"
         content: |
-          `mas-lab plot` provides two views of the same trace:
+          The multilevel swimlane reveals the failure/recovery pattern visually:
 
-          - **`trajectory`** — a timeline graph showing each call as a horizontal
-            bar, coloured by node type, arranged top-to-bottom by hierarchy
-            (MASCall → AgentCall → LLMCall / ToolCall). Useful for spotting
-            latency patterns and parallel tool calls.
+          ```
+          MASCall          ←────────────────────────────────── mas-001
+            ├─ AgentCall (planner, FAILED)  ← exec-001
+            │   └─ LLMCall (planner)
+            │   [governance_denied point]
+            │
+            └─ AgentCall (planner, SUCCESS) ← exec-002  (recovery)
+                ├─ LLMCall (planner)
+                └─ MASCall → itinerary_agent
+                     └─ AgentCall (itinerary_agent)
+                           ├─ LLMCall × 2
+                           └─ ToolCall: search_flights
+          ```
 
-          - **`multilevel-trajectory`** — a swimlane (Gantt-style) diagram with
-            one lane per hierarchy level. Hovering reveals call details.
-            Exports to interactive HTML.
-
-      - type: command
-        title: "Trajectory → SVG"
-        command: >-
-          mas-lab plot trajectory fixtures/events.jsonl
-          --format svg -o output/trajectory.svg
-        cache_key: plot-trajectory
-        expected_exit_code: 0
-        expected_output: "Written to"
-
-      - type: artifact
-        title: "Agent trajectory"
-        artifact_path: output/trajectory.svg
-        artifact_type: svg
+          There is no explicit `recovery_of` edge — temporal ordering inside
+          the same `MASCall` span makes the recovery relationship clear.
+          The failed call ends before the recovery call starts (disjoint time
+          windows; both are children of the same `MASCall`).
 
       - type: command
         title: "Multilevel swimlane → HTML"
@@ -419,14 +347,78 @@ sections:
         expected_output: "Written to"
 
       - type: artifact
-        title: "Multilevel trajectory (interactive)"
+        title: "Failure/recovery swimlane (interactive)"
         artifact_path: output/swimlane.html
         artifact_type: html-embed
 
+      - type: narrative
+        title: "Colour convention for failures"
+        content: |
+          In the multilevel trajectory, failed calls are rendered with a
+          distinct colour (red/orange) when the normalizer sets
+          `_exec_status != success` on the record. The recovery call immediately
+          follows in the same agent lane.
+
+          **Interpretation guide:**
+
+          | Visual cue | Meaning |
+          |------------|---------|
+          | Red/orange bar | Failed execution (`status=error`) |
+          | Normal colour bar immediately after | Recovery attempt |
+          | `PolicyDenial` label on timeline | Governance event in the failure window |
+          | Dashed border on bar | Call with `failure_category=governance` |
+
   # ──────────────────────────────────────────────────
-  # 07  Wrap-up
+  # 07  Analysis Layer — FailureClassification
   # ──────────────────────────────────────────────────
-  - id: "07-wrapup"
+  - id: "07-analysis"
+    title: "Analysis Layer"
+    description: "Understand the analysis ontology for failure attribution."
+    steps:
+      - type: narrative
+        title: "Analysis ontology — what belongs where"
+        content: |
+          The failure/recovery trace demonstrates two ontology layers:
+
+          **Base KG (mas-ontology.ttl):**
+          - `AgentCall` with `status=error`, `failure_reason`, `failure_category`
+          - `PolicyDenial` node (L6 governance layer)
+          - Temporal ordering provides implicit recovery relationship
+
+          **Analysis layer (analysis-ontology.ttl — new):**
+          - `FailureClassification` — typed record linking failed call to category
+          - `WastedResource` — tokens/cost consumed by the failed attempt
+          - `TrajectorySegmentAnalysis` — identifies the "failure_recovery" segment
+          - `ImpactAssessment` / `ShapleyValue` — post-hoc attribution (if run)
+
+          The analysis layer is **not emitted at runtime** — it is computed
+          by offline pipelines (impact assessment, anomaly detection, waste
+          accounting) and stored as linked KG artefacts.
+
+      - type: narrative
+        title: "WastedResource example"
+        content: |
+          For the failed `planner` call (`exec-001`), a `WastedResource`
+          artefact would capture:
+
+          ```json
+          {
+            "node_type": "WastedResource",
+            "wasted_call_id": "exec-001",
+            "wasted_tokens": 67,
+            "waste_reason": "governance_denied",
+            "wasted_duration_ms": 3000
+          }
+          ```
+
+          The 67 tokens (55 prompt + 12 completion from the LLM call inside
+          the failed execution) were consumed before the governance denial
+          terminated the attempt. They produced no useful output.
+
+  # ──────────────────────────────────────────────────
+  # 08  Wrap-up
+  # ──────────────────────────────────────────────────
+  - id: "08-wrapup"
     title: "Wrap-up"
     description: "Summary and next steps."
     steps:
@@ -436,45 +428,41 @@ sections:
           You have run the full normalization and verification pipeline:
 
           ```
-          fixtures/events.jsonl
-           ├─ telemetry show            → session summary + filtered events
-           ├─ graph normalize           → kg.json  (34 nodes, 64 edges)
-           ├─ graph validate            → 5/5 structural checks pass
-           ├─ graph events-to-otel      → otel.jsonl  (7 spans)
-           └─ plot trajectory           → trajectory.svg
-              plot multilevel-trajectory → swimlane.html
+          fixtures/events.jsonl  (39 events, 29 kinds)
+           ├─ telemetry show           → 39 events, 29 distinct kinds
+           ├─ graph normalize          → kg.json (PolicyDenial, PolicyAllow, GovernanceEvent,
+           │                                      HITLGate, BudgetEvent, RAGQuery, MemoryCall,
+           │                                      Transition nodes + failure fields)
+           ├─ graph validate           → all structural checks pass
+           ├─ graph events-to-otel     → otel.jsonl (governance spans)
+           └─ plot multilevel-trajectory → swimlane.html (failed + recovery bars)
           ```
+
+          **Coverage summary:**
+
+          | Feature | Demonstrated |
+          |---------|----|
+          | Governance events | `governance_denied` → `PolicyDenial` node |
+          | Failure fields | `failure_reason`, `failure_category` on `execution_end` |
+          | Recovery trajectory | Two `AgentCall`s in same `MASCall` (failed → success) |
+          | Multi-agent delegation | `agent_communication_start/end` → `MASCall` |
+          | Analysis ontology | `FailureClassification`, `WastedResource` (offline) |
 
       - type: narrative
-        title: "What to explore next"
+        title: "Redundant ontology types — design notes"
         content: |
-          **Integrate with benchmarks**
+          **Types confirmed as covered (emitted today):**
+          `AgentCall`, `LLMCall`, `ToolCall`, `ProcessingCall`, `MASCall`,
+          `PolicyDenial`, `GovernanceEvent`, `HITLGate`, `BudgetEvent`,
+          `ControlIntervention`, `RAGQuery`, `MemoryCall`, `Transition`
 
-          Use `mas-lab benchmark run` to execute a multi-scenario experiment.
-          Each run produces its own `events.jsonl`; the benchmark engine
-          normalizes all of them automatically.
+          **Types that are analysis-layer only (not emitted, computed post-hoc):**
+          `ImpactAssessment`, `ShapleyValue`, `WastedResource`, `AnomalyReport`,
+          `FailureClassification` — defined in `analysis-ontology.ttl`
 
-          **Query the KG**
+          **Types that require explicit instrumentation (not yet in real traces):**
+          `HumanInteraction` (user_input events), `ParallelGroup`, `Branch`,
+          `ThinkingStep`, `EpisodicMemoryCall`, `SemanticMemoryCall`
 
-          Push `kg.json` to Neo4j with `mas-lab graph push` and use Cypher
-          to query patterns across many sessions.
-
-          **Jupyter API**
-
-          Load KG artifacts from a benchmark programmatically:
-
-          ```python
-          from mas.lab.benchmark import BenchmarkStore
-          store = BenchmarkStore.from_experiment("my-experiment")
-          df = store.to_dataframe()          # all metric rows
-          kg  = store.load_artifact("kg")    # first run's kg.json
-          ```
-
-          **Facet browser**
-
-          ```bash
-          mas-lab demo sre-triage
-          ```
-
-          Launches an interactive UI to browse session facets, KG node
-          counts, and metric distributions across a benchmark run.
+          **Types that are structural / declarative (not from traces):**
+          `GovernanceDimension`, `DesignPattern`, `Workflow`, `MAS`, `Agent` (entity)

@@ -142,6 +142,7 @@ Conditions C1-C3 are identical; only the arity of ops per call differs.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from abc import abstractmethod
@@ -182,8 +183,23 @@ class Kind:
     # mas:ProcessingCall
     PROCESSING_CALL_START  = "processing_call_start"
     PROCESSING_CALL_END    = "processing_call_end"
+    # mas:Transition  (workflow state transitions)
+    WORKFLOW_TRANSITION_START = "workflow_transition_start"
+    WORKFLOW_TRANSITION_END   = "workflow_transition_end"
     # mas:ContextAssembled — prompt segment map (JSONL only; OTel sees plain text)
     CONTEXT_ASSEMBLED      = "context_assembled"
+    # Governance layer (mas:GovernanceEvent and subclasses)
+    GOVERNANCE_EVENT        = "governance_event"
+    GOVERNANCE_CHECKED      = "governance_checked"
+    GOVERNANCE_DENIED       = "governance_denied"
+    POLICY_DENIAL           = "policy_denial"
+    POLICY_ALLOW            = "policy_allow"
+    HITL_GATE               = "hitl_gate"
+    BUDGET_EVENT            = "budget_event"
+    CONTROL_INTERVENTION    = "control_intervention"
+    TRANSFORMATION_EVENT    = "transformation_event"
+    # Structural
+    PARALLEL_GROUP          = "parallel_group"
     # meta
     AUDIT                  = "audit"
     UNKNOWN                = "unknown"
@@ -225,33 +241,72 @@ _obs_event = obs_event
 # kind_base (kind with _start/_end stripped) → ontology node type.
 # None = suppressed (annotation / meta event, no call-tree node).
 _KIND_TO_PATCH_CLASS: Dict[str, Optional[str]] = {
-    "tool_call":        "ToolCall",
-    "llm_call":         "LLMCall",
-    "execution":        "AgentCall",      # refined to TaskCall by boundary field
-    "mas_call":         "MASCall",
-    "rag_query":        "RAGQuery",
-    "memory_call":      "MemoryCall",
-    "memory_store":     "MemoryCall",
-    "memory_retrieve":  "MemoryCall",
-    "processing_call":  "ProcessingCall",
-    "skill_execution":  "ProcessingCall",
+    "tool_call":             "ToolCall",
+    "llm_call":              "LLMCall",
+    "execution":             "AgentCall",      # refined to TaskCall by boundary field
+    "mas_call":              "MASCall",
+    "rag_query":             "RAGQuery",
+    "memory_call":           "MemoryCall",
+    "memory_store":          "MemoryCall",
+    "memory_retrieve":       "MemoryCall",
+    "processing_call":       "ProcessingCall",
+    "skill_execution":       "ProcessingCall",
+    "workflow_transition":   "Transition",
     # annotation / meta — not call-tree nodes
-    "context_assembled": None,
-    "routing":           None,
-    "audit":             None,
+    "context_assembled":     None,
+    "routing":               None,
+    "audit":                 None,
+}
+
+# Governance point-event kinds → ontology node type.
+# These are not start/end pairs — they produce a single node.
+_GOVERNANCE_KIND_TO_NODE: Dict[str, str] = {
+    "governance_denied":    "PolicyDenial",
+    "policy_denial":        "PolicyDenial",
+    "policy_allow":         "PolicyAllow",
+    "governance_event":     "GovernanceEvent",
+    "governance_checked":   "GovernanceEvent",
+    "hitl_gate":            "HITLGate",
+    "budget_event":         "BudgetEvent",
+    "control_intervention": "ControlIntervention",
+    "transformation_event": "TransformationEvent",
 }
 
 # node_type → relationship label used for the parent edge
 _PARENT_REL: Dict[str, str] = {
-    "ToolCall":         "calls",
-    "LLMCall":          "invokes",
-    "AgentCall":        "spawns",
-    "TaskCall":         "spawns",
-    "MASCall":          "delegates",
-    "RAGQuery":         "queries",
-    "MemoryCall":       "accesses",
-    "ProcessingCall":   "processes",
+    "ToolCall":              "calls",
+    "LLMCall":               "invokes",
+    "AgentCall":             "spawns",
+    "TaskCall":              "spawns",
+    "MASCall":               "delegates",
+    "RAGQuery":              "queries",
+    "MemoryCall":            "accesses",
+    "ProcessingCall":        "processes",
+    "Transition":            "transits",
+    # Governance events reference the governed call
+    "GovernanceEvent":       "governs",
+    "PolicyDenial":          "governs",
+    "PolicyAllow":           "governs",
+    "HITLGate":              "governs",
+    "BudgetEvent":           "governs",
+    "ControlIntervention":   "governs",
+    "TransformationEvent":   "governs",
 }
+
+
+def _synthetic_gov_id(raw: Dict[str, Any]) -> str:
+    """Generate a deterministic synthetic call_id for governance point events.
+
+    Used when a governance event has no ``call_id`` (emitted directly by
+    contracts, not via the observability plugin helper).
+    """
+    key = ":".join([
+        raw.get("kind", ""),
+        raw.get("hook", ""),
+        raw.get("contract_id", "") or raw.get("policy_id", ""),
+        str(raw.get("timestamp", "")),
+    ])
+    return "gov-" + hashlib.sha1(key.encode()).hexdigest()[:12]
 
 
 @dataclass
@@ -521,10 +576,34 @@ class JsonlNormalizer(OntologyContract):
                 ops.append(SetAttr(call_id, "usage",    raw.get("usage")))
             elif node_type in ("AgentCall", "TaskCall", "MASCall"):
                 ops.append(SetAttr(call_id, "output", raw.get("output")))
+                # Carry failure fields when status != success
+                if raw.get("failure_reason"):
+                    ops.append(SetAttr(call_id, "failure_reason",   raw["failure_reason"]))
+                if raw.get("failure_category"):
+                    ops.append(SetAttr(call_id, "failure_category", raw["failure_category"]))
             elif node_type == "ProcessingCall":
                 ops.append(SetAttr(call_id, "latency_ms", raw.get("latency_ms")))
             elif node_type in ("RAGQuery", "MemoryCall"):
                 ops.append(SetAttr(call_id, "result", raw.get("result")))
+
+        elif kind in _GOVERNANCE_KIND_TO_NODE:
+            # Point-event governance nodes (no _start/_end suffix)
+            node_type = _GOVERNANCE_KIND_TO_NODE[kind]
+            # Use provided call_id or synthesize one deterministically
+            gov_id = call_id or _synthetic_gov_id(raw)
+            attrs: Dict[str, Any] = {
+                "agent_id":      agent_id,
+                "ts":            ts,
+                "decision_type": raw.get("decision_type") or raw.get("kind", kind),
+                "policy_id":     raw.get("policy_id") or raw.get("contract_id"),
+                "reason":        raw.get("reason"),
+                "hook":          raw.get("hook"),
+            }
+            ops.append(AddNode(gov_id, node_type, attrs))
+            # Link to the governed call when parent_call_id or denied_call_id is known
+            governed_id = parent_id or raw.get("denied_call_id")
+            if governed_id:
+                ops.append(AddEdge(governed_id, gov_id, "governs"))
 
         else:
             return GraphPatch.noop()  # (a) annotation / meta

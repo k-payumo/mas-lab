@@ -66,7 +66,6 @@ class LettaCoreMemoryWrapper(ContextContract):
     def __init__(self, blocks: Optional[List[Dict[str, Any]]] = None):
         _ensure_letta()
 
-        # Build upstream Block objects
         block_objs = []
         for bdef in (blocks or []):
             block_objs.append(_letta_block_cls(
@@ -76,7 +75,6 @@ class LettaCoreMemoryWrapper(ContextContract):
                 description=bdef.get("description"),
                 read_only=bdef.get("read_only", False),
             ))
-        # Default blocks if none provided
         if not block_objs:
             block_objs = [
                 _letta_block_cls(label="persona", value="", limit=8000),
@@ -85,35 +83,21 @@ class LettaCoreMemoryWrapper(ContextContract):
 
         self._memory = _letta_memory_cls(blocks=block_objs)
 
-    # ------------------------------------------------------------------
-    # Block access (used by wrapper memory tools)
-    # ------------------------------------------------------------------
-
     def get_block(self, label: str):
-        """Get an upstream Letta Block by label."""
         block = self._memory.get_block(label)
         if block is None:
             labels = [b.label for b in self._memory.get_blocks()]
-            raise KeyError(
-                f"No memory block '{label}'. Available: {labels}"
-            )
+            raise KeyError(f"No memory block '{label}'. Available: {labels}")
         return block
 
     def list_blocks(self):
-        """Return all upstream Letta Blocks."""
         return self._memory.get_blocks()
 
     @property
     def letta_memory(self):
-        """Direct access to the upstream BasicBlockMemory instance."""
         return self._memory
 
-    # ------------------------------------------------------------------
-    # ContextContract
-    # ------------------------------------------------------------------
-
     def collect_context(self) -> List[ContextPart]:
-        """Render memory blocks as XML context, using upstream Block values."""
         blocks = self._memory.get_blocks()
         if not blocks:
             return []

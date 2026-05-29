@@ -25,7 +25,7 @@ def run_tutorial(scenario: str, mode: str, port: int, no_exec: bool, auto: bool)
     from mas.lab.tutorial.schema import Scenario
 
     sc = Scenario.from_yaml(Path(scenario))
-    with TutorialEngine(sc, live_exec=not no_exec) as engine:
+    with TutorialEngine(sc, live_exec=not no_exec, scenario_dir=Path(scenario).resolve().parent) as engine:
         if mode == "cli":
             from mas.lab.tutorial.cli_renderer import CLIRenderer
             renderer = CLIRenderer(engine, auto_advance=auto)
