@@ -109,12 +109,19 @@ def _load_dotenv() -> Dict[str, str]:
 def _resolve_value(v: Any, dotenv: Dict[str, str]) -> str:
     """Resolve a single config value.
 
-    - ``"env:VAR_NAME"`` → look up *VAR_NAME* in ``os.environ`` then *dotenv*
-    - anything else       → ``str(v)`` (literal — allowed for non-secrets)
+    - ``"env:VAR_NAME"``         → look up *VAR_NAME* in ``os.environ`` then *dotenv*
+    - ``"env:VAR_NAME|default"`` → same, but fall back to *default* when unset
+    - anything else              → ``str(v)`` (literal — allowed for non-secrets)
     """
     if isinstance(v, str) and v.startswith("env:"):
-        var = v[4:].strip()
-        return os.environ.get(var) or dotenv.get(var) or ""
+        rest = v[4:].strip()
+        if "|" in rest:
+            var, default = rest.split("|", 1)
+            var = var.strip()
+            default = default.strip()
+        else:
+            var, default = rest, ""
+        return os.environ.get(var) or dotenv.get(var) or default
     return str(v) if v is not None else ""
 
 
