@@ -1413,6 +1413,15 @@ async def run_mas_benchmark(
         logger.error(f"Failed to load MAS experiment YAML: {exc}")
         return False
 
+    # Auto-prepend the lab directory to sys.path so that lab-local Python
+    # modules (conventionally placed in a lib/ subfolder) are importable via
+    # dotted module_path references in overlays — e.g. lib.memory.letta_wrapper.
+    # This is internal; no user configuration is required or exposed.
+    import sys as _sys
+    _lab_dir = str(experiment_yaml.parent)
+    if _lab_dir not in _sys.path:
+        _sys.path.insert(0, _lab_dir)
+
     # Parse --set overrides into {step_type: {key: value}} dict
     _step_overrides_dict = _parse_step_overrides(step_overrides)
     if _step_overrides_dict:
@@ -1565,13 +1574,24 @@ async def run_mas_benchmark(
     dataset_items: list = []
     if exp.dataset and exp.dataset.exists():
         try:
+            _ds_suffix = exp.dataset.suffix.lower()
             with open(exp.dataset) as _f:
-                ds_data = json.load(_f)
-            dataset_items = (
-                ds_data.get("items", [])
-                if isinstance(ds_data, dict)
-                else ds_data  # root-list format
-            )
+                if _ds_suffix in (".yaml", ".yml"):
+                    import yaml as _ds_yaml
+                    ds_data = _ds_yaml.safe_load(_f)
+                else:
+                    ds_data = json.load(_f)
+            # Handle both flat {items: [...]} / root-list and the declarative
+            # Dataset manifest format (apiVersion: mas/v1, kind: Dataset,
+            # spec.items: [...]).
+            if isinstance(ds_data, dict):
+                dataset_items = (
+                    ds_data.get("spec", {}).get("items")
+                    or ds_data.get("items")
+                    or []
+                )
+            else:
+                dataset_items = ds_data  # root-list format
             logger.info(f"Dataset: {exp.dataset} ({len(dataset_items)} items)")
         except Exception as exc:
             logger.warning(f"Failed to load dataset {exp.dataset}: {exc}")
@@ -3143,8 +3163,12 @@ def show_command(args) -> int:
     # Get verbose flag (default: False)
     verbose = getattr(args, "verbose", False)
 
+    # Resolve trace-cache dir (CLI > env var > default)
+    trace_cache_dir = _get_trace_cache_dir(explicit=getattr(args, "trace_cache_dir", None))
+
     # Print details (concise by default, full with --verbose)
-    print(run_manager.format_run_details(metadata, run_dir, verbose=verbose))
+    print(run_manager.format_run_details(metadata, run_dir, verbose=verbose,
+                                         trace_cache_root=trace_cache_dir))
     
     # Only show detailed info in verbose mode
     if verbose:

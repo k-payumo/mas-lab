@@ -142,11 +142,15 @@ def list_cmd(status: str | None, experiment: Path | None, limit: int, fmt: str, 
                 type=click.Choice(["info", "plots", "events-trace", "otel-traces"]),
                 required=False)
 @click.option("-o", "--output-dir", type=Path, default=None)
+@click.option("--trace-cache", "trace_cache_dir", type=Path, default=None,
+              help="Override trace-cache directory used for cache coverage display "
+                   "(CLI > MAS_TRACE_CACHE > ~/.mas-lab/data/trace-cache).")
 @click.option("--format", "fmt",
               type=click.Choice(["text","json","yaml"]),
               default="text", show_default=True)
 @click.option("-v", "--verbose", is_flag=True, default=False)
-def show_cmd(benchmark_id: str, what: str, output_dir: Path | None, fmt: str, verbose: bool) -> None:
+def show_cmd(benchmark_id: str, what: str, output_dir: Path | None,
+             trace_cache_dir: Path | None, fmt: str, verbose: bool) -> None:
     """Show benchmark run details.
 
     BENCHMARK_ID can be a full/short UUID or the special alias "last" to show
@@ -157,7 +161,8 @@ def show_cmd(benchmark_id: str, what: str, output_dir: Path | None, fmt: str, ve
     from mas.lab.cli_benchmark import show_command
 
     args = SimpleNamespace(benchmark_id=benchmark_id, what=what,
-                           output_dir=output_dir, format=fmt, verbose=verbose)
+                           output_dir=output_dir, trace_cache_dir=trace_cache_dir,
+                           format=fmt, verbose=verbose)
     raise SystemExit(show_command(args))
 
 

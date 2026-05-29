@@ -71,7 +71,17 @@ class TutorialEngine:
         scenario_dir: Optional[Path] = None,
     ) -> None:
         self.scenario = scenario
-        self.working_dir = working_dir or Path(scenario.working_dir).resolve()
+        if working_dir:
+            self.working_dir = working_dir
+        else:
+            # Resolve working_dir relative to CWD first; if the result doesn't
+            # exist (e.g. user ran from inside the scenarios/ directory and the
+            # YAML path is relative to the repo root), fall back to scenario_dir.
+            _resolved = Path(scenario.working_dir).resolve()
+            if not _resolved.exists() and scenario_dir is not None:
+                self.working_dir = scenario_dir.resolve()
+            else:
+                self.working_dir = _resolved
         self.cache_dir = cache_dir or (self.working_dir / scenario.cache_dir)
         self.live_exec = live_exec
         self.exec_mode = "cached" if live_exec else "offline"  # online | cached | offline
@@ -362,7 +372,11 @@ class TutorialEngine:
                 env=self.env,
                 timeout=120,
             )
+            # Display: merge stdout+stderr so the user sees the full picture.
+            # Cache: stdout-only so that library warnings (e.g. missing optional
+            # packages emitted to stderr) don't pollute the shipped fixtures.
             output = proc.stdout + proc.stderr
+            cache_output = proc.stdout or output   # fall back to merged if stdout empty
             result = StepResult(
                 step=step,
                 section_id=section.id,
@@ -374,7 +388,7 @@ class TutorialEngine:
             # caching empty/wrong results from commands with unmet dependencies)
             if step.cache_key and proc.returncode == step.expected_exit_code:
                 if not step.expected_output or step.expected_output in output:
-                    self._write_cache(step.cache_key, output)
+                    self._write_cache(step.cache_key, cache_output)
 
             self._attach_output_file(step, result)
             return result
@@ -440,7 +454,7 @@ class TutorialEngine:
 
     def _read_cache(self, key: str) -> Optional[str]:
         p = self._cache_path(key)
-        if p.exists():
+        if p.exists() and p.stat().st_size > 0:
             return p.read_text(encoding="utf-8")
         return None
 

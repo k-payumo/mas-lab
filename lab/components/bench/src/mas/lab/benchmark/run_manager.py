@@ -623,13 +623,17 @@ class BenchmarkRunManager:
             f"{completion:6s} ({run_info.completed_scenarios}/{run_info.total_scenarios})"
         )
     
-    def format_run_details(self, metadata: BenchmarkMetadata, run_dir: Path, verbose: bool = False) -> str:
+    def format_run_details(self, metadata: BenchmarkMetadata, run_dir: Path,
+                           verbose: bool = False,
+                           trace_cache_root: Optional[Path] = None) -> str:
         """Format run information.
         
         Args:
             metadata: Benchmark metadata
             run_dir: Run directory
             verbose: If True, show full details. If False, show concise summary.
+            trace_cache_root: Override trace-cache directory for cache coverage
+                display (default: paths.trace_cache()).
             
         Returns:
             Formatted string
@@ -702,7 +706,7 @@ class BenchmarkRunManager:
             lines.append(f"Progress: {metadata.completed_scenarios}/{metadata.total_scenarios} ({metadata.completion_rate*100:.0f}% success)")
 
             # Trace-cache coverage
-            cached, total = count_cached_runs(run_dir)
+            cached, total = count_cached_runs(run_dir, trace_cache_root=trace_cache_root)
             if total > 0:
                 pct = int(cached / total * 100)
                 lines.append(f"Cache: {cached}/{total} runs available ({pct}%)")

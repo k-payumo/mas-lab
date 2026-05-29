@@ -208,18 +208,37 @@ class NativeObservabilityPlugin(ObservabilityPluginBase, BasePlugin):
             self._call_id_stack.remove(call_id)
         parent_call_id = self._exec_parent_ids.pop(call_id, None) if call_id else None
         output = (data or {}).get("content", "") if isinstance(data, dict) else ""
-        self._emit_event({
+        status = (
+            (data.get("status") if isinstance(data, dict) else None)
+            or context.get("status")
+            or "success"
+        )
+        ev: dict = {
             "kind": "execution_end",
             "agent_id": self.agent_id,
             "timestamp": time.time(),
             "call_id": call_id,
             "parent_call_id": parent_call_id,
-            "status": (data.get("status") if isinstance(data, dict) else None)
-                      or context.get("status")
-                      or "success",
+            "status": status,
             "output": output,
             "context": context,
-        })
+        }
+        # Carry structured failure metadata when present — callers set these
+        # via context or data to avoid string-parsing the output message.
+        # failure_category: "infra" | "governance" | "llm" | "tool" | "timeout"
+        failure_reason = (
+            context.get("failure_reason")
+            or (data.get("failure_reason") if isinstance(data, dict) else None)
+        )
+        failure_category = (
+            context.get("failure_category")
+            or (data.get("failure_category") if isinstance(data, dict) else None)
+        )
+        if failure_reason:
+            ev["failure_reason"] = failure_reason
+        if failure_category:
+            ev["failure_category"] = failure_category
+        self._emit_event(ev)
     
     # ============================================================
     # LLM Call Hooks

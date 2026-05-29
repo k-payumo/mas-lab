@@ -336,9 +336,13 @@ class MasOtelConverter:
         }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
 
     def _h_execution_end(self, ev: Dict[str, Any]) -> None:
-        self._close(ev.get("call_id"), {
-            "mas.output": str(ev.get("output", ""))[:2000],
-        }, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+        extra: Dict[str, Any] = {"mas.output": str(ev.get("output", ""))[:2000]}
+        if ev.get("failure_reason"):
+            extra["mas.failure.reason"] = str(ev["failure_reason"])[:500]
+        if ev.get("failure_category"):
+            extra["mas.failure.category"] = str(ev["failure_category"])
+        self._close(ev.get("call_id"), extra,
+                    status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
 
     def _h_infrastructure_info(self, ev: Dict[str, Any]) -> None:
         ts = self._ts_ns(ev)
@@ -702,6 +706,91 @@ class MasOtelConverter:
         """state_update_end is a no-op (state_update is a point annotation)."""
         pass
 
+    def _h_routing_result(self, ev: Dict[str, Any]) -> None:
+        """routing_result → CallAnnotation point span."""
+        ts = self._ts_ns(ev)
+        self._point("CallAnnotation", {
+            "mas.boundary": "CallAnnotation",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.annotation.kind": "routing_result",
+            "mas.annotation.content": json.dumps({
+                "selected_agent": ev.get("selected_agent", ""),
+                "target_agent_id": ev.get("target_agent_id", ""),
+                "routing_type": ev.get("routing_type", ""),
+            }),
+        }, ev.get("parent_call_id"), ts_ns=ts)
+
+    def _h_user_input(self, ev: Dict[str, Any]) -> None:
+        """user_input → CallAnnotation point span (HumanInteraction annotation)."""
+        ts = self._ts_ns(ev)
+        self._point("CallAnnotation", {
+            "mas.boundary": "CallAnnotation",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.annotation.kind": "user_input",
+            "mas.annotation.content": str(ev.get("content") or ev.get("input", ""))[:2000],
+        }, ev.get("parent_call_id"), ts_ns=ts)
+
+    def _h_user_output(self, ev: Dict[str, Any]) -> None:
+        """user_output → CallAnnotation point span (final response annotation)."""
+        ts = self._ts_ns(ev)
+        self._point("CallAnnotation", {
+            "mas.boundary": "CallAnnotation",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.annotation.kind": "user_output",
+            "mas.annotation.content": str(ev.get("content") or ev.get("output", ""))[:2000],
+        }, ev.get("parent_call_id"), ts_ns=ts)
+
+    def _h_compaction(self, ev: Dict[str, Any]) -> None:
+        """compaction → CallAnnotation point span."""
+        ts = self._ts_ns(ev)
+        self._point("CallAnnotation", {
+            "mas.boundary": "CallAnnotation",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.annotation.kind": "compaction",
+            "mas.compaction.total_messages": int(ev.get("total_messages") or 0),
+            "mas.compaction.compressed_count": int(ev.get("compressed_count") or 0),
+            "mas.compaction.tokens_before": int(ev.get("tokens_before") or 0),
+            "mas.compaction.tokens_after": int(ev.get("tokens_after") or 0),
+        }, ev.get("parent_call_id"), ts_ns=ts)
+
+    def _h_parallel_group(self, ev: Dict[str, Any]) -> None:
+        """parallel_group_{start,end,merge} → CallAnnotation point span."""
+        ts = self._ts_ns(ev)
+        self._point("CallAnnotation", {
+            "mas.boundary": "CallAnnotation",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.annotation.kind": ev.get("kind", "parallel_group"),
+            "mas.parallel.group_id": ev.get("group_id", ""),
+            "mas.parallel.phase": ev.get("phase", ""),
+            "mas.parallel.agent_ids": ",".join(str(a) for a in (ev.get("agent_ids") or [])),
+        }, ev.get("parent_call_id"), ts_ns=ts)
+
+    def _h_network_call_start(self, ev: Dict[str, Any]) -> None:
+        call_id = ev.get("call_id") or str(uuid.uuid4())
+        self._open(call_id, "NetworkCall", {
+            "mas.boundary": "NetworkCall",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.network.url": ev.get("url", ""),
+            "mas.network.method": ev.get("method", ""),
+        }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+
+    def _h_network_call_end(self, ev: Dict[str, Any]) -> None:
+        self._close(ev.get("call_id"), {
+            "mas.network.status_code": int(ev.get("status_code") or 0),
+        }, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+
+    def _h_governance_denied(self, ev: Dict[str, Any]) -> None:
+        """governance_denied (emitted by contracts) → PolicyDenial point span."""
+        ts = self._ts_ns(ev)
+        self._point("PolicyDenial", {
+            "mas.boundary": "PolicyDenial",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.governance.decision_type": "deny",
+            "mas.governance.policy_id": ev.get("contract_id") or ev.get("policy_id", ""),
+            "mas.governance.hook": ev.get("hook", ""),
+            "mas.governance.reason": ev.get("reason", "")[:500],
+        }, ev.get("parent_call_id"), ts_ns=ts)
+
     # ------------------------------------------------------------------
     # Dispatch table (defined after all methods)
     # ------------------------------------------------------------------
@@ -750,7 +839,17 @@ MasOtelConverter._HANDLERS = {
     "budget_event":             MasOtelConverter._h_budget_event,
     "control_intervention":     MasOtelConverter._h_control_intervention,
     "transformation_event":     MasOtelConverter._h_governance_policy,
+    "governance_denied":        MasOtelConverter._h_governance_denied,
     "routing":                  MasOtelConverter._h_routing,
+    "routing_result":           MasOtelConverter._h_routing_result,
+    "user_input":               MasOtelConverter._h_user_input,
+    "user_output":              MasOtelConverter._h_user_output,
+    "compaction":               MasOtelConverter._h_compaction,
+    "parallel_group_start":     MasOtelConverter._h_parallel_group,
+    "parallel_group_end":       MasOtelConverter._h_parallel_group,
+    "parallel_group_merge":     MasOtelConverter._h_parallel_group,
+    "network_call_start":       MasOtelConverter._h_network_call_start,
+    "network_call_end":         MasOtelConverter._h_network_call_end,
     "state_update_start":       MasOtelConverter._h_state_update_start,
     "state_update_end":         MasOtelConverter._h_state_update_end,
 }
