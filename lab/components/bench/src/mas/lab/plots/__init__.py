@@ -4,19 +4,28 @@ Public API::
 
     from mas.lab.plots.trajectory import load_trace, plot_trajectory
     from mas.lab.plots.multilevel_trajectory import plot_multilevel_trajectory
+    from mas.lab.plots.multilevel_trajectory import plot_multilevel_trajectory_from_kg
     from mas.lab.plots.multilevel_trajectory_parallel import plot_multilevel_trajectory_parallel
     from mas.lab.plots.multilevel_trajectory_processor import MultilevelTrajectoryPlotter
     from mas.lab.plots.communication_flow import plot_communication_flow
     from mas.lab.plots.communication_flow import CommunicationFlowPlotter
     from mas.lab.plots.palette import PALETTE, level_color, call_type_color
     from mas.lab.plots.pipeline_diagram import plot_pipeline
+    from mas.lab.plots.kg_adapter import FacetQuery, KGSource, KGView
 
 ``plot_multilevel_trajectory`` — stable baseline (PR #11, no parallelism support).
+``plot_multilevel_trajectory_from_kg`` — KG-backed variant with FacetQuery filtering.
 ``plot_multilevel_trajectory_parallel`` — parallel-aware version (dev branch).
 ``plot_pipeline`` — pipeline DAG diagram (SVG static / HTML interactive).
+``FacetQuery`` — filter spec for KG-backed trajectory queries (JSON-serialisable).
+``KGSource`` — data source: KG + FacetQuery → (records, events).
+``KGView`` — low-level faceted access layer (``query(call_type, **kw)``).
 """
 from mas.lab.plots.trajectory import load_trace, plot_trajectory
-from mas.lab.plots.multilevel_trajectory import plot_multilevel_trajectory
+from mas.lab.plots.multilevel_trajectory import (
+    plot_multilevel_trajectory,
+    plot_multilevel_trajectory_from_kg,
+)
 from mas.lab.plots.multilevel_trajectory_parallel import plot_multilevel_trajectory_parallel
 from mas.lab.plots.multilevel_trajectory_processor import MultilevelTrajectoryPlotter
 from mas.lab.plots.communication_flow import plot_communication_flow, CommunicationFlowPlotter
@@ -25,6 +34,7 @@ from mas.lab.plots.loaders import TrajectoryLoader  # noqa: F401 — registers t
 from mas.lab.plots.message_graph import plot_message_graph
 from mas.lab.plots.multilevel_context_provenance import plot_multilevel_context_provenance
 from mas.lab.plots.pipeline_diagram import plot_pipeline
+from mas.lab.plots.kg_adapter import FacetQuery, KGSource, KGView
 from mas.lab.plots.mas_plot import (   # noqa: F401
     MASPlot,
     theme_mas, theme_mas_paper, theme_mas_slides, theme_mas_web,

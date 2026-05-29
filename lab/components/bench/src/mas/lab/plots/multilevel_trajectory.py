@@ -2280,3 +2280,115 @@ def plot_multilevel_trajectory(
                                  records=records)
         return _fmt_d3_html(data)
     raise ValueError(f"Unknown format '{fmt}'. Use: html, svg")
+
+
+def plot_multilevel_trajectory_from_kg(
+    source: "Union[dict, Path, str, Any]",
+    query: "Any | None" = None,
+    fmt: str = "html",
+    title: str = "MAS Multilevel Trajectory",
+    width_mode: str = "log",
+    show_user_actors: bool = True,
+    show_time_axis: bool = True,
+    annotations: dict | None = None,
+) -> str:
+    """Generate a multilevel trajectory diagram from a KG (kg.json).
+
+    This is the KG-backed counterpart of :func:`plot_multilevel_trajectory`.
+    Instead of consuming raw ``events.jsonl`` (start/end pairs), it reads the
+    already-collapsed call records from a Knowledge Graph and applies an
+    optional :class:`~mas.lab.plots.kg_adapter.FacetQuery` filter before
+    rendering.
+
+    Parameters
+    ----------
+    source:
+        One of:
+
+        * A ``KGSource`` instance (most flexible — supports live Neo4j sources).
+        * A ``dict`` — raw ``{"nodes": [...], "edges": [...]}`` KG payload.
+        * A ``str`` or ``Path`` — path to a ``kg.json`` file.
+    query:
+        Optional :class:`~mas.lab.plots.kg_adapter.FacetQuery` instance (or
+        ``None`` for the full KG).  Filters by ``session_id``, ``run_id``,
+        ``agent_ids``, ``call_types``, and/or ``time_range``.
+    fmt:
+        ``"html"`` (default) or ``"svg"`` — same as
+        :func:`plot_multilevel_trajectory`.
+    title, width_mode, show_user_actors, show_time_axis, annotations:
+        Same semantics as :func:`plot_multilevel_trajectory`.
+
+    Returns
+    -------
+    str
+        SVG string or self-contained HTML page.
+
+    Examples
+    --------
+    ::
+
+        from mas.lab.plots.multilevel_trajectory import plot_multilevel_trajectory_from_kg
+        from mas.lab.plots.kg_adapter import FacetQuery, KGSource
+
+        # From a kg.json file
+        html = plot_multilevel_trajectory_from_kg("path/to/kg.json")
+
+        # Filter to two agents
+        html = plot_multilevel_trajectory_from_kg(
+            "path/to/kg.json",
+            query=FacetQuery(agent_ids=["orchestrator", "analyst"]),
+        )
+
+        # From a live Neo4j source (cisco-eti — KGQuerySource extends KGSource)
+        source = KGQuerySource(session_id="abc-123")
+        html = plot_multilevel_trajectory_from_kg(source)
+
+    Pipeline step usage (cisco-eti ``PlotMultilevelTrajectoryKGStep``)::
+
+        - name: plot-trajectory
+          type: plot_multilevel_trajectory_kg
+          depends_on: [normalize-native]
+          config:
+            agent_ids: [orchestrator, analyst]
+            fmt: html
+    """
+    from mas.lab.plots.kg_adapter import KGSource, FacetQuery as _FQ
+
+    # Normalise source
+    if isinstance(source, (str, Path, dict)):
+        if isinstance(source, dict):
+            src = KGSource(source)
+        else:
+            src = KGSource.from_file(source)
+    else:
+        # Assume KGSource or compatible (duck typing: must have .load())
+        src = source
+
+    # Normalise query
+    q: "_FQ | None" = None
+    if query is not None:
+        if isinstance(query, dict):
+            q = _FQ.from_dict(query)
+        else:
+            q = query
+
+    records, events = src.load(q)
+    if not records:
+        return "(no call records after applying query)"
+
+    state_reg, lanes = _build_dag(records, events)
+    if not lanes:
+        return "(empty DAG)"
+
+    fmt = fmt.lower()
+    if fmt == "svg":
+        return _render_svg(state_reg, lanes, title=title, width_mode=width_mode,
+                           show_user_actors=show_user_actors)
+    if fmt == "html":
+        data = _build_chart_data(state_reg, lanes, title=title, width_mode=width_mode,
+                                 show_user_actors=show_user_actors,
+                                 show_time_axis=show_time_axis,
+                                 annotations=annotations,
+                                 records=records)
+        return _fmt_d3_html(data)
+    raise ValueError(f"Unknown format '{fmt}'. Use: html, svg")

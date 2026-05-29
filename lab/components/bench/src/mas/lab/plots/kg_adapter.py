@@ -12,11 +12,28 @@ Two adapters:
   (for :mod:`trajectory`).
 * :func:`load_kg` — auto-detects kg.json and returns events-compatible dicts
   (thin wrapper for ``load_trace`` backward compat).
+
+Faceted query layer
+-------------------
+* :class:`FacetQuery` — lightweight filter spec (Python port of the JS
+  FacetBrowser ``TransformState``).  JSON-serialisable for WebSocket transport.
+* :class:`KGSource` — high-level data source that applies a :class:`FacetQuery`
+  to a KG and returns the ``(records, events)`` pair expected by the plotters.
+* :class:`KGView` — low-level faceted access layer (``query(call_type, **kw)``
+  + O(1) ``get(call_id)``).
+
+Future path
+-----------
+The same ``FacetQuery`` schema will be used for WebSocket-based streaming in
+the UI:  JS sends a ``TransformState``-shaped JSON object, the backend deserialises
+it into a ``FacetQuery`` via :meth:`FacetQuery.from_dict`, runs ``KGSource.load()``,
+and streams the resulting chart JSON back to the browser.
 """
 from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Any, Union
 
@@ -386,3 +403,177 @@ class KGView:
     def types(self) -> list[str]:
         """Return the call_type names present in this view."""
         return list(self._by_type.keys())
+
+
+# ---------------------------------------------------------------------------
+# FacetQuery — filter spec for KG-backed trajectory queries
+# ---------------------------------------------------------------------------
+
+@dataclass
+class FacetQuery:
+    """Lightweight filter spec for KG-backed trajectory queries.
+
+    Python port of the JavaScript FacetBrowser ``TransformState``.  All fields
+    are optional (``None`` = no filter on that dimension).  The dataclass is
+    JSON-serialisable via :meth:`to_dict` / :meth:`from_dict` so it can be
+    transported over WebSocket between the JS UI and the Python backend.
+
+    Examples
+    --------
+    ::
+
+        # All calls for a single session
+        q = FacetQuery(session_id="abc-123")
+
+        # Only LLM and Tool calls for two agents
+        q = FacetQuery(agent_ids=["orchestrator", "analyst"],
+                       call_types=["LLMCall", "ToolCall"])
+
+        # Time slice (Unix timestamps)
+        q = FacetQuery(time_range=(1716000000.0, 1716000010.0))
+
+        # From a JS TransformState-shaped dict (WebSocket payload)
+        q = FacetQuery.from_dict(ws_payload)
+    """
+
+    session_id:  str | None = None
+    run_id:      str | None = None
+    agent_ids:   list[str] | None = field(default=None)
+    call_types:  list[str] | None = field(default=None)
+    time_range:  tuple[float, float] | None = field(default=None)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialise to a JSON-compatible dict."""
+        return {k: v for k, v in asdict(self).items() if v is not None}
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "FacetQuery":
+        """Deserialise from a JSON-compatible dict (e.g. JS TransformState).
+
+        Unknown keys are silently ignored so future JS fields don't break
+        the Python decoder.
+        """
+        tr = d.get("time_range") or d.get("timeRange")
+        return cls(
+            session_id  = d.get("session_id") or d.get("sessionId"),
+            run_id      = d.get("run_id")      or d.get("runId"),
+            agent_ids   = d.get("agent_ids")   or d.get("agentIds"),
+            call_types  = d.get("call_types")  or d.get("callTypes"),
+            time_range  = tuple(tr) if tr and len(tr) == 2 else None,
+        )
+
+
+# ---------------------------------------------------------------------------
+# KGSource — high-level data source: KG + FacetQuery → (records, events)
+# ---------------------------------------------------------------------------
+
+class KGSource:
+    """High-level data source backed by a kg.json dict (or file path).
+
+    Applies a :class:`FacetQuery` filter and returns the ``(records, events)``
+    tuple expected by the plotters::
+
+        source = KGSource(kg)                        # from dict
+        source = KGSource.from_file("path/to/kg.json")
+
+        records, events = source.load()              # unfiltered
+        records, events = source.load(FacetQuery(   # filtered
+            agent_ids=["orchestrator"],
+            call_types=["LLMCall", "ToolCall"],
+        ))
+
+    The ``records`` list uses the normalised ``snake_case`` format produced by
+    :func:`kg_to_call_records` (same as ``_build_call_records`` output).
+    The ``events`` list contains synthetic ``*_start`` / ``*_end`` events from
+    :func:`kg_to_events` — required by annotation/CPR extraction helpers in
+    :mod:`multilevel_trajectory`.
+
+    Sub-classing
+    ------------
+    Override :meth:`_fetch_kg` to change the data source (e.g. live Neo4j
+    fetch).  The filtering logic in :meth:`load` applies universally.
+
+    Future: WebSocket streaming
+    ---------------------------
+    A WebSocket endpoint wraps this class: it deserialises the JS
+    ``TransformState`` payload into a ``FacetQuery``, calls ``source.load(q)``,
+    serialises the result, and streams it back to the browser.  No change to
+    the Python plotter code is required.
+    """
+
+    def __init__(self, kg: dict[str, Any]) -> None:
+        self._kg = kg
+
+    @classmethod
+    def from_file(cls, path: Union[str, Path]) -> "KGSource":
+        """Load a kg.json file and return a :class:`KGSource`."""
+        return cls(load_kg(path))
+
+    # ------------------------------------------------------------------
+    # Overridable data fetch (hook for Neo4j / live sources)
+    # ------------------------------------------------------------------
+
+    def _fetch_kg(self) -> dict[str, Any]:
+        """Return the raw KG dict.  Override in subclasses for live sources."""
+        return self._kg
+
+    # ------------------------------------------------------------------
+    # Public load interface
+    # ------------------------------------------------------------------
+
+    def load(
+        self,
+        query: FacetQuery | None = None,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Return ``(call_records, events)`` filtered by *query*.
+
+        Both lists use the same format consumed by
+        :func:`~mas.lab.plots.multilevel_trajectory.plot_multilevel_trajectory`.
+        When *query* is ``None`` or all-``None``, the full KG is returned.
+        """
+        kg = self._fetch_kg()
+        records = kg_to_call_records(kg)
+        events  = kg_to_events(kg)
+
+        if query is None:
+            return records, events
+
+        # Apply session / run filters (attributes propagated by denormalize)
+        if query.session_id:
+            sid = query.session_id.lower()
+            nodes_by_id: dict[str, dict] = {
+                n.get("id", ""): n for n in kg.get("nodes", [])
+            }
+            # Filter records to those whose KG node carries the matching sessionId
+            allowed_ids: set[str] = {
+                n.get("id", "")
+                for n in kg.get("nodes", [])
+                if str(n.get("sessionId") or "").lower() == sid
+            }
+            records = [r for r in records if r.get("call_id", "") in allowed_ids]
+            events  = [e for e in events  if e.get("call_id", "") in allowed_ids
+                       or e.get("correlation_id", "").startswith("route-")]
+
+        if query.run_id:
+            rid = query.run_id.lower()
+            records = [r for r in records if str(r.get("run_id") or "").lower() == rid]
+
+        if query.agent_ids:
+            allowed = {a.lower() for a in query.agent_ids}
+            records = [r for r in records if r.get("agent_id", "").lower() in allowed]
+            events  = [e for e in events  if e.get("agent_id", "").lower() in allowed
+                       or e.get("kind", "").startswith("routing")]
+
+        if query.call_types:
+            allowed_ct = set(query.call_types)
+            records = [r for r in records if r.get("call_type", "") in allowed_ct]
+
+        if query.time_range:
+            t0, t1 = query.time_range
+            records = [r for r in records if r.get("end_ts", 0) >= t0
+                       and r.get("start_ts", 0) <= t1]
+            events  = [e for e in events
+                       if float(e.get("timestamp") or 0) >= t0
+                       and float(e.get("timestamp") or 0) <= t1]
+
+        return records, events
