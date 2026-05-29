@@ -5,7 +5,7 @@ import sys
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-EXAMPLE_TOOLS = REPO_ROOT / "ctl" / "examples" / "trip-planner" / "tools"
+EXAMPLE_TOOLS = REPO_ROOT / "ctl" / "src" / "trip_planner" / "tools"
 if str(EXAMPLE_TOOLS.parent) not in sys.path:
     sys.path.insert(0, str(EXAMPLE_TOOLS.parent))
 
