@@ -3,8 +3,9 @@
 Supports two input formats — detected automatically:
 
 * **MAS custom events** (``kind``, ``timestamp``, ``run_id`` keys):
-  Pairs of start/end events are converted to OTel spans.  Parentage follows
-  the execution hierarchy: session → agent execution → llm/tool/delegation.
+  Converted to OTel spans via :class:`~mas.library.standard.plugins.observability.otel.MasOtelConverter`
+  — the single authoritative converter that handles all native event kinds.
+  Requires ``opentelemetry-sdk`` (included in ``mas-lab[otel]``).
 
 * **OTel SDK spans** (``context.trace_id``, ``start_time``, ``end_time`` keys):
   Already span-shaped; fields are remapped directly to OTLP JSON.
@@ -15,9 +16,10 @@ application/json (standard OpenTelemetry Collector HTTP receiver).
 """
 from __future__ import annotations
 
-import hashlib
 import json
+import os
 import re
+import tempfile
 import urllib.request
 import urllib.error
 from dataclasses import dataclass, field
@@ -89,21 +91,34 @@ def push_file(
     # Detect format
     first = events[0]
     if "context" in first and isinstance(first.get("context"), dict) and "trace_id" in first["context"]:
+        # Already OTel SDK spans — convert directly.
         spans = _sdk_spans_to_otlp(events)
         resource_attrs = _resource_from_sdk(first)
+        app_id = resource_attrs.get("service.name", service_name)
+        for s in spans:
+            s.attributes.setdefault("application_id", app_id)
     else:
-        spans = _events_to_otlp(events, service_name)
+        # MAS native events — use the authoritative MasOtelConverter.
         run_id = first.get("run_id", "unknown")
-        resource_attrs = {
-            "service.name": service_name,
-            "mas.run.id": run_id,
-            "mas.source": "mas-lab-push",
-        }
-
-    # Populate the ClickHouse custom column: DEFAULT SpanAttributes['application_id']
-    app_id = resource_attrs.get("service.name", service_name)
-    for s in spans:
-        s.attributes.setdefault("application_id", app_id)
+        from mas.library.standard.plugins.observability.otel.converter import (
+            MasOtelConverter,
+        )
+        with tempfile.NamedTemporaryFile(suffix=".jsonl", delete=False) as _tmp:
+            tmp_path = _tmp.name
+        try:
+            MasOtelConverter.replay_file(
+                path, tmp_path,
+                service_name=service_name,
+                app_name=service_name,  # sets application_id on every span
+            )
+            sdk_spans = load_events(tmp_path)
+        finally:
+            os.unlink(tmp_path)
+        spans = _sdk_spans_to_otlp(sdk_spans)
+        resource_attrs = _resource_from_sdk(sdk_spans[0]) if sdk_spans else {}
+        resource_attrs.setdefault("service.name", service_name)
+        resource_attrs["mas.run.id"] = run_id
+        resource_attrs["mas.source"] = "mas-lab-push"
 
     if not spans:
         return {"spans": 0, "batches": 0, "status": "ok", "detail": "no spans generated"}
@@ -141,216 +156,48 @@ def convert_to_jsonl(
 
         {"spans": int, "status": "ok" | "error", "detail": str}
     """
-    events = load_events(path)
-    if not events:
+    first = load_events(path)[:1]
+    if not first:
         return {"spans": 0, "status": "ok", "detail": "empty file"}
-
-    first = events[0]
-    if "context" in first and isinstance(first.get("context"), dict) and "trace_id" in first["context"]:
-        spans = _sdk_spans_to_otlp(events)
-        resource_attrs = _resource_from_sdk(first)
-    else:
-        spans = _events_to_otlp(events, service_name)
-        run_id = first.get("run_id", "unknown")
-        resource_attrs = {
-            "service.name": service_name,
-            "mas.run.id": run_id,
-            "mas.source": "mas-lab-export",
-        }
-
-    # Populate the ClickHouse custom column: DEFAULT SpanAttributes['application_id']
-    app_id = resource_attrs.get("service.name", service_name)
-    for s in spans:
-        s.attributes.setdefault("application_id", app_id)
-
-    if not spans:
-        return {"spans": 0, "status": "ok", "detail": "no spans generated"}
+    first = first[0]
 
     out_path = Path(output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    payload = _build_otlp_payload(spans, resource_attrs)
-    with open(out_path, "w", encoding="utf-8") as fh:
-        fh.write(json.dumps(payload) + "\n")
 
-    return {"spans": len(spans), "status": "ok", "detail": str(out_path)}
-
-
-# ---------------------------------------------------------------------------
-# MAS custom events → OTLP spans
-# ---------------------------------------------------------------------------
-
-def _events_to_otlp(events: list[dict], service_name: str) -> list[OtlpSpan]:
-    """Convert chronologically ordered MAS hook events to OTel spans."""
-    run_id = events[0].get("run_id", "run")
-
-    # Derive a stable 32-hex trace_id from run_id
-    trace_id = _stable_id(run_id, length=32)
-
-    # Root session span covering entire trace
-    ts_all = [e["timestamp"] for e in events if "timestamp" in e]
-    session_start = min(ts_all)
-    session_end = max(ts_all)
-    session_sid = _stable_id(f"{run_id}:session", length=16)
-
-    spans: list[OtlpSpan] = [
-        OtlpSpan(
-            trace_id=trace_id,
-            span_id=session_sid,
-            name="MasSession",
-            start_ns=_ts_ns(session_start),
-            end_ns=_ts_ns(session_end),
-            kind=1,
-            attributes={"mas.run.id": run_id, "service.name": service_name},
-            status_code=1,
+    if "context" in first and isinstance(first.get("context"), dict) and "trace_id" in first["context"]:
+        # Already OTel SDK spans — convert and write as OTLP payload.
+        events = load_events(path)
+        spans = _sdk_spans_to_otlp(events)
+        resource_attrs = _resource_from_sdk(first)
+        app_id = resource_attrs.get("service.name", service_name)
+        for s in spans:
+            s.attributes.setdefault("application_id", app_id)
+        payload = _build_otlp_payload(spans, resource_attrs)
+        with open(out_path, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(payload) + "\n")
+        return {"spans": len(spans), "status": "ok", "detail": str(out_path)}
+    else:
+        # MAS native events — use the authoritative MasOtelConverter.
+        # Output is OTel SDK spans JSONL (one span per line), accepted by push_file.
+        from mas.library.standard.plugins.observability.otel.converter import (
+            MasOtelConverter,
         )
-    ]
-
-    # State tracking
-    # execution spans: agent_id → OtlpSpan (currently open)
-    exec_spans: dict[str, OtlpSpan] = {}
-    # routing spans: correlation_id → OtlpSpan (currently open)
-    routing_spans: dict[str, OtlpSpan] = {}
-    # llm spans: agent_id → OtlpSpan (currently open)
-    llm_spans: dict[str, OtlpSpan] = {}
-    # tool spans: (agent_id, tool_name) → OtlpSpan (currently open)
-    tool_spans: dict[tuple, OtlpSpan] = {}
-    # latest correlation_id per target agent (to link execution to routing)
-    pending_routing: dict[str, str] = {}  # target_agent_id → correlation_id
-
-    idx = [0]
-
-    def new_sid(label: str) -> str:
-        idx[0] += 1
-        return _stable_id(f"{run_id}:{idx[0]}:{label}", length=16)
-
-    for ev in events:
-        kind = ev.get("kind", "")
-        ts = ev.get("timestamp", 0.0)
-
-        if kind == "execution_start":
-            agent = ev["agent_id"]
-            cid = pending_routing.pop(agent, None)
-            parent_sid = routing_spans[cid].span_id if (cid and cid in routing_spans) else session_sid
-            sp = OtlpSpan(
-                trace_id=trace_id,
-                span_id=new_sid(f"exec:{agent}"),
-                name="AgentCall",
-                start_ns=_ts_ns(ts),
-                end_ns=_ts_ns(ts),  # updated on execution_end
-                kind=1,
-                parent_span_id=parent_sid,
-                attributes=_flat_attrs(ev, {"mas.agent.id": agent}),
-            )
-            exec_spans[agent] = sp
-
-        elif kind == "execution_end":
-            agent = ev["agent_id"]
-            if agent in exec_spans:
-                sp = exec_spans.pop(agent)
-                sp.end_ns = _ts_ns(ts)
-                sp.status_code = 1 if ev.get("status") == "success" else 2
-                if ev.get("output"):
-                    sp.attributes["mas.output"] = str(ev["output"])[:2000]
-                spans.append(sp)
-
-        elif kind == "llm_call_start":
-            agent = ev["agent_id"]
-            parent_sid = exec_spans[agent].span_id if agent in exec_spans else session_sid
-            sp = OtlpSpan(
-                trace_id=trace_id,
-                span_id=new_sid(f"llm:{agent}"),
-                name="LLMCall",
-                start_ns=_ts_ns(ts),
-                end_ns=_ts_ns(ts),
-                kind=3,  # CLIENT
-                parent_span_id=parent_sid,
-                attributes=_flat_attrs(ev, {"mas.agent.id": agent}),
-            )
-            llm_spans[agent] = sp
-
-        elif kind == "llm_call_end":
-            agent = ev["agent_id"]
-            if agent in llm_spans:
-                sp = llm_spans.pop(agent)
-                sp.end_ns = _ts_ns(ts)
-                sp.status_code = 1
-                if ev.get("latency_ms") is not None:
-                    sp.attributes["mas.latency_ms"] = ev["latency_ms"]
-                resp = ev.get("response", {})
-                if isinstance(resp, dict) and resp.get("content"):
-                    sp.attributes["mas.response"] = str(resp["content"])[:2000]
-                spans.append(sp)
-
-        elif kind == "tool_call_start":
-            agent = ev["agent_id"]
-            tool = ev.get("tool_name", "unknown")
-            parent_sid = exec_spans[agent].span_id if agent in exec_spans else session_sid
-            sp = OtlpSpan(
-                trace_id=trace_id,
-                span_id=new_sid(f"tool:{agent}:{tool}"),
-                name=f"ToolCall/{tool}",
-                start_ns=_ts_ns(ts),
-                end_ns=_ts_ns(ts),
-                kind=3,  # CLIENT
-                parent_span_id=parent_sid,
-                attributes=_flat_attrs(ev, {"mas.agent.id": agent, "mas.tool.name": tool}),
-            )
-            tool_spans[(agent, tool)] = sp
-
-        elif kind == "tool_call_end":
-            agent = ev["agent_id"]
-            tool = ev.get("tool_name", "unknown")
-            key = (agent, tool)
-            if key in tool_spans:
-                sp = tool_spans.pop(key)
-                sp.end_ns = _ts_ns(ts)
-                sp.status_code = 1
-                if ev.get("latency_ms") is not None:
-                    sp.attributes["mas.latency_ms"] = ev["latency_ms"]
-                spans.append(sp)
-
-        elif kind == "routing":
-            src = ev.get("source_agent_id", "")
-            tgt = ev.get("target_agent_id", "")
-            cid = ev.get("correlation_id", new_sid("cid"))
-            parent_sid = exec_spans[src].span_id if src in exec_spans else session_sid
-            sp = OtlpSpan(
-                trace_id=trace_id,
-                span_id=new_sid(f"routing:{src}:{tgt}"),
-                name=f"Delegation/{src}→{tgt}",
-                start_ns=_ts_ns(ts),
-                end_ns=_ts_ns(ts),
-                kind=3,  # CLIENT
-                parent_span_id=parent_sid,
-                attributes=_flat_attrs(ev, {
-                    "mas.source_agent": src,
-                    "mas.target_agent": tgt,
-                    "mas.correlation_id": cid,
-                }),
-            )
-            routing_spans[cid] = sp
-            pending_routing[tgt] = cid
-
-        elif kind == "routing_result":
-            cid = ev.get("correlation_id", "")
-            if cid in routing_spans:
-                sp = routing_spans.pop(cid)
-                sp.end_ns = _ts_ns(ts)
-                sp.status_code = 1 if ev.get("status") == "success" else 2
-                spans.append(sp)
-
-    # Flush any spans still open (e.g. no execution_end recorded)
-    for sp in list(exec_spans.values()) + list(llm_spans.values()) + list(tool_spans.values()) + list(routing_spans.values()):
-        if sp.end_ns <= sp.start_ns:
-            sp.end_ns = sp.start_ns + 1_000_000  # 1 ms
-        spans.append(sp)
-
-    return spans
+        MasOtelConverter.replay_file(
+            path, out_path,
+            service_name=service_name,
+            app_name=service_name,
+        )
+        span_count = sum(1 for _ in open(out_path, encoding="utf-8") if _)
+        return {"spans": span_count, "status": "ok", "detail": str(out_path)}
 
 
 # ---------------------------------------------------------------------------
 # OTel SDK span.to_json() → OTLP spans
 # ---------------------------------------------------------------------------
+
+# (MAS native events → OTel SDK spans is handled by MasOtelConverter.replay_file
+# in mas.library.standard.plugins.observability.otel — the single authoritative
+# converter that supports all event kinds defined in the MAS runtime.)
 
 _SDK_KIND_MAP = {
     "SpanKind.INTERNAL": 1,
@@ -452,18 +299,6 @@ def _http_post_json(url: str, payload: dict) -> Optional[str]:
 # Internal helpers
 # ---------------------------------------------------------------------------
 
-def _stable_id(key: str, length: int) -> str:
-    """Deterministic hex ID of *length* chars derived from *key*."""
-    digest = hashlib.md5(key.encode("utf-8")).hexdigest()
-    # md5 → 32 hex chars; for length>32 repeat
-    return (digest * ((length // 32) + 1))[:length]
-
-
-def _ts_ns(ts: float) -> int:
-    """Unix float seconds → Unix nanoseconds int."""
-    return int(ts * 1_000_000_000)
-
-
 def _iso_to_ns(iso: str) -> int:
     """ISO-8601 string (``2024-01-01T00:00:00.000000Z``) → Unix nanoseconds."""
     iso = iso.rstrip("Z").replace(" ", "T")
@@ -484,20 +319,6 @@ def _normalise_hex(value: str, length: int) -> str:
         return ""
     h = value.lower().lstrip("0x") if value.startswith("0x") else value.lower()
     return h.zfill(length)[:length]
-
-
-def _flat_attrs(event: dict, extra: Optional[dict] = None) -> dict:
-    """Extract simple scalar fields from *event* as span attributes."""
-    skip = {"kind", "type", "payload", "timestamp", "run_id", "messages"}
-    attrs: dict = {}
-    for k, v in event.items():
-        if k in skip:
-            continue
-        if isinstance(v, (str, int, float, bool)):
-            attrs[f"mas.{k}"] = v
-    if extra:
-        attrs.update(extra)
-    return attrs
 
 
 def _attrs_to_otlp(attrs: dict) -> list[dict]:

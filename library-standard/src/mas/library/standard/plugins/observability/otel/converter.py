@@ -168,18 +168,28 @@ class MasOtelConverter:
         input_path: str | Path,
         output_path: str | Path,
         service_name: str = "agent-runtime",
+        app_name: str = "",
         flush_timeout_ms: int = 5000,
     ) -> int:
         """Replay an events.jsonl file and write OTel spans to output_path.
+
+        This is the canonical converter from MAS native events to OTel SDK spans.
+        All event kinds supported by :class:`MasOtelConverter` are converted;
+        the output is safe to push with :func:`mas.lab.telemetry.otlp_push.push_file`
+        or any OTel-aware tool.
 
         Parameters
         ----------
         input_path:
             Path to the ``events.jsonl`` file produced by the native plugin.
         output_path:
-            Destination ``otel_sdk_spans.jsonl`` file.
+            Destination ``otel_sdk_spans.jsonl`` file (one SDK span per line).
         service_name:
-            OTel service.name resource attribute.
+            OTel ``service.name`` resource attribute.
+        app_name:
+            When non-empty, sets ``application_id`` on every span so the
+            Claris/ClickHouse platform can group spans by application.
+            Defaults to ``service_name`` when not provided by the caller.
         flush_timeout_ms:
             Milliseconds to wait for the span processor to flush on shutdown.
 
@@ -195,6 +205,7 @@ class MasOtelConverter:
         if not input_path.exists():
             raise FileNotFoundError(f"events.jsonl not found: {input_path}")
 
+        effective_app_name = app_name or service_name
         exporter = JSONLineFileSpanExporter(output_path)
         resource = Resource.create({
             "service.name": service_name,
@@ -205,7 +216,7 @@ class MasOtelConverter:
         provider.add_span_processor(SimpleSpanProcessor(exporter))
         tracer = provider.get_tracer("mas-otel-converter")
 
-        converter = cls(tracer)
+        converter = cls(tracer, app_name=effective_app_name)
         count = 0
         with open(input_path, encoding="utf-8") as fh:
             for line in fh:
