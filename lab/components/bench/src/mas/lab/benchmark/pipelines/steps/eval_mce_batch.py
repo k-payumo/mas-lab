@@ -19,9 +19,13 @@ response_agent str           agent_id whose last ``execution_end`` is the
                              Default: ``null`` — auto-detected from the trace
                              (root ``execution_start`` agent_id).
 metrics        list[str]     MCE metric ids to compute.
-                             Default: all four session-level metrics
+                             Default: all session-level metrics from METRIC_MAP
                              (goal_success_rate, groundedness,
-                             response_completeness, task_delegation).
+                             response_completeness, workflow_cohesion_index,
+                             workflow_efficiency, consistency,
+                             context_preservation, information_retention,
+                             intent_recognition_accuracy,
+                             component_conflict_rate).
 overwrite      bool          Re-compute runs that already have metrics.json.
                              Default: ``false``.
 validate       bool          Validate each metrics.json against its JSON

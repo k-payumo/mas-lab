@@ -4,13 +4,25 @@ Used by both ``mas-lab eval-output`` (CLI) and ``EvalMceBatchStep`` (pipeline).
 
 Session-level MCE metrics available
 -------------------------------------
-All four metrics are LLM-as-judge; they require a working LLM service.
-Call :func:`install_openai_llm_service` once per process before computing.
+All metrics are LLM-as-judge (``mce_metrics_plugin``); they require a working
+LLM service.  Call :func:`install_openai_llm_service` once per process before
+computing.
 
-- ``goal_success_rate``       — Did the agent accomplish the user's goal?
-- ``groundedness``            — Is the response grounded in the retrieved context?
-- ``response_completeness``   — Does the response address all aspects of the query?
-- ``task_delegation``         — Were sub-tasks correctly delegated to specialists?
+Core session metrics:
+- ``goal_success_rate``           — Did the agent accomplish the user's goal?
+- ``groundedness``                — Is the response grounded in the retrieved context?
+- ``response_completeness``       — Does the response address all aspects of the query?
+- ``workflow_cohesion_index``     — How cohesive was multi-agent task coordination?
+- ``workflow_efficiency``         — Was the workflow executed efficiently?
+- ``consistency``                 — Were responses consistent across turns?
+- ``context_preservation``        — Was conversational context preserved?
+- ``information_retention``       — Was key information retained across turns?
+- ``intent_recognition_accuracy`` — Was the user's intent correctly identified?
+- ``component_conflict_rate``     — How often did component outputs conflict?
+
+Note: ``task_delegation`` and ``answer_relevancy`` are NOT session-level metrics.
+``TaskDelegationAccuracy`` exists in metrics_computation_engine as a span-level
+stub (unfinished TODO prompt) and is not wired into this runner.
 """
 from __future__ import annotations
 

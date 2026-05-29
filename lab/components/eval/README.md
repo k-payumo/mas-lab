@@ -118,15 +118,26 @@ results = await compute_session_metrics(session, ["GoalSuccessRate"], llm_config
 
 ## Metric Names
 
-MCE uses **CamelCase** metric names (matching class names):
+The `eval_mce_batch` pipeline step accepts **snake_case** names (from `METRIC_MAP`
+in `runner.py`).  The `library.eval.mce` Python API uses **CamelCase** class names.
 
-| MCE v2 (old) | MCE (new) |
-|--------------|--------------|
+| snake_case (YAML / runner.py) | CamelCase (Python API) |
+|-------------------------------|------------------------|
 | `goal_success_rate` | `GoalSuccessRate` |
 | `groundedness` | `Groundedness` |
 | `response_completeness` | `ResponseCompleteness` |
-| `task_delegation` | `TaskDelegationAccuracy` |
-| `answer_relevancy` | (via deepeval adapter) |
+| `workflow_cohesion_index` | `WorkflowCohesionIndex` |
+| `workflow_efficiency` | `WorkflowEfficiency` |
+| `consistency` | `Consistency` |
+| `context_preservation` | `ContextPreservation` |
+| `information_retention` | `InformationRetention` |
+| `intent_recognition_accuracy` | `IntentRecognitionAccuracy` |
+| `component_conflict_rate` | `ComponentConflictRate` |
+
+> **Note**: `task_delegation` and `answer_relevancy` are **not valid** metric names.
+> `TaskDelegationAccuracy` exists in `metrics_computation_engine.metrics.span` as
+> an unfinished span-level stub (incomplete prompt) and is not wired into the
+> session runner.  Use `workflow_cohesion_index` for multi-agent coordination quality.
 
 ## Configuration
 
