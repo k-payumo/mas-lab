@@ -17,7 +17,7 @@ experiment:
       tags: [ letta, native, core-memory ]
 
   dataset:
-    path: "dataset.yaml"
+    name: memory-provenance-tutorial
 
   evaluation:
     method: "trace_only"

@@ -81,7 +81,7 @@ experiment:
   # Dataset
   # ------------------------------------------------------------------
   dataset:
-    path: "./datasets/lifecycle-queries.yaml"
+    name: lifecycle-control-queries
     mode: sequential
 
   # ------------------------------------------------------------------

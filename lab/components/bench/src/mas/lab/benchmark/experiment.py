@@ -115,6 +115,47 @@ class PlotSpec:
         )
 
 
+def _resolve_dataset_by_name(
+    base_dir: Path, name: str, locator: Optional[str] = None
+) -> Path:
+    """Resolve a Dataset manifest by its metadata.name.
+
+    Searches the lab's datasets/ folder (and base_dir as fallback) for a
+    Dataset manifest whose metadata.name matches *name*.  Returns the
+    resolved Path.  Raises FileNotFoundError if no match is found.
+
+    *locator* is reserved for future use (e.g. 'library:<lab-name>') and
+    is currently ignored — all lookups are local.
+    """
+    search_dirs = [base_dir / "datasets", base_dir]
+    for search_dir in search_dirs:
+        if not search_dir.is_dir():
+            continue
+        for candidate in sorted(search_dir.glob("*.yaml")):
+            try:
+                data = yaml.safe_load(candidate.read_text())
+            except Exception:
+                continue
+            if not isinstance(data, dict):
+                continue
+            meta_name = (
+                (data.get("metadata") or {}).get("name")
+                or data.get("name")
+                or candidate.stem
+            )
+            if meta_name == name:
+                return candidate
+    # Fallback: try <name>.yaml without loading (e.g. unlabelled legacy files)
+    for search_dir in search_dirs:
+        candidate = search_dir / f"{name}.yaml"
+        if candidate.exists():
+            return candidate
+    raise FileNotFoundError(
+        f"No Dataset named {name!r} found in {base_dir} "
+        f"(scanned: {[str(d) for d in search_dirs]})"
+    )
+
+
 @dataclass
 class ExperimentConfig:
     """Complete experiment configuration."""
@@ -123,7 +164,7 @@ class ExperimentConfig:
     description: str
     
     dataset: Path
-    """Path to dataset JSON."""
+    """Resolved path to the dataset file (after name-or-path resolution)."""
     
     flavours: List[FlavourSpec]
     """Execution flavours to test."""
@@ -205,10 +246,19 @@ class ExperimentConfig:
         
         exp_data = data.get("experiment", data)
         base_dir = path.parent
-        
-        # Parse dataset
+
+        # Parse dataset — v2: name reference; v1: path reference (deprecated)
         dataset_config = exp_data["dataset"]
-        dataset_path = base_dir / dataset_config["path"]
+        if "name" in dataset_config:
+            dataset_path = _resolve_dataset_by_name(
+                base_dir,
+                dataset_config["name"],
+                locator=dataset_config.get("locator"),
+            )
+        elif "path" in dataset_config:
+            dataset_path = base_dir / dataset_config["path"]
+        else:
+            raise ValueError("dataset must have either 'name' or 'path'")
         
         # Parse agent(s) - support both single and multi-scenario formats
         agent = None

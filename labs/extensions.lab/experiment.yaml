@@ -56,7 +56,7 @@ experiment:
   # Dataset
   # ------------------------------------------------------------------
   dataset:
-    path: "./datasets/extensions-queries.yaml" # YAML-first; JSON kept for backward compat
+    name: extensions-queries
     mode: sequential
 
   # ------------------------------------------------------------------

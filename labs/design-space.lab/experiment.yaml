@@ -72,7 +72,7 @@ experiment:
   # Dataset — 6 items tagged by complexity
   # ------------------------------------------------------------------
   dataset:
-    path: "./datasets/trip-queries.yaml"
+    name: trip-planner-queries
     mode: sequential
 
   # ------------------------------------------------------------------

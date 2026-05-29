@@ -40,7 +40,7 @@ experiment:
       description: "Auto-extraction semantic memory with hybrid retrieval"
 
   dataset:
-    path: "dataset.yaml"
+    name: memory-provenance-tutorial
     # Sequential mode: items are fed in order within a single conversation
     mode: sequential
 

@@ -45,7 +45,7 @@ experiment:
       tags: ["mas-necessity", "topology"]
 
   dataset:
-    path: "./datasets/mas-necessity.yaml" # YAML-first; JSON kept for backward compat
+    name: mas-necessity
     mode: sequential
 
   evaluation:

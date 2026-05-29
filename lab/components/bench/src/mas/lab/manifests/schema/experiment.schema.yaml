@@ -85,13 +85,31 @@ properties:
       # ── Dataset ───────────────────────────────────────────────────────────
       dataset:
         type: object
-        required: [path]
         additionalProperties: false
-        description: "Benchmark dataset (JSON file with prompt items)."
+        description: >-
+          Benchmark dataset reference.  Reference by name (canonical v2) or by path (deprecated v1).
+          Type is implicit — this attribute always resolves a Dataset manifest.
+        oneOf:
+          - required: [name]
+            description: "v2 canonical form: resolve by metadata.name in the lab's datasets/ folder."
+          - required: [path]
+            description: "v1 legacy form: direct relative file path (deprecated — use name)."
         properties:
+          name:
+            type: string
+            description: >-
+              Dataset name (matches metadata.name in the target Dataset manifest).
+              Resolved by scanning the lab's datasets/ folder — never a file path.
+          locator:
+            type: string
+            description: >-
+              Optional source locator.  Absent / 'local' = lab's own datasets/ folder.
+              Future: 'library:<lab-name>' to reference another lab's dataset.
           path:
             type: string
-            description: "Path to the benchmark JSON file (relative to this file)."
+            description: >-
+              (Deprecated — use 'name' instead)
+              Relative path to the dataset file from this experiment YAML.
           filter:
             type: object
             additionalProperties: true
