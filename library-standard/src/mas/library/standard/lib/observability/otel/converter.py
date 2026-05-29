@@ -143,10 +143,11 @@ class MasOtelConverter:
         An initialised OTel ``Tracer`` (from ``provider.get_tracer(...)``).
     """
 
-    def __init__(self, tracer: Any) -> None:
+    def __init__(self, tracer: Any, app_name: str = "") -> None:
         if not OTEL_AVAILABLE:
             raise RuntimeError("opentelemetry-sdk is not installed")
         self.tracer = tracer
+        self._app_name = app_name
         # call_id → (span, context_token)
         self._open_spans: Dict[str, Tuple[Any, Any]] = {}
 
@@ -204,7 +205,7 @@ class MasOtelConverter:
         provider.add_span_processor(SimpleSpanProcessor(exporter))
         tracer = provider.get_tracer("mas-otel-converter")
 
-        converter = cls(tracer)
+        converter = cls(tracer, app_name=service_name)
         count = 0
         with open(input_path, encoding="utf-8") as fh:
             for line in fh:
@@ -262,6 +263,8 @@ class MasOtelConverter:
     ) -> None:
         """Open a span and store it by call_id."""
         ctx = self._parent_ctx(parent_call_id)
+        if self._app_name:
+            attrs = {**attrs, "application_id": self._app_name}
         kwargs: Dict[str, Any] = {"context": ctx, "attributes": attrs}
         if start_ns is not None:
             kwargs["start_time"] = start_ns

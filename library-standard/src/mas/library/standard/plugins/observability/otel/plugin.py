@@ -140,7 +140,7 @@ class MasOtelPlugin(ObservabilityPluginBase, BasePlugin):
 
         self._provider = provider
         self.tracer = provider.get_tracer("mas-otel-plugin")
-        self._converter = MasOtelConverter(self.tracer)
+        self._converter = MasOtelConverter(self.tracer, app_name=self.service_name)
         self._initialized = True
 
         atexit.register(lambda: provider.force_flush(timeout_millis=5000))
