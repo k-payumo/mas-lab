@@ -227,6 +227,69 @@ def resolve_clickhouse_conn(
     }
 
 
+def resolve_neo4j_conn(
+    *,
+    uri:      Optional[str] = None,
+    user:     Optional[str] = None,
+    database: Optional[str] = None,
+    store_id: str = "neo4j",
+) -> Dict[str, Any]:
+    """Return fully-resolved Neo4j bolt connection parameters.
+
+    Resolution order per field:
+        CLI flag > infra manifest (store_id) > ~/.mas-lab/connections.yaml >
+        NEO4J_* env vars > built-in default (bolt://localhost:7687)
+
+    The ``password`` is always resolved from the ``password_env`` indirection in
+    the infra manifest / connections.yaml, or directly from ``NEO4J_PASSWORD``.
+
+    Args:
+        uri:      Override bolt URI (e.g. from ``--uri`` CLI flag).
+        user:     Override user name.
+        database: Override database name.
+        store_id: Name of the infra manifest store entry to look up (default: ``"neo4j"``).
+
+    Returns:
+        Dict with keys: ``uri``, ``user``, ``password``, ``database``.
+    """
+    dotenv = _load_dotenv()
+    cfg = _load_named_connection("neo4j")
+
+    # Try infra manifest first (same chain as agent-runtime flavour resolution)
+    infra_store = _load_infra_store(store_id)
+
+    def _pick(key: str, cli_val, infra_attr: str, env_var: str, default: Any) -> Any:
+        if cli_val is not None:
+            return cli_val
+        if infra_store is not None:
+            v = getattr(infra_store, infra_attr, None)
+            if v is not None:
+                return _resolve_value(v, dotenv)
+        if key in cfg:
+            resolved = _resolve_value(cfg[key], dotenv)
+            if resolved:
+                return resolved
+        return os.environ.get(env_var) or dotenv.get(env_var) or default
+
+    # Password: infra password_env > connections.yaml password > NEO4J_PASSWORD
+    password = ""
+    if infra_store is not None:
+        pw_env = getattr(infra_store, "password_env", None)
+        if pw_env:
+            password = os.environ.get(pw_env) or dotenv.get(pw_env) or ""
+    if not password and "password" in cfg:
+        password = _resolve_value(cfg["password"], dotenv)
+    if not password:
+        password = os.environ.get("NEO4J_PASSWORD") or dotenv.get("NEO4J_PASSWORD") or ""
+
+    return {
+        "uri":      _pick("uri",      uri,      "uri",      "NEO4J_URI",      "bolt://localhost:7687"),
+        "user":     _pick("user",     user,     "user",     "NEO4J_USER",     "neo4j"),
+        "password": password,
+        "database": _pick("database", database, "database", "NEO4J_DATABASE", "neo4j"),
+    }
+
+
 def ensure_service_running(
     service_name: str,
     *,
