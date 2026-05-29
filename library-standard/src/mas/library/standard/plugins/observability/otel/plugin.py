@@ -74,11 +74,13 @@ class MasOtelPlugin(ObservabilityPluginBase, BasePlugin):
         otlp_endpoint: Optional[str] = None,
         console_export: bool = False,
         file_export_path: Optional[str] = None,
+        emit_application_id: bool = True,
     ) -> None:
         self.service_name = service_name
         self.otlp_endpoint = otlp_endpoint
         self.console_export = console_export
         self.file_export_path = file_export_path
+        self.emit_application_id = emit_application_id
         self.tracer: Optional[Any] = None
         self._initialized = False
         self._provider: Optional[Any] = None
@@ -140,7 +142,10 @@ class MasOtelPlugin(ObservabilityPluginBase, BasePlugin):
 
         self._provider = provider
         self.tracer = provider.get_tracer("mas-otel-plugin")
-        self._converter = MasOtelConverter(self.tracer)
+        self._converter = MasOtelConverter(
+            self.tracer,
+            app_name=self.service_name if self.emit_application_id else "",
+        )
         self._initialized = True
 
         atexit.register(lambda: provider.force_flush(timeout_millis=5000))
