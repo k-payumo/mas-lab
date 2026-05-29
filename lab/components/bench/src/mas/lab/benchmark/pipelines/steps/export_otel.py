@@ -61,7 +61,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from mas.lab.benchmark.pipelines.pipeline import PipelineStep, StepOutput
+from mas.lab.benchmark.pipelines.pipeline import PipelineStep, StepOutput, ConfigParam
 from mas.lab.benchmark.pipelines.executor import ExecutionContext
 
 logger = logging.getLogger(__name__)
@@ -79,6 +79,29 @@ class ExportOtelStep(PipelineStep):
     """
 
     type = "export_otel"
+
+    PARAMS = [
+        ConfigParam("events_jsonl", str,
+                    description="Path to events.jsonl. Use '{events_jsonl}' template var (resolved at runtime). "
+                                "Relative paths resolved against ctx.output_dir."),
+        ConfigParam("destination", str, default="json",
+                    description="Output destination: json | otlp | mock."),
+        ConfigParam("endpoint", str, default=None,
+                    description="OTLP HTTP endpoint. Required for destination=otlp. "
+                                "Defaults to http://localhost:4318 for destination=mock. "
+                                "Also read from OTEL_EXPORTER_OTLP_ENDPOINT env var."),
+        ConfigParam("service_name", str, default="agent-runtime",
+                    description="OTel service.name resource attribute."),
+        ConfigParam("app_name", str, default=None,
+                    description="Override for service.name — takes precedence over service_name when set. "
+                                "Useful to tag a re-exported trace, e.g. 'mas-lab-import-test-001'."),
+        ConfigParam("dry_run", bool, default=False,
+                    description="Convert but do not push (for destination=otlp/mock)."),
+        ConfigParam("overwrite", bool, default=False,
+                    description="Re-export even if the output file already exists."),
+        ConfigParam("batch_size", int, default=200,
+                    description="Number of spans per HTTP request (destination=otlp/mock)."),
+    ]
 
     async def execute(self, ctx: ExecutionContext) -> StepOutput:
         from mas.lab.telemetry.otlp_push import convert_to_jsonl, push_file

@@ -828,3 +828,119 @@ def daemon_status_cmd() -> None:
         _DAEMON_PID.unlink(missing_ok=True)
         click.echo("  (PID file removed)")
 
+
+# ---------------------------------------------------------------------------
+# benchmark step-info
+# ---------------------------------------------------------------------------
+
+@group.command("step-info")
+@click.argument("step_type", required=False, default=None)
+@click.option("--json-output", "json_out", is_flag=True, help="Output as JSON.")
+def step_info_cmd(step_type: str | None, json_out: bool) -> None:
+    """Show parameters, defaults, and artifacts for a pipeline step type.
+
+    Without STEP_TYPE, lists all registered step types.
+
+    \b
+    Examples:
+        mas-lab benchmark step-info
+        mas-lab benchmark step-info export_otel
+        mas-lab benchmark step-info eval_ioc --json-output
+    """
+    import json as _json
+    import textwrap
+    from mas.lab.benchmark.pipelines.pipeline import get_step_registry
+
+    registry = get_step_registry()
+
+    # ── List mode ──────────────────────────────────────────────────────────
+    if step_type is None:
+        types = sorted(set(registry.keys()))
+        if json_out:
+            click.echo(_json.dumps(types, indent=2))
+            return
+        click.echo(f"Registered step types ({len(types)}):\n")
+        for t in types:
+            cls = registry[t]
+            # First sentence of the class docstring
+            doc = (cls.__doc__ or "").strip().split("\n")[0].strip().rstrip(".")
+            click.echo(f"  {t:40s}  {doc}")
+        click.echo(f"\nRun: mas-lab benchmark step-info <type>  for detailed parameters.")
+        return
+
+    # ── Detail mode ────────────────────────────────────────────────────────
+    cls = registry.get(step_type)
+    if cls is None:
+        click.secho(f"Unknown step type: {step_type!r}", fg="red")
+        click.echo(f"Run 'mas-lab benchmark step-info' to list available types.")
+        raise SystemExit(1)
+
+    params = cls.PARAMS  # list[ConfigParam] — empty for steps not yet migrated
+    doc = textwrap.dedent(cls.__doc__ or "").strip()
+
+    if json_out:
+        param_list = []
+        for p in params:
+            param_list.append({
+                "name": p.name,
+                "type": p.type.__name__,
+                "required": p.required,
+                "default": None if p.required else p.default,
+                "description": p.description,
+            })
+        click.echo(_json.dumps({
+            "type": step_type,
+            "class": cls.__name__,
+            "params": param_list,
+        }, indent=2))
+        return
+
+    # Human-readable output
+    click.echo()
+    click.secho(f"Step type: {step_type}", bold=True)
+    click.echo(f"Class:     {cls.__name__}")
+    click.echo()
+
+    if params:
+        req_params  = [p for p in params if p.required]
+        opt_params  = [p for p in params if not p.required]
+        col_w = max((len(p.name) for p in params), default=12) + 2
+
+        if req_params:
+            click.secho("  Required parameters:", fg="red")
+            for p in req_params:
+                desc = textwrap.fill(p.description, width=70,
+                                     subsequent_indent=" " * (col_w + 18))
+                click.echo(f"    {p.name:{col_w}s}  {p.type.__name__:<8s}  {desc}")
+
+        if opt_params:
+            click.echo()
+            click.secho("  Optional parameters (with defaults):", fg="green")
+            for p in opt_params:
+                default_str = p.default_repr()
+                desc = textwrap.fill(p.description, width=70,
+                                     subsequent_indent=" " * (col_w + 18))
+                click.echo(f"    {p.name:{col_w}s}  {p.type.__name__:<8s}  "
+                           f"[default: {default_str}]  {desc}")
+    else:
+        # Fallback: show the raw docstring which already contains "Config keys::"
+        click.echo("  (No structured PARAMS declared — showing module docstring)\n")
+        for line in doc.splitlines():
+            click.echo(f"  {line}")
+
+    # Manifest (inputs/outputs) if available
+    manifest = cls.manifest()
+    if manifest:
+        click.echo()
+        if manifest.inputs:
+            click.secho("  Input artifacts:", fg="cyan")
+            for a in manifest.inputs:
+                req = "required" if "optional" not in a.kind else "optional"
+                click.echo(f"    {a.name} ({req}): {a.description}")
+        if manifest.outputs:
+            click.secho("  Output artifacts:", fg="cyan")
+            for a in manifest.outputs:
+                suffix = f"  [{a.file_pattern}]" if a.file_pattern else ""
+                click.echo(f"    {a.name}{suffix}: {a.description}")
+    click.echo()
+

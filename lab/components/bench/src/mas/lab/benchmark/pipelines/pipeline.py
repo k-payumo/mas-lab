@@ -8,9 +8,60 @@ import asyncio
 import inspect
 import yaml
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Union
+from typing import Any, ClassVar, Dict, Iterable, List, Optional, Union
 from dataclasses import dataclass, field
 from abc import ABC, abstractmethod
+
+
+# ---------------------------------------------------------------------------
+# ConfigParam — declarative step parameter descriptor
+# ---------------------------------------------------------------------------
+
+_MISSING = object()  # sentinel for "no default"
+
+
+@dataclass
+class ConfigParam:
+    """Declarative descriptor for a single config key of a pipeline step.
+
+    Steps declare their accepted parameters via a class-level ``PARAMS`` list::
+
+        class MyStep(PipelineStep):
+            PARAMS = [
+                ConfigParam("events_jsonl", str, required=True,
+                            description="Path to the events.jsonl trace file."),
+                ConfigParam("batch_size", int, default=200,
+                            description="Number of items per batch."),
+            ]
+
+    These descriptors are used by ``mas-lab benchmark step-info`` to generate
+    human-readable documentation and by future validation logic.
+    """
+
+    name: str
+    """Config key name (as used in the YAML ``config:`` block)."""
+
+    type: type = str
+    """Python type expected for this parameter."""
+
+    default: Any = _MISSING
+    """Default value.  Use :data:`_MISSING` (sentinel) for required params."""
+
+    description: str = ""
+    """Human-readable description shown in ``step-info`` output."""
+
+    @property
+    def required(self) -> bool:
+        """True when the parameter has no default value."""
+        return self.default is _MISSING
+
+    def default_repr(self) -> str:
+        """String representation of the default value."""
+        if self.default is _MISSING:
+            return "(required)"
+        if self.default is None:
+            return "null"
+        return repr(self.default)
 
 
 @dataclass
@@ -124,6 +175,12 @@ class PipelineStep(ABC):
     to ``True``.  Individual instances can also opt in via the YAML config
     key ``persist: true``.
     """
+
+    PARAMS: ClassVar[list[ConfigParam]] = []
+    """Declarative parameter descriptors.  Subclasses override this to list
+    their accepted config keys with types, defaults, and descriptions.
+    Used by ``mas-lab benchmark step-info`` and future validation logic.
+    """
     
     def __init__(
         self,
@@ -204,7 +261,7 @@ class PipelineStep(ABC):
 
         # Graph steps are optional — requires mas-lab-graph (rdflib, neo4j)
         try:
-            from mas.lab.graph.steps import NormalizeEventsStep, NormalizeEventsBatchStep, Neo4jPushStep, Neo4jDumpStep, ValidateKGStep, Neo4jAnnotateMetricsStep, NormalizeOtelStep, NormalizeObserveStep, CompareKGStep
+            from mas.lab.graph.steps import NormalizeEventsStep, NormalizeEventsBatchStep, Neo4jPushStep, Neo4jDumpStep, ValidateKGStep, Neo4jAnnotateMetricsStep, NormalizeOtelStep, NormalizeObserveStep, CompareKGStep, ClickhouseDumpStep, VerifyOtelStep
             _graph_steps: dict = {
                 "normalize_events":          NormalizeEventsStep,
                 "normalize_events_batch":    NormalizeEventsBatchStep,
@@ -215,6 +272,8 @@ class PipelineStep(ABC):
                 "validate_kg":               ValidateKGStep,
                 "neo4j_annotate_metrics":    Neo4jAnnotateMetricsStep,
                 "compare_kg":               CompareKGStep,
+                "clickhouse_dump":           ClickhouseDumpStep,
+                "verify_otel":               VerifyOtelStep,
             }
         except ImportError:
             _graph_steps = {}
@@ -288,6 +347,112 @@ class PipelineStep(ABC):
         if manifest_file.exists():
             return StepManifest.from_yaml(manifest_file)
         return None
+
+
+def get_step_registry() -> dict[str, type]:
+    """Return a dict mapping step-type strings to their PipelineStep subclasses.
+
+    Includes core steps and optional extensions (graph, services) when installed.
+    Used by ``mas-lab benchmark step-info`` and related tooling.
+    """
+    from mas.lab.benchmark.pipelines.steps.dataset import DatasetStep
+    from mas.lab.benchmark.pipelines.steps.experiment import ExperimentStep
+    from mas.lab.benchmark.pipelines.steps.analysis import AnalysisStep
+    from mas.lab.benchmark.pipelines.steps.plot import PlotStep
+    from mas.lab.benchmark.pipelines.steps.metric import MetricStep
+    from mas.lab.benchmark.pipelines.steps.eval_ioc import EvalIoCStep
+    from mas.lab.benchmark.pipelines.steps.eval_mce_batch import EvalMceBatchStep
+    from mas.lab.benchmark.pipelines.steps.extract_trajectories import ExtractTrajectoriesStep
+    from mas.lab.benchmark.pipelines.steps.annotate_metrics import AnnotateMetricsStep
+    from mas.lab.benchmark.pipelines.steps.export_otel import ExportOtelStep
+    from mas.lab.benchmark.pipelines.steps.generate_dataset import GenerateDatasetStep
+    from mas.lab.benchmark.pipelines.steps.embed import EmbedStep
+    from mas.lab.benchmark.pipelines.steps.plot_trajectory import PlotTrajectoryStep
+    from mas.lab.benchmark.pipelines.steps.plot_trajectory_batch import PlotTrajectoryBatchStep
+    from mas.lab.benchmark.pipelines.steps.plot_multilevel_trajectory import PlotMultilevelTrajectoryStep
+    from mas.lab.benchmark.pipelines.steps.plot_multilevel_trajectory_batch import PlotMultilevelTrajectoryBatchStep
+    from mas.lab.benchmark.pipelines.steps.plot_communication_flow import PlotCommunicationFlowStep
+    from mas.lab.benchmark.pipelines.steps.plot_message_graph import PlotMessageGraphStep
+    from mas.lab.benchmark.pipelines.steps.plot_ggplot import PlotPipelineStep
+    from mas.lab.benchmark.pipelines.steps.visualize_kg import VisualizeKGStep
+    from mas.lab.benchmark.pipelines.steps.compute_drift import ComputeDriftStep
+    from mas.lab.benchmark.pipelines.steps.embed_states import EmbedStatesStep
+    from mas.lab.benchmark.pipelines.steps.to_impact_dataframe import ToImpactDataFrameStep
+    from mas.lab.benchmark.pipelines.steps.list_neo4j_sessions import ListNeo4jSessionsStep
+    from mas.lab.benchmark.pipelines.steps.list_clickhouse_sessions import ListClickhouseSessionsStep
+    from mas.lab.benchmark.pipelines.steps.eval_mce_neo4j_batch import EvalMceNeo4jBatchStep
+
+    registry: dict[str, type] = {
+        "dataset":                          DatasetStep,
+        "experiment":                       ExperimentStep,
+        "analysis":                         AnalysisStep,
+        "plot":                             PlotStep,
+        "ggplot":                           PlotPipelineStep,
+        "plot_trajectory":                  PlotTrajectoryStep,
+        "plot_trajectory_batch":            PlotTrajectoryBatchStep,
+        "plot_multilevel_trajectory":       PlotMultilevelTrajectoryStep,
+        "plot_multilevel_trajectory_batch": PlotMultilevelTrajectoryBatchStep,
+        "plot_communication_flow":          PlotCommunicationFlowStep,
+        "plot_message_graph":               PlotMessageGraphStep,
+        "visualize-kg":                     VisualizeKGStep,
+        "visualize_kg":                     VisualizeKGStep,
+        "metric":                           MetricStep,
+        "eval_ioc":                         EvalIoCStep,
+        "eval_mce_batch":                   EvalMceBatchStep,
+        "eval_mce_neo4j_batch":             EvalMceNeo4jBatchStep,
+        "list_neo4j_sessions":              ListNeo4jSessionsStep,
+        "list_clickhouse_sessions":         ListClickhouseSessionsStep,
+        "extract_trajectories":             ExtractTrajectoriesStep,
+        "annotate_metrics":                 AnnotateMetricsStep,
+        "export_otel":                      ExportOtelStep,
+        "generate_dataset":                 GenerateDatasetStep,
+        "embed_trajectories":               EmbedStep,
+        "compute_drift":                    ComputeDriftStep,
+        "embed_states":                     EmbedStatesStep,
+        "to_impact_dataframe":              ToImpactDataFrameStep,
+    }
+
+    try:
+        from mas.lab.benchmark.pipeline.steps.eval_batch import EvalBatchStep
+        from mas.lab.benchmark.pipeline.steps.collect_metrics import CollectMetricsStep
+        registry["eval_batch"] = EvalBatchStep
+        registry["collect_metrics"] = CollectMetricsStep
+    except ImportError:
+        pass
+
+    try:
+        from mas.lab.graph.steps import (
+            NormalizeEventsStep, NormalizeEventsBatchStep,
+            Neo4jPushStep, Neo4jDumpStep, ValidateKGStep,
+            Neo4jAnnotateMetricsStep, NormalizeOtelStep,
+            NormalizeObserveStep, CompareKGStep,
+            ClickhouseDumpStep, VerifyOtelStep,
+        )
+        registry.update({
+            "normalize_events":       NormalizeEventsStep,
+            "normalize_events_batch": NormalizeEventsBatchStep,
+            "normalize_otel":         NormalizeOtelStep,
+            "normalize_observe":      NormalizeObserveStep,
+            "neo4j_push":             Neo4jPushStep,
+            "neo4j_dump":             Neo4jDumpStep,
+            "validate_kg":            ValidateKGStep,
+            "neo4j_annotate_metrics": Neo4jAnnotateMetricsStep,
+            "compare_kg":             CompareKGStep,
+            "clickhouse_dump":        ClickhouseDumpStep,
+            "verify_otel":            VerifyOtelStep,
+        })
+    except ImportError:
+        pass
+
+    try:
+        from mas.lab.services.steps import ServiceStartStep, ServiceStopStep
+        registry["service_start"] = ServiceStartStep
+        registry["service_stop"] = ServiceStopStep
+    except ImportError:
+        pass
+
+    registry.update(_CUSTOM_STEP_TYPES)
+    return registry
 
 
 # ---------------------------------------------------------------------------
