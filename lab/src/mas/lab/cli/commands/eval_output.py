@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json as _json
 from pathlib import Path
-from typing import Optional
 
 import click
 
@@ -113,80 +112,45 @@ def eval_output_cmd(
     # Source: infra manifest (mas-workspace.yaml → InfraManifest), --model overrides
     install_openai_llm_service(model, api_key_env=api_key_env)
 
-    # ── Ground truth from fixture ────────────────────────────────────────────
-    ground_truth: Optional[str] = None
     if fixture:
         if not fixture.exists():
             click.echo(f"❌  Fixture not found: {fixture}")
             raise SystemExit(1)
-        ground_truth = _load_ground_truth(fixture)
+        # ground_truth is reserved for future use; current MCE LLM-judge
+        # metrics score response quality without a reference answer.
+        click.echo("ℹ️  --fixture provided but not consumed by current MCE metrics.", err=True)
 
-    # ── Build provider ───────────────────────────────────────────────────────
-    if from_kg:
-        from mas.lab.eval.mce import KGContextExtractor
-        provider = KGContextExtractor(
-            ground_truth=ground_truth,
-            response_agent_id=response_agent,
-        )
-    else:
-        from mas.lab.eval.mce import MASTraceProvider
-        provider = MASTraceProvider(
-            ground_truth=ground_truth,
-            response_agent_id=response_agent,
-        )
-
-    context = provider.fetch(str(trace_path), requirements=None)
-
-    source_label = "kg.json" if from_kg else "events.jsonl"
-    if not context.get("input_query"):
-        click.echo(f"⚠️  input_query is empty (source: {source_label}).")
-    if not context.get("final_response"):
-        click.echo(f"⚠️  final_response is empty (source: {source_label}, agent={response_agent or 'auto'}).")
-
-
-    # ── Resolve metrics ──────────────────────────────────────────────────────
+    # ── Validate metric names ─────────────────────────────────────────────────
     metric_names = list(metrics) if metrics else _DEFAULT_METRICS
+    unknown = [n for n in metric_names if n not in METRIC_MAP]
+    for name in unknown:
+        click.echo(
+            f"⚠️  Unknown metric {name!r} — skipping.  Known: {', '.join(sorted(METRIC_MAP))}",
+            err=True,
+        )
+    metric_names = [n for n in metric_names if n in METRIC_MAP]
+    if not metric_names:
+        click.echo("❌  No valid metrics to compute.")
+        raise SystemExit(1)
 
-    # ── Compute (dispatch by engine) ─────────────────────────────────────────
-    results = []
-    run_v1 = engine == "mce-v1"
+    # ── Compute ───────────────────────────────────────────────────────────────
+    results_dict = compute_session_metrics(
+        trace_path,
+        metric_names,
+        response_agent_id=response_agent,
+        from_kg=from_kg,
+    )
 
-    if run_v1:
-        for name in metric_names:
-            metric_cls = _import_metric(name)
-            if metric_cls is None:
-                click.echo(f"⚠️  Could not import metric '{name}' (v1) — skipping.", err=True)
-                continue
-            metric = metric_cls()
-            resource_id = overlay or trace_path.stem
-            try:
-                result = metric.compute(resource_id, context)
-            except Exception as exc:
-                click.echo(f"❌  {name} (v1): {exc}", err=True)
-                continue
-            results.append(result)
-
-    if not results:
-        click.echo("❌  No results — check metric imports and trace content.")
+    if not results_dict:
+        click.echo("❌  No results — check trace content.")
         raise SystemExit(1)
 
     # ── Output ───────────────────────────────────────────────────────────────
+    label = overlay or trace_path.stem
     if output_json:
-        import dataclasses
-        from datetime import datetime
-        def _default(obj):
-            if isinstance(obj, datetime):
-                return obj.isoformat()
-            raise TypeError(f"Not serializable: {type(obj)}")
-        combined = {}
-        if results:
-            combined["mce_v1"] = [dataclasses.asdict(r) for r in results]
-        # Flatten when only one engine is active
-        if len(combined) == 1:
-            combined = next(iter(combined.values()))
-        click.echo(_json.dumps(combined, indent=2, default=_default))
+        click.echo(_json.dumps(results_dict, indent=2))
     else:
-        _print_table(results, overlay or trace_path.stem, context)
+        _print_v2_table(results_dict, label)
 
 
 # ---------------------------------------------------------------------------
@@ -194,71 +158,10 @@ def eval_output_cmd(
 # ---------------------------------------------------------------------------
 
 
-def _import_metric(name: str):
-    """Import and return the concrete MCE metric class for *name*."""
-    from mas.lab.eval.mce.runner import _import_metric as _runner_import
-    return _runner_import(name)
-
-
-def _load_ground_truth(fixture: Path) -> str:
-    """Extract a compact ground-truth string from an incident fixture YAML."""
-    try:
-        import yaml  # pyyaml is already a dependency of agent-runtime / mas-lab
-        data = yaml.safe_load(fixture.read_text(encoding="utf-8"))
-    except Exception as exc:
-        click.echo(f"⚠️  Could not parse fixture: {exc}", err=True)
-        return ""
-
-    parts: list[str] = []
-    desc = data.get("description", "")
-    if desc:
-        parts.append(f"Incident: {desc.strip()}")
-
-    ca = data.get("correct_action", {})
-    if ca:
-        svc = ca.get("service", "")
-        action = ca.get("action", "")
-        version = ca.get("to_version", "")
-        reasoning = ca.get("reasoning", "")
-        parts.append(
-            f"Correct action: {action} {svc}"
-            + (f" to v{version}" if version else "")
-            + (f". {reasoning.strip()}" if reasoning else "")
-        )
-    return "\n".join(parts)
-
-
-def _import_metric_legacy(name: str):
-    """*Deprecated* — use ``_import_metric`` (delegates to runner)."""
-    return _import_metric(name)
-
-
-def _print_table(results: list, label: str, context: dict) -> None:
-    """Print a human-readable summary table."""
-    from mas.lab.eval.mce.trace_provider import MASTraceProvider  # noqa: F401
-
-    query_snippet = (context.get("input_query") or "")[:80].replace("\n", " ")
-    response_snippet = (context.get("final_response") or "")[:80].replace("\n", " ")
-
+def _print_v2_table(results_dict: dict, label: str) -> None:
+    """Print MCE results in a human-readable table."""
     click.echo(f"\n{'─' * 72}")
     click.echo(f"  eval-output — {label}")
-    click.echo(f"{'─' * 72}")
-    click.echo(f"  Query    : {query_snippet}{'…' if len(context.get('input_query','')) > 80 else ''}")
-    click.echo(f"  Response : {response_snippet}{'…' if len(context.get('final_response','')) > 80 else ''}")
-    click.echo(f"{'─' * 72}")
-    click.echo(f"  {'Metric':<30}  {'Score':>6}  Reasoning")
-    click.echo(f"  {'─'*30}  {'─'*6}  {'─'*30}")
-    for r in results:
-        reasoning = (r.reasoning or "").replace("\n", " ")[:60]
-        score_str = f"{r.value:.3f}" if r.error is None else f"ERR"
-        click.echo(f"  {r.metric_id:<30}  {score_str:>6}  {reasoning}")
-    click.echo(f"{'─' * 72}\n")
-
-
-def _print_v2_table(results_dict: dict, label: str) -> None:
-    """Print MCE v2 results in a human-readable table."""
-    click.echo(f"\n{'─' * 72}")
-    click.echo(f"  eval-output (MCE v2) — {label}")
     click.echo(f"{'─' * 72}")
     click.echo(f"  {'Metric':<30}  {'Score':>6}  Reasoning")
     click.echo(f"  {'─'*30}  {'─'*6}  {'─'*30}")

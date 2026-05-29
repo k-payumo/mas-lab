@@ -282,7 +282,8 @@ def compute_session_metrics(
                 results[name] = {"value": None, "reasoning": "", "error": f"import failed: {name}"}
                 continue
             try:
-                metric  = metric_cls(jury=_jury)
+                metric = metric_cls()
+                metric.init_with_model(_jury)
                 outcome = loop.run_until_complete(metric.compute(session))
                 results[name] = {
                     "value":     float(outcome.value) if outcome.value is not None else None,
