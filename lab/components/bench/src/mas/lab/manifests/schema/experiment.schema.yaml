@@ -202,28 +202,26 @@ properties:
               additionalProperties: true
         description: "Post-run plot specifications (keyed by plot name)."
 
-      # ── Inline pipeline (v1 — flat with per_scenario) ─────────────────────
-      pipeline:
-        type: array
-        description: >
-          Inline pipeline executed after the benchmark run completes.
-          In v1 format, steps use per_scenario: true for scope control.
-          In v2 format, prefer the symmetric `experiment: { pipeline: [...] }`
-          form instead.  This flat key is kept for backward compatibility.
-        items:
-          $ref: "#/$defs/pipeline_step"
+      # ── Inline pipeline (v1 — DEPRECATED) ───────────────────────────────
+      # REMOVED: do not use the flat top-level `pipeline:` key.
+      # Use `experiment: { pipeline: [...] }` instead (see level sections below).
+      # The flat key is accepted by the parser for backward-compat but MUST NOT
+      # appear in new experiment manifests and will be rejected in v2.
 
       # ── Experiment-level artifacts (v2) ───────────────────────────────────
       artifacts:
         $ref: "#/$defs/artifact_declarations"
 
       # ── Level sections (v2) ───────────────────────────────────────────────
-      # All four levels are symmetric: each has pipeline + artifacts.
+      # All four levels are symmetric: each has pipeline (list) + artifacts.
       # Execution order (innermost first):
-      #   run      → once per (scenario × item × run)
-      #   test     → once per (scenario × item), after all runs
-      #   scenario → once per scenario, after all tests
-      #   experiment → once, after all scenarios (replaces top-level pipeline:)
+      #   run        → once per (scenario × item × run)
+      #   test       → once per (scenario × item), after all runs
+      #   scenario   → once per scenario, after all tests
+      #   experiment → once, after all scenarios
+      #
+      # pipeline: is ALWAYS a list of steps — scalar form is NOT supported.
+      # Even a single step must be a one-element list: pipeline: [{type: foo}]
       run:
         $ref: "#/$defs/level_section"
       test:
@@ -232,10 +230,9 @@ properties:
         $ref: "#/$defs/level_section"
       experiment:
         $ref: "#/$defs/level_section"
-        description: >
+        description: >-
           Experiment-level phase — runs once after all scenarios complete.
-          Symmetric with run/test/scenario.  Preferred over the flat
-          top-level `pipeline:` key.
+          Symmetric with run/test/scenario.
 
       # ── UI hints (LabConfig / demo only) ──────────────────────────────────
       ui:
@@ -302,20 +299,24 @@ $defs:
               default: false
               description: "Validate artifact schema after creation."
 
-  # ── Level section (run / test / scenario) ─────────────────────────────────
+  # ── Level section (run / test / scenario / experiment) ─────────────────────────────────
   level_section:
     type: object
     additionalProperties: false
     description: >
       Pipeline and artifacts at a specific hierarchy level.
-      run:      once per (scenario × item × run)
-      test:     once per (scenario × item), after all runs
-      scenario: once per scenario, after all tests
+      run:        once per (scenario × item × run)
+      test:       once per (scenario × item), after all runs
+      scenario:   once per scenario, after all tests
+      experiment: once, after all scenarios
     properties:
       artifacts:
         $ref: "#/$defs/artifact_declarations"
       pipeline:
         type: array
+        description: >
+          Ordered list of pipeline steps to execute at this level.
+          MUST be a list even with a single step — scalar form is not accepted.
         items:
           $ref: "#/$defs/pipeline_step"
 

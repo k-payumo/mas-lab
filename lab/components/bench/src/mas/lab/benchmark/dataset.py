@@ -81,15 +81,24 @@ class Dataset:
         with open(path) as f:
             data = yaml.safe_load(f)
 
-        items = [DatasetItem.from_dict(item) for item in data.get("items", [])]
+        # Support both flat {items: [...]} and kind:Dataset manifest {spec: {items: [...]}}
+        raw_items = (
+            data.get("spec", {}).get("items")
+            or data.get("items")
+            or []
+        )
+        items = [DatasetItem.from_dict(item) for item in raw_items]
 
+        meta = data.get("metadata") or {}
+        spec = data.get("spec") or {}
         return cls(
-            name=data.get("name", data.get("dataset", path.stem)),
-            version=data.get("version", "v1"),
-            description=data.get("description", ""),
+            name=meta.get("name") or data.get("name") or data.get("dataset") or path.stem,
+            version=meta.get("version") or data.get("version", "v1"),
+            description=meta.get("description") or data.get("description", ""),
             items=items,
             metadata={k: v for k, v in data.items()
-                     if k not in ["name", "dataset", "version", "description", "items"]}
+                     if k not in ["apiVersion", "kind", "metadata", "spec",
+                                  "name", "dataset", "version", "description", "items"]}
         )
 
     def to_yaml(self, path: Path) -> None:

@@ -27,7 +27,8 @@ def test_dataset_item_from_dict():
 
 
 def test_dataset_from_yaml():
-    """Test Dataset loading from YAML."""
+    """Test Dataset loading from flat YAML (legacy) and manifest format (v2)."""
+    # ── Legacy flat format ────────────────────────────────────────────────
     with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as f:
         data = {
             "name": "test_dataset",
@@ -43,12 +44,43 @@ def test_dataset_from_yaml():
 
     try:
         dataset = Dataset.from_yaml(temp_path)
-        
         assert dataset.name == "test_dataset"
         assert dataset.version == "v1"
         assert len(dataset) == 2
         assert dataset[0].id == "001"
         assert dataset[1].prompt == "Q2"
+    finally:
+        temp_path.unlink()
+
+    # ── Manifest format (apiVersion: lab/v1, kind: Dataset) ──────────────
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as f:
+        manifest = {
+            "apiVersion": "lab/v1",
+            "kind": "Dataset",
+            "metadata": {
+                "name": "manifest-dataset",
+                "version": "2.0",
+                "description": "Manifest-wrapped dataset",
+                "tags": ["test"],
+            },
+            "spec": {
+                "items": [
+                    {"id": "m1", "prompt": "MQ1", "category": "travel"},
+                    {"id": "m2", "prompt": "MQ2", "category": "travel"},
+                    {"id": "m3", "prompt": "MQ3", "category": "tech"},
+                ]
+            },
+        }
+        yaml.dump(manifest, f)
+        temp_path = Path(f.name)
+
+    try:
+        dataset = Dataset.from_yaml(temp_path)
+        assert dataset.name == "manifest-dataset"
+        assert dataset.version == "2.0"
+        assert len(dataset) == 3
+        assert dataset[0].id == "m1"
+        assert dataset[2].category == "tech"
     finally:
         temp_path.unlink()
 

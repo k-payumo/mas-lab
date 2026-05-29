@@ -1,0 +1,133 @@
+$schema: "http://json-schema.org/draft-07/schema#"
+$id: "mas-lab/dataset/v1"
+title: "mas-lab Dataset manifest (v1)"
+description: >
+  Schema for dataset YAML files used by the benchmark runner.
+  Canonical form: apiVersion: lab/v1, kind: Dataset.
+  Items are declared inline under spec.items (always a list, even if one item).
+
+type: object
+required: [apiVersion, kind, metadata, spec]
+additionalProperties: false
+
+properties:
+  apiVersion:
+    type: string
+    const: "lab/v1"
+
+  kind:
+    type: string
+    const: "Dataset"
+
+  metadata:
+    type: object
+    required: [name]
+    additionalProperties: false
+    properties:
+      name:
+        type: string
+        minLength: 1
+        description: "Unique dataset identifier (kebab-case)."
+      display_name:
+        type: string
+        description: "Human-readable name shown in reports and the UI."
+      version:
+        type: string
+        description: "Semantic version (e.g. '1.0')."
+        default: "1.0"
+      description:
+        type: string
+        description: "Free-text description of the dataset purpose and contents."
+      tags:
+        type: array
+        items:
+          type: string
+        description: "Labels for filtering and discovery."
+
+  spec:
+    type: object
+    additionalProperties: false
+    description: "Dataset specification — inline items or external path reference."
+    # Exactly one of: inline items OR external path reference
+    oneOf:
+      - required: [items]
+        description: "Inline items form — all items embedded in this manifest."
+      - required: [path]
+        description: "External path form — items loaded from a separate data file."
+    properties:
+      # ── Inline items ──────────────────────────────────────────────────────
+      items:
+        type: array
+        description: >
+          Ordered list of evaluation items.  MUST be a list even with one item.
+          Each item must have at least 'id' and 'prompt'.
+        items:
+          type: object
+          required: [id, prompt]
+          additionalProperties: true
+          properties:
+            id:
+              description: "Unique item identifier within this dataset."
+              oneOf:
+                - type: string
+                - type: integer
+            prompt:
+              type: string
+              minLength: 1
+              description: "The prompt / question sent to the agent."
+            category:
+              type: string
+              description: "Optional category label for filtering."
+            group:
+              type: string
+              description: "Optional group label (used for subset filtering)."
+            expected_answer:
+              type: string
+              description: "Optional ground-truth answer for evaluation."
+            turns:
+              type: array
+              description: "Additional conversation turns for multi-turn items."
+              items:
+                type: object
+                required: [role, content]
+                additionalProperties: false
+                properties:
+                  role:
+                    type: string
+                    enum: [user, assistant]
+                  content:
+                    type: string
+
+      # ── External path form ────────────────────────────────────────────────
+      path:
+        type: string
+        description: "Path to the data file (relative to this manifest). Must be YAML."
+
+      format:
+        type: string
+        enum: [yaml]
+        default: "yaml"
+        description: "Data file format. Only 'yaml' is supported."
+
+      # ── Schema / grouping metadata ────────────────────────────────────────
+      item_schema:
+        type: object
+        additionalProperties: true
+        description: "Informal schema annotation for items (documentation only)."
+
+      groups:
+        type: array
+        description: "Named subsets declared in this dataset (for filtering)."
+        items:
+          type: object
+          required: [id]
+          additionalProperties: false
+          properties:
+            id:
+              type: string
+              description: "Group identifier (matches item.group field)."
+            description:
+              type: string
+            count:
+              type: integer
+              description: "Expected item count in this group (informational)."
