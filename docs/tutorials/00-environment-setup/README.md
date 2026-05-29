@@ -6,66 +6,137 @@
 
 ---
 
-## Step 1 — Shared venv (one-time setup)
+## Step 1 — Per-repo venv (one-time setup)
 
-The recommended approach is a single virtual environment shared across all your
-MAS checkouts.  CLI commands are then available from any directory without
-`uv run`, and a `git pull` in any repo is all you need to pick up new releases.
+Each checkout gets its own `.venv`.  [direnv](https://direnv.net/) activates
+it automatically when you enter the directory — no manual `source` needed.
 
 > **Note — package releases**: once `mas-runtime`, `mas-ctl`, and `mas-lab` are
 > published to PyPI you will install them with a single
 > `uv pip install mas-runtime mas-ctl mas-lab` and skip this section entirely.
 > Until then, the editable-install approach below is the recommended setup.
 
-**Pick a location for the shared venv and define it once in your shell profile:**
+### Prerequisites (one-time, system-wide)
+
+**Python ≥ 3.10** must be available on your system.  Verify:
 
 ```bash
-# Add to ~/.zshrc or ~/.zprofile — choose any stable path you prefer
-export MAS_VENV=~/.local/share/mas-venv
+python3 --version
 ```
 
-**Create the venv:**
+---
+
+**uv** — fast Python package manager (replaces pip + virtualenv):
+
+**macOS:**
 
 ```bash
-mkdir -p "$MAS_VENV/.venv"
-uv venv "$MAS_VENV/.venv"
+brew install uv
 ```
 
-**Install the packages you work with (editable installs):**
+**Linux / macOS (curl):**
 
-> **Always run from the mas-lab repository root.**
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Verify: `uv --version`
+
+---
+
+**Task** — task runner used for `task install`:
+
+**macOS:**
+
+```bash
+brew install go-task
+```
+
+**Linux (Debian/Ubuntu):**
+
+```bash
+sudo snap install task --classic
+```
+
+**Linux (other / manual):**
+
+```bash
+sh -c "$(curl --location https://taskfile.dev/install.sh)" -- -d -b ~/.local/bin
+```
+
+Verify: `task --version`
+
+---
+
+**1. Install direnv (one-time, system-wide):**
+
+**macOS:**
+
+```bash
+brew install direnv
+```
+
+**Linux (Debian/Ubuntu):**
+
+```bash
+sudo apt-get install direnv
+```
+
+**Linux (other distros / manual):**
+
+```bash
+curl -sfL https://direnv.net/install.sh | bash
+# or: sudo pacman -S direnv  (Arch)
+#     sudo dnf install direnv (Fedora/RHEL)
+```
+
+Then hook direnv into your shell.  Add to the **end** of your shell profile:
+
+```bash
+# ~/.zshrc  (zsh)
+eval "$(direnv hook zsh)"
+
+# ~/.bashrc  (bash)
+eval "$(direnv hook bash)"
+```
+
+Reload: `source ~/.zshrc` (or `~/.bashrc`)
+
+**2. Create the venv and allow direnv:**
+
+```bash
+cd /path/to/outshift-open/mas-lab
+uv venv .venv
+direnv allow          # reads the .envrc already committed in this repo
+```
+
+From this point, the venv is activated automatically whenever you enter the
+repository — at the root **or any subdirectory**.  You never need to `source`
+anything manually.
+
+**3. Install the packages (editable installs):**
+
+> **Always run from the repository root.**
 > Never run `uv sync` — it resolves the entire workspace and will fail on
 > workspace-only packages that are not yet published to PyPI.
 
 ```bash
-cd /path/to/mas-lab
-task install
+task install          # minimal core: runtime, ctl, library-standard, lab
 ```
 
-`task install` expands to:
+For the full set of packages — evaluation metrics, the interactive tutorial
+runner, community sample apps:
 
 ```bash
-uv pip install -e runtime -e ctl -e library-standard -e lab
+task install-all
 ```
 
-This is the **minimal core install**.  For the full set of packages —
-including evaluation metrics, the interactive tutorial runner, and community
-sample apps — run the **full install** instead:
+> Re-running `task install` or `task install-all` is also how you **update**
+> after a pull that adds new dependencies — editable installs pick up code
+> changes immediately, but new transitive deps require a re-run.
 
-```bash
-uv pip install \
-  -e runtime \
-  -e ctl \
-  -e library-standard \
-  -e lab \
-  -e "lab/components/tutorial[all]" \
-  -e library-eval \
-  -e library-lab \
-  -e library-samples
-```
-
-> **This is not a minimal setup** — it installs every package in this
-> repository with all optional feature extras.  Use the minimal install for
+> **This is not a minimal setup** — `install-all` installs every package in
+> this repository with all optional feature extras.  Use `task install` for
 > day-to-day work and add extras as needed.
 
 ### What each package provides
@@ -90,50 +161,57 @@ and optional extras for every package listed below.
 | `mas-apps` | App registry | `apps` | `get_app()` entry-point registry (pulled by `mas-library-samples`) |
 
 Editable installs mean code changes are picked up immediately — no reinstall
-needed after a `git pull`.  If your org ships an infra library, install it the
-same way:
+needed after a `git pull`.
+
+**Verify the CLIs are available:**
 
 ```bash
-uv pip install -e /path/to/your-org/mas-infra-library
-```
-
-The library auto-registers its infra bundles via the
-`mas.runtime.manifest_libraries` entry point — no `mas-workspace.yaml` entry
-needed for discovery.  See Step 2 for how to tell the runtime *which* bundle
-to use when several are installed.
-
-**Add two more lines to your shell profile** (`~/.zshrc` or `~/.zprofile`):
-
-```bash
-# MAS shared venv — CLIs available everywhere, no 'uv run' needed
-export PATH="$MAS_VENV/.venv/bin:$PATH"
-# Tell uv to reuse this venv instead of creating per-project .venv folders
-export UV_PROJECT_ENVIRONMENT="$MAS_VENV/.venv"
-```
-
-Reload and verify:
-
-```bash
-source ~/.zshrc
-command -v mas-runtime   # → .../mas-venv/.venv/bin/mas-runtime
+command -v mas-lab      # → .../outshift-open/mas-lab/.venv/bin/mas-lab
 command -v mas-ctl
-command -v mas-lab
+command -v mas-runtime
 ```
 
 ### Keeping up to date
 
-Because installs are editable, pulling the latest code is enough:
+Because installs are editable, pulling the latest code is usually enough:
 
 ```bash
 git pull   # from your mas-lab checkout
 ```
 
-If a release adds a new dependency, re-run the install once to pick it up:
+If a pull adds a new dependency, re-run the install once to pick it up:
 
 ```bash
-# From the mas-lab checkout root:
-task install
+task install      # or task install-all
 ```
+
+### Using extension repos — or any custom directory
+
+The same procedure applies to any directory that needs its own MAS Lab
+environment — a private org repo with proprietary plugins, or simply a local
+`experiments/` folder on your machine.
+
+**Minimal standalone folder:**
+
+```bash
+mkdir ~/experiments && cd ~/experiments
+uv venv .venv
+echo 'source .venv/bin/activate' > .envrc
+direnv allow
+uv pip install -e /path/to/outshift-open/mas-lab/runtime \
+               -e /path/to/outshift-open/mas-lab/ctl \
+               -e /path/to/outshift-open/mas-lab/lab
+# Add whatever extra packages you need:
+uv pip install -e /path/to/your-custom-plugin
+```
+
+That folder now has its own `mas-lab` binary, isolated from every other
+environment on your machine.  direnv activates it as soon as you `cd` in.
+
+**For a full extension repo** (e.g., a private org repo that ships extra
+libraries on top of this one), the Taskfile pattern from Step 1 applies: define
+an `OPEN_LAB` variable pointing to this checkout, write `install` / `install-all`
+tasks, and commit a `.envrc` — one `task install-all` sets everything up.
 
 ---
 
@@ -314,11 +392,14 @@ first actual LLM call, not before.
 
 ### `command not found: mas-runtime`
 
-The shared venv `bin` is not on `PATH`:
+direnv is not activated, or the venv was not created yet:
 
 ```bash
-grep MAS_VENV ~/.zshrc   # verify the variable and PATH lines are there
-source ~/.zshrc
+# From the mas-lab checkout root:
+ls .venv/bin/mas-lab        # confirm venv exists
+direnv status               # confirm direnv is hooked and allowed
+eval "$(direnv hook zsh)"   # re-hook if missing from ~/.zshrc
+direnv allow
 ```
 
 ### `401` from the endpoint
