@@ -374,14 +374,219 @@ def _ch_row_to_sdk_span(row: dict) -> dict:
     }
 
 
+# ---------------------------------------------------------------------------
+# Shared ClickHouse connection options (reused by list-sessions / list-traces)
+# ---------------------------------------------------------------------------
+
+def _ch_conn_options(fn):
+    """Decorator: attach standard ClickHouse connection options to a command."""
+    for opt in reversed([
+        click.option("--host",     default=None, help="ClickHouse host."),
+        click.option("--port",     type=int, default=None, help="ClickHouse HTTP port."),
+        click.option("--user",     default=None, help="ClickHouse user."),
+        click.option("--password", default=None, help="ClickHouse password."),
+        click.option("--database", default=None, help="ClickHouse database."),
+        click.option("--table",    default="otel_traces", show_default=True,
+                     help="OTel traces table."),
+        click.option("--json-output", "json_out", is_flag=True,
+                     help="Print result as JSON."),
+    ]):
+        fn = opt(fn)
+    return fn
+
+
+def _ch_request(conn: dict, query: str) -> str:
+    """Run a ClickHouse query and return the raw response body."""
+    import base64
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    params = urllib.parse.urlencode({"query": query})
+    url = f"http://{conn['host']}:{conn['port']}/?{params}"
+    req = urllib.request.Request(url)
+    if conn.get("user") or conn.get("password"):
+        creds = base64.b64encode(
+            f"{conn['user']}:{conn['password']}".encode()
+        ).decode()
+        req.add_header("Authorization", f"Basic {creds}")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.read().decode()
+    except urllib.error.HTTPError as exc:
+        if exc.code == 403:
+            click.secho(
+                f"[ERROR] ClickHouse auth failed at {conn['host']}:{conn['port']}"
+                f" (user={conn['user']!r}). Set CLICKHOUSE_PASSWORD or pass --password.",
+                fg="red",
+            )
+        else:
+            click.secho(f"[ERROR] ClickHouse HTTP {exc.code}: {exc}", fg="red")
+        raise SystemExit(1)
+    except urllib.error.URLError as exc:
+        click.secho(
+            f"[ERROR] Cannot connect to ClickHouse at {conn['host']}:{conn['port']}: {exc}",
+            fg="red",
+        )
+        raise SystemExit(1)
+
+
+# ---------------------------------------------------------------------------
+# mas-lab telemetry list-sessions
+# ---------------------------------------------------------------------------
+
+@telemetry_group.command("list-sessions")
+@click.option("--app-name", default=None, help="Filter by ServiceName.")
+@click.option(
+    "--attr-key", default="mas.session.id", show_default=True,
+    help="SpanAttribute key holding the session ID (e.g. 'session.id').",
+)
+@click.option("--limit", default=20, show_default=True, help="Max rows to return.")
+@_ch_conn_options
+def list_sessions_cmd(
+    app_name: str | None,
+    attr_key: str,
+    limit: int,
+    host: str | None,
+    port: int | None,
+    user: str | None,
+    password: str | None,
+    database: str | None,
+    table: str,
+    json_out: bool,
+) -> None:
+    """List sessions available in the OTel ClickHouse table.
+
+    Groups spans by the session attribute key (default: mas.session.id) and
+    shows span count and last-seen timestamp per session.
+
+    \b
+    Examples:
+        mas-lab telemetry list-sessions
+        mas-lab telemetry list-sessions --app-name noa-trip-planner-mas --attr-key session.id
+        mas-lab telemetry list-sessions --limit 5 --json-output
+    """
+    from mas.lab.connections import resolve_clickhouse_conn
+
+    conn = resolve_clickhouse_conn(host=host, port=port, user=user, database=database)
+    if password is not None:
+        conn["password"] = password
+
+    app_filter = f" AND ServiceName = '{app_name}'" if app_name else ""
+    db_table = f"{conn['database']}.{table}"
+    safe_key = attr_key.replace("'", "\\'")
+
+    query = (
+        f"SELECT SpanAttributes['{safe_key}'] AS sid, ServiceName, "
+        f"count() AS n, max(Timestamp) AS last "
+        f"FROM {db_table} "
+        f"WHERE SpanAttributes['{safe_key}'] != ''{app_filter} "
+        f"GROUP BY sid, ServiceName ORDER BY last DESC "
+        f"LIMIT {limit} FORMAT JSONEachRow"
+    )
+
+    body = _ch_request(conn, query)
+    rows = [json.loads(line) for line in body.splitlines() if line.strip()]
+
+    if json_out:
+        click.echo(json.dumps(rows, indent=2))
+        return
+
+    if not rows:
+        click.secho(
+            f"No sessions found (attr_key='{attr_key}') in {db_table}.",
+            fg="yellow",
+        )
+        return
+
+    click.echo(
+        f"Found {len(rows)} session(s) in {conn['host']}:{conn['port']}"
+        f"/{db_table} [attr={attr_key}]:"
+    )
+    for row in rows:
+        click.echo(
+            f"  [{row['last'][:19]}]  {row['sid']:<50}  "
+            f"n={row['n']}  app={row['ServiceName']}"
+        )
+
+
+# ---------------------------------------------------------------------------
+# mas-lab telemetry list-traces
+# ---------------------------------------------------------------------------
+
+@telemetry_group.command("list-traces")
+@click.option("--app-name", default=None, help="Filter by ServiceName.")
+@click.option("--limit", default=20, show_default=True, help="Max rows to return.")
+@_ch_conn_options
+def list_traces_cmd(
+    app_name: str | None,
+    limit: int,
+    host: str | None,
+    port: int | None,
+    user: str | None,
+    password: str | None,
+    database: str | None,
+    table: str,
+    json_out: bool,
+) -> None:
+    """List distinct trace IDs in the OTel ClickHouse table.
+
+    Use --app-name to scope to one application.  The TraceId can be passed
+    directly to ``mas-lab telemetry dump --by trace``.
+
+    \b
+    Examples:
+        mas-lab telemetry list-traces
+        mas-lab telemetry list-traces --app-name test-export-prod
+        mas-lab telemetry list-traces --limit 5 --json-output
+    """
+    from mas.lab.connections import resolve_clickhouse_conn
+
+    conn = resolve_clickhouse_conn(host=host, port=port, user=user, database=database)
+    if password is not None:
+        conn["password"] = password
+
+    app_filter = f" WHERE ServiceName = '{app_name}'" if app_name else ""
+    db_table = f"{conn['database']}.{table}"
+
+    query = (
+        f"SELECT TraceId, ServiceName, count() AS n, max(Timestamp) AS last "
+        f"FROM {db_table}{app_filter} "
+        f"GROUP BY TraceId, ServiceName ORDER BY last DESC "
+        f"LIMIT {limit} FORMAT JSONEachRow"
+    )
+
+    body = _ch_request(conn, query)
+    rows = [json.loads(line) for line in body.splitlines() if line.strip()]
+
+    if json_out:
+        click.echo(json.dumps(rows, indent=2))
+        return
+
+    if not rows:
+        click.secho(f"No traces found in {db_table}.", fg="yellow")
+        return
+
+    click.echo(
+        f"Found {len(rows)} trace(s) in {conn['host']}:{conn['port']}/{db_table}:"
+    )
+    for row in rows:
+        click.echo(
+            f"  [{row['last'][:19]}]  {row['TraceId']}  "
+            f"n={row['n']}  app={row['ServiceName']}"
+        )
+
+
 @telemetry_group.command("dump")
 @click.argument("session_id")
 @click.option(
     "--by", "query_by",
-    type=click.Choice(["session", "run"]),
+    type=click.Choice(["session", "run", "trace"]),
     default="session",
     show_default=True,
-    help="Query key: 'session' → SpanAttributes['mas.session.id'], 'run' → SpanAttributes['mas.run.id'].",
+    help=("Query key: 'session' → SpanAttributes['mas.session.id'], "
+          "'run' → SpanAttributes['mas.run.id'], "
+          "'trace' → TraceId column (hex, with or without 0x prefix)."),
 )
 @click.option("--app-name", default=None, help="Optional ServiceName filter.")
 @click.option(
@@ -413,6 +618,8 @@ def dump_cmd(
 
     SESSION_ID is matched against SpanAttributes['mas.session.id'] by default.
     Use --by run to match against SpanAttributes['mas.run.id'] instead.
+    Use --by trace to match against the TraceId column directly (hex string,
+    with or without the 0x prefix).
 
     Connection parameters are resolved: CLI flags → ~/.mas-lab/connections.yaml
     → CLICKHOUSE_* env vars → built-in defaults (localhost:8123).
@@ -423,8 +630,8 @@ def dump_cmd(
             -o /tmp/session.otel.jsonl
         mas-lab telemetry dump my-session/run1 --by run \\
             -o /tmp/run.otel.jsonl
-        mas-lab telemetry dump 3e376241 -o /tmp/s.jsonl \\
-            --host localhost --port 8123
+        mas-lab telemetry dump a53108f7aabbccdd0011223344556677 --by trace \\
+            -o /tmp/trace.otel.jsonl
     """
     import base64
     import urllib.error
@@ -438,12 +645,18 @@ def dump_cmd(
     if password is not None:
         conn["password"] = password
 
-    attr_key = "mas.session.id" if query_by == "session" else "mas.run.id"
     db_table = f"{conn['database']}.{table}"
-
-    # Escape single quotes for safety (session_ids are controlled, but be safe)
     safe_sid = session_id.replace("'", "\\'")
     app_filter = f" AND ServiceName = '{app_name}'" if app_name else ""
+
+    if query_by == "trace":
+        # Normalise: strip leading 0x, pad to 32 hex chars
+        trace_hex = safe_sid.lower().lstrip("0x").zfill(32)
+        where_clause = f"TraceId = '{trace_hex}'{app_filter}"
+        attr_key = "TraceId"
+    else:
+        attr_key = "mas.session.id" if query_by == "session" else "mas.run.id"
+        where_clause = f"SpanAttributes['{attr_key}'] = '{safe_sid}'{app_filter}"
 
     query = (
         f"SELECT "
@@ -451,7 +664,7 @@ def dump_cmd(
         f"Duration, TraceId, SpanId, ParentSpanId, SpanName, SpanKind, "
         f"ServiceName, ResourceAttributes, SpanAttributes, StatusCode "
         f"FROM {db_table} "
-        f"WHERE SpanAttributes['{attr_key}'] = '{safe_sid}'{app_filter} "
+        f"WHERE {where_clause} "
         f"ORDER BY StartNs "
         f"FORMAT JSONEachRow"
     )
@@ -503,6 +716,8 @@ def dump_cmd(
         if json_out:
             click.echo(json.dumps({"status": "empty", "spans": 0, "path": None}))
         raise SystemExit(1)
+
+    spans = [_ch_row_to_sdk_span(row) for row in rows]
 
     spans = [_ch_row_to_sdk_span(row) for row in rows]
 

@@ -1,0 +1,90 @@
+"""DeserializeStep — generic artifact decoding step.
+
+Reads an artifact from a store using the registered
+:class:`~mas.lab.benchmark.codecs.base.Codec` for
+``(artifact_kind, store.type)`` and makes it available to downstream steps.
+
+Config keys
+-----------
+artifact_kind : str
+    Logical artifact kind (e.g. ``"otel_traces"``, ``"kg"``, ``"events"``).
+output_key : str, optional
+    Key under which the decoded artifact is stored in the step output's
+    ``data`` dict.  Defaults to the value of ``artifact_kind``.
+store : dict
+    Inline store connection spec.  Same structure as for :class:`SerializeStep`.
+opts : dict, optional
+    Extra keyword arguments forwarded to :meth:`~mas.lab.benchmark.codecs.base.Codec.decode`.
+
+Example YAML::
+
+    - type: deserialize
+      name: load_kg
+      config:
+        artifact_kind: kg
+        output_key: graph
+        store:
+          type: neo4j
+          uri: bolt://localhost:7687
+          user: neo4j
+          password_env: NEO4J_PASSWORD
+          database: neo4j
+        opts:
+          session_id: "{session_id}"
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from mas.lab.benchmark.codecs import get_codec
+from mas.lab.benchmark.pipelines.pipeline import PipelineStep, StepOutput, ConfigParam
+from mas.lab.benchmark.pipelines.executor import ExecutionContext
+from mas.lab.benchmark.pipelines.steps.serialize import _build_store
+
+logger = logging.getLogger(__name__)
+
+
+class DeserializeStep(PipelineStep):
+    """Decode an artifact from a store and expose it to downstream steps.
+
+    Dispatches to the registered :class:`~mas.lab.benchmark.codecs.base.Codec`
+    for the declared ``artifact_kind`` and the store's ``type``.
+    """
+
+    type: str = "deserialize"
+
+    PARAMS = [
+        ConfigParam("artifact_kind", str,
+                    description="Logical artifact kind (e.g. 'otel_traces', 'kg')."),
+        ConfigParam("output_key", str, default=None,
+                    description="Key for the decoded artifact in the output data dict.  "
+                                "Defaults to artifact_kind."),
+        ConfigParam("store", dict,
+                    description="Inline DatastoreSpec: type, host/uri, port, user, "
+                                "password_env, database, path."),
+        ConfigParam("opts", dict, default=None,
+                    description="Extra keyword arguments forwarded to Codec.decode()."),
+    ]
+
+    async def execute(self, ctx: ExecutionContext) -> StepOutput:
+        artifact_kind: str = self.config["artifact_kind"]
+        output_key: str = self.config.get("output_key") or artifact_kind
+        store_cfg: dict[str, Any] = self.config["store"]
+        extra_opts: dict[str, Any] = self.config.get("opts") or {}
+
+        store = _build_store(store_cfg)
+        codec_cls = get_codec(artifact_kind, store.type)
+        codec = codec_cls(store)
+
+        logger.info(
+            "[%s] decoding %r ← %s store",
+            self.name, artifact_kind, store.type,
+        )
+        artifact = codec.decode(**extra_opts)
+
+        return StepOutput(
+            data={output_key: artifact},
+            metadata={"codec": type(codec).__name__, "artifact_kind": artifact_kind},
+        )

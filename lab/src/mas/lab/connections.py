@@ -180,6 +180,7 @@ def resolve_neo4j_conn(
     uri:      Optional[str] = None,
     user:     Optional[str] = None,
     database: Optional[str] = None,
+    store_id: str = "neo4j",
 ) -> Dict[str, str]:
     """Return fully-resolved Neo4j connection parameters.
 
@@ -187,13 +188,15 @@ def resolve_neo4j_conn(
         uri:       Neo4j bolt URI.
         user:      Auth user.
         database:  Database name.
+        store_id:  Infra manifest store ID to look up (default ``neo4j``).
+                   Use e.g. ``neo4j-prod`` to resolve a different named store.
 
     The ``password`` is intentionally absent from the signature — it is always
     resolved from the ``password_env`` field in the infra manifest, the ``env:``
     indirection in connections.yaml, or directly from ``NEO4J_PASSWORD``.
 
     Resolution order per field:
-        CLI flag > InfraManifest (config/infra/neo4j.yaml) >
+        CLI flag > InfraManifest (store_id entry) >
         ~/.mas-lab/connections.yaml > NEO4J_* env vars > built-in default
 
     Returns:
@@ -201,7 +204,7 @@ def resolve_neo4j_conn(
     """
     dotenv = _load_dotenv()
     cfg = _load_named_connection("neo4j")
-    store = _load_infra_store("neo4j")  # DatastoreSpec | None
+    store = _load_infra_store(store_id)  # DatastoreSpec | None
 
     def _pick(key: str, cli_val: Optional[str], env_var: str, default: str) -> str:
         # 1. CLI flag

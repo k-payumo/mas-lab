@@ -258,6 +258,8 @@ class PipelineStep(ABC):
         from mas.lab.benchmark.pipelines.steps.eval_mce_neo4j_batch import EvalMceNeo4jBatchStep
         from mas.lab.benchmark.pipeline.steps.eval_batch import EvalBatchStep
         from mas.lab.benchmark.pipeline.steps.collect_metrics import CollectMetricsStep
+        from mas.lab.benchmark.pipelines.steps.serialize import SerializeStep
+        from mas.lab.benchmark.pipelines.steps.deserialize import DeserializeStep
 
         # Graph steps are optional — requires mas-lab-graph (rdflib, neo4j)
         try:
@@ -324,6 +326,8 @@ class PipelineStep(ABC):
                 "to_impact_dataframe": ToImpactDataFrameStep,
                 "eval_batch": EvalBatchStep,
                 "collect_metrics": CollectMetricsStep,
+                "serialize": SerializeStep,
+                "deserialize": DeserializeStep,
                 **_graph_steps,
                 **_service_steps,
             }
