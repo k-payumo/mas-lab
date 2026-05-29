@@ -2212,6 +2212,115 @@ def _fmt_d3_html(data: dict) -> str:
     )
 
 
+def build_trajectory_chart_data(
+    trace: "Union[str, Path, list[dict]]",
+    title: str = "MAS Multilevel Trajectory",
+    width_mode: str = "log",
+    show_user_actors: bool = True,
+    show_time_axis: bool = True,
+    annotations: dict | None = None,
+) -> dict:
+    """Build the chart data dict for the D3 multilevel renderer.
+
+    This is the **data-preparation stage** of the pipeline — equivalent to
+    the server side when the UI path is used.  The browser renders the chart
+    via the D3 renderer already loaded in the ``<iframe>`` by calling
+    ``iframe.contentWindow.masUpdateChart(data)`` or via ``postMessage``.
+
+    Returns
+    -------
+    dict
+        JSON-serialisable dict that the ``multilevel.html`` D3 renderer
+        expects as ``const CHART = {...}``.  Pass it to :func:`_fmt_d3_html`
+        to get a self-contained HTML page (pipeline / static path), or send
+        it over WebSocket as ``{type: "viz_data", data: <this dict>}`` for
+        the live UI path.
+
+    Examples
+    --------
+    Pipeline (static)::
+
+        data = build_trajectory_chart_data(events, title="My Trace")
+        html = _fmt_d3_html(data)   # → self-contained HTML artifact
+
+    UI / WebSocket (live)::
+
+        # Server
+        data = build_trajectory_chart_data(records, events, ...)
+        await ws.send_json({"type": "viz_data", "pane_id": "kg-traj", "data": data})
+
+        # Browser (multilevel.html postMessage listener)
+        iframe.contentWindow.postMessage({type: "mas_chart_update", data: data}, "*")
+        # → masUpdateChart(data) re-renders the chart in-place
+    """
+    if not isinstance(trace, list):
+        trace = load_trace(trace)
+    if not trace:
+        return {}
+    records = _build_call_records(trace)
+    if not records:
+        return {}
+    state_reg, lanes = _build_dag(records, trace)
+    if not lanes:
+        return {}
+    return _build_chart_data(
+        state_reg, lanes,
+        title=title,
+        width_mode=width_mode,
+        show_user_actors=show_user_actors,
+        show_time_axis=show_time_axis,
+        annotations=annotations,
+        records=records,
+    )
+
+
+def build_trajectory_chart_data_from_kg(
+    source: "Any",
+    query: "Any | None" = None,
+    title: str = "MAS Multilevel Trajectory",
+    width_mode: str = "log",
+    show_user_actors: bool = True,
+    show_time_axis: bool = True,
+) -> dict:
+    """KG-backed variant of :func:`build_trajectory_chart_data`.
+
+    Used by the WebSocket handler ``_handle_kg_viz`` to compute the chart
+    data dict that is sent to the browser as ``{type: "viz_data", data: ...}``.
+    The browser's ``masUpdateChart(data)`` re-renders the D3 chart in-place
+    without reloading D3 from CDN.
+
+    Parameters
+    ----------
+    source:
+        :class:`~mas.lab.plots.kg_adapter.KGSource` instance, ``dict`` (raw
+        KG), or ``str``/``Path`` (kg.json file path).
+    query:
+        Optional :class:`~mas.lab.plots.kg_adapter.FacetQuery`.
+    """
+    from mas.lab.plots.kg_adapter import KGSource, FacetQuery as _FQ
+
+    if isinstance(source, (str, Path, dict)):
+        src = KGSource(source) if isinstance(source, dict) else KGSource.from_file(source)
+    else:
+        src = source
+
+    q = FacetQuery.from_dict(query) if isinstance(query, dict) else query  # type: ignore[assignment]
+    records, events = src.load(q)
+    if not records:
+        return {}
+    state_reg, lanes = _build_dag(records, events)
+    if not lanes:
+        return {}
+    return _build_chart_data(
+        state_reg, lanes,
+        title=title,
+        width_mode=width_mode,
+        show_user_actors=show_user_actors,
+        show_time_axis=show_time_axis,
+        records=records,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------

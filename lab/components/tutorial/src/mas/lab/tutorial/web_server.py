@@ -211,26 +211,41 @@ def create_app(scenario_path: str, *, live_exec: bool = True, port: int = 8090):
             await _handle_kg_viz(ws, eng, cmd[len("kg_viz:"):])
 
     async def _handle_kg_viz(ws: WebSocket, eng: TutorialEngine, payload: str):
-        """Handle a ``kg_viz:{json}`` WebSocket command from the filter panel.
+        """Handle a ``kg_viz:{json}`` WebSocket command from the UI filter panel.
 
-        Flow (same for both pipeline and UI paths — unified stream interface):
+        This is the **final stage of the live pipeline** — the browser executes
+        the D3 rendering while the server runs the data-preparation stage:
 
         .. code-block:: text
 
-            JS FacetBrowser (TransformState)
+            JS filter panel (FacetBrowser TransformState)
               → WebSocket "kg_viz:{json}"
               → FacetQuery.from_dict(json)
-              → _find_last_kg_artifact(eng)  →  KGSource
               → KGSource.stream(query)        ← same entry point as pipeline
-              → plotter                       → rendered HTML
-              → WebSocket "viz_update"        → browser
+              → build_trajectory_chart_data_from_kg()   [data-prep stage]
+              → WebSocket response            → browser [render stage]
 
-        Sends back::
+        Two response types:
 
-            {"type": "viz_update",
-             "html": "<self-contained HTML>",
-             "record_count": N,
-             "query": {serialised FacetQuery}}
+        ``viz_update`` (first render or ``_has_chart`` absent/false)
+            Full self-contained HTML — browser injects it as an
+            ``<iframe srcdoc="...">`` in the ``kg-traj`` pane, loading D3.
+
+        ``viz_data`` (subsequent filter changes, ``_has_chart: true`` in payload)
+            JSON chart data only — browser calls
+            ``iframe.contentWindow.postMessage({type: 'mas_chart_update', data})``
+            which triggers ``masUpdateChart(data)`` inside the iframe.
+            D3 is **not** reloaded from CDN; only the data changes.
+
+        Payload fields (all optional, any subset of FacetQuery + meta)::
+
+            {
+              "session_id":  "...",
+              "agent_ids":   ["orchestrator", "analyst"],
+              "call_types":  ["LLMCall", "ToolCall"],
+              "time_range":  [1716000000.0, 1716000010.0],
+              "_has_chart":  true          // browser already has D3 loaded
+            }
         """
         import json as _json
         try:
@@ -241,21 +256,26 @@ def create_app(scenario_path: str, *, live_exec: bool = True, port: int = 8090):
 
         try:
             from mas.lab.plots.kg_adapter import FacetQuery, KGSource
-            from mas.lab.plots.multilevel_trajectory import plot_multilevel_trajectory_from_kg
+            from mas.lab.plots.multilevel_trajectory import (
+                build_trajectory_chart_data_from_kg,
+                _fmt_d3_html,
+            )
         except ImportError as exc:
             await ws.send_json({"type": "viz_error", "message": f"mas.lab.plots not available: {exc}"})
             return
 
+        # _has_chart: browser signals it already has D3 loaded — send data only
+        has_chart: bool = bool(raw.pop("_has_chart", False))
+
         query = FacetQuery.from_dict(raw) if raw else None
 
-        # Find the most recent KG artifact in the engine's step results
+        # ── Find the most recent KG artifact ─────────────────────────────────
         kg_content: str | None = None
         kg_path: str = ""
         for result in reversed(eng.state.results):
             out_file = getattr(result.step, "output_file", None) or ""
-            content = getattr(result, "output_file_content", "") or ""
+            content  = getattr(result, "output_file_content", "") or ""
             if content and (out_file.endswith(".json") or "kg" in out_file.lower()):
-                # Quick check: looks like a KG dict
                 try:
                     probe = _json.loads(content)
                     if "nodes" in probe:
@@ -266,7 +286,6 @@ def create_app(scenario_path: str, *, live_exec: bool = True, port: int = 8090):
                     pass
 
         if kg_content is None:
-            # Fall back: resolve from the current step's output file directly
             current = eng.current_step()
             if current:
                 _, _, step = current
@@ -284,17 +303,18 @@ def create_app(scenario_path: str, *, live_exec: bool = True, port: int = 8090):
         if kg_content is None:
             await ws.send_json({
                 "type": "viz_error",
-                "message": "No KG artifact found in recent step outputs. "
-                           "Run a step that produces a kg.json first.",
+                "message": "No KG artifact found. Run a step that produces kg.json first.",
             })
             return
 
         try:
             kg_dict = _json.loads(kg_content)
-            source = KGSource(kg_dict)
+            source  = KGSource(kg_dict)
+
+            # ── Data-preparation stage (runs on server) ───────────────────────
             # Consume stream — same interface as the pipeline step
             records: list = []
-            events: list = []
+            events:  list = []
             for chunk in source.stream(query):
                 records = chunk["records"]
                 events  = chunk["events"]
@@ -303,25 +323,45 @@ def create_app(scenario_path: str, *, live_exec: bool = True, port: int = 8090):
 
             if not records:
                 await ws.send_json({
-                    "type": "viz_update",
-                    "html": "<p class='viz-empty'>No records match the current filter.</p>",
+                    "type": "viz_data",
+                    "pane_id": "kg-traj",
+                    "data": None,   # signals empty result
                     "record_count": 0,
                     "query": query.to_dict() if query else {},
                 })
                 return
 
-            html = plot_multilevel_trajectory_from_kg(
-                source,
-                query=query,
-                fmt="html",
-            )
-            await ws.send_json({
-                "type": "viz_update",
-                "html": html,
-                "record_count": len(records),
-                "kg_path": kg_path,
-                "query": query.to_dict() if query else {},
-            })
+            # build_trajectory_chart_data_from_kg() = server-side "data prep"
+            chart_data = build_trajectory_chart_data_from_kg(source, query=query)
+
+            # ── Send to browser (render stage runs in the iframe) ─────────────
+            if has_chart:
+                # Browser already has D3 loaded — send data JSON only.
+                # Browser JS: iframe.contentWindow.postMessage(
+                #   {type:'mas_chart_update', data: msg.data}, '*')
+                await ws.send_json({
+                    "type": "viz_data",
+                    "pane_id": "kg-traj",
+                    "data": chart_data,
+                    "record_count": len(records),
+                    "kg_path": kg_path,
+                    "query": query.to_dict() if query else {},
+                })
+            else:
+                # First render — send full self-contained HTML.
+                # Browser injects <iframe srcdoc="..."> which loads D3 and
+                # renders the chart.  Subsequent kg_viz calls should include
+                # "_has_chart": true to use the lighter viz_data path.
+                import json as _j
+                html = _fmt_d3_html(chart_data)
+                await ws.send_json({
+                    "type": "viz_update",
+                    "pane_id": "kg-traj",
+                    "html": html,
+                    "record_count": len(records),
+                    "kg_path": kg_path,
+                    "query": query.to_dict() if query else {},
+                })
 
         except Exception as exc:
             await ws.send_json({"type": "viz_error", "message": str(exc)})

@@ -162,6 +162,16 @@ body { font-family: var(--sans); background: var(--bg); color: var(--text);
 .navbar .progress-mini {
   font-size: 0.65rem; color: var(--text-dim); margin-left: 0.5rem; white-space: nowrap;
 }
+.navbar .autoexec-toggle {
+  display: flex; align-items: center; gap: 0.35rem;
+  font-size: 0.62rem; color: var(--text-dim); cursor: pointer;
+  user-select: none; padding: 0.25rem 0.6rem;
+  background: var(--surface2); border-radius: 5px; border: 1px solid var(--border);
+  transition: all 0.15s; white-space: nowrap;
+}
+.navbar .autoexec-toggle:hover { color: var(--text); border-color: #555; }
+.navbar .autoexec-toggle input { accent-color: var(--accent); cursor: pointer; margin: 0; }
+.navbar .autoexec-toggle.on { color: var(--accent); border-color: var(--accent); background: rgba(0,212,255,0.08); }
 .theme-toggle {
   background: none; border: 1px solid var(--border); color: var(--text-dim);
   width: 1.8rem; height: 1.8rem; border-radius: 5px; cursor: pointer;
@@ -436,6 +446,69 @@ pre.with-lines code { overflow-x: auto; flex: 1; padding: 0.85rem 1rem; backgrou
 .inline-artifact > summary:hover { color: var(--text); }
 .inline-artifact-body { padding: 0.8rem; background: var(--code-bg); max-height: 520px; overflow: auto; }
 
+/* ── Tabbed output section inside the terminal box ──────────────────────── */
+/* vterm-output replaces the bare xterm-container when output_file is set.   */
+/* Single tab row: [stdout | 🔗 kg.json ▾] — file tab is a split button.     */
+.vterm-output { display: flex; flex-direction: column; }
+/* Output tab strip — sits between vprompt-row and the content area */
+.vterm-out-tabs {
+  display: flex; align-items: center;
+  background: #252525; border-bottom: 1px solid #3a3a3a;
+  padding: 0; min-height: 1.7rem; flex-shrink: 0; overflow: visible;
+}
+.vterm-out-tab {
+  padding: 0.2rem 0.85rem; font-size: 0.68rem; font-family: var(--mono);
+  color: #808080; background: transparent; border: none;
+  border-bottom: 2px solid transparent; cursor: pointer;
+  transition: color 0.12s; white-space: nowrap; line-height: 1.7rem;
+}
+.vterm-out-tab:hover { color: #bbb; }
+.vterm-out-tab.active { color: #d4d4d4; border-bottom-color: #00bceb; }
+.vterm-out-sep { font-size: 0.62rem; color: #555; padding: 0 6px 0 8px; text-transform: uppercase; letter-spacing: 0.05em; border-left: 1px solid #3a3a3a; line-height: 1.7rem; flex-shrink: 0; }
+.vterm-out-file-tabs { display: flex; align-items: center; }
+/* stdout pane: xterm-container fills it naturally */
+.vterm-out-pane[data-view="stdout"] { min-height: 0; }
+/* file pane: contained within the terminal dark box */
+.vterm-out-pane[data-view^="file"] { display: flex; flex-direction: column; }
+/* Split-button file tab */
+.vterm-ftab {
+  position: relative; display: flex; align-items: stretch;
+  border-bottom: 2px solid transparent;
+}
+.vterm-ftab.active { border-bottom-color: #00bceb; }
+.vterm-ftab-main, .vterm-ftab-arrow {
+  background: transparent; border: none; cursor: pointer;
+  font-size: 0.68rem; font-family: var(--mono); color: #808080;
+  line-height: 1.7rem; transition: color 0.12s; white-space: nowrap;
+}
+.vterm-ftab-main { padding: 0.2rem 0.35rem 0.2rem 0.85rem; }
+.vterm-ftab-arrow { padding: 0.2rem 0.55rem 0.2rem 0.15rem; opacity: 0.5; font-size: 0.6rem; }
+.vterm-ftab:hover .vterm-ftab-main, .vterm-ftab:hover .vterm-ftab-arrow { color: #bbb; }
+.vterm-ftab.active .vterm-ftab-main, .vterm-ftab.active .vterm-ftab-arrow { color: #d4d4d4; }
+.vterm-ftab-arrow:hover { opacity: 1 !important; }
+/* Viz dropdown */
+.vterm-viz-dropdown {
+  position: absolute; top: calc(100% + 2px); left: 0; z-index: 200;
+  background: #2a2a2a; border: 1px solid #444; border-radius: 4px;
+  min-width: 110px; padding: 3px 0; box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+}
+.vterm-viz-ditem {
+  display: block; width: 100%; text-align: left;
+  padding: 0.28rem 0.75rem; background: transparent; border: none; cursor: pointer;
+  font-size: 0.68rem; font-family: var(--mono); color: #aaa;
+  transition: background 0.1s, color 0.1s; white-space: nowrap;
+}
+.vterm-viz-ditem:hover { background: rgba(255,255,255,0.07); color: #ddd; }
+.vterm-viz-ditem.active { color: #00bceb; }
+.vterm-viz-ditem.active::after { content: " \2713"; }
+.vterm-viz-pane { min-height: 0; }
+.vterm-viz-json pre, .vterm-viz-raw pre {
+  font-family: var(--mono); font-size: 0.78rem; color: #d4d4d4;
+  background: #1e1e1e; margin: 0; padding: 0.65rem 1rem;
+  max-height: 480px; overflow: auto; white-space: pre;
+}
+.vterm-viz-raw pre { white-space: pre-wrap; word-break: break-all; }
+
 /* Animation container */
 .animation-container {
   margin-top: 0.8rem; min-height: 200px; display: flex;
@@ -613,7 +686,7 @@ pre.with-lines code { overflow-x: auto; flex: 1; padding: 0.85rem 1rem; backgrou
            border-top: 1px solid var(--border); background: var(--surface2); }
 
 /* ── KG graph (Cytoscape.js) ── */
-.artifact-kg-graph { padding: 0; }
+.artifact-kg-graph { padding: 0; max-height: none; overflow: hidden; }
 .cy-header { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
              padding: 0.5rem 0.8rem; border-bottom: 1px solid var(--border);
              background: var(--surface2); }
@@ -659,7 +732,12 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/lottie-web@5/build/player/lottie.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dagre@0.8.5/dist/dagre.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cytoscape-dagre@2.5.0/cytoscape-dagre.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/layout-base@2.0.1/layout-base.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cose-base@2.2.0/cose-base.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cytoscape-cose-bilkent@4.1.0/cytoscape-cose-bilkent.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cytoscape-svg@0.4.0/cytoscape-svg.js"></script>
 <script src="/static/notebook.min.js"></script>
 <script>
 // Configure marked.js to route diagram fenced code blocks to their renderers
@@ -700,6 +778,9 @@ if (window.marked) {{
     <button data-mode="cached" onclick="setExecMode('cached')">&#128190; Cached</button>
     <button class="active-offline" data-mode="offline" onclick="setExecMode('offline')">&#128683; Offline</button>
   </div>
+  <label class="autoexec-toggle" id="autoexec-toggle" title="Auto-run commands when navigating steps">
+    <input type="checkbox" id="autoexec-cb" onchange="setAutoExec(this.checked)"> Auto-run
+  </label>
   <span class="progress-mini" id="progress-text">0 / {total_steps}</span>
   <button id="theme-btn" class="theme-toggle" onclick="toggleTheme()" title="Toggle light/dark">&#9790;</button>
 </nav>
@@ -722,7 +803,7 @@ if (window.marked) {{
 <script>
 // All steps pre-rendered server-side — navigation needs no WS round-trip
 const STEPS_DATA = __STEPS_DATA__;
-let currentIndex = -1, execMode = 'offline';
+let currentIndex = -1, execMode = 'offline', autoExec = false;
 const visited = new Set();
 const terms = {{}};
 let _wsConnected = false;
@@ -756,6 +837,83 @@ function toggleTheme() {{
   if (lt) lt.disabled = (t !== 'light');
 }})();
 
+// ── Output section tab switching (inside terminal box) ───────────────────
+// vtermTab: switch between stdout and file output tabs
+function vtermTab(outputId, view) {{
+  const out = document.getElementById(outputId);
+  if (!out) return;
+  // Plain tabs (stdout)
+  out.querySelectorAll('.vterm-out-tab').forEach(btn => {{
+    btn.classList.toggle('active', btn.dataset.view === view);
+  }});
+  // Split-button file tabs
+  out.querySelectorAll('.vterm-ftab').forEach(ftab => {{
+    ftab.classList.toggle('active', ftab.dataset.view === view);
+  }});
+  out.querySelectorAll('.vterm-out-pane').forEach(pane => {{
+    const visible = pane.dataset.view === view;
+    pane.style.display = visible ? '' : 'none';
+    if (visible && view !== 'stdout') {{
+      const kgEl = pane.querySelector('[id^="kgw-"]');
+      if (kgEl && kgEl._kgWidget) {{
+        try {{ if(kgEl._kgWidget.cy) kgEl._kgWidget.cy.fit(); }} catch(e) {{}}
+      }}
+    }}
+  }});
+}}
+
+// vtermToggleDrop: open/close the viz dropdown on a split-button file tab
+function vtermToggleDrop(arrowEl) {{
+  const drop = arrowEl.parentElement.querySelector('.vterm-viz-dropdown');
+  if (!drop) return;
+  const opening = drop.style.display === 'none';
+  // Close all open dropdowns first
+  document.querySelectorAll('.vterm-viz-dropdown').forEach(d => {{ d.style.display = 'none'; }});
+  if (opening) drop.style.display = '';
+}}
+
+// vtermVizDrop: select a viz mode from the dropdown
+function vtermVizDrop(itemEl) {{
+  const ftab = itemEl.closest('.vterm-ftab');
+  if (!ftab) return;
+  const paneId = ftab.dataset.paneId;
+  const viz = itemEl.dataset.viz;
+  const icon = itemEl.dataset.icon || '';
+  // Switch viz panes
+  const pane = document.getElementById(paneId);
+  if (pane) {{
+    pane.querySelectorAll('.vterm-viz-pane').forEach(vp => {{
+      vp.style.display = vp.dataset.viz === viz ? '' : 'none';
+    }});
+    if (viz === 'graph') {{
+      const kgEl = pane.querySelector('[id^="kgw-"]');
+      if (kgEl && kgEl._kgWidget) {{
+        try {{ if(kgEl._kgWidget.cy) kgEl._kgWidget.cy.fit(); }} catch(e) {{}}
+      }}
+    }}
+  }}
+  // Update tab icon
+  const mainBtn = ftab.querySelector('.vterm-ftab-main');
+  if (mainBtn && icon) {{
+    const fname = mainBtn.dataset.filename || '';
+    mainBtn.textContent = icon + (fname ? ' ' + fname : '');
+  }}
+  // Mark active item
+  ftab.querySelectorAll('.vterm-viz-ditem').forEach(it => {{
+    it.classList.toggle('active', it.dataset.viz === viz);
+  }});
+  // Close dropdown
+  const drop = ftab.querySelector('.vterm-viz-dropdown');
+  if (drop) drop.style.display = 'none';
+}}
+
+// Close dropdowns when clicking outside
+document.addEventListener('click', function(e) {{
+  if (!e.target.closest('.vterm-ftab')) {{
+    document.querySelectorAll('.vterm-viz-dropdown').forEach(d => {{ d.style.display = 'none'; }});
+  }}
+}}, true);
+
 // ── Navigation (pure client-side) ─────────────────────────────────────────
 function showStep(idx) {{
   if (idx < 0 || idx >= STEPS_DATA.length) return;
@@ -780,7 +938,7 @@ function showStep(idx) {{
   }}
   if (step.step_type === 'command') {{
     initTerminalUI(idx, execMode, step.cmd_output || '', step.step_command || '');
-    // Don't auto-run — user presses ▶ or Enter to replay.
+    if (autoExec) runCmd(idx);
   }}
   _postRender(c);
   _updateNav(idx);
@@ -821,6 +979,9 @@ function connect() {{
     const msg = JSON.parse(e.data);
     if (msg.type === 'cmd_chunk') writeChunk(msg);
     else if (msg.type === 'cmd_done') cmdDone(msg);
+    else if (msg.type === 'viz_update') vizUpdate(msg);
+    else if (msg.type === 'viz_data')   vizData(msg);
+    else if (msg.type === 'viz_error')  vizError(msg);
   }};
   ws.onclose = () => {{ _wsConnected = false; setTimeout(connect, 2000); }};
 }}
@@ -840,6 +1001,18 @@ function setExecMode(mode) {{
       ? (mode === 'online' ? 'active' : mode === 'cached' ? 'active-cached' : 'active-offline')
       : '';
   }});
+}}
+
+function setAutoExec(val) {{
+  autoExec = val;
+  const toggle = document.getElementById('autoexec-toggle');
+  if (toggle) toggle.className = 'autoexec-toggle' + (val ? ' on' : '');
+  const cb = document.getElementById('autoexec-cb');
+  if (cb) cb.checked = val;
+  if (val && currentIndex >= 0) {{
+    const step = STEPS_DATA[currentIndex];
+    if (step && step.step_type === 'command') runCmd(currentIndex);
+  }}
 }}
 
 // ── Terminal management ────────────────────────────────────────────────────
@@ -881,23 +1054,6 @@ function initTerminalUI(idx, mode, cachedOutput, command) {{
   shell.dataset.cachedOutput = cachedOutput || '';
   shell.dataset.command = command || '';
 
-  // ── Mode pills ──────────────────────────────────────────
-  const pills = document.getElementById('mode-pills-' + idx);
-  if (pills) {{
-    pills.innerHTML = '';
-    const labels = {{ offline: '📴 Offline', cached: '💾 Cache', online: '⚡ Live' }};
-    allowed.forEach(m => {{
-      const btn = document.createElement('button');
-      btn.className = 'vtab-mode-btn' + (m === mode ? ' active' : '');
-      btn.textContent = labels[m] || m;
-      btn.title = m === 'offline' ? 'Show pre-recorded output'
-                : m === 'cached'  ? 'Run with fixture data (no live infra)'
-                :                   'Run against live infra';
-      btn.onclick = () => setStepMode(idx, m);
-      pills.appendChild(btn);
-    }});
-  }}
-
   // ── Command editability ──────────────────────────────────
   const cmdEl = document.getElementById('cmd-text-' + idx);
   if (cmdEl) {{
@@ -938,6 +1094,9 @@ function runCmd(idx) {{
   const termContainer = document.getElementById('term-' + idx);
   if (!termContainer) return;
 
+  // Reveal output area (hidden until first run)
+  const vTermOut = document.getElementById('vterm-out-' + idx);
+  if (vTermOut) vTermOut.style.removeProperty('display');
   // Reveal terminal area
   termContainer.style.display = 'block';
 
@@ -1024,23 +1183,64 @@ function cmdDone(msg) {{
   _showExitBadge(msg.step_index, msg.exit_code);
   if (msg.reference_match) _showRefBadge(msg.step_index, msg.reference_match);
   // ── Inline artifact panel (live output_file) ─────────────────────────────
-  // If the server resolved the output_file after running the command, inject
-  // (or replace) the inline-artifact details panel so the user sees the
-  // freshly-produced artifact, not the offline fixture.
+  // artifact_html is a <div class="vterm-live-file"> element that contains:
+  //   - a <template class="vterm-live-tab"> with the split-button tab HTML
+  //   - the viz panes as direct children (injected into vterm-out-pane)
   if (msg.artifact_html) {{
-    const stepBody = document.getElementById('step-body');
-    if (stepBody) {{
-      const existing = stepBody.querySelector('.output-file-artifact');
-      const tmp = document.createElement('div');
-      tmp.innerHTML = msg.artifact_html;
-      const fresh = tmp.firstElementChild;
-      if (fresh) {{
-        if (existing) {{
-          existing.replaceWith(fresh);
+    const idx = msg.step_index;
+    const outId = 'vterm-out-' + idx;
+    const out = document.getElementById(outId);
+    const tmp = document.createElement('div');
+    tmp.innerHTML = msg.artifact_html;
+    const filePane = tmp.querySelector('.vterm-live-file');
+    if (out && filePane) {{
+      const view = filePane.dataset.view || 'file-0';
+      const paneId = filePane.dataset.paneId || (outId + '-' + view);
+      filePane.id = paneId;
+      filePane.className = 'vterm-out-pane';
+      filePane.style.display = 'none';
+      filePane.dataset.view = view;
+      filePane.removeAttribute('data-label');
+      filePane.removeAttribute('data-pane-id');
+      // Inject split-button tab from embedded <template>
+      const ftabs = document.getElementById('vterm-ftabs-' + idx);
+      if (ftabs) {{
+        const tpl = filePane.querySelector('template.vterm-live-tab');
+        let tabEl;
+        if (tpl) {{
+          tabEl = tpl.content.firstElementChild
+            ? tpl.content.firstElementChild.cloneNode(true)
+            : null;
+          tpl.remove();
         }} else {{
-          stepBody.appendChild(fresh);
+          // Fallback: plain button
+          tabEl = document.createElement('button');
+          tabEl.className = 'vterm-out-tab';
+          tabEl.dataset.view = view;
+          tabEl.innerHTML = filePane.dataset.label || '&#x1F4C4; output';
+          tabEl.addEventListener('click', () => vtermTab(outId, view));
         }}
-        if (typeof _postRender === 'function') _postRender(fresh);
+        if (tabEl) {{
+          const existing = ftabs.querySelector('[data-view="' + view + '"]');
+          if (existing) existing.replaceWith(tabEl); else ftabs.appendChild(tabEl);
+        }}
+      }}
+      // Add or replace the content pane
+      const existing_pane = document.getElementById(paneId);
+      if (existing_pane) existing_pane.replaceWith(filePane); else out.appendChild(filePane);
+      // Re-run inline scripts (KGWidget init)
+      filePane.querySelectorAll('script').forEach(s => {{
+        const n = document.createElement('script'); n.textContent = s.textContent; s.replaceWith(n);
+      }});
+      // Auto-switch to the new file tab
+      vtermTab(outId, view);
+    }} else {{
+      // Fallback for steps without vterm-output
+      const stepBody = document.getElementById('step-body');
+      if (stepBody && tmp.firstElementChild) {{
+        const existing = stepBody.querySelector('.vterm-out-pane, .af-panel, .output-file-artifact');
+        if (existing) existing.replaceWith(tmp.firstElementChild);
+        else stepBody.appendChild(tmp.firstElementChild);
       }}
     }}
   }}
@@ -1078,6 +1278,93 @@ function _showRefBadge(idx, match) {{
   }}
   // 'no_ref' → leave hidden
 }}
+
+// ── Live KG viz (WebSocket pipeline: filter panel → kg_viz: → viz_update/viz_data) ────
+// _kgTrajPane:  the wrapper div (created on first viz_update)
+// _kgTrajFrame: the <iframe srcdoc="..."> inside it
+let _kgTrajPane  = null;
+let _kgTrajFrame = null;
+
+// vizUpdate: first render — server sends full HTML.
+// Inject an <iframe srcdoc="..."> into the step body (or replace existing).
+function vizUpdate(msg) {{
+  const paneId = msg.pane_id || 'kg-traj';
+  const html   = msg.html || '';
+  if (!html) return;
+  // Build or reuse the wrapper pane
+  let pane = document.getElementById(paneId);
+  if (!pane) {{
+    pane = document.createElement('div');
+    pane.id = paneId;
+    pane.className = 'kg-traj-pane';
+    pane.style.cssText = 'margin-top:1rem;border-radius:6px;overflow:hidden;height:520px';
+    // Insert after step-body content, or at bottom of step-body
+    const body = document.getElementById('step-body');
+    if (body) body.appendChild(pane);
+  }}
+  // (Re-)create the iframe — D3 boots fresh inside it
+  const safe = html.replace(/"/g, '&quot;');
+  pane.innerHTML = `<iframe id="${{paneId}}-frame" srcdoc="${{safe}}"
+    style="width:100%;height:100%;border:none" allowfullscreen></iframe>
+    <div id="${{paneId}}-badge" style="position:absolute;top:4px;right:8px;
+      font-size:.68rem;color:#64748b;pointer-events:none"></div>`;
+  _kgTrajPane  = pane;
+  _kgTrajFrame = document.getElementById(paneId + '-frame');
+  _updateVizBadge(msg);
+}}
+
+// vizData: subsequent filter changes — server sends chart data JSON only.
+// The iframe already has D3 loaded — just postMessage new data.
+function vizData(msg) {{
+  if (!_kgTrajFrame) {{
+    // No iframe yet — request a full render by resending without _has_chart
+    return;  // caller should retry with _has_chart=false
+  }}
+  if (!msg.data) {{
+    // Empty result after filter
+    const badge = document.getElementById((msg.pane_id||'kg-traj') + '-badge');
+    if (badge) badge.textContent = 'No records match filter';
+    return;
+  }}
+  _kgTrajFrame.contentWindow.postMessage(
+    {{type: 'mas_chart_update', data: msg.data}}, '*'
+  );
+  _updateVizBadge(msg);
+}}
+
+// vizError: display error badge on the pane
+function vizError(msg) {{
+  const paneId = msg.pane_id || 'kg-traj';
+  const badge = document.getElementById(paneId + '-badge');
+  if (badge) {{
+    badge.textContent = '\u26a0 ' + (msg.message || 'error');
+    badge.style.color = '#ef4444';
+  }} else {{
+    console.warn('[kg_viz] error:', msg.message);
+  }}
+}}
+
+function _updateVizBadge(msg) {{
+  const paneId = (msg.pane_id || 'kg-traj') + '-badge';
+  const badge = document.getElementById(paneId);
+  if (!badge || msg.record_count == null) return;
+  badge.textContent = msg.record_count + ' records';
+  badge.style.color = '#64748b';
+}}
+
+// kgVizQuery: send a FacetQuery to the server.
+// transformState: JS object compatible with FacetQuery fields + optional
+//   agent_ids, call_types, session_id, time_range.
+// If the iframe is already loaded, adds "_has_chart: true" so the server
+// returns lightweight viz_data instead of full HTML.
+function kgVizQuery(transformState) {{
+  if (!_wsConnected) return;
+  const payload = Object.assign({{}}, transformState);
+  if (_kgTrajFrame) payload._has_chart = true;
+  wsSend('kg_viz:' + JSON.stringify(payload));
+}}
+
+
 
 // ── Code line numbers (post-hljs) ─────────────────────────────────────────
 function addLineNumbers(pre) {{
@@ -1354,6 +1641,114 @@ def _infer_artifact_type(path: str) -> str:
     return _EXT_TYPE_MAP.get(_P(path).suffix.lower(), "text")
 
 
+def _viz_tabs_for_type(art_type: str) -> list:
+    """Return list of (viz_id, label, is_default) for a given artifact type."""
+    if art_type in {"kg"}:
+        return [("graph", "🔗 Graph", True), ("json", "{ } JSON", False), ("raw", "≡ Raw", False)]
+    elif art_type in {"json"}:
+        return [("json", "{ } JSON", True), ("raw", "≡ Raw", False)]
+    elif art_type in {"otel", "events", "jsonl"}:
+        return [("events", "⚡ Events", True), ("raw", "≡ Raw", False)]
+    elif art_type in {"svg"}:
+        return [("svg", "🖼 SVG", True), ("raw", "≡ Raw", False)]
+    elif art_type in {"html", "html-embed"}:
+        return [("preview", "🌐 Preview", True), ("raw", "≡ Raw", False)]
+    else:
+        return [("raw", "≡ Raw", True)]
+
+
+def _render_file_tab_btn(filename: str, pane_id: str, output_id: str, view: str, vtabs: list) -> str:
+    """Render the split-button file tab for the output tab strip.
+
+    If there is only one viz option, renders a plain button.  With multiple
+    viz options the tab becomes a split button: left side switches to the pane
+    (default viz), right side (▾) opens a dropdown to pick a different viz.
+    The icon on the left side changes to reflect the currently-active viz.
+    """
+    default_icon = next((tlabel.split()[0] for _vid, tlabel, is_def in vtabs if is_def), "📄")
+
+    if len(vtabs) <= 1:
+        return (
+            f'<button class="vterm-out-tab" data-view="{view}"'
+            f' onclick="vtermTab(\'{output_id}\',\'{view}\')">'
+            f'{default_icon} {filename}</button>'
+        )
+
+    drop_items = "".join(
+        f'<button class="vterm-viz-ditem{" active" if is_def else ""}"'
+        f' data-viz="{vid}" data-icon="{tlabel.split()[0]}"'
+        f' onclick="vtermVizDrop(this)">{tlabel}</button>'
+        for vid, tlabel, is_def in vtabs
+    )
+    return (
+        f'<div class="vterm-ftab" data-view="{view}" data-pane-id="{pane_id}">'
+        f'<button class="vterm-ftab-main" data-filename="{filename}"'
+        f' onclick="vtermTab(\'{output_id}\',\'{view}\')">'
+        f'{default_icon} {filename}</button>'
+        f'<button class="vterm-ftab-arrow" onclick="vtermToggleDrop(this)"'
+        f' aria-label="View options">&#x25BE;</button>'
+        f'<div class="vterm-viz-dropdown" style="display:none">{drop_items}</div>'
+        f'</div>'
+    )
+
+
+def _render_file_pane_inner(pane_id: str, content: str, art_type: str, viz_config=None) -> str:
+    """Render the inner HTML of a file output pane (viz panes only).
+
+    The viz selector is now a dropdown on the split-button file tab in the
+    tab strip — this function only renders the switchable content panes.
+    ``pane_id`` is recorded in the parent pane's id attribute so that
+    ``vtermVizDrop`` can find the panes when a dropdown item is clicked.
+    """
+    import json as _json
+    from mas.lab.tutorial.renderers import render_artifact
+
+    vtabs = _viz_tabs_for_type(art_type)
+
+    viz_panes = []
+    for vid, _tlabel, is_def in vtabs:
+        hidden = "" if is_def else ' style="display:none"'
+        if vid == "graph":
+            try:
+                from mas.lab.tutorial.renderers import kg_graph_renderer as _kgr_mod
+                _gp: dict = {}
+                if viz_config and hasattr(viz_config, 'params') and viz_config.params:
+                    _gp = dict(viz_config.params.get('kg-graph', {}))
+                _gp.setdefault('filterStyle', 'layered')
+                _gp.setdefault('panelMode', 'open')
+                inner = _kgr_mod.render(content, None, _gp)
+            except Exception:
+                inner = '<p style="color:var(--text-dim);padding:1rem">KG render failed</p>'
+            viz_panes.append(f'<div class="vterm-viz-pane" data-viz="graph"{hidden}>{inner}</div>')
+        elif vid == "json":
+            try:
+                pretty = _json.dumps(_json.loads(content), indent=2, ensure_ascii=False)
+            except Exception:
+                pretty = content
+            safe = pretty.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            viz_panes.append(f'<div class="vterm-viz-pane vterm-viz-json" data-viz="json"{hidden}><pre>{safe}</pre></div>')
+        elif vid in ("events", "otel"):
+            try:
+                inner = render_artifact(art_type, content, None, viz_config=viz_config)
+            except Exception:
+                inner = '<p style="padding:1rem">render failed</p>'
+            viz_panes.append(f'<div class="vterm-viz-pane" data-viz="events"{hidden}>{inner}</div>')
+        elif vid == "svg":
+            viz_panes.append(f'<div class="vterm-viz-pane" data-viz="svg"{hidden}>{content}</div>')
+        elif vid == "preview":
+            safe_src = content.replace('"', '&quot;')
+            viz_panes.append(
+                f'<div class="vterm-viz-pane" data-viz="preview"{hidden} style="height:400px">'
+                f'<iframe srcdoc="{safe_src}" style="width:100%;height:100%;border:none"></iframe>'
+                f'</div>'
+            )
+        else:  # raw
+            safe = content.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            viz_panes.append(f'<div class="vterm-viz-pane vterm-viz-raw" data-viz="raw"{hidden}><pre>{safe}</pre></div>')
+
+    return "".join(viz_panes)
+
+
 def render_step_html(result: StepResult) -> str:
     """Render a step result as inline content (no wrapper box, no badge)."""
     step = result.step
@@ -1371,31 +1766,90 @@ def render_step_html(result: StepResult) -> str:
 
     elif step.type == StepType.COMMAND:
         safe_cmd = (step.command or "").replace("&", "&amp;").replace("<", "&lt;")
-        # Terminal output is replayed client-side from cmd_output / live WS stream.
-        # allowed_modes is embedded in data-allowed-modes for per-step mode pills.
-        parts.append(
-            f'<div class="vscode-terminal" id="shell-{{STEP_IDX}}"'
-            f' data-allowed-modes="{{ALLOWED_MODES}}">'
-            f'<div class="vtab-bar">'
-            f'<div class="vtab-title">'
-            f'<span class="vtab-icon">&#x26a1;</span>'
-            f'<span>bash</span>'
-            f'</div>'
-            f'<div class="vtab-modes" id="mode-pills-{{STEP_IDX}}"></div>'
-            f'</div>'
-            f'<div class="vprompt-row">'
-            f'<span class="vprompt-ps1">$</span>'
-            f'<div class="vprompt-cmd" id="cmd-text-{{STEP_IDX}}" contenteditable="false"'
-            f' spellcheck="false">{safe_cmd}</div>'
-            f'<span class="exit-badge" id="exit-{{STEP_IDX}}"></span>'
-            f'<span class="ref-badge"  id="ref-{{STEP_IDX}}"></span>'
-            f'<button class="vprompt-run" id="run-btn-{{STEP_IDX}}" onclick="runCmd({{STEP_IDX}})"'
-            f' title="Run (Enter)">'
-            f'<span class="run-spinner"></span>&#9654;</button>'
-            f'</div>'
-            f'<div class="xterm-container" id="term-{{STEP_IDX}}"></div>'
-            f'</div>'
-        )
+
+        if step.output_file:
+            # ── Shell cell with tabbed output section ───────────────────────
+            # Output area replaces the bare xterm-container with a tab strip:
+            # [stdout | 🔗 filename ▾]  — file tab is a split button.
+            art_type = step.output_file_type or _infer_artifact_type(step.output_file)
+            filename = step.output_file.split("/")[-1]
+            vtabs = _viz_tabs_for_type(art_type)
+            pane_id = "vterm-out-{STEP_IDX}-file-0"
+
+            if result.output_file_content:
+                file_tab_btn = _render_file_tab_btn(
+                    filename, pane_id, "vterm-out-{STEP_IDX}", "file-0", vtabs
+                )
+                file_pane = (
+                    f'<div class="vterm-out-pane" data-view="file-0"'
+                    f' id="vterm-out-{{STEP_IDX}}-file-0" style="display:none">'
+                    + _render_file_pane_inner(pane_id, result.output_file_content, art_type, step.viz)
+                    + '</div>'
+                )
+            else:
+                file_tab_btn = ""
+                file_pane = ""
+
+            parts.append(
+                f'<div class="vscode-terminal" id="shell-{{STEP_IDX}}"'
+                f' data-allowed-modes="{{ALLOWED_MODES}}">'
+                f'<div class="vtab-bar">'
+                f'<div class="vtab-title">'
+                f'<span class="vtab-icon">&#x26a1;</span>'
+                f'<span>bash</span>'
+                f'</div>'
+                f'</div>'
+                f'<div class="vprompt-row">'
+                f'<span class="vprompt-ps1">$</span>'
+                f'<div class="vprompt-cmd" id="cmd-text-{{STEP_IDX}}" contenteditable="false"'
+                f' spellcheck="false">{safe_cmd}</div>'
+                f'<span class="exit-badge" id="exit-{{STEP_IDX}}"></span>'
+                f'<span class="ref-badge"  id="ref-{{STEP_IDX}}"></span>'
+                f'<button class="vprompt-run" id="run-btn-{{STEP_IDX}}" onclick="runCmd({{STEP_IDX}})"'
+                f' title="Run (Enter)">'
+                f'<span class="run-spinner"></span>&#9654;</button>'
+                f'</div>'
+                # Output section with tab strip (replaces plain xterm-container)
+                f'<div class="vterm-output" id="vterm-out-{{STEP_IDX}}" style="display:none">'
+                f'<div class="vterm-out-tabs">'
+                f'<button class="vterm-out-tab active" data-view="stdout"'
+                f' onclick="vtermTab(\'vterm-out-{{STEP_IDX}}\',\'stdout\')">stdout</button>'
+                f'<span class="vterm-out-sep">Artifacts</span>'
+                f'<div class="vterm-out-file-tabs" id="vterm-ftabs-{{STEP_IDX}}">'
+                f'{file_tab_btn}'
+                f'</div>'
+                f'</div>'
+                f'<div class="vterm-out-pane" data-view="stdout">'
+                f'<div class="xterm-container" id="term-{{STEP_IDX}}"></div>'
+                f'</div>'
+                + file_pane +
+                f'</div>'  # vterm-output
+                f'</div>'  # vscode-terminal
+            )
+        else:
+            # ── Simple shell cell (no output file) ──────────────────────────
+            parts.append(
+                f'<div class="vscode-terminal" id="shell-{{STEP_IDX}}"'
+                f' data-allowed-modes="{{ALLOWED_MODES}}">'
+                f'<div class="vtab-bar">'
+                f'<div class="vtab-title">'
+                f'<span class="vtab-icon">&#x26a1;</span>'
+                f'<span>bash</span>'
+                f'</div>'
+                f'</div>'
+                f'<div class="vprompt-row">'
+                f'<span class="vprompt-ps1">$</span>'
+                f'<div class="vprompt-cmd" id="cmd-text-{{STEP_IDX}}" contenteditable="false"'
+                f' spellcheck="false">{safe_cmd}</div>'
+                f'<span class="exit-badge" id="exit-{{STEP_IDX}}"></span>'
+                f'<span class="ref-badge"  id="ref-{{STEP_IDX}}"></span>'
+                f'<button class="vprompt-run" id="run-btn-{{STEP_IDX}}" onclick="runCmd({{STEP_IDX}})"'
+                f' title="Run (Enter)">'
+                f'<span class="run-spinner"></span>&#9654;</button>'
+                f'</div>'
+                f'<div class="xterm-container" id="term-{{STEP_IDX}}"></div>'
+                f'</div>'
+            )
         # {STEP_IDX} and {ALLOWED_MODES} are replaced in generate_index_html server-side
 
     elif step.type == StepType.ARTIFACT:
@@ -1438,27 +1892,6 @@ def render_step_html(result: StepResult) -> str:
 
     elif step.type == StepType.CHECKPOINT:
         parts.append(f'<p style="color:var(--text-dim);font-size:0.9rem;margin:1rem 0;">{step.content or "Press \u2192 to continue"}</p>')
-
-    # ── Output-file artifact panel ─────────────────────────────────────────
-    # Shown for COMMAND steps that declare output_file and where the engine
-    # successfully resolved the file (live or via offline fallback).
-    # A future WS path sends artifact_ready messages for live streaming.
-    if step.output_file and result.output_file_content:
-        try:
-            from mas.lab.tutorial.renderers import render_artifact
-            art_type = step.output_file_type or _infer_artifact_type(step.output_file)
-            label = step.output_file.split("/")[-1]
-            if step.viz and step.viz.label:
-                label = step.viz.label
-            art_html = render_artifact(art_type, result.output_file_content, None, viz_config=step.viz)
-            parts.append(
-                f'<details class="inline-artifact output-file-artifact" open>'
-                f'<summary>\U0001f4c4 {label}</summary>'
-                f'<div class="inline-artifact-body">{art_html}</div>'
-                f'</details>'
-            )
-        except Exception:
-            pass
 
     parts.append("</div>")
     return "\n".join(parts)

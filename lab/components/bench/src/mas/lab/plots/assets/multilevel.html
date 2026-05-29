@@ -142,16 +142,17 @@ body{font-family:'Inter',ui-sans-serif,sans-serif;background:#0f172a;color:#e2e8
 <div id="ann-panel"><div id="ann-header"><div id="ann-title">&#128204; Annotations</div><button id="ann-close">✕</button></div><div id="ann-body"></div></div>
 <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
 <script>
-const CHART = {chart_json};
+let CHART = {chart_json};
 
 // ── Annotation helpers ──────────────────────────────────────────────────
-const _HL_AGENTS=new Set((CHART.highlightAgents||[]).map(s=>s.toLowerCase()));
+let _HL_AGENTS=new Set((CHART.highlightAgents||[]).map(s=>s.toLowerCase()));
 function _kwMatch(s){return(CHART.highlightKeywords||[]).some(k=>s&&s.toLowerCase().includes(k.toLowerCase()));}
 
-// ── Pin index — built once from CHART data ────────────────────────────────
+// ── Pin index — rebuilt on each masUpdateChart() call ────────────────────
 // ALL_PINS: [{num, laneId, ts, note, excerpt, hover}] in chart order (by ts)
-const ALL_PINS = [];
-{
+let ALL_PINS = [];
+function _buildAllPins() {
+  ALL_PINS.length = 0;
   const seen = new Map(); // ts → pin (dedup across lanes, keep first)
   CHART.lanes.forEach(lane=>{
     lane.sequence.forEach(el=>{
@@ -163,9 +164,9 @@ const ALL_PINS = [];
   });
   seen.forEach(p=>ALL_PINS.push(p));
   ALL_PINS.sort((a,b)=>a.ts-b.ts);
-  // Attach 1-based index to each
   ALL_PINS.forEach((p,i)=>p.idx=i+1);
 }
+_buildAllPins();
 
 // ── Geometry constants ───────────────────────────────────────────────────
 const LW=108,PL=80,PR=80,TH=48,LGH=34,LH=68,LM=34,PB=20,TAH=24;
@@ -191,13 +192,17 @@ const C={
 // dedicated icon columns.  ProcessingCall overlays its own state bucket and is
 // excluded here because its startTs===endTs (sameTs=true in Phase 4).
 // Key: "${startTs}:${endTs}" with the raw float values from the data.
-const INSTANT_PAIRS = new Set();
-CHART.lanes.forEach(lane => {
-  lane.sequence.forEach(el => {
-    if (el.type==='trans' && el.isInstant && el.callType!=='ProcessingCall')
-      INSTANT_PAIRS.add(`${el.startTs}:${el.endTs}`);
+let INSTANT_PAIRS = new Set();
+function _buildInstantPairs() {
+  INSTANT_PAIRS.clear();
+  CHART.lanes.forEach(lane => {
+    lane.sequence.forEach(el => {
+      if (el.type==='trans' && el.isInstant && el.callType!=='ProcessingCall')
+        INSTANT_PAIRS.add(`${el.startTs}:${el.endTs}`);
+    });
   });
-});
+}
+_buildInstantPairs();
 function isInstantCol(prev, b) { return INSTANT_PAIRS.has(`${prev}:${b}`); }
 
 function computeBaseXPos(buckets, mode) {
@@ -637,7 +642,7 @@ function _wireCprInteraction(container) {
 
 // ── SVG setup ────────────────────────────────────────────────────────────
 const svg=d3.select('#chart');
-const nLanes=CHART.lanes.length; // total (for clip)
+let nLanes=CHART.lanes.length; // total (for clip)
 let laneFrom=0, laneTo=nLanes-1;
 function visibleCount(){return laneTo-laneFrom+1;}
 function visibleLanes(){return CHART.lanes.slice(laneFrom,laneTo+1);}
@@ -1446,6 +1451,83 @@ const zoomBeh=d3.zoom().scaleExtent([0.05,40])
 
 svg.call(zoomBeh).on('dblclick.zoom',null);
 
+// ── Live update API (WebSocket / postMessage path) ───────────────────────
+// Called by the parent page to update the chart with new data without
+// reloading D3 from CDN.  The parent sends:
+//   iframe.contentWindow.postMessage({type:'mas_chart_update', data:{...}}, '*')
+// which triggers this function.  Used by the tutorial WebSocket handler
+// when the filter panel emits a new FacetQuery ("kg_viz:" command).
+function _rebuildChartState() {
+  _HL_AGENTS = new Set((CHART.highlightAgents||[]).map(s=>s.toLowerCase()));
+  _buildAllPins();
+  _buildInstantPairs();
+  nLanes = CHART.lanes.length;
+  laneFrom = 0;
+  laneTo = nLanes - 1;
+  currentMode = CHART.widthMode;
+  baseXPos = computeBaseXPos(CHART.buckets, currentMode);
+  totalW = Object.values(baseXPos).length ? Math.max(...Object.values(baseXPos))+PR : LW+PL+200;
+  minZoom = computeMinZoom(baseXPos);
+  currentXPos = baseXPos;
+}
+function _rebuildAnnotationsPanel() {
+  const btnAnn = document.getElementById('btn-ann');
+  const annCount = document.getElementById('ann-count');
+  const annBody = document.getElementById('ann-body');
+  if (!btnAnn || !annBody) return;
+  if (ALL_PINS.length) {
+    if (annCount) annCount.textContent = ALL_PINS.length;
+    btnAnn.style.display = '';
+    annBody.innerHTML = ALL_PINS.map(p=>{
+      const excerptHtml = p.excerpt
+        ? `<div style="margin-top:.3rem;background:#1e0505;border-left:3px solid #ef4444;padding:.25rem .5rem;font-family:ui-monospace,monospace;font-size:.74rem;color:#fca5a5">${escH(p.excerpt)}</div>`
+        : '';
+      return `<a href="#" onclick="scrollToPin(${p.idx});return false"
+          style="display:block;margin-bottom:.6rem;padding:.5rem .6rem .6rem;
+                 border:1px solid #2d1010;border-radius:5px;text-decoration:none;
+                 transition:background .15s;cursor:pointer"
+          onmouseover="this.style.background='#2d0a0a';this.style.borderColor='#7f1d1d'"
+          onmouseout="this.style.background='';this.style.borderColor='#2d1010'">
+        <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.25rem">
+          <span style="background:#ef4444;color:#fff;font-size:.7rem;font-weight:700;
+                       border-radius:50%;width:17px;height:17px;display:inline-flex;
+                       align-items:center;justify-content:center;flex-shrink:0">${p.idx}</span>
+          <span style="color:#f87171;font-size:.76rem;font-weight:600">S${p.num}&nbsp;&mdash;&nbsp;${escH(p.laneId)}</span>
+        </div>
+        <div style="color:#e2e8f0;font-size:.76rem;line-height:1.5">${escH(p.note)}</div>
+        ${excerptHtml}
+      </a>`;
+    }).join('');
+  } else {
+    btnAnn.style.display = 'none';
+    annBody.innerHTML = '';
+  }
+}
+window.masUpdateChart = function(newData) {
+  CHART = newData;
+  _rebuildChartState();
+  // Reset SVG clip path height
+  defs.select('#content-clip rect').attr('height', TH+LGH+nLanes*LH+PB+TAH+8);
+  // Reset zoom to identity before redraw
+  svg.call(zoomBeh.transform, d3.zoomIdentity);
+  // Recompute size and redraw
+  svg.attr('width', Math.max(totalW,200)).attr('height', getH());
+  // Clear dynamic group
+  bgG.selectAll('*').remove();
+  if (dynG) dynG.selectAll('*').remove();
+  fgG.selectAll('*').remove();
+  init();
+  _rebuildAnnotationsPanel();
+  // Reflect showTimeAxis state
+  const btnTa = document.getElementById('btn-timeaxis');
+  if (btnTa) btnTa.style.color = CHART.showTimeAxis ? '#7dd3fc' : '';
+};
+window.addEventListener('message', function(e) {
+  if (e.data && e.data.type === 'mas_chart_update' && e.data.data) {
+    window.masUpdateChart(e.data.data);
+  }
+});
+
 // ── Controls ────────────────────────────────────────────────────────────
 document.getElementById('btn-zoomin') .addEventListener('click',()=>svg.transition().duration(300).call(zoomBeh.scaleBy,1.6));
 document.getElementById('btn-zoomout').addEventListener('click',()=>svg.transition().duration(300).call(zoomBeh.scaleBy,0.625));
@@ -1485,42 +1567,16 @@ function scrollToPin(pidx) {
   },180);
 }
 
-// ── Annotations panel ───────────────────────────────────────────────────────
-if (ALL_PINS.length) {
-  const btnAnn = document.getElementById('btn-ann');
-  document.getElementById('ann-count').textContent = ALL_PINS.length;
-  btnAnn.style.display = '';
-  const annBody = document.getElementById('ann-body');
-  annBody.innerHTML = ALL_PINS.map(p=>{
-    const excerptHtml = p.excerpt
-      ? `<div style="margin-top:.3rem;background:#1e0505;border-left:3px solid #ef4444;padding:.25rem .5rem;font-family:ui-monospace,monospace;font-size:.74rem;color:#fca5a5">${escH(p.excerpt)}</div>`
-      : '';
-    return `<a href="#" onclick="scrollToPin(${p.idx});return false"
-        style="display:block;margin-bottom:.6rem;padding:.5rem .6rem .6rem;
-               border:1px solid #2d1010;border-radius:5px;text-decoration:none;
-               transition:background .15s;cursor:pointer"
-        onmouseover="this.style.background='#2d0a0a';this.style.borderColor='#7f1d1d'"
-        onmouseout="this.style.background='';this.style.borderColor='#2d1010'">
-      <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.25rem">
-        <span style="background:#ef4444;color:#fff;font-size:.7rem;font-weight:700;
-                     border-radius:50%;width:17px;height:17px;display:inline-flex;
-                     align-items:center;justify-content:center;flex-shrink:0">${p.idx}</span>
-        <span style="color:#f87171;font-size:.76rem;font-weight:600">S${p.num}&nbsp;&mdash;&nbsp;${escH(p.laneId)}</span>
-        <span style="flex:1"></span>
-        <span style="color:#64748b;font-size:.68rem">&#8599;&nbsp;go to</span>
-      </div>
-      <div style="color:#e2e8f0;font-size:.76rem;line-height:1.5">${escH(p.note)}</div>
-      ${excerptHtml}
-    </a>`;
-  }).join('');
-  document.getElementById('ann-close').addEventListener('click',()=>{
-    document.getElementById('ann-panel').style.display='none';
-  });
-  btnAnn.addEventListener('click',()=>{
-    const pan=document.getElementById('ann-panel');
-    pan.style.display = pan.style.display==='none'?'block':'none';
-  });
-  document.getElementById('ann-panel').style.display = 'block';
-}</script>
+// ── Annotations panel (initial build) ──────────────────────────────────────
+_rebuildAnnotationsPanel();
+document.getElementById('ann-close')?.addEventListener('click',()=>{
+  document.getElementById('ann-panel').style.display='none';
+});
+document.getElementById('btn-ann')?.addEventListener('click',()=>{
+  const pan=document.getElementById('ann-panel');
+  pan.style.display = pan.style.display==='none'?'block':'none';
+});
+if (ALL_PINS.length) document.getElementById('ann-panel').style.display = 'block';
+</script>
 </body>
 </html>
