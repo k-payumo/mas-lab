@@ -1,6 +1,5 @@
 """mas.lab.eval.mce — MCE integration for mas-lab output quality evaluation."""
 from mas.lab.eval.mce.trace_provider import MASTraceProvider
-from mas.lab.eval.mce.kg_context_extractor import KGContextExtractor
 from mas.lab.eval.mce.runner import (
     ALL_SESSION_METRICS,
     METRIC_MAP,
@@ -11,7 +10,6 @@ from mas.lab.eval.mce.runner import (
 )
 
 __all__ = [
-    "KGContextExtractor",
     "MASTraceProvider",
     "ALL_SESSION_METRICS",
     "METRIC_MAP",

@@ -227,26 +227,16 @@ def compute_session_metrics(
     trace_path: Path,
     metric_names: List[str],
     response_agent_id: Optional[str] = None,
-    *,
-    from_kg: bool = False,
 ) -> Dict[str, Dict[str, Any]]:
     """Compute MCE metrics for one trace file.
 
     Returns a dict mapping metric_id → ``{"value": float|None, "reasoning": str, "error": str|None}``.
 
-    *response_agent_id* is forwarded to the context extractor.  When
+    *response_agent_id* is forwarded to :class:`MASTraceProvider`.  When
     ``None`` (default), the root agent is auto-detected from the trace.
-
-    When *from_kg* is ``True``, *trace_path* is expected to be a ``kg.json``
-    knowledge graph and context is extracted via :class:`KGContextExtractor`
-    (ontology-validated, no heuristic pairing).
     """
-    if from_kg:
-        from mas.lab.eval.mce.kg_context_extractor import KGContextExtractor
-        provider = KGContextExtractor(response_agent_id=response_agent_id)
-    else:
-        from mas.lab.eval.mce.trace_provider import MASTraceProvider
-        provider = MASTraceProvider(response_agent_id=response_agent_id)
+    from mas.lab.eval.mce.trace_provider import MASTraceProvider
+    provider = MASTraceProvider(response_agent_id=response_agent_id)
     context  = provider.fetch(str(trace_path), requirements=None)
     resource_id = _run_id_from_path(trace_path)
     # Inject session_id so MCE polymorphic metrics (Duration, Cost…) can

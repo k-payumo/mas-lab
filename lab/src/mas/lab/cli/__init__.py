@@ -14,7 +14,7 @@ import logging
 import click
 from dotenv import find_dotenv, load_dotenv
 
-from mas.lab.cli.commands import serve, check, benchmark, eval_ioc, eval_output, export, plot, telemetry, run, config as _config_mod, validate as _validate_mod, pipe as _pipe_mod, mcp as _mcp_mod
+from mas.lab.cli.commands import serve, check, benchmark, eval_ioc, eval_output, export, plot, telemetry, run, config as _config_mod, validate as _validate_mod, pipe as _pipe_mod, mcp as _mcp_mod, oxp as _oxp_mod
 from mas.lab.cli.extensions import register_extension_components
 
 
@@ -94,6 +94,7 @@ app.add_command(_config_mod.config_cmd,      name="config")
 app.add_command(_validate_mod.validate_cmd,  name="validate")
 app.add_command(_pipe_mod.pipe_group,        name="pipe")
 app.add_command(_mcp_mod.mcp_group,          name="mcp")
+app.add_command(_oxp_mod.oxp_group,          name="oxp")
 
 # Tutorial sub-CLI (optional — requires mas-lab-tutorial installed)
 try:

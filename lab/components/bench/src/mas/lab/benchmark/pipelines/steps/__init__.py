@@ -20,7 +20,6 @@ from mas.lab.benchmark.pipelines.steps.plot_multilevel_trajectory import PlotMul
 from mas.lab.benchmark.pipelines.steps.plot_multilevel_trajectory_batch import PlotMultilevelTrajectoryBatchStep
 from mas.lab.benchmark.pipelines.steps.plot_message_graph import PlotMessageGraphStep
 from mas.lab.benchmark.pipelines.steps.plot_ggplot import PlotPipelineStep
-from mas.lab.benchmark.pipelines.steps.visualize_kg import VisualizeKGStep
 
 __all__ = [
     "DatasetStep",
@@ -41,5 +40,4 @@ __all__ = [
     "GenerateDatasetStep",
     "EmbedStep",
     "PlotPipelineStep",
-    "VisualizeKGStep",
 ]

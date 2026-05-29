@@ -59,14 +59,6 @@ _DEFAULT_METRICS = ["goal_success_rate"]
     help="Metric computation engine: mce-v1.",
 )
 @click.option(
-    "--from-kg", "from_kg", is_flag=True, default=False,
-    help=(
-        "Treat TRACE as a kg.json knowledge graph instead of events.jsonl. "
-        "Context is extracted from ontology-validated graph nodes "
-        "(no heuristic pairing)."
-    ),
-)
-@click.option(
     "--api-key-env", default=None,
     help="Name of the environment variable holding the API key (default: OPENAI_API_KEY).",
 )
@@ -79,21 +71,17 @@ def eval_output_cmd(
     output_json: bool,
     overlay: Optional[str],
     engine: str,
-    from_kg: bool,
     api_key_env: Optional[str],
 ) -> None:
     """Score MAS output quality using MCE LLM-as-judge metrics.
 
-    SOURCE can be a file path (kg.json or events.jsonl), a lab shorthand
+    SOURCE can be a file path (events.jsonl), a lab shorthand
     (e.g. tutorials/t3-analysis/baseline/item1/r1), or a run_id.
-
-    When SOURCE points to a kg.json file, --from-kg is auto-detected.
 
     \b
     Examples:
-      mas-lab eval-output path/to/kg.json --metric goal_success_rate --json
+      mas-lab eval-output path/to/events.jsonl --metric goal_success_rate --json
       mas-lab eval-output tutorials/t3-analysis/baseline/item1/r1 --metric groundedness
-    mas-lab eval-output events.jsonl --engine mce-v1 --metric BiasMetric
     """
     # ── Resolve source path ──────────────────────────────────────────────
     from mas.lab.cli.commands.plot import _resolve_source
@@ -103,10 +91,6 @@ def eval_output_cmd(
     if not trace_path.exists():
         click.echo(f"❌  Trace file not found: {trace}")
         raise SystemExit(1)
-
-    # Auto-detect KG from file extension
-    if trace_path.suffix == ".json" and not from_kg:
-        from_kg = True
 
     # ── Inject openai-SDK LLM service (bypasses litellm entirely) ───────────
     # Source: infra manifest (mas-workspace.yaml → InfraManifest), --model overrides
@@ -138,7 +122,6 @@ def eval_output_cmd(
         trace_path,
         metric_names,
         response_agent_id=response_agent,
-        from_kg=from_kg,
     )
 
     if not results_dict:

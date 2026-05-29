@@ -222,7 +222,12 @@ def show_cmd(
             click.echo(f"[{ts}] {kind:30s} agent={agent:20s} {detail}")
 
 
-@telemetry_group.command("list-apps")
+@telemetry_group.group("apps")
+def apps_group() -> None:
+    """Application-level queries (ClickHouse OTel)."""
+
+
+@apps_group.command("list")
 @click.option("--host", default=None, help="ClickHouse host (overrides config/env).")
 @click.option("--port", type=int, default=None, help="ClickHouse HTTP port (default 8123).")
 @click.option("--user", default=None, help="ClickHouse user (overrides config/env).")
@@ -251,9 +256,9 @@ def list_apps_cmd(
 
     \b
     Examples:
-        mas-lab telemetry list-apps
-        mas-lab telemetry list-apps --user admin --password admin
-        mas-lab telemetry list-apps --start-service --json-output
+        mas-lab telemetry apps list
+        mas-lab telemetry apps list --user admin --password admin
+        mas-lab telemetry apps list --start-service --json-output
     """
     import base64
     import urllib.error
@@ -435,7 +440,12 @@ def _ch_request(conn: dict, query: str) -> str:
 # mas-lab telemetry list-sessions
 # ---------------------------------------------------------------------------
 
-@telemetry_group.command("list-sessions")
+@telemetry_group.group("sessions")
+def sessions_group() -> None:
+    """Session-level queries (ClickHouse OTel)."""
+
+
+@sessions_group.command("list")
 @click.option("--app-name", default=None, help="Filter by ServiceName.")
 @click.option(
     "--attr-key", default="mas.session.id", show_default=True,
@@ -462,9 +472,9 @@ def list_sessions_cmd(
 
     \b
     Examples:
-        mas-lab telemetry list-sessions
-        mas-lab telemetry list-sessions --app-name noa-trip-planner-mas --attr-key session.id
-        mas-lab telemetry list-sessions --limit 5 --json-output
+        mas-lab telemetry sessions list
+        mas-lab telemetry sessions list --app-name noa-trip-planner-mas --attr-key session.id
+        mas-lab telemetry sessions list --limit 5 --json-output
     """
     from mas.lab.connections import resolve_clickhouse_conn
 
@@ -514,7 +524,12 @@ def list_sessions_cmd(
 # mas-lab telemetry list-traces
 # ---------------------------------------------------------------------------
 
-@telemetry_group.command("list-traces")
+@telemetry_group.group("traces")
+def traces_group() -> None:
+    """Trace-level queries (ClickHouse OTel)."""
+
+
+@traces_group.command("list")
 @click.option("--app-name", default=None, help="Filter by ServiceName.")
 @click.option("--limit", default=20, show_default=True, help="Max rows to return.")
 @_ch_conn_options
@@ -536,9 +551,9 @@ def list_traces_cmd(
 
     \b
     Examples:
-        mas-lab telemetry list-traces
-        mas-lab telemetry list-traces --app-name test-export-prod
-        mas-lab telemetry list-traces --limit 5 --json-output
+        mas-lab telemetry traces list
+        mas-lab telemetry traces list --app-name test-export-prod
+        mas-lab telemetry traces list --limit 5 --json-output
     """
     from mas.lab.connections import resolve_clickhouse_conn
 

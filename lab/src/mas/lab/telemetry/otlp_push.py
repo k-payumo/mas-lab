@@ -100,6 +100,11 @@ def push_file(
             "mas.source": "mas-lab-push",
         }
 
+    # Populate the ClickHouse custom column: DEFAULT SpanAttributes['application_id']
+    app_id = resource_attrs.get("service.name", service_name)
+    for s in spans:
+        s.attributes.setdefault("application_id", app_id)
+
     if not spans:
         return {"spans": 0, "batches": 0, "status": "ok", "detail": "no spans generated"}
 
@@ -152,6 +157,11 @@ def convert_to_jsonl(
             "mas.run.id": run_id,
             "mas.source": "mas-lab-export",
         }
+
+    # Populate the ClickHouse custom column: DEFAULT SpanAttributes['application_id']
+    app_id = resource_attrs.get("service.name", service_name)
+    for s in spans:
+        s.attributes.setdefault("application_id", app_id)
 
     if not spans:
         return {"spans": 0, "status": "ok", "detail": "no spans generated"}
