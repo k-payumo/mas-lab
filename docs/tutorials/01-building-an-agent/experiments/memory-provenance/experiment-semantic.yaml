@@ -17,7 +17,7 @@ experiment:
       tags: [ semantic, mem0-style, auto-extract ]
 
   dataset:
-    path: "dataset.json"
+    path: "dataset.yaml"
 
   evaluation:
     method: "trace_only"

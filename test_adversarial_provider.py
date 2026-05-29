@@ -41,7 +41,7 @@ test_dataset = {
 test_dir = Path("/tmp/adversarial_test")
 test_dir.mkdir(exist_ok=True)
 kg_path = test_dir / "kg.json"
-dataset_path = test_dir / "datasets" / "mas-necessity.json"
+dataset_path = test_dir / "datasets" / "mas-necessity.yaml"
 dataset_path.parent.mkdir(exist_ok=True, parents=True)
 
 with kg_path.open("w") as f:

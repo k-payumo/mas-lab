@@ -1,7 +1,7 @@
 """Tests for benchmark dataset module."""
 
-import json
 import tempfile
+import yaml
 from pathlib import Path
 
 from mas.lab.benchmark import Dataset, DatasetItem
@@ -26,9 +26,9 @@ def test_dataset_item_from_dict():
     assert item.metadata["difficulty"] == "easy"
 
 
-def test_dataset_from_json():
-    """Test Dataset loading from JSON."""
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
+def test_dataset_from_yaml():
+    """Test Dataset loading from YAML."""
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as f:
         data = {
             "name": "test_dataset",
             "version": "v1",
@@ -38,11 +38,11 @@ def test_dataset_from_json():
                 {"id": "002", "prompt": "Q2", "category": "logic"}
             ]
         }
-        json.dump(data, f)
+        yaml.dump(data, f)
         temp_path = Path(f.name)
-    
+
     try:
-        dataset = Dataset.from_json(temp_path)
+        dataset = Dataset.from_yaml(temp_path)
         
         assert dataset.name == "test_dataset"
         assert dataset.version == "v1"

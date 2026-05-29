@@ -216,10 +216,11 @@ class UIHandler(SimpleHTTPRequestHandler):
                 if not dataset_path.is_absolute():
                     dataset_path = REPO_ROOT / dataset_path
             else:
-                dataset_path = REPO_ROOT / "examples/incident-triage/datasets/benchmark.json"
+                dataset_path = REPO_ROOT / "examples/incident-triage/datasets/benchmark.yaml"
             if dataset_path.exists():
-                payload = json.loads(dataset_path.read_text(encoding="utf-8"))
-                items = payload.get("items", [])
+                import yaml as _ds_yaml
+                payload = _ds_yaml.safe_load(dataset_path.read_text(encoding="utf-8"))
+                items = payload.get("items", []) if isinstance(payload, dict) else []
             else:
                 items = []
             data = json.dumps({"items": items}).encode("utf-8")
@@ -237,13 +238,14 @@ class UIHandler(SimpleHTTPRequestHandler):
                 if not dataset_path.is_absolute():
                     dataset_path = REPO_ROOT / dataset_path
             else:
-                dataset_path = REPO_ROOT / "examples/incident-triage/datasets/benchmark.json"
+                dataset_path = REPO_ROOT / "examples/incident-triage/datasets/benchmark.yaml"
             
             scenarios = []
             if dataset_path.exists():
                 try:
-                    payload = json.loads(dataset_path.read_text(encoding="utf-8"))
-                    items = payload.get("items", [])
+                    import yaml as _ds_yaml
+                    payload = _ds_yaml.safe_load(dataset_path.read_text(encoding="utf-8"))
+                    items = payload.get("items", []) if isinstance(payload, dict) else []
                     # Extract unique items
                     unique = {item.get("scenario", "baseline") for item in items}
                     scenarios = sorted(list(unique))

@@ -28,7 +28,7 @@ experiment:
   # Dataset
   # ------------------------------------------------------------------
   dataset:
-    path: "./datasets/benchmark.json"
+    path: "./datasets/benchmark.yaml"
 
   # ------------------------------------------------------------------
   # Evaluation

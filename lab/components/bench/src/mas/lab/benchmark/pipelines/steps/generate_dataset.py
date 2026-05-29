@@ -8,16 +8,15 @@ the CLI can use it as the experiment dataset.
 Storage layout::
 
     output/benchmark/
-      generated_dataset.json          ← written by this step
+      generated_dataset.yaml          ← written by this step
 
 Output file format::
 
-    {
-      "items": [
-        {"id": 1, "prompt": "..."},
-        ...
-      ]
-    }
+    items:
+      - id: 1
+        prompt: '...'
+      - id: 2
+        prompt: '...'
 
 Config keys::
 
@@ -32,7 +31,7 @@ Config keys::
     api_base: str             Optional proxy URL (default: OPENAI_BASE_URL env).
     api_key_env: str          Env-var name for the API key
                               (default: OPENAI_API_KEY).
-    output_filename: str      Output filename (default: generated_dataset.json).
+    output_filename: str      Output filename (default: generated_dataset.yaml).
     temperature: float        LLM temperature (default: 0.8).
 """
 from __future__ import annotations
@@ -180,7 +179,7 @@ class GenerateDatasetStep(PipelineStep):
         api_key_env: str = cfg.get("api_key_env", "OPENAI_API_KEY")
         api_key: str = os.environ.get(api_key_env, "")
         temperature: float = float(cfg.get("temperature", 0.8))
-        output_filename: str = cfg.get("output_filename", "generated_dataset.json")
+        output_filename: str = cfg.get("output_filename", "generated_dataset.yaml")
 
         if not api_key:
             logger.warning(
@@ -264,7 +263,7 @@ class GenerateDatasetStep(PipelineStep):
         out_path: Path = ctx.output_dir / output_filename
         out_path.parent.mkdir(parents=True, exist_ok=True)
         with open(out_path, "w") as fh:
-            json.dump(dataset, fh, indent=2, ensure_ascii=False)
+            yaml.dump(dataset, fh, allow_unicode=True, default_flow_style=False, sort_keys=False, width=120)
 
         logger.info("GenerateDatasetStep: wrote %s", out_path)
 

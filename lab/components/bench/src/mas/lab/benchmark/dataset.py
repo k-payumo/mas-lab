@@ -1,10 +1,9 @@
 """
 Dataset management for benchmarks.
 
-Provides simple, declarative dataset loading from JSON.
+Provides simple, declarative dataset loading from YAML.
 """
 
-import json
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Iterator
 from dataclasses import dataclass, field
@@ -48,21 +47,17 @@ class DatasetItem:
 class Dataset:
     """
     Evaluation dataset.
-    
-    Example JSON format:
-    {
-        "name": "math_reasoning",
-        "version": "v1",
-        "description": "Multi-step math problems",
-        "items": [
-            {
-                "id": "001",
-                "prompt": "Calculate 2 + 2",
-                "category": "arithmetic",
-                "expected_answer": "4"
-            }
-        ]
-    }
+
+    Example YAML format:
+
+    name: math_reasoning
+    version: v1
+    description: Multi-step math problems
+    items:
+      - id: '001'
+        prompt: Calculate 2 + 2
+        category: arithmetic
+        expected_answer: '4'
     """
     
     def __init__(
@@ -80,24 +75,26 @@ class Dataset:
         self.metadata = metadata or {}
     
     @classmethod
-    def from_json(cls, path: Path) -> "Dataset":
-        """Load dataset from JSON file."""
+    def from_yaml(cls, path: Path) -> "Dataset":
+        """Load dataset from YAML file."""
+        import yaml
         with open(path) as f:
-            data = json.load(f)
-        
+            data = yaml.safe_load(f)
+
         items = [DatasetItem.from_dict(item) for item in data.get("items", [])]
-        
+
         return cls(
             name=data.get("name", data.get("dataset", path.stem)),
             version=data.get("version", "v1"),
             description=data.get("description", ""),
             items=items,
-            metadata={k: v for k, v in data.items() 
+            metadata={k: v for k, v in data.items()
                      if k not in ["name", "dataset", "version", "description", "items"]}
         )
-    
-    def to_json(self, path: Path) -> None:
-        """Save dataset to JSON file."""
+
+    def to_yaml(self, path: Path) -> None:
+        """Save dataset to YAML file."""
+        import yaml
         data = {
             "name": self.name,
             "version": self.version,
@@ -105,9 +102,8 @@ class Dataset:
             "items": [item.to_dict() for item in self.items],
             **self.metadata
         }
-        
         with open(path, "w") as f:
-            json.dump(data, f, indent=2)
+            yaml.dump(data, f, allow_unicode=True, default_flow_style=False, sort_keys=False, width=120)
     
     def filter(self, **kwargs) -> "Dataset":
         """Filter items by metadata fields."""

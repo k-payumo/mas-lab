@@ -81,7 +81,7 @@ experiment:
   # Dataset
   # ------------------------------------------------------------------
   dataset:
-    path: "./datasets/lifecycle-queries.json"
+    path: "./datasets/lifecycle-queries.yaml"
     mode: sequential
 
   # ------------------------------------------------------------------

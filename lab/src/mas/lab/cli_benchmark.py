@@ -1555,13 +1555,9 @@ async def run_mas_benchmark(
     dataset_items: list = []
     if exp.dataset and exp.dataset.exists():
         try:
-            _ds_suffix = exp.dataset.suffix.lower()
+            import yaml as _ds_yaml
             with open(exp.dataset) as _f:
-                if _ds_suffix in (".yaml", ".yml"):
-                    import yaml as _ds_yaml
-                    ds_data = _ds_yaml.safe_load(_f)
-                else:
-                    ds_data = json.load(_f)
+                ds_data = _ds_yaml.safe_load(_f)
             # Handle both flat {items: [...]} / root-list and the declarative
             # Dataset manifest format (apiVersion: mas/v1, kind: Dataset,
             # spec.items: [...]).
@@ -1868,13 +1864,13 @@ async def run_mas_benchmark(
         except Exception as _pre_exc:
             logger.warning("Pre-phase pipeline failed: %s", _pre_exc)
 
-        # Reload dataset_items if a generated_dataset.json was produced
-        _gen_ds_path = output_dir / "generated_dataset.json"
+        # Reload dataset_items if a generated_dataset.yaml was produced
+        _gen_ds_path = output_dir / "generated_dataset.yaml"
         if _gen_ds_path.exists():
             try:
-                import json as _json
+                import yaml as _gen_yaml
                 with open(_gen_ds_path) as _gds_f:
-                    _gds_data = _json.load(_gds_f)
+                    _gds_data = _gen_yaml.safe_load(_gds_f)
                 _gen_items = (
                     _gds_data.get("items", [])
                     if isinstance(_gds_data, dict)
@@ -1887,7 +1883,7 @@ async def run_mas_benchmark(
                         len(dataset_items), _gen_ds_path,
                     )
             except Exception as _gds_exc:
-                logger.warning("Failed to load generated_dataset.json: %s", _gds_exc)
+                logger.warning("Failed to load generated_dataset.yaml: %s", _gds_exc)
 
     # ------------------------------------------------------------------
     # Build flat execution plan according to strategy
@@ -2702,7 +2698,7 @@ async def run_benchmark(
     # Dry run mode - show what would be executed
     if dry_run:
         from mas.lab.benchmark import Dataset
-        dataset = Dataset.from_json(experiment.dataset)
+        dataset = Dataset.from_yaml(experiment.dataset)
         
         n_runs_used = max_runs if max_runs is not None else experiment.execution.get("n_runs", 1)
         

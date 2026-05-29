@@ -33,7 +33,7 @@ class DatasetStep(PipelineStep):
             dataset_path = ctx.pipeline.config_path.parent / dataset_path
         
         # Load dataset
-        dataset = Dataset.from_json(dataset_path)
+        dataset = Dataset.from_yaml(dataset_path)
         
         # Apply filters
         if "filter" in config and config["filter"]:
@@ -43,8 +43,8 @@ class DatasetStep(PipelineStep):
         output_dir = ctx.get_step_output_dir(self.name)
         output_dir.mkdir(parents=True, exist_ok=True)
         
-        output_path = output_dir / f"{dataset.name}.json"
-        dataset.to_json(output_path)
+        output_path = output_dir / f"{dataset.name}.yaml"
+        dataset.to_yaml(output_path)
         
         return StepOutput(
             data={"dataset": dataset},

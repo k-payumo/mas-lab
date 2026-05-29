@@ -84,7 +84,7 @@ experiment:
       depends_on: [eval-quality]
       config:
         runs_dir: "{output_dir}"
-        dataset_path: "labs/design-space.lab/datasets/mas-necessity.json"
+        dataset_path: "labs/design-space.lab/datasets/mas-necessity.yaml"
         max_workers: 4
         metrics:
           - budget_contradiction_detected

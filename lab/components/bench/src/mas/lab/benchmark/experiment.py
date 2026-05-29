@@ -161,7 +161,7 @@ class ExperimentConfig:
               description: "..."
               
               dataset:
-                path: "./datasets/math_reasoning.json"
+                path: "./datasets/math_reasoning.yaml"
                 filter:  # optional
                   category: "arithmetic"
               
@@ -296,7 +296,7 @@ class ExperimentConfig:
         from mas.lab.benchmark import Dataset
         
         # Load dataset
-        dataset = Dataset.from_json(self.dataset)
+        dataset = Dataset.from_yaml(self.dataset)
         n_runs = max_runs if max_runs is not None else self.execution.get("n_runs", 1)
         
         scenarios = []

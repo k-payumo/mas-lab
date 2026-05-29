@@ -745,7 +745,7 @@ class ControllerHandler(SimpleHTTPRequestHandler):
                 if not _base.is_absolute():
                     _base = REPO_ROOT / _base
             else:
-                _base = REPO_ROOT / "examples/incident-triage/datasets/benchmark.json"
+                _base = REPO_ROOT / "examples/incident-triage/datasets/benchmark.yaml"
             _datasets_dir = _base.parent
 
             if _parsed.path == "/api/datasets":
@@ -774,9 +774,14 @@ class ControllerHandler(SimpleHTTPRequestHandler):
                     _dataset_path = _base
                 _dataset_name = ""
                 if _dataset_path.exists():
-                    _payload = json.loads(_dataset_path.read_text(encoding="utf-8"))
-                    items = _payload.get("items", [])
-                    _dataset_name = _payload.get("dataset", _dataset_path.stem)
+                    import yaml as _ds_yaml
+                    _payload = _ds_yaml.safe_load(_dataset_path.read_text(encoding="utf-8"))
+                    if isinstance(_payload, dict):
+                        items = _payload.get("items", [])
+                        _dataset_name = _payload.get("dataset", _dataset_path.stem)
+                    else:
+                        items = _payload or []
+                        _dataset_name = _dataset_path.stem
                 else:
                     items = []
                 data = json.dumps({"items": items, "dataset": _dataset_name}).encode("utf-8")
@@ -1221,7 +1226,7 @@ def main() -> None:
             env["OPENAI_API_KEY"] = api_key
     env.setdefault("UI_FEED_PATH", str(_lab_output()))
     env.setdefault("UI_RUN_ID_FILE", str(_lab_output() / "current_run_id.txt"))
-    env.setdefault("UI_DATASET_PATH", "examples/incident-triage/datasets/benchmark.json")
+    env.setdefault("UI_DATASET_PATH", "examples/incident-triage/datasets/benchmark.yaml")
     env.setdefault("MAS_CONFIG_DIR", "examples/incident-triage/configs")
     env.setdefault("MAS_SCENARIO", "baseline")
     env.setdefault("MAS_LLM_MODE", "live")

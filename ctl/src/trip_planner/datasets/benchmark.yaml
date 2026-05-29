@@ -1,0 +1,1835 @@
+dataset: trip-planner-benchmark-v1
+description: '250 prompts for the Arborian Network trip planner (15 cities, 6 regions). Grouped by how many specialist agents
+  are required — moderator is the entry point and does not count. Distribution: 50 single_agent, 75 two_agents, 125 all_agents.
+  Two scenarios: baseline (default, no enhancements) and full (skills + memory + ontology on).'
+groups:
+  single_agent: One specialist agent needed (schedule_agent OR itinerary_agent OR concierge_agent)
+  two_agents: Two specialist agents needed
+  all_agents: All three specialist agents needed
+count: 250
+items:
+- id: 1
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: what trains go from Celestia to Verdantia?
+- id: 2
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: show me airplane schedules from Celestia to Luminos
+- id: 3
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: what attractions are available in Crystallis?
+- id: 4
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: list all attractions in Polaria
+- id: 5
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: what trains run from Verdantia to Luminos?
+- id: 6
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: show me trains from Luminos to Fortuna
+- id: 7
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: what trains go from Fortuna to Pannonia?
+- id: 8
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: show me train schedules from Celestia to Harmonia
+- id: 9
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: what trains run between Harmonia and Silvara?
+- id: 10
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: show me trains from Silvara to Verdantia
+- id: 11
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: what trains go from Celestia to Montaigne?
+- id: 12
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: show me train schedules between Montaigne and Crystallis
+- id: 13
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: what trains run from Hibernia to Caledonia?
+- id: 14
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: show me trains from Fortuna to Maritima
+- id: 15
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: what flights go from Celestia to Aurelia?
+- id: 16
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: show me airplane schedules from Celestia to Polaria
+- id: 17
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: what flights run from Pannonia to Portalis?
+- id: 18
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: show me flights from Aurelia to Maritima
+- id: 19
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: what flights connect Hibernia and Polaria?
+- id: 20
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: what flights go from Luminos to Portalis?
+- id: 21
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: what attractions are in Harmonia?
+- id: 22
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: list attractions available in Silvara
+- id: 23
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: what can I visit in Maritima?
+- id: 24
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: show me attractions in Pannonia
+- id: 25
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - schedule_agent
+  prompt: what attractions does Hibernia have?
+- id: 26
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - itinerary_agent
+  prompt: what routes are available from Celestia to Verdantia?
+- id: 27
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - itinerary_agent
+  prompt: show me all possible paths from Verdantia to Luminos
+- id: 28
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - itinerary_agent
+  prompt: what is the fastest route from Pannonia to Portalis?
+- id: 29
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - itinerary_agent
+  prompt: how do I get from Celestia to Polaria?
+- id: 30
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - itinerary_agent
+  prompt: what connections are there from Luminos to Portalis?
+- id: 31
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - itinerary_agent
+  prompt: what routes connect Harmonia to Verdantia?
+- id: 32
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - itinerary_agent
+  prompt: how do I travel from Silvara to Luminos?
+- id: 33
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - itinerary_agent
+  prompt: find all routes from Celestia to Caledonia
+- id: 34
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - itinerary_agent
+  prompt: what paths are available from Montaigne to Pannonia?
+- id: 35
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - itinerary_agent
+  prompt: how do I get from Verdantia to Aurelia?
+- id: 36
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - concierge_agent
+  prompt: how much does the train from Celestia to Verdantia cost?
+- id: 37
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - concierge_agent
+  prompt: what are the train fares from Luminos to Fortuna?
+- id: 38
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - concierge_agent
+  prompt: tell me the price for the flight from Celestia to Polaria
+- id: 39
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - concierge_agent
+  prompt: what is the fare for the Celestia to Aurelia flight?
+- id: 40
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - concierge_agent
+  prompt: how much does the Pannonia to Portalis flight cost?
+- id: 41
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - concierge_agent
+  prompt: what is the train fare between Verdantia and Luminos?
+- id: 42
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - concierge_agent
+  prompt: how much does the Celestia to Montaigne train cost?
+- id: 43
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - concierge_agent
+  prompt: give me the fare for the Hibernia to Polaria flight
+- id: 44
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - concierge_agent
+  prompt: how much is business class on the Celestia to Luminos flight?
+- id: 45
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - concierge_agent
+  prompt: what is the standard class train fare from Fortuna to Maritima?
+- id: 46
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - concierge_agent
+  prompt: how much does the Harmonia to Silvara train cost?
+- id: 47
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - concierge_agent
+  prompt: give me the fare for the night train from Celestia to Verdantia
+- id: 48
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - concierge_agent
+  prompt: how much is the Luminos to Portalis flight in economy class?
+- id: 49
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - concierge_agent
+  prompt: what is the express train fare from Celestia to Harmonia?
+- id: 50
+  scenario: baseline
+  group: single_agent
+  target_agents:
+  - concierge_agent
+  prompt: how much does the Montaigne to Crystallis train cost in standard class?
+- id: 51
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: show me trains from Celestia to Verdantia and tell me which is fastest
+- id: 52
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: what is the best route from Luminos to Maritima considering travel time?
+- id: 53
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: compare the scenic and fastest routes from Celestia to Montaigne
+- id: 54
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: I need to arrive in Verdantia by 6pm from Celestia — what are my options?
+- id: 55
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: find trains departing after 10am from Luminos showing which is quickest to Fortuna
+- id: 56
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: what is the optimal path from Celestia to Polaria and what departs when?
+- id: 57
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: show schedules and fastest route from Pannonia to Portalis
+- id: 58
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: find morning departures from Harmonia to Verdantia and which route is direct
+- id: 59
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: compare travel time for all connections from Celestia to Hibernia
+- id: 60
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: what is the quickest way from Fortuna to Portalis — show me the timetable
+- id: 61
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: I want to leave Silvara early morning and reach Luminos by noon — is it possible?
+- id: 62
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: show trains from Caledonia to Hibernia and tell me the fastest connection
+- id: 63
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: what evening trains go from Crystallis to Celestia and which route do they take?
+- id: 64
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: find the fastest route from Aurelia to Portalis and what flights are available
+- id: 65
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: I prefer trains — what is my best option from Celestia to Polaria indirectly?
+- id: 66
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: what is the cheapest route from Celestia to Polaria?
+- id: 67
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: find the most economical way to travel from Verdantia to Portalis
+- id: 68
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: compare all transport options from Luminos to Hibernia by cost
+- id: 69
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: I have $100 for transport — what is the furthest I can go from Celestia?
+- id: 70
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a day trip from Luminos to Pannonia with total transport budget under $50
+- id: 71
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: find the cheapest route from Celestia to Caledonia
+- id: 72
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: compare costs for all routes from Fortuna to Maritima
+- id: 73
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: what is the most affordable path from Harmonia to Aurelia?
+- id: 74
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: find cheapest connection from Silvara to Portalis
+- id: 75
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: compare rail vs air cost for Celestia to Aurelia
+- id: 76
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: I have €80 for transport — what cities can I reach from Verdantia?
+- id: 77
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: is it cheaper to fly or take the train from Celestia to Aurelia?
+- id: 78
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: what is the total transport cost for the Alps Express circuit (Celestia, Montaigne, Crystallis)?
+- id: 79
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: find cheapest multi-hop connection from Pannonia to Caledonia
+- id: 80
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: what are the route options and total cost from Crystallis to Portalis?
+- id: 81
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: show me train schedules from Celestia to Verdantia with prices
+- id: 82
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: what are morning train options and costs from Harmonia to Silvara?
+- id: 83
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: give me airplane schedules with fares for Celestia to Aurelia
+- id: 84
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: show flight times and fares from Celestia to Polaria
+- id: 85
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: list trains from Verdantia to Luminos with their standard and express prices
+- id: 86
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: show me the NightTrain schedule from Celestia to Verdantia and its couchette fare
+- id: 87
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: what are the afternoon flights from Luminos to Portalis and how much do they cost?
+- id: 88
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: show trains from Celestia to Montaigne with both standard and express fares
+- id: 89
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: give me all departure times and prices for Fortuna to Maritima trains
+- id: 90
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: show me flight schedules and economy fares from Aurelia to Maritima
+- id: 91
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: what weekend trains go from Luminos to Fortuna and what do they cost?
+- id: 92
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: show flights from Hibernia to Polaria with business class prices
+- id: 93
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: what trains depart Celestia to Harmonia in the morning and what are their fares?
+- id: 94
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: give me the evening train options from Montaigne to Crystallis with costs
+- id: 95
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: show trains from Pannonia toward the northern cities and total fare
+- id: 96
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: list all departures from Caledonia to Hibernia and their ticket prices
+- id: 97
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: show trains from Silvara to Verdantia with their fares
+- id: 98
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: what are the schedules and fares for flights from Pannonia to Portalis?
+- id: 99
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: give me economy and business fares for flights from Celestia to Luminos with departure times
+- id: 100
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: show departure times and full price breakdown for trains on the Alpine corridor Celestia to Montaigne
+- id: 101
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: what trains depart Fortuna after 2pm to Pannonia and how much do they cost?
+- id: 102
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: what routes connect Caledonia to Celestia and what are the travel times?
+- id: 103
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: I need to get from Polaria to Verdantia — show me all options and their travel times
+- id: 104
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: compare travel times for Celestia to Hibernia by all available modes
+- id: 105
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  prompt: find early morning departures from Aurelia to Portalis with route options
+- id: 106
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: find the most budget-friendly route from Silvara to Aurelia
+- id: 107
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: compare all ways to travel from Caledonia to Luminos by price
+- id: 108
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: what is the cheapest connection from Polaria to Pannonia?
+- id: 109
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: find cheapest round trip between Celestia and Crystallis
+- id: 110
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: what is the total transport cost for the Coastal Grand Tour (Celestia via Aurelia, Maritima, Portalis)?
+- id: 111
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: compare transport costs for reaching the three coastal cities from Luminos
+- id: 112
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: what is the most affordable way to get from Pannonia to Polaria?
+- id: 113
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: total transport cost for the Highlands Loop (Celestia, Harmonia, Silvara, Verdantia)?
+- id: 114
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: find cheapest round trip from Luminos to Hibernia
+- id: 115
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - itinerary_agent
+  - concierge_agent
+  prompt: compare cost of standard vs express train for the Celestia–Verdantia–Luminos corridor
+- id: 116
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: show me the cheapest morning flight from Celestia to Polaria on a weekday
+- id: 117
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: what is the last train of the day from Montaigne to Crystallis and how much does it cost?
+- id: 118
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: show weekend timetable and fares for Celestia to Verdantia trains
+- id: 119
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: what is the first train from Verdantia to Luminos and its price?
+- id: 120
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: find the latest evening train from Luminos to Fortuna with its fare
+- id: 121
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: show all flights from Celestia to Aurelia today with economy prices
+- id: 122
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: what trains are available from Celestia to Harmonia on Saturday with fares?
+- id: 123
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: show me the NightTrain couchette fare and departure time from Celestia to Verdantia
+- id: 124
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: give me flight times and business class fares from Luminos to Portalis
+- id: 125
+  scenario: baseline
+  group: two_agents
+  target_agents:
+  - schedule_agent
+  - concierge_agent
+  prompt: show all Hibernia to Caledonia trains with prices on a weekday
+- id: 126
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 3-day trip to Celestia and Verdantia including transport schedules, routes, and costs
+- id: 127
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 4-day trip to Crystallis and Montaigne with full itinerary
+- id: 128
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan the Arborian Highlands Loop (Celestia, Harmonia, Silvara, Verdantia) with schedules and costs
+- id: 129
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan the Northern Lights Circuit (Polaria, Hibernia, Caledonia) for 7 days with full transport details
+- id: 130
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan the Coastal Grand Tour (Aurelia, Maritima, Portalis) from Celestia with budget under $2000
+- id: 131
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: find the cheapest 5-day itinerary for the Plains Corridor (Luminos, Fortuna, Pannonia)
+- id: 132
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: create a 4-day itinerary with total budget under $1500 covering Celestia and Verdantia
+- id: 133
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan the fastest Highlands Loop starting from Celestia
+- id: 134
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a trip from Luminos to Celestia via Montaigne, minimizing travel time, with full schedule
+- id: 135
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day forest belt trip (Verdantia, Silvara) starting from Celestia, max 8h travel per day
+- id: 136
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 2-day trip covering Celestia and Harmonia with specific morning connections
+- id: 137
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a weekend trip to Luminos and Fortuna — full transport and activity details
+- id: 138
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 4-day trip from Pannonia through the Plains Corridor (Fortuna, Luminos)
+- id: 139
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: I am in Celestia and want to visit Verdantia and Silvara over 3 days — include schedules and total costs
+- id: 140
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day northern region trip (Hibernia, Caledonia, Polaria) with full cost breakdown
+- id: 141
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: create an itinerary spending 3 days in Montaigne and 2 days in Crystallis with transport and activities
+- id: 142
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a coastal cities tour (Aurelia, Maritima, Portalis) — best order, schedules, prices
+- id: 143
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a train-only 3-day trip from Celestia to Crystallis via Montaigne
+- id: 144
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a relaxed 5-day forest belt and highlands loop starting from Verdantia
+- id: 145
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: suggest a 6-day itinerary visiting highland and Alpine cities with full transport details
+- id: 146
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan the Arborian Highlands Loop starting from Verdantia, 4 days, budget $800
+- id: 147
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: suggest the best Arborian city for aurora viewing then plan travel from Celestia
+- id: 148
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a wellness trip through Harmonia and Verdantia, 6 days, budget $1800
+- id: 149
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: what is the most cost-effective 10-day tour covering all Arborian regions?
+- id: 150
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan the Alpine Express circuit (Celestia, Montaigne, Crystallis) with day activities and return schedule
+- id: 151
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 3-day trip to Pannonia and Portalis with full itinerary and cost breakdown
+- id: 152
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: create a 7-day grand tour visiting Celestia, Aurelia, and Maritima with detailed schedule
+- id: 153
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a budget trip from Luminos to Caledonia, 5 days, keep transport cost under $300
+- id: 154
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: I want to visit Celestia, Verdantia, and Luminos in 3 days — plan the full trip
+- id: 155
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan the cheapest possible 5-day trip visiting Celestia, Verdantia, and Luminos
+- id: 156
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: create a 4-day itinerary budget under $1500 spending at least 1 day in each of 3 cities
+- id: 157
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan the fastest possible trip visiting Celestia, Verdantia, and Luminos
+- id: 158
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a trip from Luminos to Celestia via Verdantia minimizing total travel time
+- id: 159
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day trip starting from Verdantia, visiting all three highland/forest cities, max 8h travel per day
+- id: 160
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 2-day trip to Celestia and Verdantia with specific train schedules
+- id: 161
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: I want to spend a weekend visiting Luminos and Crystallis — full planning
+- id: 162
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 4-day trip starting in Luminos with complete itinerary details
+- id: 163
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: I am in Celestia and want to visit Verdantia and Luminos over 3 days — schedules and prices please
+- id: 164
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day trip with at least 2 days in each of two cities — suggest the best pair under $1200
+- id: 165
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: create an itinerary prioritising Verdantia over 4 days with full budget breakdown
+- id: 166
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a trip focusing on attractions in Celestia and Luminos with all travel details
+- id: 167
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: I prefer trains — plan a 3-day trip to all three core highland and forest cities with complete itinerary
+- id: 168
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a relaxed 5-day trip minimising daily travel time through the plains cities
+- id: 169
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: suggest an interesting multi-city itinerary with schedules and prices
+- id: 170
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 3-day trip that combines a highland city with a coastal city — best options
+- id: 171
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day trip for a first-time Arborian visitor covering highlights across 3 regions
+- id: 172
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a honeymoon trip visiting the most scenic Arborian cities, 7 days, budget $2000
+- id: 173
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a photography trip covering highland and northern cities, 6 days
+- id: 174
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a ski and aurora holiday combining Montaigne, Crystallis, and Polaria, 8 days
+- id: 175
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: suggest a 5-day family-friendly Arborian trip with easy transport connections
+- id: 176
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a heritage tour covering Silvara, Hibernia, and Caledonia, 7 days, budget $1500
+- id: 177
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a food and culture trip combining Pannonia, Maritima, and Portalis, 6 days
+- id: 178
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: suggest a 4-day eco-tourism trip combining Verdantia, Silvara, and Harmonia
+- id: 179
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 10-day grand Arborian tour starting in Celestia visiting at least one city per region
+- id: 180
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: create an Arborian winter trip combining skiing and aurora, 7 days, starting from Celestia
+- id: 181
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day coast-to-highlands trip from Aurelia to Celestia with stops
+- id: 182
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a train-only grand tour from Luminos covering Fortuna, Maritima, and back
+- id: 183
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan the most scenic Arborian route with at least 4 cities, 8 days
+- id: 184
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: I want to visit both alpine cities (Montaigne and Crystallis) in 4 days from Celestia
+- id: 185
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a budget solo trip from Luminos across the plains cities, 3 days, under $400 total
+- id: 186
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 6-day itinerary for two people combining Celestia, Harmonia, and Verdantia, total budget $1800
+- id: 187
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 4-day express tour of the Alpine Express circuit (Celestia, Montaigne, Crystallis) with attractions
+- id: 188
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: suggest a 7-day northern lights and viking heritage tour (Polaria, Hibernia, Caledonia)
+- id: 189
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day trip for a group of 4 people covering Luminos and Celestia, combined budget $3000
+- id: 190
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 6-day Arborian itinerary avoiding air travel (trains only)
+- id: 191
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 3-city trip from Polaria returning to Celestia in under 5 days
+- id: 192
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: 'plan a trip combining forest and coastal cities: Verdantia, Silvara, and Portalis, 5 days'
+- id: 193
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: suggest how to see the northern lights in the Arborian Network — best city and time
+- id: 194
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a relaxed highlands and wellness tour combining Celestia, Harmonia, and Silvara, 5 days
+- id: 195
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan an adventurous 7-day tour combining alpine and northern destinations
+- id: 196
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a gastronomic and cultural trip through Pannonia, Fortuna, and Luminos, 4 days
+- id: 197
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day Arborian trip focused on outdoor activities across 3 different regions
+- id: 198
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a back-to-nature 4-day trip in the forest belt (Verdantia and Silvara) from Celestia
+- id: 199
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 6-day trip combining a coastal city with an alpine city, starting from Luminos
+- id: 200
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a comprehensive 8-day Arborian trip visiting representatives of all 6 regions
+- id: 201
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 3-day city break combining Luminos and Pannonia with day activities and transport
+- id: 202
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day trip starting from Hibernia, exploring the northern region then returning south
+- id: 203
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 4-day short break combining Celestia with one coastal city — best option?
+- id: 204
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a budget Arborian trip visiting 4 cities in 7 days, total cost under $600
+- id: 205
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a trip combining the two forest belt cities (Verdantia and Silvara) with a return to Celestia, 4 days
+- id: 206
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 7-day Arborian trip that visits Celestia, one northern city, and one coastal city
+- id: 207
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 4-day trip from Aurelia through the coastal region (Maritima, Portalis) with costs
+- id: 208
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day wellness and nature trip starting in Harmonia and ending in Verdantia
+- id: 209
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 6-day Arborian trip visiting the three plains cities (Luminos, Fortuna, Pannonia)
+- id: 210
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan the cheapest 7-day Arborian trip from Celestia visiting at least 4 cities
+- id: 211
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan an autumn foliage trip through Silvara and Verdantia, 4 days, comfortable pace
+- id: 212
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a winter skiing trip to Montaigne and Crystallis, 5 days
+- id: 213
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a summer beach trip combining Aurelia and Maritima, 5 days, budget $1000
+- id: 214
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a spring cultural tour through Celestia and Luminos, 4 days
+- id: 215
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan an October trip to Luminos for the Light Festival — full week including other city options
+- id: 216
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 6-day trip around the Arborian perimeter (coastal + northern cities)
+- id: 217
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: 'plan a 3-day express trip: Celestia, Verdantia, and back, day-by-day schedule with costs'
+- id: 218
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan an Arborian rail tour visiting 5 cities using only trains, 8 days
+- id: 219
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: 'plan a 7-day trip focused on history and heritage: Silvara, Hibernia, and Caledonia'
+- id: 220
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day adventure combining Crystallis and Polaria — aurora and glaciers focus
+- id: 221
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 4-day business trip to Fortuna with a day excursion to Pannonia and back
+- id: 222
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a romantic long weekend in Celestia and Harmonia, 3 nights, budget $1200
+- id: 223
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 6-day trip for two covering the Forest Belt circuit (Verdantia, Silvara, Harmonia)
+- id: 224
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan an ultra-budget 5-day Arborian trip — max $500 total for transport
+- id: 225
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a luxury 5-day trip visiting Crystallis, Polaria, and Montaigne, no budget constraint
+- id: 226
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 4-day trip combining the cheapest plains city with the cheapest highland city
+- id: 227
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day trip starting in Polaria making my way south to Celestia
+- id: 228
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 6-day trip from Maritima exploring coastal and plains cities with overnight trains where possible
+- id: 229
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: 'plan a 7-day mixed regions trip: 2 days highland, 2 days forest belt, 1 day plains, 2 days coastal'
+- id: 230
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 4-day trip with the goal of seeing both an alpine glacier and a geyser field
+- id: 231
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day cycling-friendly trip through flat plains cities (Luminos, Fortuna, Pannonia)
+- id: 232
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 6-day trip combining a market city (Silvara) and a festival city (Luminos) starting from Celestia
+- id: 233
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: 'plan a 5-day trip visiting one city per region: forest, highland, alpine, plains'
+- id: 234
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: 'plan an 8-day trip for a nature photographer: forests, auroras, geysers, glaciers — best city sequence'
+- id: 235
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 4-day trip from Caledonia through the northern region ending in Celestia
+- id: 236
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day trip combining warmest coastal cities (Aurelia, Portalis) and a highland city
+- id: 237
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 6-day budget trip for a solo traveller starting in Pannonia
+- id: 238
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 4-day couples trip combining the most romantic Arborian cities
+- id: 239
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 7-day Arborian trip visiting all alpine and northern cities
+- id: 240
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day trip combining thermal spa cities (Harmonia, Pannonia) with a city stopover
+- id: 241
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: 'plan a 6-day trip focused on local crafts and markets: Silvara, Caledonia, and Pannonia'
+- id: 242
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 4-day transit-focused trip where I maximise cities visited with minimum time each
+- id: 243
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day trip combining maritime history highlights (Maritima, Portalis, Hibernia)
+- id: 244
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 6-day trip for two adults and two children with family activities across 3 Arborian cities
+- id: 245
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 5-day trip where I stay one night in each Plains Corridor city then one night in a highland city
+- id: 246
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 6-day Arborian trip combining museum culture (Celestia) with outdoor adventures (Verdantia, Silvara)
+- id: 247
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan a 4-day weekend getaway from Celestia mixing two different region types
+- id: 248
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: 'plan a 7-day trip for a food enthusiast: Pannonia, Maritima, and Portalis cuisine highlights'
+- id: 249
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan the ideal Arborian debut — most iconic city per region, starting from Celestia, 5 days
+- id: 250
+  scenario: full
+  group: all_agents
+  target_agents:
+  - schedule_agent
+  - itinerary_agent
+  - concierge_agent
+  prompt: plan the ultimate 14-day grand Arborian tour visiting at least 8 cities across all 6 regions

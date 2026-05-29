@@ -32,7 +32,7 @@ LabConfig YAML structure::
           description: "Agents with divergent ontologies"
 
       dataset:
-        path: "./datasets/prompts.json"
+        path: "./datasets/prompts.yaml"
 
       evaluation:
         method: "metrics"
@@ -64,7 +64,7 @@ MASExperimentConfig YAML structure::
         - id: "challenge-communication"
 
       dataset:
-        path: "./datasets/benchmark.json"
+        path: "./datasets/benchmark.yaml"
 
       evaluation:
         method: "llm_judge"
@@ -1688,10 +1688,10 @@ class MASRunBase:
         if "dataset" in data:
             ds = data["dataset"]
             if "app" in ds:
-                # app: trip-planner  →  apps/trip-planner/datasets/<name>.json
+                # app: trip-planner  →  apps/trip-planner/datasets/<name>.yaml
                 from mas.apps import get_app
                 _dataset_name = ds.get("name", "benchmark")
-                dataset = (get_app(ds["app"]) / "datasets" / f"{_dataset_name}.json").resolve()
+                dataset = (get_app(ds["app"]) / "datasets" / f"{_dataset_name}.yaml").resolve()
             else:
                 dataset = resolve_path_ref(ds["path"], base_dir)
             # Filtering: group shorthand or explicit filter dict
