@@ -204,6 +204,128 @@ def create_app(scenario_path: str, *, live_exec: bool = True, port: int = 8090):
             except ValueError:
                 pass
 
+        elif cmd.startswith("kg_viz:"):
+            # Live KG query / filter from the UI filter panel.
+            # Payload: FacetQuery-shaped JSON (JS TransformState subset).
+            # Flow: FacetQuery → KGSource.stream(query) → plotter → viz_update
+            await _handle_kg_viz(ws, eng, cmd[len("kg_viz:"):])
+
+    async def _handle_kg_viz(ws: WebSocket, eng: TutorialEngine, payload: str):
+        """Handle a ``kg_viz:{json}`` WebSocket command from the filter panel.
+
+        Flow (same for both pipeline and UI paths — unified stream interface):
+
+        .. code-block:: text
+
+            JS FacetBrowser (TransformState)
+              → WebSocket "kg_viz:{json}"
+              → FacetQuery.from_dict(json)
+              → _find_last_kg_artifact(eng)  →  KGSource
+              → KGSource.stream(query)        ← same entry point as pipeline
+              → plotter                       → rendered HTML
+              → WebSocket "viz_update"        → browser
+
+        Sends back::
+
+            {"type": "viz_update",
+             "html": "<self-contained HTML>",
+             "record_count": N,
+             "query": {serialised FacetQuery}}
+        """
+        import json as _json
+        try:
+            raw = _json.loads(payload) if payload.strip() else {}
+        except _json.JSONDecodeError:
+            await ws.send_json({"type": "viz_error", "message": "invalid JSON payload"})
+            return
+
+        try:
+            from mas.lab.plots.kg_adapter import FacetQuery, KGSource
+            from mas.lab.plots.multilevel_trajectory import plot_multilevel_trajectory_from_kg
+        except ImportError as exc:
+            await ws.send_json({"type": "viz_error", "message": f"mas.lab.plots not available: {exc}"})
+            return
+
+        query = FacetQuery.from_dict(raw) if raw else None
+
+        # Find the most recent KG artifact in the engine's step results
+        kg_content: str | None = None
+        kg_path: str = ""
+        for result in reversed(eng.state.results):
+            out_file = getattr(result.step, "output_file", None) or ""
+            content = getattr(result, "output_file_content", "") or ""
+            if content and (out_file.endswith(".json") or "kg" in out_file.lower()):
+                # Quick check: looks like a KG dict
+                try:
+                    probe = _json.loads(content)
+                    if "nodes" in probe:
+                        kg_content = content
+                        kg_path = out_file
+                        break
+                except _json.JSONDecodeError:
+                    pass
+
+        if kg_content is None:
+            # Fall back: resolve from the current step's output file directly
+            current = eng.current_step()
+            if current:
+                _, _, step = current
+                path = eng._resolve_output_file(step)
+                if path and path.exists():
+                    try:
+                        text = path.read_text(encoding="utf-8")
+                        probe = _json.loads(text)
+                        if "nodes" in probe:
+                            kg_content = text
+                            kg_path = str(path)
+                    except Exception:
+                        pass
+
+        if kg_content is None:
+            await ws.send_json({
+                "type": "viz_error",
+                "message": "No KG artifact found in recent step outputs. "
+                           "Run a step that produces a kg.json first.",
+            })
+            return
+
+        try:
+            kg_dict = _json.loads(kg_content)
+            source = KGSource(kg_dict)
+            # Consume stream — same interface as the pipeline step
+            records: list = []
+            events: list = []
+            for chunk in source.stream(query):
+                records = chunk["records"]
+                events  = chunk["events"]
+                if chunk["done"]:
+                    break
+
+            if not records:
+                await ws.send_json({
+                    "type": "viz_update",
+                    "html": "<p class='viz-empty'>No records match the current filter.</p>",
+                    "record_count": 0,
+                    "query": query.to_dict() if query else {},
+                })
+                return
+
+            html = plot_multilevel_trajectory_from_kg(
+                source,
+                query=query,
+                fmt="html",
+            )
+            await ws.send_json({
+                "type": "viz_update",
+                "html": html,
+                "record_count": len(records),
+                "kg_path": kg_path,
+                "query": query.to_dict() if query else {},
+            })
+
+        except Exception as exc:
+            await ws.send_json({"type": "viz_error", "message": str(exc)})
+
     async def _stream_command_exec(
         ws: WebSocket, eng: TutorialEngine, step_idx: int, cmd_override: str | None
     ):
@@ -262,18 +384,29 @@ def create_app(scenario_path: str, *, live_exec: bool = True, port: int = 8090):
                 path = eng._resolve_output_file(step)
                 if path:
                     content = path.read_text(encoding="utf-8")
-                    from mas.lab.tutorial.web_renderer import _infer_artifact_type
-                    from mas.lab.tutorial.renderers import render_artifact
+                    from mas.lab.tutorial.web_renderer import (
+                        _infer_artifact_type,
+                        _render_file_pane_inner,
+                        _render_file_tab_btn,
+                        _viz_tabs_for_type,
+                    )
                     art_type = step.output_file_type or _infer_artifact_type(step.output_file)
-                    label = step.output_file.split("/")[-1]
-                    if step.viz and step.viz.label:
-                        label = step.viz.label
-                    inner = render_artifact(art_type, content, None, viz_config=step.viz)
+                    filename = step.output_file.split("/")[-1]
+                    view = "file-0"
+                    pane_id = f"vterm-out-{step_idx}-{view}"
+                    output_id = f"vterm-out-{step_idx}"
+                    vtabs = _viz_tabs_for_type(art_type)
+                    tab_html = _render_file_tab_btn(filename, pane_id, output_id, view, vtabs)
+                    inner = _render_file_pane_inner(pane_id, content, art_type, viz_config=step.viz)
+                    # Wrap in vterm-live-file marker containing a <template> for
+                    # the split-button tab so the JS can inject it without
+                    # eval-ing any HTML strings.
                     artifact_html = (
-                        f'<details class="inline-artifact output-file-artifact" id="output-file-{step_idx}" open>'
-                        f'<summary>\U0001f4c4 {label}</summary>'
-                        f'<div class="inline-artifact-body">{inner}</div>'
-                        f'</details>'
+                        f'<div class="vterm-live-file" data-view="{view}"'
+                        f' data-pane-id="{pane_id}">'
+                        f'<template class="vterm-live-tab">{tab_html}</template>'
+                        + inner
+                        + "</div>"
                     )
             except Exception:
                 pass

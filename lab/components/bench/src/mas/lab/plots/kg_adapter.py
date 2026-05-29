@@ -35,9 +35,20 @@ import json
 import logging
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
-from typing import Any, Union
+from typing import Any, Iterator, TypedDict, Union
 
 logger = logging.getLogger(__name__)
+
+
+class KGStreamChunk(TypedDict):
+    """Single chunk yielded by :meth:`KGSource.stream`.
+
+    ``done=True`` marks the final chunk — consumers should stop iterating.
+    The same shape is emitted over WebSocket to the browser (JSON-serialisable).
+    """
+    records: list[dict[str, Any]]
+    events:  list[dict[str, Any]]
+    done:    bool
 
 # Node-type → call_type mapping (matches multilevel_trajectory._KIND_BASE_TO_TYPE)
 _NODE_TYPE_TO_CALL_TYPE: dict[str, str] = {
@@ -577,3 +588,36 @@ class KGSource:
                        and float(e.get("timestamp") or 0) <= t1]
 
         return records, events
+
+    def stream(
+        self,
+        query: "FacetQuery | None" = None,
+    ) -> "Iterator[KGStreamChunk]":
+        """Stream ``(records, events)`` as typed chunks — unified interface for
+        both the pipeline path and the WebSocket/UI path.
+
+        Currently yields a **single chunk** containing the full filtered dataset
+        (``done=True``).  Future implementations (live Neo4j, windowed delivery)
+        will yield multiple incremental chunks before the final ``done=True``
+        terminator.
+
+        Both the pipeline step and the WebSocket handler in the tutorial server
+        consume this iterator identically::
+
+            for chunk in source.stream(query):
+                # render or accumulate
+                if chunk["done"]:
+                    break
+
+        Parameters
+        ----------
+        query:
+            Optional :class:`FacetQuery`.  ``None`` = no filter.
+
+        Yields
+        ------
+        KGStreamChunk
+            A typed dict: ``{"records": list, "events": list, "done": bool}``.
+        """
+        records, events = self.load(query)
+        yield KGStreamChunk(records=records, events=events, done=True)
