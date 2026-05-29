@@ -196,24 +196,78 @@ class TokenRef:
 
 
 @dataclass
+class ArtifactBinding:
+    """Declares what artifact kinds a store can handle and which operations.
+
+    Example in YAML::
+
+        artifacts:
+          - kind: otel_traces
+            ops: [read, write]
+          - kind: events
+            ops: [write]
+    """
+    kind: str = ""
+    ops: List[str] = field(default_factory=list)  # e.g. ["read", "write", "query"]
+
+
+@dataclass
 class DatastoreSpec:
     """A named data store connection from ``kind: Datastore``.
 
     ``password_env`` is a *name* only (secretKeyRef pattern) — never the value.
-    Example::
+    ``type`` is used by the Codec factory to dispatch to the right coder/decoder.
+
+    Example (ClickHouse)::
 
         stores:
-          neo4j:
+          trace-store:
+            type:         clickhouse
+            host:         localhost
+            port:         8123
+            user:         admin
+            password_env: CLICKHOUSE_PASSWORD
+            database:     default
+            artifacts:
+              - kind: otel_traces
+                ops: [read, write]
+
+    Example (Neo4j)::
+
+        stores:
+          kg-store:
+            type:         neo4j
             uri:          bolt://localhost:7687
             user:         neo4j
-            password_env: NEO4J_PASSWORD   # env var name, not the secret
+            password_env: NEO4J_PASSWORD
             database:     neo4j
+            artifacts:
+              - kind: kg
+                ops: [read, write]
+
+    Example (filesystem)::
+
+        stores:
+          files:
+            type:  filesystem
+            path:  "{output_dir}"
+            artifacts:
+              - kind: events
+                ops: [read, write]
+              - kind: otel_traces
+                ops: [write]
     """
+    name: str = ""          # infra store ID used for registry lookup (e.g. "neo4j", "neo4j-prod")
+    type: str = ""           # store type: "neo4j", "clickhouse", "filesystem"
     uri: str = ""
+    host: str = ""           # convenience alternative to uri for host:port stores
+    port: int = 0
+    path: str = ""           # for filesystem stores
     user: str = ""
     password_env: str = ""   # env var name — secretKeyRef equivalent
     database: str = ""
     description: str = ""
+    artifacts: List[ArtifactBinding] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -345,11 +399,23 @@ class InfraManifest:
         # --- stores (Datastore) ---
         stores: Dict[str, DatastoreSpec] = {
             store_id: DatastoreSpec(
+                name=store_id,
+                type=s.get("type", ""),
                 uri=s.get("uri", ""),
+                host=s.get("host", ""),
+                port=int(s.get("port", 0)),
+                path=s.get("path", ""),
                 user=s.get("user", ""),
                 password_env=s.get("password_env", ""),
                 database=s.get("database", ""),
                 description=s.get("description", ""),
+                artifacts=[
+                    ArtifactBinding(
+                        kind=a.get("kind", ""),
+                        ops=list(a.get("ops", [])),
+                    )
+                    for a in s.get("artifacts", [])
+                ],
             )
             for store_id, s in spec.get("stores", {}).items()
         }
