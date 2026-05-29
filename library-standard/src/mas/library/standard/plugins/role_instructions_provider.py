@@ -58,7 +58,7 @@ class RoleInstructionsProvider(ContextContract):
         self._pinned = pinned
         self._cached_prompt: Optional[str] = None
 
-    def collect_context(self, **_kwargs: Any) -> List[ContextPart]:
+    def collect_context(self, request: Any = None, **_kwargs: Any) -> List[ContextPart]:
         if self._prompt_provider is None:
             return []
 

@@ -85,7 +85,7 @@ class DefaultContextPlugin(ContextContract):
                 ordered.append(k)
         return ordered
 
-    def collect_context(self, **_kwargs: Any) -> List[ContextPart]:
+    def collect_context(self, request: Any = None, **_kwargs: Any) -> List[ContextPart]:
         parts: List[ContextPart] = []
         for priority, key in enumerate(self._ordered_keys()):
             text = self._resolve_value(self._sections[key])

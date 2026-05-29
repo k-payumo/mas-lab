@@ -109,7 +109,7 @@ class WorkspaceContextProvider(ContextContract):
     def workspace(self) -> Optional[Workspace]:
         return self._workspace
 
-    def collect_context(self, **_kwargs: Any) -> List[ContextPart]:
+    def collect_context(self, request: Any = None, **_kwargs: Any) -> List[ContextPart]:
         if self._workspace is None:
             return []
 

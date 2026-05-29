@@ -441,12 +441,16 @@ class SemanticMemoryPlugin(MemoryProviderPlugin, ContextContract):
 
         return hook_data
 
-    def collect_context(self) -> List[ContextPart]:
-        if not self._pending_query:
+    def collect_context(self, request: Any = None) -> List[ContextPart]:
+        query = (
+            (request.query if request is not None and getattr(request, "query", None) else None)
+            or self._pending_query
+        )
+        if not query:
             return []
 
         try:
-            results = self.search(self._pending_query)
+            results = self.search(query)
         except Exception as exc:
             logger.warning("SemanticMemory: search failed (%s) — skipping injection", exc)
             return []
