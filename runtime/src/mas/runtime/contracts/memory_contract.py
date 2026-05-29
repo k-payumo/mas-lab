@@ -129,14 +129,21 @@ class MemoryContract(CapabilityContract, Searchable, Mutable):
     Subclasses MUST implement read_memory() and write_memory().
     """
     
-    def read_memory(self, memory_type: str, **kwargs) -> Dict[str, Any]:
+    def read_memory(
+        self,
+        memory_type: str,
+        *,
+        search: str = "",
+        limit: Optional[int] = None,
+        **kwargs,
+    ) -> Dict[str, Any]:
         """Read from memory store.
 
         Args:
             memory_type: Type of memory ("episodic", "semantic", "procedural")
-            **kwargs: Query parameters (all optional):
-                search (str):      full-text / semantic search query
-                limit (int):       max results to return
+            search:      Full-text / semantic search query.
+            limit:       Max results to return.
+            **kwargs:    Additional backend-specific parameters (all optional):
                 agent_id (str):    filter by agent
                 session_id (str):  filter by session
                 filters (dict):    backend-specific filter expression

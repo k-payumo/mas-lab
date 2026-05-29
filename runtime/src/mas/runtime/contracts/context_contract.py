@@ -23,7 +23,7 @@ dependencies and making context-budget management impossible.
 The ``ContextContract`` solves this by separating two responsibilities:
 
     1. *Contribution* — each plugin emits ``ContextPart`` objects via
-       ``on_collect_context()``.
+       ``collect_context()``.
     2. *Assembly* — a single ``ContextAssemblerPlugin`` reads all parts,
        orders them by ``placement + priority``, trims to the token budget,
        and writes the final ``messages[]`` list once.
@@ -36,9 +36,9 @@ boundary becomes an A2A ``Part`` without loss of typing.
 
 Hook name
 ---------
-``collect_context`` (new, aggregating) — each plugin's
-``on_collect_context()`` returns ``List[ContextPart]``.  The registry
-collects all lists with ``collect_results("collect_context")``.
+``collect_context`` (aggregating) — each plugin's ``collect_context()``
+returns ``List[ContextPart]``.  The registry collects all lists with
+``collect_results("collect_context")``.
 
 Placement ordering (rendered top → bottom inside the system message)
 -------------------------------------------------------------------
@@ -577,9 +577,9 @@ class ContextContract(BasePlugin):
     Any plugin that wants to inject content into the assembled prompt should
     inherit ``ContextContract`` and implement ``collect_context()``.
 
-    The ``on_collect_context()`` hook method is called by the PluginRegistry
-    via ``collect_results("collect_context")``.  Plugins return a list of
-    ``ContextPart`` objects — they do NOT directly modify ``messages[]``.
+    The ``PluginRegistry`` dispatches the ``collect_context`` hook directly
+    to ``collect_context()`` (no ``on_`` indirection).  Plugins return a list
+    of ``ContextPart`` objects — they do NOT directly modify ``messages[]``.
 
     This decouples contribution from assembly, enabling:
     - Context budget management (assembler decides what fits)
@@ -656,10 +656,3 @@ class ContextContract(BasePlugin):
         resolver = ContextResolver(registry, agent)
         self._resolver = resolver
         return resolver
-
-    def on_collect_context(
-        self,
-        request: Optional["CollectContextRequest"] = None,
-    ) -> List[ContextPart]:
-        """Hook handler: delegate to ``collect_context(request=request)``."""
-        return self.collect_context(request=request)

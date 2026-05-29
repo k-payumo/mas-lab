@@ -115,7 +115,8 @@ class PluginRegistry:
         ordered = sorted(self._plugins, key=lambda p: p.priority)
         new_cache: Dict[str, List[Callable]] = {}
         for hook_name in STANDARD_HOOKS:
-            method_name = f"on_{hook_name}"
+            hook_point_def = STANDARD_HOOKS[hook_name]
+            method_name = hook_point_def.method_name or f"on_{hook_name}"
             hooks: List[Callable] = []
             for plugin in ordered:
                 if not plugin.enabled:

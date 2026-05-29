@@ -247,7 +247,7 @@ class MemoryStoreTool(ToolContract):
             )
             return {"status": "stored", "doc_id": doc_id}
         except Exception as exc:
-            logger.debug("Memory store failed", exc_info=True)
+            logger.warning("Memory store failed: %s", exc, exc_info=True)
             return {"error": f"store failed: {exc}"}
 
 

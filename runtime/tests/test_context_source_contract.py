@@ -151,14 +151,14 @@ class TestResolverInPlugin:
 
         plugin = _MetricsPlugin()
         plugin.agent = agent
-        parts = plugin.on_collect_context()
+        parts = plugin.collect_context()
         assert len(parts) == 1
         assert "cpu" in parts[0].content
 
     def test_plugin_without_agent_returns_empty(self):
         """Without agent, plugin gracefully returns empty."""
         plugin = _MetricsPlugin()
-        parts = plugin.on_collect_context()
+        parts = plugin.collect_context()
         assert parts == []
 
 
@@ -177,12 +177,6 @@ class TestContextContractBasic:
     def test_collect_context(self):
         p = _SimplePlugin()
         parts = p.collect_context()
-        assert len(parts) == 1
-        assert parts[0].content == "hello"
-
-    def test_on_collect_context_delegates(self):
-        p = _SimplePlugin()
-        parts = p.on_collect_context()
         assert len(parts) == 1
         assert parts[0].content == "hello"
 

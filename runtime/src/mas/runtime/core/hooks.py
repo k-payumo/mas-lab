@@ -85,6 +85,8 @@ class HookPoint:
     description: str
     allows_modification: bool = False
     is_blocking: bool = False
+    method_name: Optional[str] = None
+    """Override the dispatch method name (default: ``on_<name>``)."""
 
 
 STANDARD_HOOKS = {
@@ -282,6 +284,8 @@ STANDARD_HOOKS = {
     # Context-assembly plane
     # Plugins that implement ContextContract return List[ContextPart] here.
     # The ContextAssemblerPlugin collects all parts and builds messages[].
+    # method_name="collect_context" bypasses the on_ convention: plugins
+    # implement collect_context() directly (no on_collect_context indirection).
     "collect_context": HookPoint(
         name="collect_context",
         description=(
@@ -292,6 +296,7 @@ STANDARD_HOOKS = {
         ),
         allows_modification=False,  # contributors return; assembler writes once
         is_blocking=False,
+        method_name="collect_context",
     ),
     # ── L8 Evolution hooks ──────────────────────────────────────────────────
     "pre_evolution": HookPoint(
