@@ -246,10 +246,12 @@ def list_apps_cmd(
     start_service: bool,
     json_out: bool,
 ) -> None:
-    """List unique application (service.name) values in the OTel ClickHouse table.
+    """List ServiceName × application_id pairs from the OTel ClickHouse table.
 
-    Connects to ClickHouse and queries for distinct ``ServiceName`` values from
-    the OTel traces table.  Useful to verify which applications have pushed spans.
+    Groups spans by ``(ServiceName, application_id)`` and shows counts.
+    ``application_id`` is a custom column set by the MAS SDK (distinct from
+    ``ServiceName``).  Rows where ``application_id`` is empty or NULL are
+    included and displayed as ``(empty)``.
 
     Connection parameters are resolved: CLI flags → ~/.mas-lab/connections.yaml
     → CLICKHOUSE_* env vars → built-in defaults (localhost:8123).
@@ -279,7 +281,13 @@ def list_apps_cmd(
     if password is not None:
         conn["password"] = password
 
-    query = f"SELECT DISTINCT ServiceName FROM {conn['database']}.{table} ORDER BY ServiceName FORMAT TSV"
+    query = (
+        f"SELECT ServiceName, application_id, count() AS n "
+        f"FROM {conn['database']}.{table} "
+        f"GROUP BY ServiceName, application_id "
+        f"ORDER BY ServiceName, application_id "
+        f"FORMAT TSV"
+    )
     params = urllib.parse.urlencode({"query": query})
     url = f"http://{conn['host']}:{conn['port']}/?{params}"
 
@@ -300,18 +308,36 @@ def list_apps_cmd(
         click.echo("Tip: run with --start-service, or check your connection config.")
         raise SystemExit(1)
 
-    apps = [line for line in body.splitlines() if line.strip()] if body else []
+    rows = []
+    for line in body.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        parts = line.split("\t")
+        if len(parts) >= 3:
+            svc = parts[0]
+            raw_app = parts[1]
+            app_id = None if raw_app in ("", r"\N") else raw_app
+            try:
+                n = int(parts[2])
+            except ValueError:
+                n = 0
+            rows.append({"service_name": svc, "application_id": app_id, "count": n})
 
     if json_out:
-        click.echo(json.dumps(apps, indent=2))
+        click.echo(json.dumps(rows, indent=2))
     else:
-        if apps:
+        if rows:
+            svc_w   = max(len("SERVICE_NAME"),   max(len(r["service_name"]) for r in rows))
+            app_w   = max(len("APPLICATION_ID"), max(len(r["application_id"] or "(empty)") for r in rows))
+            count_w = max(len("COUNT"),           max(len(str(r["count"])) for r in rows))
             click.echo(
-                f"Found {len(apps)} application(s) in "
-                f"{conn['host']}:{conn['port']}/{conn['database']}.{table}:"
+                f"  {'SERVICE_NAME':<{svc_w}}  {'APPLICATION_ID':<{app_w}}  {'COUNT':>{count_w}}"
             )
-            for app in apps:
-                click.echo(f"  \u2022 {app}")
+            click.echo(f"  {'-'*svc_w}  {'-'*app_w}  {'-'*count_w}")
+            for r in rows:
+                app_id_disp = r["application_id"] if r["application_id"] is not None else "(empty)"
+                click.echo(f"  {r['service_name']:<{svc_w}}  {app_id_disp:<{app_w}}  {r['count']:>{count_w}}")
         else:
             click.secho(
                 f"No rows found in {table} — table may be empty or not yet created.",
