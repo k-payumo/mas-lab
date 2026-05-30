@@ -72,6 +72,46 @@ def _get_tracer() -> trace_api.Tracer:
     return trace_api.get_tracer("mas-observe-sdk")
 
 
+class _L2SpanProcessor:
+    """Injects L2 global attributes (application_id, session.id) on every span.
+
+    Uses threading.local so concurrent agents on different threads each inject
+    their own values without cross-contamination.  Activate per-invocation via
+    :meth:`activate` before creating any spans for that run.
+    """
+
+    _state: ClassVar[threading.local] = threading.local()
+
+    @classmethod
+    def activate(cls, app_name: str, session_id: str) -> None:
+        """Prime the current thread's L2 attributes for the upcoming run."""
+        cls._state.app_name = app_name
+        cls._state.session_id = session_id
+
+    def on_start(self, span: Any, parent_context: Optional[Any] = None) -> None:
+        app_name = getattr(self._state, "app_name", "")
+        session_id = getattr(self._state, "session_id", "")
+        if app_name:
+            try:
+                span.set_attribute("application_id", app_name)
+            except Exception:
+                pass
+        if session_id:
+            try:
+                span.set_attribute("session.id", session_id)
+            except Exception:
+                pass
+
+    def on_end(self, span: Any) -> None:
+        pass
+
+    def shutdown(self) -> None:
+        pass
+
+    def force_flush(self, timeout_millis: int = 30000) -> bool:
+        return True
+
+
 class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
     """OTel plugin emitting spans with ioa_observe semantic conventions.
 
@@ -94,6 +134,7 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
     _session_lock: ClassVar[threading.Lock] = threading.Lock()
     _provider_initialized: ClassVar[bool] = False
     _file_exporter_instance: ClassVar[Any] = None
+    _l2_processor: ClassVar[Optional["_L2SpanProcessor"]] = None
 
     @classmethod
     def _get_or_create_session(cls, run_id: str) -> Dict[str, Any]:
@@ -142,6 +183,7 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
         self._tool_spans: list[tuple[Any, Any]] = []
         self._llm_spans: list[tuple[Any, Any]] = []
         self._run_id: str = ""
+        self._session_id: str = ""
         self._sinks: Dict[str, Any] = {}
 
         # --- Set up TracerProvider ---
@@ -156,9 +198,11 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
             )
 
         if not ObserveSDKPlugin._provider_initialized:
+            l2 = _L2SpanProcessor()
+            ObserveSDKPlugin._l2_processor = l2
             if has_otlp:
                 # OTLP exporter + optional file sink
-                self._init_otlp_provider(app_name, endpoint, file_export_path)
+                self._init_otlp_provider(app_name, endpoint, file_export_path, l2)
             else:
                 # Multi-sink mode (file / pipe / memory)
                 provider, sinks = create_multi_sink_tracer_provider(
@@ -167,6 +211,7 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
                     pipe_path=pipe_path,
                     in_memory=in_memory,
                 )
+                provider.add_span_processor(l2)
                 trace_api.set_tracer_provider(provider)
                 self._sinks = sinks
                 ObserveSDKPlugin._file_exporter_instance = sinks.get("file")
@@ -186,7 +231,11 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
                 exporter._needs_truncate = True
 
     def _init_otlp_provider(
-        self, service_name: str, endpoint: str, file_export_path: Optional[str]
+        self,
+        service_name: str,
+        endpoint: str,
+        file_export_path: Optional[str],
+        l2_processor: Optional["_L2SpanProcessor"] = None,
     ) -> None:
         """Set up TracerProvider with OTLP + optional file export."""
         from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import (
@@ -196,6 +245,9 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
 
         resource = Resource.create({"service.name": service_name})
         provider = TracerProvider(resource=resource)
+
+        if l2_processor is not None:
+            provider.add_span_processor(l2_processor)
 
         ep = endpoint.rstrip("/")
         if not ep.endswith("/v1/traces"):
@@ -221,6 +273,8 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
         agent_id = context.get("agent_id", "unknown")
         run_id = context.get("run_id", "")
         self._run_id = run_id
+        self._session_id = f"{self._app_name}_{run_id}" if run_id else self._app_name
+        _L2SpanProcessor.activate(self._app_name, self._session_id)
 
         # Defensively close stale span from previous run.
         self._close_agent_span(output=None, success=True, agent_id=agent_id)
