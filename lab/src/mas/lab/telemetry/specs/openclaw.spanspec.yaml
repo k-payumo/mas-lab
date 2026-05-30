@@ -244,6 +244,65 @@ shapes:
         required:   []
         recommended: [mas.agent.id, mas.context.source, mas.context.tokens]
 
+# ── Claris ioa_observe naming convention (span names matched by SUFFIX) ────────
+#
+# Claris-API identifies span types by the suffix of SpanName after the last dot:
+#   - SpanName LIKE '%.agent' → agent span
+#   - SpanName LIKE '%.chat'  → LLM/chat span (token counting, model listing)
+#   - SpanName LIKE '%.tool'  → tool span
+#
+# These shapes are matched by `span_name_suffix` (not exact name).
+# They express L3 Claris requirements: what must be present for the Claris UI
+# to display agents, token metrics, and span details.
+
+suffix_shapes:
+
+  - span_name_suffix: ".agent"
+    description: "ioa_observe agent span — triggers Claris agents listing and detail UI"
+    levels:
+      - level: L3
+        required:
+          - agent_id
+          - ioa_observe.entity.input
+          - ioa_observe.entity.output
+        recommended:
+          - ioa_observe.entity.name
+          - ioa_observe.span.kind
+          - mas.agent.id
+          - mas.boundary
+
+  - span_name_suffix: ".chat"
+    description: "ioa_observe LLM/chat span — triggers Claris token/cost charts and model listing"
+    levels:
+      - level: L1
+        required:
+          - gen_ai.request.model
+          - gen_ai.usage.prompt_tokens
+          - gen_ai.usage.completion_tokens
+        recommended:
+          - gen_ai.system
+      - level: L3
+        required:
+          - agent_id
+          - gen_ai.request.model
+          - gen_ai.usage.prompt_tokens
+          - gen_ai.usage.completion_tokens
+        recommended:
+          - mas.llm.model
+          - mas.boundary
+
+  - span_name_suffix: ".tool"
+    description: "ioa_observe tool span — triggers Claris tool detail UI"
+    levels:
+      - level: L3
+        required:
+          - agent_id
+        recommended:
+          - ioa_observe.entity.input
+          - ioa_observe.entity.output
+          - mas.tool.name
+          - mas.boundary
+
 # ── Cross-span consistency rules ───────────────────────────────────────────────
 #
 # check types:

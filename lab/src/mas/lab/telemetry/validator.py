@@ -150,6 +150,22 @@ class SpanValidator:
                     "optional":    lspec.get("optional", []),
                 }
 
+        # Suffix shapes: matched by SpanName suffix instead of exact name
+        # List of (suffix, {level_id → constraints}) tuples, longest suffix first
+        self._suffix_shapes: List[tuple[str, Dict[str, Dict[str, List[str]]]]] = []
+        for shape in spec.get("suffix_shapes", []):
+            suffix = shape["span_name_suffix"]
+            levels_map: Dict[str, Dict[str, List[str]]] = {}
+            for lspec in shape.get("levels", []):
+                levels_map[lspec["level"]] = {
+                    "required":    lspec.get("required", []),
+                    "recommended": lspec.get("recommended", []),
+                    "optional":    lspec.get("optional", []),
+                }
+            self._suffix_shapes.append((suffix, levels_map))
+        # Sort longest suffix first so more specific patterns win
+        self._suffix_shapes.sort(key=lambda t: -len(t[0]))
+
         # Global attributes: level_id → {"required": [...], "recommended": [...]}
         self._global: Dict[str, Dict[str, List[str]]] = {}
         for g in spec.get("global_attributes", []):
@@ -235,18 +251,29 @@ class SpanValidator:
 
         # ── Per-span-type shape constraints ────────────────────────────
         shape = self._shapes.get(name)
-        if shape is None:
-            if name:
-                report.unknown_span_types.add(name)
-                report.add(Violation(
-                    level="L3", severity="warning",
-                    rule="unknown_span_type",
-                    span_name=name, trace_id=trace_id, span_id=span_id,
-                    message=f"Unknown span type '{name}' — not defined in spec",
-                ))
-            return
+        if shape is not None:
+            report.known_span_types.add(name)
+        else:
+            # Try suffix matching (ioa_observe convention: %.agent, %.chat, %.tool)
+            suffix_shape: Optional[Dict[str, Dict[str, List[str]]]] = None
+            for suffix, levels_map in self._suffix_shapes:
+                if name.endswith(suffix):
+                    suffix_shape = levels_map
+                    report.known_span_types.add(name)
+                    break
 
-        report.known_span_types.add(name)
+            if suffix_shape is not None:
+                shape = suffix_shape
+            else:
+                if name:
+                    report.unknown_span_types.add(name)
+                    report.add(Violation(
+                        level="L3", severity="warning",
+                        rule="unknown_span_type",
+                        span_name=name, trace_id=trace_id, span_id=span_id,
+                        message=f"Unknown span type '{name}' — not defined in spec",
+                    ))
+                return
 
         for level_id, constraints in shape.items():
             for attr in constraints.get("required", []):
