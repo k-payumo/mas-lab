@@ -73,7 +73,7 @@ experiment:
   # Execution
   # ------------------------------------------------------------------
   execution:
-    n_runs: 1
+    n_runs: 3
     parallel_scenarios: 3
     timeout: 300
     pause_between_runs: 1.0
@@ -90,11 +90,13 @@ experiment:
   # ------------------------------------------------------------------
   # Pipeline
   #
-  # Step 1 — eval-quality: MCE evaluation for all scenarios.
-  # Step 2 — collect-metrics: aggregates span telemetry (memory_search calls,
-  #           retrieved_item_ids, combination_depth) from OTEL traces.
-  # Step 3 — provenance-plot: combination_depth vs response_completeness per
-  #           scenario — the IoC preview figure for the paper.
+  # Step 1 — eval-quality:    MCE evaluation for all scenarios and runs.
+  # Step 2 — collect-metrics: aggregates MCE scores per run → tidy DataFrame.
+  # Step 3 — compute-ci:      95% CI (Student's t, n=3) per group.
+  #                           Outputs an in-memory DataFrame for downstream steps.
+  #                           Also writes ci_summary.csv for paper tables.
+  # Step 4 — ci-figure:       Renders CI figure from memory (no CSV re-read).
+  # Step 5 — quality-plot:    Mean score by scenario × query type (raw bars).
   # ------------------------------------------------------------------
   pipeline:
     - name: eval-quality
@@ -114,22 +116,60 @@ experiment:
         output_dir: "{output_dir}"
       depends_on: [eval-quality]
 
-    - name: provenance-plot
+    # Pure data-transform step: tidy rows → CI summary DataFrame (in-memory)
+    # CSV output is optional persistence for paper tables / manual inspection.
+    - name: compute-ci
+      type: compute_ci
+      config:
+        data: "@collect-metrics"          # in-memory DataFrame from step above
+        metrics:
+          - goal_success_rate
+          - response_completeness
+        groupby: [scenario, item_group, metric]
+        ci_method: t
+        ci_level: 0.95
+        output: "{output_dir}/results/ci_summary.csv"  # optional persistence
+      depends_on: [collect-metrics]
+
+    # Renderer: reads the CI DataFrame from memory, auto-adds error bars
+    # because ymin/ymax are in the mapping.
+    - name: ci-figure
       type: plotnine
       config:
-        data: "{output_dir}/results.csv"
+        data: "@compute-ci"              # in-memory DataFrame from step above
         mapping:
           x: scenario
-          y: response_completeness
+          y: mean
+          fill: scenario
+          ymin: ci_low                   # triggers geom_errorbar automatically
+          ymax: ci_high
+        geom: col
+        facet: "metric ~ item_group"
+        labels:
+          title: "Result stability across 3 runs — memory extension models"
+          subtitle: "Mean ± 95% CI (Student's t, n=3)  |  recall / combination / neutral"
+          x: ""
+          y: "MCE score"
+        output: "{output_dir}/results/figure-3-ci.png"
+      depends_on: [compute-ci]
+
+    - name: quality-plot
+      type: plotnine
+      config:
+        data: "@collect-metrics"         # in-memory from collect-metrics
+        mapping:
+          x: scenario
+          y: value
           fill: scenario
         geom: col
-        facet: "item_group"
+        stat: summary
+        facet: "metric ~ item_group"
         labels:
-          title: "Response completeness by memory model and query type"
+          title: "Response quality by memory model and query type"
           subtitle: "recall / combination / neutral — same seeded profile across scenarios"
           x: ""
-          y: "MCE response_completeness"
-        output: "{output_dir}/results/figure-3-memory-provenance.png"
+          y: "MCE score (mean)"
+        output: "{output_dir}/results/figure-3-quality.png"
       depends_on: [collect-metrics]
 
   # ------------------------------------------------------------------

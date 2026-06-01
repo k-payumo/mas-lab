@@ -208,6 +208,8 @@ def _builtin_step_registry() -> Dict[str, type]:
         LoCoMoCsvEvalStep,
         LoCoMoIngestStep,
         LoCoMoMemoryBuildStep,
+        CIPlotStep,
+        ComputeCIStep,
     )
 
     registry: Dict[str, type] = {
@@ -231,6 +233,8 @@ def _builtin_step_registry() -> Dict[str, type]:
         "metrics_comparison_plot": MetricsComparisonPlotStep,
         "collect_metrics": CollectMetricsStep,
         "plotnine": PlotNineStep,
+        "ci_plot": CIPlotStep,
+        "compute_ci": ComputeCIStep,
         "eval_batch": EvalBatchStep,
         "eval_adversarial": EvalAdversarialStep,
         "eval_adversarial_kg": EvalAdversarialKGStep,
