@@ -1437,7 +1437,7 @@ async def run_mas_benchmark(
     #   1. CLI --flavour argument
     #   2. experiment YAML default_flavour (first entry in flavours: dict)
     #   3. Auto-resolve "local" (same as mas-ctl run-mas)
-    if not flavour_name and exp.default_flavour:
+    if not flavour_name and getattr(exp, "default_flavour", None):
         flavour_name = exp.default_flavour
         logger.info(f"Using default flavour from experiment: {flavour_name}")
     if not flavour_name:
@@ -1645,7 +1645,7 @@ async def run_mas_benchmark(
             for s in _all_steps:
                 _by_scope.setdefault(s.scope, []).append(s)
             _parts = []
-            for scope in ("run", "test", "scenario", "experiment"):
+            for scope in ("run", "test", "scenario", "app"):
                 count = len(_by_scope.get(scope, []))
                 if count:
                     _parts.append(f"{count} {scope}")
@@ -2316,7 +2316,7 @@ async def run_mas_benchmark(
                 "normalize_observe": lambda ctx, scope: {
                     "scenario_dir": ctx.get("scenario_dir", ""),
                 },
-                "eval_mce_batch": lambda ctx, scope: {
+                "eval_mce": lambda ctx, scope: {
                     "runs_dir": ctx.get("scenario_dir", ""),
                     "overwrite": True,
                     "max_workers": 3,
@@ -2381,7 +2381,7 @@ async def run_mas_benchmark(
             # implicitly depend on all lower-scope steps from the
             # previous level.  E.g. scenario steps wait for all run steps.
             if _is_v2:
-                _LEVEL_ORDER = ["run", "test", "scenario", "experiment"]
+                _LEVEL_ORDER = ["run", "test", "scenario", "app"]
                 _steps_by_level: dict = {}
                 for step in _inline_pipeline_steps:
                     _steps_by_level.setdefault(step.scope, []).append(step)
@@ -2410,7 +2410,7 @@ async def run_mas_benchmark(
                 if getattr(step_spec, "phase", "post") == "pre":
                     continue
                 # Determine expansion mode:
-                # v2: scope is set to "run", "scenario", "experiment" etc.
+                # v2: scope is set to "run", "scenario", "app" etc.
                 # v1: per_scenario=True means per-scenario expansion.
                 _should_expand_per_scenario = (
                     step_spec.per_scenario
@@ -2475,14 +2475,14 @@ async def run_mas_benchmark(
                         if step_spec.type in ("service_start", "service_stop", "serialize", "deserialize"):
                             _scalar_config["infra"] = infra_name
 
-                    # v2 artifact bridge for experiment-level steps
+                    # v2 artifact bridge for app-level steps
                     if _is_v2:
                         _exp_ctx = {
                             "output_dir": str(output_dir),
                             "experiment_name": exp.name,
                         }
                         _scalar_config = _v2_artifact_config(
-                            step_spec, _exp_ctx, "experiment",
+                            step_spec, _exp_ctx, "app",
                             processed_config=_scalar_config,
                         )
                         _scalar_config = _inject_vars(_scalar_config, _exp_ctx)
@@ -4029,6 +4029,338 @@ def analyze_command(args) -> int:
     else:
         logger.warning("No plot configuration found, skipping plot generation")
     
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# compile_experiment — produce a fully-resolved experiment manifest
+# ---------------------------------------------------------------------------
+
+def compile_experiment(
+    experiment_yaml: Path,
+    flavour_name: Optional[str] = None,
+    fmt: str = "yaml",
+) -> int:
+    """Compile an experiment YAML to its fully-resolved form.
+
+    Loads the experiment, applies all defaults, resolves every name to an
+    absolute path, inherits workspace/flavour infra settings, and emits a
+    self-contained YAML (or JSON) that describes *exactly* what will execute.
+
+    Transformation rules
+    --------------------
+    * Source manifest is validated against the JSON Schema (violations printed
+      as warnings — output is still shown to help diagnose schema drift).
+    * ``execution.emulation`` is folded into a top-level ``infra:`` block;
+      only non-default values are kept.  When everything is default/live the
+      block is omitted entirely.
+    * ``pipeline:`` (v1 flat list) is re-organised into the four canonical
+      level sections: ``app:``, ``scenario:``, ``test:``, ``run:`` —
+      each carrying a ``pipeline:`` array.  Scope is derived from
+      ``step.scope`` (``"benchmark"`` / ``"experiment"`` → ``app``; ``"item"`` → ``test``).
+    * The MAS manifest is shown as ``app: <name>`` (parent dir of mas.yaml),
+      with ``_manifest: <abs-path>`` as the resolved annotation.  Absolute
+      path noise in scenarios (overlay file paths) is suppressed.
+    * Execution defaults (n_runs=3, parallel_scenarios=4, timeout=300,
+      pause_between_runs=1.0) are omitted from the output.
+
+    Fields prefixed with ``_`` are computed/resolved annotations — they are
+    NOT consumed by the runner (which re-derives them at execution time).
+
+    Returns 0 on success, 1 on error.
+    """
+    import json as _json
+    import yaml as _yaml
+    from datetime import datetime, timezone
+
+    experiment_yaml = experiment_yaml.expanduser().resolve()
+    if not experiment_yaml.exists():
+        logger.error(f"Experiment YAML not found: {experiment_yaml}")
+        return 1
+
+    # ── 1. Schema validation of source ──────────────────────────────────────
+    _schema_violations: list = []
+    try:
+        from mas.lab.manifests.validator import validate_manifest, ManifestValidationError
+        _raw_source = _yaml.safe_load(experiment_yaml.read_text(encoding="utf-8"))
+        try:
+            validate_manifest(
+                _raw_source,
+                source=str(experiment_yaml),
+                kind="experiment",
+                strict=False,   # warnings, not errors
+            )
+        except ManifestValidationError as _ve:
+            _schema_violations = _ve.violations
+        except Exception:
+            pass
+    except ImportError:
+        pass
+
+    if _schema_violations:
+        import sys as _sys
+        print("# SCHEMA VIOLATIONS (source manifest):", file=_sys.stderr)
+        for v in _schema_violations:
+            print(f"#   ✗ {v}", file=_sys.stderr)
+        print("", file=_sys.stderr)
+
+    # ── 2. Load experiment config ────────────────────────────────────────────
+    try:
+        from mas.lab.lab.config import MASExperimentConfig
+        exp = MASExperimentConfig.from_yaml(experiment_yaml)
+    except Exception as exc:
+        logger.error(f"Failed to load experiment: {exc}")
+        return 1
+
+    # ── 3. Resolve flavour ───────────────────────────────────────────────────
+    _resolved_flavour_name = flavour_name or getattr(exp, "default_flavour", None) or "local"
+    _flavour_path: Optional[Path] = None
+    _flavour_model: str = ""
+    _flavour_api_base: str = ""
+
+    try:
+        from mas.runtime.manifest.flavour_manifest import FlavourManifest as _FM
+
+        def _find_workspace_root(start: Path) -> Path:
+            for parent in [start, *start.parents]:
+                if (parent / "flavours").is_dir() and (parent / "pyproject.toml").exists():
+                    return parent
+            return start
+
+        _lib_prefix = _resolved_flavour_name.startswith("lib:")
+        _bare_name = _resolved_flavour_name[4:] if _lib_prefix else _resolved_flavour_name
+        _ws_root = _find_workspace_root(experiment_yaml.parent)
+        _candidates = (
+            [_ws_root / "flavours" / f"{_bare_name}.yaml"]
+            if _lib_prefix
+            else [
+                experiment_yaml.parent / "flavours" / f"{_bare_name}.yaml",
+                _ws_root / "flavours" / f"{_bare_name}.yaml",
+            ]
+        )
+        _flavour_path = next((p for p in _candidates if p.exists()), None)
+        if _flavour_path:
+            _fl = _FM.load(_flavour_path)
+            _llm = getattr(_fl, "llm", None)
+            if _llm:
+                _flavour_model = getattr(_llm, "model", "") or ""
+                _flavour_api_base = getattr(_llm, "api_base", "") or ""
+    except Exception:
+        pass
+
+    # ── 4. Resolve configs_dir ───────────────────────────────────────────────
+    _configs_dir: Optional[Path] = None
+    if exp.mas and exp.mas.configs_dir:
+        _configs_dir = exp.mas.configs_dir
+    elif exp.mas and exp.mas.manifest:
+        _configs_dir = exp.mas.manifest.parent / "overlays"
+
+    # ── 5. MAS block — app name reference instead of raw path ───────────────
+    # Extract logical app name from the parent directory of mas.yaml.
+    # e.g. /…/apps/qa-agent/mas.yaml  →  app: qa-agent
+    _mas_block: dict = {}
+    if exp.mas and exp.mas.manifest:
+        _app_name = exp.mas.manifest.parent.name
+        _mas_block["app"] = _app_name
+        _mas_block["_manifest"] = str(exp.mas.manifest)
+    elif exp.mas and exp.mas.configs_dir:
+        # No manifest declared — show configs_dir by name only
+        _mas_block["configs_dir"] = exp.mas.configs_dir.name
+        _mas_block["_configs_dir"] = str(exp.mas.configs_dir)
+    if _configs_dir and "_configs_dir" not in _mas_block:
+        _mas_block["_configs_dir"] = str(_configs_dir)
+
+    # ── 6. Scenarios — no path noise ────────────────────────────────────────
+    # Overlay names are already in sc.id (auto-discovered) or sc.overlays
+    # (explicit list).  Absolute overlay file paths add no value here.
+    _compiled_scenarios: list = []
+    for sc in exp.scenarios:
+        sc_entry: dict = {"id": sc.id}
+        if sc.description:
+            sc_entry["description"] = sc.description
+        if sc.overlays:
+            sc_entry["overlays"] = sc.overlays
+        if sc.version is not None:
+            sc_entry["version"] = sc.version
+        _compiled_scenarios.append(sc_entry)
+
+    # ── 7. Dataset block ─────────────────────────────────────────────────────
+    _dataset_path = exp.dataset
+    _dataset_item_count: Optional[int] = None
+    if _dataset_path and _dataset_path.exists():
+        try:
+            _ds_data = _yaml.safe_load(_dataset_path.read_text(encoding="utf-8"))
+            _items = (
+                (_ds_data.get("spec", {}).get("items") or _ds_data.get("items") or [])
+                if isinstance(_ds_data, dict)
+                else (_ds_data or [])
+            )
+            if exp.dataset_filter:
+                _items = [it for it in _items if all(it.get(k) == v for k, v in exp.dataset_filter.items())]
+            if exp.dataset_limit is not None:
+                _items = _items[:exp.dataset_limit]
+            _dataset_item_count = len(_items)
+        except Exception:
+            pass
+
+    _dataset_block: dict = {}
+    if _dataset_path:
+        # Show path relative to experiment dir, including parent traversals (../)
+        import os as _os
+        _dataset_block["path"] = _os.path.relpath(_dataset_path, experiment_yaml.parent)
+    if _dataset_item_count is not None:
+        _dataset_block["_item_count"] = _dataset_item_count
+    if exp.dataset_filter:
+        _dataset_block["filter"] = exp.dataset_filter
+    if exp.dataset_limit is not None:
+        _dataset_block["limit"] = exp.dataset_limit
+
+    # ── 8. Execution block — omit defaults ───────────────────────────────────
+    _EXEC_DEFAULTS = {"n_runs": 3, "parallel_scenarios": 4, "timeout": 300, "pause_between_runs": 1.0}
+    _exec = exp.execution
+    _execution_block: dict = {}
+    for _k, _dv in _EXEC_DEFAULTS.items():
+        _v = getattr(_exec, _k, _dv) if _exec else _dv
+        if _v != _dv:
+            _execution_block[_k] = _v
+    if _exec and _exec.replay:
+        _execution_block["replay"] = {
+            "mode": _exec.replay.mode,
+            "hitl_source": _exec.replay.hitl_source,
+        }
+    _n_runs = (getattr(_exec, "n_runs", 3) if _exec else 3) or 1
+
+    # ── 9. Infra block — fold emulation + flavour model ──────────────────────
+    # Only non-default values are included; omit the block entirely when all
+    # infrastructure is default/live (the common case).
+    #
+    # Default values that are suppressed:
+    #   infra.*: "live"           (not emulated — default real execution)
+    #   runtime.transport: "local"  (default in-process transport)
+    #   runtime.intercept.mitm: False, hooks: []
+    _INFRA_DEFAULTS = {"live", "local", True, False}
+    _infra_block: dict = {}
+    if _exec:
+        _emul = getattr(_exec, "emulation", None)
+        if _emul:
+            _infra_obj = getattr(_emul, "infra", None)
+            _runtime_obj = getattr(_emul, "runtime", None)
+            if _infra_obj:
+                for _k, _v in vars(_infra_obj).items():
+                    if _v not in _INFRA_DEFAULTS and _v != [] and _v is not None:
+                        _infra_block[_k] = _v
+            if _runtime_obj:
+                for _k, _v in vars(_runtime_obj).items():
+                    if _v not in _INFRA_DEFAULTS and _v != [] and _v is not None:
+                        _infra_block[_k] = _v
+    # Annotate with resolved model info from flavour
+    if _flavour_model:
+        _infra_block["_model"] = _flavour_model
+    if _flavour_api_base:
+        _infra_block["_api_base"] = _flavour_api_base
+
+    # ── 10. Pipeline → level sections ────────────────────────────────────────
+    # v1 flat pipeline steps are mapped to the canonical v2 level sections:
+    #   experiment  (default, scope="" or "benchmark")
+    #   scenario    (scope="scenario" or per_scenario=True)
+    #   test        (scope="item")
+    #   run         (scope="run")
+    # Steps with phase="pre" go into pre:, all others into pipeline: (= post).
+    _V1_SCOPE_MAP = {
+        "experiment": "app",
+        "benchmark": "app",
+        "app": "app",
+        "scenario": "scenario",
+        "item": "test",
+        "run": "run",
+    }
+    _VALID_LEVELS = {"app", "scenario", "test", "run"}
+    _level_steps: dict = {}  # {level: {phase: [step_dict, ...]}}
+
+    for step in exp.pipeline:
+        _scope = step.scope or ("scenario" if getattr(step, "per_scenario", False) else "app")
+        _level = _V1_SCOPE_MAP.get(_scope, _scope if _scope in _VALID_LEVELS else "app")
+        _phase = (getattr(step, "phase", "post") or "post")
+
+        _step_dict: dict = {}
+        _step_dict["name"] = step.name or step.type
+        _step_dict["type"] = step.type
+        if step.depends_on:
+            _step_dict["depends_on"] = step.depends_on
+        _in = getattr(step, "inputs", None)
+        _out = getattr(step, "outputs", None)
+        if _in:
+            _step_dict["in"] = _in
+        if _out:
+            _step_dict["out"] = _out
+        if step.config:
+            _step_dict["config"] = step.config
+
+        _level_steps.setdefault(_level, {}).setdefault(_phase, []).append(_step_dict)
+
+    # Collapse to {level: {pipeline: [post steps], pre: [pre steps]}}
+    _level_sections: dict = {}
+    for _level, _phases in _level_steps.items():
+        _section: dict = {}
+        if "pre" in _phases:
+            _section["pre"] = _phases["pre"]
+        if "post" in _phases:
+            _section["pipeline"] = _phases["post"]
+        _level_sections[_level] = _section
+
+    # ── 11. Assemble compiled output ─────────────────────────────────────────
+    _n_scenarios = len(_compiled_scenarios) or len(exp.scenario_ids())
+    _total_executions = _n_scenarios * (_dataset_item_count or 1) * _n_runs
+
+    _exp_block: dict = {"name": exp.name}
+    if exp.description:
+        _exp_block["description"] = exp.description.strip()
+    _exp_block["mas"] = _mas_block
+    _exp_block["scenarios"] = _compiled_scenarios
+    if _dataset_block:
+        _exp_block["dataset"] = _dataset_block
+    if _execution_block:
+        _exp_block["execution"] = _execution_block
+    if _infra_block:
+        _exp_block["infra"] = _infra_block
+    _exp_block["flavour"] = _resolved_flavour_name
+    # Level sections (app/scenario/test/run) in execution order innermost→outermost
+    for _lvl in ("run", "test", "scenario", "app"):
+        if _lvl in _level_sections:
+            _exp_block[_lvl] = _level_sections[_lvl]
+    _exp_block["output_dir"] = str(exp.output_dir)
+    _exp_block["_compiled"] = {
+        "source": str(experiment_yaml),
+        "compiled_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "flavour": _resolved_flavour_name,
+        "total_executions": _total_executions,
+        "breakdown": f"{_n_scenarios} scenarios × {_dataset_item_count or '?'} items × {_n_runs} runs",
+    }
+
+    compiled = {"experiment": _exp_block}
+
+    # Strip None and empty containers (but not 0 or False)
+    def _strip_empty(obj: Any) -> Any:
+        if isinstance(obj, dict):
+            _r = {k: _strip_empty(v) for k, v in obj.items() if v is not None}
+            return {k: v for k, v in _r.items() if not (isinstance(v, (dict, list)) and not v)}
+        if isinstance(obj, list):
+            return [_strip_empty(v) for v in obj]
+        return obj
+
+    compiled = _strip_empty(compiled)
+
+    # ── 12. Emit ─────────────────────────────────────────────────────────────
+    if fmt == "json":
+        print(_json.dumps(compiled, indent=2, default=str))
+    else:
+        _header = (
+            f"# Compiled experiment manifest\n"
+            f"# Source:  {experiment_yaml}\n"
+            f"# Flavour: {_resolved_flavour_name}\n"
+        )
+        print(_header + _yaml.dump(compiled, sort_keys=False, allow_unicode=True), end="")
+
     return 0
 
 
