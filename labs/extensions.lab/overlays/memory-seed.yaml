@@ -1,0 +1,54 @@
+# Overlay: pre-seed semantic memory with Arborian Network destination facts.
+#
+# Used by the context-memory scenario (Exp 3.1) to establish memory as a
+# context source distinct from tools (context-tool) and skills (context-skill).
+# The agent must answer ctx-* queries from memory alone — no tool calls, no
+# skill-injected prompts.
+#
+# Stack on top of memory-semantic.yaml:
+#
+#   mas-runtime run-agent mas.yaml \
+#     --overlay overlays/memory-semantic.yaml \
+#     --overlay overlays/memory-seed.yaml \
+#     -q "What are the main attractions in Celestia?"
+#
+spec:
+  memory_seed:
+    # --- Celestia ---
+    - source: destination_facts
+      content: >
+        Celestia attractions and admission: Crystal Tower Observatory ($25, open
+        9am–8pm); Starlight Gardens (free, open 6am–10pm); Museum of Celestial
+        Arts ($18, open 10am–6pm); Azure Lake Promenade (free, open 24/7);
+        Moonstone Market (free, open 11am–11pm). Typical daily cost in Celestia:
+        $125.
+
+    # --- Verdantia ---
+    - source: destination_facts
+      content: >
+        Verdantia attractions and admission: Rainforest Canopy Walk ($20, open
+        8am–5pm); Living Library (free, open 9am–7pm); Jade Mountain Tea House
+        (free, open 7am–9pm); Emerald Canyon Bridge ($12, open 24/7). Verdantia
+        is an eco-tourism hub with a forest belt. Typical daily cost: $163.
+
+    # --- Maritima ---
+    - source: destination_facts
+      content: >
+        Maritima attractions and admission: Maritime Museum ($14, open 9am–5pm);
+        Fish Auction Quay (free, open 5am–10am); Old Town Harbour Walk (free,
+        open 24/7); Naval Shipyard Tours ($10, open 10am–4pm). Typical daily
+        cost in Maritima: $148.
+
+    # --- Luminos ---
+    - source: destination_facts
+      content: >
+        Luminos is a city in the Arborian Network. Transport from Luminos to
+        Verdantia costs approximately $15–30 depending on fare class (weekday
+        service available).
+
+    # --- Free attractions summary (for ctx-3) ---
+    - source: destination_facts
+      content: >
+        Free attractions across the Arborian Network: Starlight Gardens,
+        Azure Lake Promenade, Moonstone Market (Celestia); Jade Mountain Tea
+        House (Verdantia); Old Town Harbour Walk, Fish Auction Quay (Maritima).
