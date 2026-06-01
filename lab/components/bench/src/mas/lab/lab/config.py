@@ -1692,8 +1692,12 @@ class MASRunBase:
                 from mas.apps import get_app
                 _dataset_name = ds.get("name", "benchmark")
                 dataset = (get_app(ds["app"]) / "datasets" / f"{_dataset_name}.yaml").resolve()
-            else:
+            elif "path" in ds:
                 dataset = resolve_path_ref(ds["path"], base_dir)
+            else:
+                # name-only shorthand: ./datasets/<name>.yaml relative to experiment dir
+                _dataset_name = ds.get("name", "benchmark")
+                dataset = resolve_path_ref(f"datasets/{_dataset_name}.yaml", base_dir)
             # Filtering: group shorthand or explicit filter dict
             if "group" in ds:
                 dataset_filter["group"] = ds["group"]
