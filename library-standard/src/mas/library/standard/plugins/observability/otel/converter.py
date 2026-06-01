@@ -246,6 +246,12 @@ class MasOtelConverter:
                 except json.JSONDecodeError:
                     logger.warning("replay_file: skipping invalid JSON line")
 
+        # Close any spans still open after all events have been processed.
+        # This handles llm_call_start events that never received a matching
+        # llm_call_end (a known pattern in the native trace format).
+        for cid in list(converter._open_spans.keys()):
+            converter._close(cid, status="incomplete")
+
         provider.force_flush(timeout_millis=flush_timeout_ms)
         provider.shutdown()
         return count
@@ -488,10 +494,11 @@ class MasOtelConverter:
             "mas.processing.type": ev.get("processing_type", ""),
             "mas.processing.segments": int(ev.get("segments") or 0) if isinstance(ev.get("segments"), int) else 0,
             "mas.processing.tokens": int(ev.get("tokens") or 0),
+            "mas.processing.input": ev.get("input") or ev.get("payload") or "",
         }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
 
     def _h_processing_call_end(self, ev: Dict[str, Any]) -> None:
-        self._close(ev.get("call_id"), status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+        self._close(ev.get("call_id"), {"mas.processing.output": ev.get("output") or ""}, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
 
     def _h_llm_call_start(self, ev: Dict[str, Any]) -> None:
         call_id = ev.get("call_id") or str(uuid.uuid4())
@@ -538,7 +545,30 @@ class MasOtelConverter:
         # Extract response content (completion text)
         response = ev.get("response") or {}
         if isinstance(response, dict):
-            completion = response.get("content", "")
+            # Handle flat runtime dict: {content, tool_calls, usage, ...}
+            # Also handle OpenAI canonical: {choices: [{message: {content, tool_calls}}]}
+            choices = response.get("choices") or []
+            if choices and isinstance(choices, list):
+                msg = (choices[0].get("message") or {})
+                content = str(msg.get("content") or "")
+                tool_calls = msg.get("tool_calls") or []
+            else:
+                content = str(response.get("content") or "")
+                tool_calls = response.get("tool_calls") or []
+            if tool_calls:
+                tc_parts = []
+                for tc in tool_calls:
+                    fn = tc.get("function") or tc
+                    name = fn.get("name") or "tool"
+                    args = fn.get("arguments") or "{}"
+                    if not isinstance(args, str):
+                        import json as _json
+                        args = _json.dumps(args, ensure_ascii=False)
+                    tc_parts.append(f"→ {name}({args[:300]})")
+                tc_text = "\n".join(tc_parts)
+                completion = (content + "\n" + tc_text).strip() if content else tc_text
+            else:
+                completion = content
             usage = response.get("usage") or {}
             thinking = response.get("thinking", "")
             if not tokens and usage:
@@ -926,6 +956,7 @@ class MasOtelConverter:
             "mas.agent.id": ev.get("agent_id", "unknown"),
             "mas.annotation.kind": "user_output",
             "mas.annotation.content": content,
+            "mas.annotation.message_type": ev.get("message_type", ""),
         }, ev.get("parent_call_id"), ts_ns=ts)
 
     def _h_compaction(self, ev: Dict[str, Any]) -> None:
@@ -1017,7 +1048,9 @@ MasOtelConverter._HANDLERS = {
     "agent_communication_end":  MasOtelConverter._h_agent_communication_end,
     "skill_execution_start":    MasOtelConverter._h_skill_execution_start,
     "skill_execution_end":      MasOtelConverter._h_skill_execution_end,
-    "governance_event":         MasOtelConverter._h_governance_event,
+    # Note: "governance_event" is intentionally absent — the native normalizer
+    # ignores it and only processes "governance_checked".  Including both would
+    # double the GovernanceEvent count.
     "governance_checked":       MasOtelConverter._h_governance_checked,
     "governance_policy":        MasOtelConverter._h_governance_policy,
     "hitl_request":             MasOtelConverter._h_hitl_request,
