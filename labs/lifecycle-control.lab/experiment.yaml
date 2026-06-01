@@ -122,12 +122,12 @@ experiment:
   # ------------------------------------------------------------------
 
   run:
-    pipeline:
+    post:
       - name: normalize
         type: normalize_events
 
   experiment:
-    pipeline:
+    post:
       - name: eval-quality
         type: eval_mce_batch
         config:

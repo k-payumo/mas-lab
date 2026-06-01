@@ -26,11 +26,6 @@ properties:
         minLength: 1
         description: "Pipeline identifier (used in output paths and logs)."
 
-      version:
-        type: string
-        default: "v1"
-        description: "Format version — omit or set 'v1' to silence future warnings."
-
       description:
         type: string
         description: "Free-text description."
@@ -63,29 +58,7 @@ properties:
               description: "Unique step identifier within this pipeline."
             type:
               type: string
-              enum:
-                - extract_trajectories
-                - plot_trajectory
-                - plot_trajectory_batch
-                - annotate_metrics
-                - eval_ioc
-                - eval_mce_batch
-                - embed_trajectories
-                - normalize_events
-                - neo4j_push
-                - processor
-                - metric
-                - plot
-                - dataset
-                - experiment
-                - analysis
-                - generate_dataset
-                - embed
               description: "Registered step type."
-            scope:
-              type: string
-              enum: [ benchmark, scenario, item, run ]
-              description: "Processing scope for this step."
             depends_on:
               type: array
               items:

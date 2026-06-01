@@ -41,7 +41,7 @@ experiment:
         cache: content-addressed
 
   experiment:
-    pipeline:
+    post:
       - name: eval-quality
         type: eval_mce_batch
         config:

@@ -202,14 +202,16 @@ properties:
       artifacts:
         $ref: "#/$defs/artifact_declarations"
 
-      # ── Level pipeline hooks ───────────────────────────────────────────────
-      # Each level runs its pipeline at the appropriate granularity:
+      # ── Level hooks ────────────────────────────────────────────────────────────
+      # Each level has a pre: and post: phase:
       #   run        → once per (scenario × item × run)
       #   test       → once per (scenario × item), after all runs
       #   scenario   → once per scenario, after all tests
       #   experiment → once, after all scenarios complete
       #
-      # pipeline: is always a list of steps.
+      # pre: fires before the level's execution, post: after.
+      # Each phase accepts inline steps (list), a file ref (string),
+      # or the long form {steps: [...]} / {ref: "path"}.
       run:
         $ref: "#/$defs/level_section"
       test:
@@ -218,7 +220,7 @@ properties:
         $ref: "#/$defs/level_section"
       experiment:
         $ref: "#/$defs/level_section"
-        description: "Experiment-level phase — runs once after all scenarios complete."
+        description: "Experiment-level hooks — fire once after all scenarios complete."
 
       # ── UI hints (LabConfig / demo only) ──────────────────────────────────
       ui:
@@ -289,15 +291,59 @@ $defs:
   level_section:
     type: object
     additionalProperties: false
-    description: "Pipeline steps and artifacts at a single hierarchy level."
+    description: >-
+      Pre/post hooks and artifacts at a single hierarchy level.
+      pre runs before the level's execution, post runs after.
     properties:
       artifacts:
         $ref: "#/$defs/artifact_declarations"
-      pipeline:
-        type: array
-        description: "Ordered list of pipeline steps to execute at this level."
+      pre:
+        $ref: "#/$defs/pipeline_phase"
+        description: "Pipeline to run before this level's execution (setup, allocation)."
+      post:
+        $ref: "#/$defs/pipeline_phase"
+        description: "Pipeline to run after this level's execution (evaluation, aggregation, plots)."
+
+  # ── Pipeline phase (inline or by reference) ───────────────────────────────
+  pipeline_phase:
+    description: >
+      A pipeline attached to a level phase (pre or post).  Three equivalent forms:
+
+        # Inline shorthand — list of steps directly:
+        post:
+          - {type: normalize_events}
+          - {type: eval_mce_batch, depends_on: [normalize_events]}
+
+        # File reference — path to an external pipeline.yaml:
+        post: ./pipelines/post-run.yaml
+
+        # Long form — explicit steps or ref:
+        post:
+          steps:
+            - {type: normalize_events}
+        post:
+          ref: ./pipelines/post-run.yaml
+    oneOf:
+      - type: string
+        description: "Path to an external pipeline.yaml file (resolved relative to the experiment)."
+      - type: array
+        description: "Inline shorthand — list of steps directly."
         items:
           $ref: "#/$defs/pipeline_step"
+      - type: object
+        additionalProperties: false
+        description: "Long form — either inline steps or an external file reference."
+        properties:
+          steps:
+            type: array
+            items:
+              $ref: "#/$defs/pipeline_step"
+          ref:
+            type: string
+            description: "Path to an external pipeline.yaml file."
+        oneOf:
+          - required: [steps]
+          - required: [ref]
 
   # ── Pipeline step ─────────────────────────────────────────────────────────
   pipeline_step:
