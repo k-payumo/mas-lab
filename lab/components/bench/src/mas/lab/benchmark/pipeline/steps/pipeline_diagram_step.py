@@ -114,6 +114,42 @@ _TYPE_COLOURS: Dict[str, str] = {
 }
 _DEFAULT_TYPE_COLOUR = "#6e7681"  # unknown (gray)
 
+# Attachment / anchor node — amber, distinct from all data-processing types
+_ATTACHMENT_COLOUR = "#d29922"
+
+# Valid binding levels and phases for the anchor node
+_BIND_LEVELS = {"run", "test", "scenario", "experiment", "*"}
+_BIND_PHASES = {"pre", "post", "*"}
+
+
+def _parse_bind(bind: str) -> tuple[str, str]:
+    """Parse ``"level/phase"`` into ``(level, phase)``.
+
+    Accepts:
+    * ``"experiment/post"``  → (experiment, post)
+    * ``"run"``              → (run, *)
+    * ``"*"`` / ``""``       → (*, *)
+    """
+    if not bind or bind in ("*", "*/*"):
+        return ("*", "*")
+    if "/" in bind:
+        level, phase = bind.split("/", 1)
+    else:
+        level, phase = bind, "*"
+    level = level.strip() if level.strip() in _BIND_LEVELS else "*"
+    phase = phase.strip() if phase.strip() in _BIND_PHASES else "*"
+    return (level, phase)
+
+
+def _anchor_label(bind: str) -> str:
+    """Return the display label for an anchor node."""
+    level, phase = _parse_bind(bind)
+    if level == "*" and phase == "*":
+        return "*/*"
+    if phase == "*":
+        return f"{level}/*"
+    return f"{level}/{phase}"
+
 # ── Layout constants ──────────────────────────────────────────────────────────
 
 _NODE_W    = 180
@@ -316,6 +352,26 @@ def _render_svg(
         accent = _TYPE_COLOURS.get(stype, _DEFAULT_TYPE_COLOUR)
         r = sy(_RADIUS)
 
+        # ── Attachment anchor node (pill + dashed border) ─────────────────
+        if stype == "_attachment":
+            pill_r = nh / 2
+            lines.append(
+                f'<rect x="{x:.1f}" y="{y:.1f}" width="{nw:.1f}" height="{nh:.1f}" '
+                f'rx="{pill_r:.1f}" fill="{tok["bg"]}" '
+                f'stroke="{_ATTACHMENT_COLOUR}" stroke-width="1.5" '
+                f'stroke-dasharray="5 3"/>'
+            )
+            # Centred label: ⊙ level/phase
+            label = "⊙ " + (name if len(name) <= 18 else name[:16] + "…")
+            lines.append(
+                f'<text x="{sx(cx):.1f}" y="{sy(cy):.1f}" '
+                f'text-anchor="middle" dominant-baseline="middle" '
+                f'font-family="SFMono-Regular, Consolas, monospace" '
+                f'font-size="{sy(11):.1f}" font-weight="500" fill="{_ATTACHMENT_COLOUR}">'
+                f'{_esc(label)}</text>'
+            )
+            continue
+
         # Node box
         lines.append(
             f'<rect x="{x:.1f}" y="{y:.1f}" width="{nw:.1f}" height="{nh:.1f}" '
@@ -424,8 +480,43 @@ class PipelineDiagramStep(PipelineStep):
                 steps.append({
                     "name": entry.get("name", "?"),
                     "type": entry.get("type", "unknown"),
-                    "depends_on": entry.get("depends_on", []),
+                    "depends_on": list(entry.get("depends_on", [])),
+                    "scope": entry.get("scope", ""),
+                    "phase": entry.get("phase", "post"),
                 })
+
+        # ── Anchor / attachment node ──────────────────────────────────────────
+        # Resolve the binding: config key > pipeline.bind attribute > step scopes
+        attach_cfg = cfg.get("attach")  # explicit in diagram config; False = disable
+        if attach_cfg is not False:
+            if attach_cfg and isinstance(attach_cfg, str):
+                bind_str = attach_cfg
+            else:
+                # Try pipeline object
+                pipeline_obj = getattr(ctx, "pipeline", None)
+                bind_str = getattr(pipeline_obj, "bind", None) if pipeline_obj else None
+                if not bind_str:
+                    # Infer from steps' scope/phase
+                    scopes = {s["scope"] for s in steps if s.get("scope")}
+                    phases = {s["phase"] for s in steps if s.get("phase")}
+                    level = next(iter(scopes), "*")
+                    phase = next(iter(phases), "*") if len(phases) == 1 else "*"
+                    bind_str = f"{level}/{phase}"
+
+            anchor_label = _anchor_label(bind_str or "*/*")
+            anchor = {
+                "name": anchor_label,
+                "type": "_attachment",
+                "depends_on": [],
+                "scope": "",
+                "phase": "",
+            }
+            # Wire all root nodes (no existing deps) to the anchor
+            steps = [
+                {**s, "depends_on": [anchor_label]} if not s.get("depends_on") else s
+                for s in steps
+            ]
+            steps = [anchor] + steps
 
         # ── Output path ───────────────────────────────────────────────────────
         raw_out = cfg.get("output", "{output_dir}/results/pipeline.svg")

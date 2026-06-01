@@ -29,6 +29,8 @@ experiment:
   execution:
     n_runs: 1
 
+  pipeline_bind: experiment/post
+
   pipeline:
     - name: eval-quality
       type: eval_mce

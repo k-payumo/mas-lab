@@ -120,8 +120,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from dataclasses import dataclass, field
 
-# Reuse EvaluationSpec and FlavourSpec from the benchmark package — no duplication.
-from mas.lab.benchmark.experiment import EvaluationSpec, FlavourSpec, PlotSpec
+# Reuse EvaluationSpec and PlotSpec from the benchmark package — no duplication.
+from mas.lab.benchmark.experiment import EvaluationSpec, PlotSpec
 
 
 # ---------------------------------------------------------------------------
@@ -773,13 +773,17 @@ class MASSpec:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any], base_dir: Path) -> "MASSpec":
-        # ── app: <name>  (preferred — resolves from mas-apps registry) ──────
+        # ── app: <name>  (preferred — resolves from mas.apps registry) ──────
         if "app" in data:
-            from mas.apps import get_app
-            manifest = get_app(data["app"]) / "mas.yaml"
+            from mas.registry import get as _registry_get
+            manifest = _registry_get("app", data["app"]) / "mas.yaml"
             configs_dir: Optional[Path] = None
             if "configs_dir" in data:
                 configs_dir = resolve_path_ref(str(data["configs_dir"]), base_dir)
+            else:
+                _candidate = base_dir / "overlays"
+                if _candidate.is_dir():
+                    configs_dir = _candidate
             return cls(
                 manifest=manifest,
                 configs_dir=configs_dir,
@@ -791,6 +795,10 @@ class MASSpec:
             configs_dir = None
             if "configs_dir" in data:
                 configs_dir = resolve_path_ref(str(data["configs_dir"]), base_dir)
+            else:
+                _candidate = base_dir / "overlays"
+                if _candidate.is_dir():
+                    configs_dir = _candidate
             return cls(
                 manifest=manifest,
                 configs_dir=configs_dir,
@@ -1492,11 +1500,11 @@ class MASRunBase:
 
     Relationship to single-agent ExperimentConfig
     ---------------------------------------------
-    * ``scenarios``  ↔  variants (named execution contexts)
-    * ``dataset``    ↔  dataset path (same JSON format)
-    * ``evaluation`` ↔  EvaluationSpec (shared class, zero duplication)
-    * ``output_dir`` ↔  output_dir (aligned with BenchmarkRunManager)
-    * ``mas``        — replaces ``agent`` (multi-agent pointer instead of single manifest)
+    * ``scenarios``     ↔  variants (named execution contexts)
+    * ``dataset``       ↔  dataset path (same JSON format)
+    * ``evaluation``    ↔  EvaluationSpec (shared class, zero duplication)
+    * ``output_dir``    ↔  output_dir (aligned with BenchmarkRunManager)
+    * ``applications``  — replaces ``agent`` (list of MAS pointers)
     """
 
     name: str
@@ -1514,8 +1522,17 @@ class MASRunBase:
     instead of the flat ``benchmark_root()/<experiment_name>`` path.
     """
 
-    mas: Optional[MASSpec] = None
-    """MAS configuration pointer (required for any run)."""
+    applications: List[MASSpec] = field(default_factory=list)
+    """Ordered list of MAS application pointers targeted by this experiment.
+
+    Most experiments reference a single application; multi-application
+    experiments compare behaviour across different MAS architectures.
+    """
+
+    @property
+    def mas(self) -> Optional[MASSpec]:
+        """Convenience accessor — returns the first application or None."""
+        return self.applications[0] if self.applications else None
 
     scenarios: List[MASScenarioSpec] = field(default_factory=list)
     """Ordered list of scenario specs.
@@ -1585,6 +1602,41 @@ class MASRunBase:
             scope: test      # persists across runs within a test
     """
 
+    pipelines_pre: List[Any] = field(default_factory=list)
+    """Pipelines to execute before the experiment run (setup, infra allocation).
+
+    Each item is a ``pipeline_phase``: an inline list of steps, a string path
+    reference, or the long form ``{steps: [...]}`` / ``{ref: "..."}``.
+    """
+
+    pipelines: List[Any] = field(default_factory=list)
+    """Pipelines to execute after all scenarios complete (eval, aggregation, plots).
+
+    Each item is a ``pipeline_phase``: an inline list of steps, a string path
+    reference, or the long form ``{steps: [...]}`` / ``{ref: "..."}``.
+    """
+
+    pipeline_bind: str = ""
+    """Attachment binding for the flat ``pipeline:`` list.
+
+    Declares when and where in the execution hierarchy the pipeline fires.
+    Format: ``level/phase`` where:
+
+    * ``level`` — ``run`` | ``test`` | ``scenario`` | ``experiment`` | ``*``
+    * ``phase`` — ``pre`` | ``post`` | ``*``
+
+    Examples::
+
+        pipeline_bind: experiment/post   # fires once after all scenarios
+        pipeline_bind: run/post          # fires after every individual run
+        pipeline_bind: scenario/pre      # fires before each scenario
+        pipeline_bind: "*/*"             # unbound — attachment point shown as */*
+
+    Empty string and ``"*/*"`` both mean unbound.  The binding is informational
+    for the runner (which already applies the right call-site) and is used by
+    ``pipeline_diagram`` to render the correct anchor node.
+    """
+
     # Keep a reference to the source file for relative-path resolution.
     _path: Optional[Path] = field(default=None, repr=False, compare=False)
 
@@ -1594,11 +1646,11 @@ class MASRunBase:
 
     @property
     def is_v2(self) -> bool:
-        """Detect v2 level-based format (any of run:/test:/scenario:/experiment: present)."""
+        """Detect v2 level-based format (any of run:/test:/scenario:/app: present)."""
         return bool(self.levels)
 
     def all_artifacts(self) -> Dict[str, "ArtifactSpec"]:
-        """Return all artifacts across all levels + experiment, keyed by name."""
+        """Return all artifacts across all levels, keyed by name."""
         result: Dict[str, ArtifactSpec] = {}
         for level_spec in self.levels.values():
             for art in level_spec.artifacts:
@@ -1608,17 +1660,17 @@ class MASRunBase:
         return result
 
     def all_pipeline_steps(self) -> List["PipelineStepSpec"]:
-        """Return all pipeline steps from all levels + experiment.
+        """Return all pipeline steps from all levels.
 
         Steps from inner levels come first (run, test, scenario) then
-        experiment-level.  Each step has its ``scope`` set.
+        app-level.  Each step has its ``scope`` set.
 
-        Both ``experiment: { pipeline: [...] }`` (v2 symmetric form) and
+        Both ``app: { pipeline: [...] }`` (v2 symmetric form) and
         the legacy flat ``pipeline: [...]`` key are supported — they are
         combined, with the level-section form taking precedence.
         """
         steps: List[PipelineStepSpec] = []
-        for level_name in ("run", "test", "scenario", "experiment"):
+        for level_name in ("run", "test", "scenario", "app"):
             if level_name in self.levels:
                 steps.extend(self.levels[level_name].pipeline)
         # Backward-compat: flat top-level pipeline: [] (v1 / pre-v2)
@@ -1673,9 +1725,14 @@ class MASRunBase:
         """
         from mas.lab import paths as _paths
 
-        mas: Optional[MASSpec] = None
-        if "mas" in data:
-            mas = MASSpec.from_dict(data["mas"], base_dir)
+        # applications: list of MAS pointers (canonical)
+        # mas: single MAS pointer (legacy — accepted for LabConfig backward compat)
+        applications: List[MASSpec] = []
+        if "applications" in data:
+            for app_entry in data["applications"]:
+                applications.append(MASSpec.from_dict(app_entry, base_dir))
+        elif "mas" in data:
+            applications = [MASSpec.from_dict(data["mas"], base_dir)]
 
         scenarios = [
             MASScenarioSpec.from_dict(s, base_dir)
@@ -1687,17 +1744,11 @@ class MASRunBase:
         dataset_limit: Optional[int] = None
         if "dataset" in data:
             ds = data["dataset"]
-            if "app" in ds:
-                # app: trip-planner  →  apps/trip-planner/datasets/<name>.yaml
-                from mas.apps import get_app
-                _dataset_name = ds.get("name", "benchmark")
-                dataset = (get_app(ds["app"]) / "datasets" / f"{_dataset_name}.yaml").resolve()
-            elif "path" in ds:
-                dataset = resolve_path_ref(ds["path"], base_dir)
-            else:
-                # name-only shorthand: ./datasets/<name>.yaml relative to experiment dir
-                _dataset_name = ds.get("name", "benchmark")
-                dataset = resolve_path_ref(f"datasets/{_dataset_name}.yaml", base_dir)
+            from mas.registry import resolve_locator, NotFoundError as _RegistryNotFoundError
+            try:
+                dataset = resolve_locator(ds, kind="dataset", base_dir=base_dir)
+            except _RegistryNotFoundError as exc:
+                raise ValueError(str(exc)) from exc
             # Filtering: group shorthand or explicit filter dict
             if "group" in ds:
                 dataset_filter["group"] = ds["group"]
@@ -1764,13 +1815,22 @@ class MASRunBase:
 
         pipeline_resources: List[Dict[str, Any]] = data.get("pipeline_resources", [])
 
-        # v2 level sections (run, test, scenario, experiment)
-        # 'experiment' is the symmetric counterpart to run/test/scenario —
-        # it replaces the legacy flat 'pipeline:' key at the top level.
+        # v2 level sections (run, test, scenario, app)
+        # 'app' is the outermost scope — runs once after all scenarios.
+        # It replaces the legacy flat 'pipeline:' key at the top level.
         levels: Dict[str, LevelSpec] = {}
-        for level_name in ("run", "test", "scenario", "experiment"):
+        for level_name in ("run", "test", "scenario", "app"):
             if level_name in data:
                 levels[level_name] = LevelSpec.from_dict(level_name, data[level_name])
+
+        # pipelines / pipelines-pre — experiment-level post/pre pipeline lists
+        # Each item is a pipeline_phase (inline list of steps, string ref, or
+        # long-form {steps: [...]} / {ref: "..."}).  Stored raw; the runner
+        # resolves each phase at execution time.
+        pipelines_pre: List[Any] = list(data.get("pipelines-pre", []))
+        pipelines: List[Any] = list(data.get("pipelines", []))
+
+        pipeline_bind: str = data.get("pipeline_bind", "")
 
         # v2 experiment-level artifacts
         artifacts: List[ArtifactSpec] = [
@@ -1778,18 +1838,18 @@ class MASRunBase:
             for name, value in data.get("artifacts", {}).items()
         ]
 
-        # If levels are present (v2), stamp the experiment-level pipeline
-        # steps with scope="experiment" when they don't have one.
+        # If levels are present (v2), stamp the app-level pipeline
+        # steps with scope="app" when they don't have one.
         if levels:
             for step in pipeline:
                 if not step.scope:
-                    step.scope = "experiment"
+                    step.scope = "app"
 
         return dict(
             name=exp_name,
             description=data.get("description", ""),
             lab_name=lab_name,
-            mas=mas,
+            applications=applications,
             scenarios=scenarios,
             dataset=dataset,
             dataset_filter=dataset_filter,
@@ -1799,6 +1859,9 @@ class MASRunBase:
             trace_cache_dir=trace_cache_dir,
             pipeline=pipeline,
             pipeline_resources=pipeline_resources,
+            pipelines_pre=pipelines_pre,
+            pipelines=pipelines,
+            pipeline_bind=pipeline_bind,
             levels=levels,
             artifacts=artifacts,
         )
@@ -1853,7 +1916,7 @@ class LabConfig(MASRunBase):
 
 @dataclass
 class MASExperimentConfig(MASRunBase):
-    """Batch experiment configuration for running a MAS across scenarios × flavours.
+    """Batch experiment configuration for running a MAS across scenarios.
 
     Loaded from a ``mas-experiment.yaml`` file (top-level key ``experiment:``).
     Mirrors the structure of single-agent ``ExperimentConfig`` but uses
@@ -1862,18 +1925,11 @@ class MASExperimentConfig(MASRunBase):
 
     What MASExperimentConfig adds over LabConfig:
     * ``execution`` — n_runs, parallelism, timeout
-    * ``flavours``  — runtime flavours (local, distributed, …)
     * ``plots``     — post-run plot specifications
     """
 
     execution: MASExecutionSpec = field(default_factory=MASExecutionSpec)
     """Batch execution parameters."""
-
-    flavours: Dict[str, FlavourSpec] = field(default_factory=dict)
-    """Runtime flavours to benchmark (keyed by flavour name)."""
-
-    default_flavour: Optional[str] = None
-    """Default flavour name used when --flavour is not passed on the CLI."""
 
     default_infra: Optional[str] = None
     """Default infra bundle name used when --infra is not passed on the CLI.
@@ -1898,7 +1954,7 @@ class MASExperimentConfig(MASRunBase):
         """Load a MASExperimentConfig from a ``mas-experiment.yaml`` file.
 
         Supports both ``experiment:`` as the top-level key and a bare dict.
-        Raises ``ValueError`` if the YAML does not contain an ``experiment.mas``
+        Raises ``ValueError`` if the YAML does not contain an ``experiment.applications``
         key — use ``ExperimentConfig.from_yaml`` for single-agent experiments.
         """
         data, _manifest_version = load_experiment_data(path)
@@ -1906,9 +1962,9 @@ class MASExperimentConfig(MASRunBase):
         exp_data = data.get("experiment", data)
         base_dir = path.parent
 
-        if "mas" not in exp_data:
+        if "applications" not in exp_data and "mas" not in exp_data:
             raise ValueError(
-                f"{path}: not a MAS experiment (missing 'experiment.mas' key). "
+                f"{path}: not a MAS experiment (missing 'experiment.applications' key). "
                 "Use ExperimentConfig for single-agent experiments."
             )
 
@@ -1916,19 +1972,13 @@ class MASExperimentConfig(MASRunBase):
 
         execution = MASExecutionSpec.from_dict(exp_data.get("execution", {}))
 
-        flavours: Dict[str, FlavourSpec] = {
-            name: FlavourSpec.from_dict(name, cfg)
-            for name, cfg in exp_data.get("flavours", {}).items()
-        }
-
         plots: List[PlotSpec] = [
             PlotSpec.from_dict(name, cfg)
             for name, cfg in exp_data.get("plots", {}).items()
         ]
 
-        default_flavour = exp_data.get("default_flavour") or (next(iter(flavours), None))
         default_infra = exp_data.get("default_infra") or None
 
-        config = cls(**base, execution=execution, flavours=flavours, plots=plots, default_flavour=default_flavour, default_infra=default_infra)
+        config = cls(**base, execution=execution, plots=plots, default_infra=default_infra)
         config._path = path
         return config
