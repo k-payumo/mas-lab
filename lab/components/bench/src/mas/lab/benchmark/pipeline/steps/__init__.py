@@ -15,7 +15,7 @@ from mas.lab.benchmark.pipelines.steps.metric              import MetricStep
 from mas.lab.benchmark.pipelines.steps.eval_ioc            import EvalIoCStep
 from mas.lab.benchmark.pipelines.steps.extract_trajectories import ExtractTrajectoriesStep
 from mas.lab.benchmark.pipelines.steps.annotate_metrics    import AnnotateMetricsStep
-from mas.lab.benchmark.pipelines.steps.eval_mce_batch      import EvalMceBatchStep
+from mas.lab.benchmark.pipelines.steps.eval_mce      import EvalMceStep
 from mas.lab.benchmark.pipelines.steps.generate_dataset    import GenerateDatasetStep
 from mas.lab.benchmark.pipelines.steps.embed               import EmbedStep
 from mas.lab.benchmark.pipelines.steps.compute_drift       import ComputeDriftStep
@@ -35,6 +35,7 @@ from mas.lab.benchmark.pipeline.steps.join_dataframe         import JoinDataFram
 from mas.lab.benchmark.pipeline.steps.locomo                 import LoCoMoCsvEvalStep, LoCoMoIngestStep, LoCoMoMemoryBuildStep
 from mas.lab.benchmark.pipeline.steps.ci_plot                import CIPlotStep
 from mas.lab.benchmark.pipeline.steps.compute_ci             import ComputeCIStep
+from mas.lab.benchmark.pipeline.steps.pipeline_diagram_step  import PipelineDiagramStep
 
 try:
     from mas.lab.graph.steps.normalize_events import NormalizeEventsStep
@@ -60,7 +61,7 @@ __all__ = [
     "EvalIoCStep",
     "ExtractTrajectoriesStep",
     "AnnotateMetricsStep",
-    "EvalMceBatchStep",
+    "EvalMceStep",
     "GenerateDatasetStep",
     "EmbedStep",
     "ComputeDriftStep",

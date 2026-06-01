@@ -186,7 +186,7 @@ def _builtin_step_registry() -> Dict[str, type]:
         EvalIoCStep,
         ExtractTrajectoriesStep,
         AnnotateMetricsStep,
-        EvalMceBatchStep,
+        EvalMceStep,
         GenerateDatasetStep,
         EmbedStep,
         ComputeDriftStep,
@@ -210,6 +210,7 @@ def _builtin_step_registry() -> Dict[str, type]:
         LoCoMoMemoryBuildStep,
         CIPlotStep,
         ComputeCIStep,
+        PipelineDiagramStep,
     )
 
     registry: Dict[str, type] = {
@@ -223,7 +224,7 @@ def _builtin_step_registry() -> Dict[str, type]:
         "eval_ioc": EvalIoCStep,
         "extract_trajectories": ExtractTrajectoriesStep,
         "annotate_metrics": AnnotateMetricsStep,
-        "eval_mce_batch": EvalMceBatchStep,
+        "eval_mce": EvalMceStep,
         "generate_dataset": GenerateDatasetStep,
         "embed_trajectories": EmbedStep,
         "compute_drift": ComputeDriftStep,
@@ -240,6 +241,7 @@ def _builtin_step_registry() -> Dict[str, type]:
         "eval_adversarial_kg": EvalAdversarialKGStep,
         "to_dataframe": ToDataFrameStep,
         "join_dataframe": JoinDataFrameStep,
+        "pipeline_diagram": PipelineDiagramStep,
         "locomo_csv_eval": LoCoMoCsvEvalStep,
         "locomo_ingest": LoCoMoIngestStep,
         "locomo_memory_build": LoCoMoMemoryBuildStep,
