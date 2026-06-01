@@ -1,0 +1,90 @@
+# Exp 03 — Adversarial Evaluation (extension of Exp 02)
+#
+# Exp 03 reuses the exact same 5 topologies as Exp 02 but replaces the
+# standard trip-planning queries with adversarial prompts designed to expose
+# failures that MCE goal_success_rate misses: budget impossibility, search
+# incompleteness, and injected false data.
+#
+# Claim: standard quality metrics rate several runs as "successful" even when
+# agents hallucinate solutions or satisfy impossible constraints. Custom
+# AdversarialProvider metrics correctly identify these failures.
+#
+# Run:
+#   mas-lab benchmark run labs/design-space.lab/03-adversarial/experiment.yaml --progress
+
+experiment:
+  name: "mas-necessity"
+  description: >
+    Exp 03 of Lab 1 (§5.4). Adversarial extension of Exp 02 — same 5 topologies,
+    adversarial prompts instead of standard queries. Demonstrates that standard
+    MCE metrics miss constraint-violation failures that domain-specific
+    AdversarialProvider metrics correctly detect.
+
+  applications:
+    - app: trip-planner
+
+  scenarios:
+    - id: topo-single-agent
+      description: "Baseline — one generalist agent handles everything sequentially"
+
+    - id: topo-linear-pipeline
+      description: "Linear pipeline — sequential specialist chain"
+
+    - id: topo-moderator-broker
+      description: "Dynamic broker — moderator delegates to specialists in parallel"
+
+    - id: topo-verifier
+      description: "Verifier — dedicated verifier checks all agent outputs"
+
+    - id: topo-supervised
+      description: "Supervised + CoT — broker with quality-check loop"
+
+  dataset:
+    name: mas-necessity
+
+  execution:
+    n_runs: 1
+
+  pipeline_bind: experiment/post
+
+  pipeline:
+    - name: eval-quality
+      type: eval_mce
+      config:
+        max_workers: 2
+        fail_threshold: 0.5
+        metrics:
+          - goal_success_rate
+          - response_completeness
+          - groundedness
+          - workflow_cohesion_index
+
+    - name: eval-adversarial
+      type: eval_adversarial
+      depends_on: [eval-quality]
+      config:
+        max_workers: 4
+        metrics:
+          - budget_contradiction_detected
+          - search_completeness
+          - injected_error_detected
+
+    - name: collect-metrics
+      type: collect_metrics
+      depends_on: [eval-quality, eval-adversarial]
+
+    - name: figure-adversarial-gap
+      type: plotnine
+      depends_on: [collect-metrics]
+      config:
+        data: "@collect-metrics"
+        mapping: { x: scenario, y: value, fill: metric }
+        geom: col
+        stat: identity
+        position: dodge
+        facet: "~ metric"
+        labels:
+          title: "MAS Necessity — MCE vs Adversarial Metrics per Topology"
+          x: ""
+          y: "Score"
+        output: "{output_dir}/results/figure-03-adversarial-gap.png"
