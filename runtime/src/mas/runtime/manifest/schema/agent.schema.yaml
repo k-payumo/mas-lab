@@ -574,20 +574,17 @@ properties:
       skills:
         type: array
         description: >
-          Skills to activate for this agent.  Two equivalent forms:
+          Skills to activate for this agent.  Each entry is a string with two forms:
 
-            # Name only — resolved from the default locator (app's own skills/,
-            # then registered libraries in mas-workspace.yaml):
+            # Name only — resolved from the default locator chain:
             skills:
               - triage-protocol
               - memory-protocol
 
-            # Locator + name — explicit library source:
+            # @library/name — explicit library source:
             skills:
-              - locator: sre-skills
-                name: triage-protocol
-              - locator: mas.library.samples
-                name: web-search-skill
+              - "@sre-skills/triage-protocol"
+              - "@mas.library.samples/web-search-skill"
 
           No file paths, no directory references.  Resolution order:
           1. App-local skills/ directory (if present).
@@ -595,20 +592,10 @@ properties:
           3. Installed Python packages.
         default: []
         items:
-          oneOf:
-            - type: string
-              description: "Skill name — resolved from the default locator chain."
-            - type: object
-              required: [name]
-              additionalProperties: false
-              description: "Explicit locator + name."
-              properties:
-                locator:
-                  type: string
-                  description: "Library name or package identifier (e.g. sre-skills, mas.library.samples)."
-                name:
-                  type: string
-                  description: "Skill name within the locator."
+          type: string
+          description: >
+            Skill name (resolved from default locator chain) or
+            @library/name (explicit library source).
 
       tools_ref:
         type: [string, "null"]
