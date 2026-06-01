@@ -2633,13 +2633,16 @@ async def run_benchmark(
     if benchmark_id:
         return await resume_benchmark(run_manager, experiment_yaml, benchmark_id, progress, force_lock=force_lock)
 
-    # Route based on schema: MASExperimentConfig.from_yaml raises ValueError
-    # when 'experiment.mas' is absent — no heuristic needed.
+    # Route based on schema: check for 'experiment.mas' key in YAML directly.
+    # Avoid full from_yaml() here — dataset resolution errors would be
+    # mis-classified as "not a MAS experiment".
     try:
-        from mas.lab.lab.config import MASExperimentConfig as _MASExpCfg
-        _MASExpCfg.from_yaml(experiment_yaml)  # validation only — re-parsed inside run_mas_benchmark
-        _is_mas = True
-    except ValueError:
+        import yaml as _yaml
+        with open(experiment_yaml) as _f:
+            _raw = _yaml.safe_load(_f)
+        _exp_block = _raw.get("experiment", _raw) if isinstance(_raw, dict) else {}
+        _is_mas = isinstance(_exp_block, dict) and "mas" in _exp_block
+    except Exception:
         _is_mas = False
 
     if _is_mas:

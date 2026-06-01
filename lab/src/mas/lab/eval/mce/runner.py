@@ -262,12 +262,21 @@ def compute_session_metrics(
                        trace_path, response_agent_id or "<auto>")
 
     # Build a minimal SessionEntity from the context dict.
-    # LLM-as-judge metrics only need input_query, final_response, and session_id;
-    # other fields default to None / empty list and are ignored by the base metrics.
+    # LLM-as-judge metrics need input_query, final_response, session_id, and
+    # conversation_data for metrics that use conversation_data.get("conversation")
+    # or conversation_data.get("elements") (e.g. WorkflowCohesionIndex,
+    # ResponseCompleteness, Groundedness).
     from metrics_computation_engine.entities.models.session import SessionEntity
+    conversation_text = context.get("conversation_text") or ""
     session = SessionEntity(
-        session_id=resource_id,        spans=[],  # required by pydantic; LLM-judge metrics only use input_query / final_response        input_query=context.get("input_query") or "",
+        session_id=resource_id,
+        spans=[],  # required by pydantic; LLM-judge metrics only use input_query / final_response
+        input_query=context.get("input_query") or "",
         final_response=context.get("final_response") or "",
+        conversation_data={
+            "conversation": conversation_text,
+            "elements": conversation_text,
+        } if conversation_text else None,
     )
 
     import asyncio

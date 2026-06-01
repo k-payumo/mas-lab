@@ -44,7 +44,7 @@ from mas.apps import get_app, list_apps
 
 path = get_app("trip-planner")          # → Path to app root
 mas_yaml = path / "mas.yaml"
-dataset  = path / "datasets" / "benchmark.json"
+dataset  = path / "datasets" / "benchmark.yaml"
 overlays = path / "overlays"
 
 print(list_apps())   # ['trip-planner', ...]

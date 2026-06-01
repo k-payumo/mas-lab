@@ -95,6 +95,7 @@ class CollectMetricsStep(PipelineStep):
     type = "collect_metrics"
 
     async def execute(self, ctx: "ExecutionContext") -> StepOutput:
+        self._ctx = ctx
         config = self.config
         sources = config.get("sources")
 
@@ -108,9 +109,7 @@ class CollectMetricsStep(PipelineStep):
 
     async def _execute_legacy(self, config: dict) -> StepOutput:
         output_dir_raw = config.get("output_dir", "")
-        if not output_dir_raw:
-            raise ValueError(f"CollectMetricsStep '{self.name}': 'output_dir' required")
-        output_dir = Path(output_dir_raw)
+        output_dir = Path(output_dir_raw) if output_dir_raw else self._ctx.output_dir
 
         output_path_raw = config.get("output", "results.csv")
         output_path = Path(output_path_raw)
@@ -191,9 +190,19 @@ class CollectMetricsStep(PipelineStep):
             logger.warning("CollectMetricsStep: no metrics found")
             return StepOutput(data={"rows": 0}, metadata={"error": "no data"})
 
+        # Optional: derive extra columns from item_id prefix.
+        # Config: group_prefixes: {r: recall, c: combination, n: neutral, g: guardrail}
+        group_prefixes: dict[str, str] = config.get("group_prefixes", {})
+        if group_prefixes:
+            for row in rows:
+                prefix = str(row.get("item_id", ""))[:1]
+                row["item_group"] = group_prefixes.get(prefix, prefix)
+
         output_path.parent.mkdir(parents=True, exist_ok=True)
         fieldnames = ["scenario", "item_id", "run_idx", "metric", "value",
                       "latency_s", "model", "status"]
+        if group_prefixes:
+            fieldnames.append("item_group")
         with open(output_path, "w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=fieldnames)
             writer.writeheader()
@@ -214,9 +223,7 @@ class CollectMetricsStep(PipelineStep):
         self, config: dict, sources: list[dict],
     ) -> StepOutput:
         output_dir_raw = config.get("output_dir", "")
-        if not output_dir_raw:
-            raise ValueError(f"CollectMetricsStep '{self.name}': 'output_dir' required")
-        output_dir = Path(output_dir_raw)
+        output_dir = Path(output_dir_raw) if output_dir_raw else self._ctx.output_dir
 
         output_path = Path(config.get("output", "results.csv"))
         if not output_path.is_absolute():

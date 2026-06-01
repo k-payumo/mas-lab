@@ -118,7 +118,7 @@ results = await compute_session_metrics(session, ["GoalSuccessRate"], llm_config
 
 ## Metric Names
 
-The `eval_mce_batch` pipeline step accepts **snake_case** names (from `METRIC_MAP`
+The `eval_mce` pipeline step accepts **snake_case** names (from `METRIC_MAP`
 in `runner.py`).  The `library.eval.mce` Python API uses **CamelCase** class names.
 
 | snake_case (YAML / runner.py) | CamelCase (Python API) |

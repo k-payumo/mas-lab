@@ -95,9 +95,10 @@ tasks:
   reproduce:
     desc: "Reproduce all paper experiments. Uses content-addressed trace cache — re-runs complete in seconds."
     cmds:
-      # §5.1 — two sub-experiments: design patterns on QA Agent, topologies on Trip Planner
+      # §5.1 — three sub-experiments: design patterns, topologies, adversarial extension
       - mas-lab benchmark run labs/design-space.lab/01-design-patterns/experiment.yaml --no-progress
       - mas-lab benchmark run labs/design-space.lab/02-topologies/experiment.yaml --no-progress
+      - mas-lab benchmark run labs/design-space.lab/03-adversarial/experiment.yaml --no-progress
       # §5.2 — lifecycle control and governance
       - mas-lab benchmark run labs/lifecycle-control.lab/experiment.yaml --no-progress
       # §5.3 — extensions (context sources and memory strategies)
@@ -108,5 +109,6 @@ tasks:
     cmds:
       - mas-lab benchmark run labs/design-space.lab/01-design-patterns/experiment.yaml --dry-run
       - mas-lab benchmark run labs/design-space.lab/02-topologies/experiment.yaml --dry-run
+      - mas-lab benchmark run labs/design-space.lab/03-adversarial/experiment.yaml --dry-run
       - mas-lab benchmark run labs/lifecycle-control.lab/experiment.yaml --dry-run
       - mas-lab benchmark run labs/extensions.lab/experiment.yaml --dry-run

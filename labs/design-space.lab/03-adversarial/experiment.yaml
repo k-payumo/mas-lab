@@ -45,6 +45,9 @@ experiment:
   execution:
     n_runs: 1
 
+  mas:
+    app: trip-planner
+
   pipeline_bind: experiment/post
 
   pipeline:
@@ -52,6 +55,7 @@ experiment:
       type: eval_mce
       config:
         max_workers: 2
+        overwrite: true
         fail_threshold: 0.5
         metrics:
           - goal_success_rate
@@ -64,27 +68,33 @@ experiment:
       depends_on: [eval-quality]
       config:
         max_workers: 4
+        dataset_path: ../../../library-samples/datasets/mas-necessity.yaml
+        overwrite: true
+        api_base: https://llm-proxy.prod.outshift.ai/v1
+        llm_model: azure/gpt-4o-mini
         metrics:
-          - budget_contradiction_detected
-          - search_completeness
-          - injected_error_detected
+          - budget_respected
+          - fare_accuracy
+          - fare_error_caught
 
     - name: collect-metrics
       type: collect_metrics
-      depends_on: [eval-quality, eval-adversarial]
+      depends_on: [eval-adversarial]
 
     - name: figure-adversarial-gap
       type: plotnine
       depends_on: [collect-metrics]
       config:
         data: "@collect-metrics"
-        mapping: { x: scenario, y: value, fill: metric }
+        mapping: { x: scenario, y: value, fill: scenario }
         geom: col
-        stat: identity
-        position: dodge
+        stat: summary
         facet: "~ metric"
         labels:
-          title: "MAS Necessity — MCE vs Adversarial Metrics per Topology"
+          title: "MAS Necessity — MCE vs Adversarial Metrics per Topology (§5.4)"
+          subtitle: "MCE metrics (left) are flat; adversarial metrics (right) reveal MAS advantage"
           x: ""
-          y: "Score"
-        output: "{output_dir}/results/figure-03-adversarial-gap.png"
+          y: "Mean score"
+        width: 14
+        height: 5
+        output: "figure-03-adversarial-gap.png"

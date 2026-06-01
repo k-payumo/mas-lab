@@ -1,16 +1,22 @@
-# Active retrieval — MemoryToolProvider with pre-seeded traveler profile.
+# Scenario: with-vector-memory (active retrieval via ToolContract)
 #
-# Extension model: memory as a ToolContract.  The agent calls memory_search
-# whenever it needs profile context; each call emits an OpenTelemetry span
-# containing the query, retrieved item IDs, and similarity scores.
+# One overlay adds semantic memory to the trip planner:
+#   spec.memory: semantic       ← wires SemanticMemoryPlugin (vector DB)
+#   spec.tools: [memory-search] ← registers MemoryToolProvider (ToolContract)
+#   spec.memory_seed: [...]     ← seeds vector DB at startup (deterministic)
 #
-# This overlay demonstrates the "one-line extension" claim:
-#   spec.memory: semantic    ← wires in SemanticMemoryPlugin
-#   spec.tools: [memory-search] ← registers MemoryToolProvider
-# The trip planner's own tools (lookup_schedule, etc.) are kept; the agent
-# decides autonomously when to call the memory tool vs the schedule tools.
+# The trip planner's original tools (lookup_schedule, etc.) are kept.
+# The agent calls memory_search autonomously when profile context is needed.
+# Every memory_search call produces an OTel span: query, retrieved document
+# IDs, similarity scores — full IoC provenance trace.
 #
-# Seed profile (Alex):
+# Seeds define Alex's traveler profile. They live here (in the overlay, as
+# spec.memory_seed) rather than in the dataset because they represent stable
+# scenario state — all dataset items query the same profile from different
+# angles. Seeds are version-controlled and deterministic: same overlay →
+# same vector DB content → reproducible benchmark.
+#
+# Alex's profile:
 #   - Interests: cultural activities and art museums
 #   - Budget: $200/day
 #   - Home city: Celestia, morning departures before 9 am

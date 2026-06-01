@@ -22,7 +22,7 @@ def start() -> None:
     env = os.environ.copy()
     env.setdefault("UI_FEED_PATH", str(_paths.lab_output() / "ui_feed.jsonl"))
     env.setdefault("METRICS_ENDPOINT", "http://127.0.0.1:8090")
-    env.setdefault("UI_DATASET_PATH", "examples/incident-triage/datasets/benchmark.json")
+    env.setdefault("UI_DATASET_PATH", "examples/incident-triage/datasets/benchmark.yaml")
     env.setdefault("MAS_CONFIG_DIR", "examples/incident-triage/configs")
     env.setdefault("MCP_REGISTRY_PATH", "examples/incident-triage/mcp-registry.json")
 

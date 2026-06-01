@@ -252,7 +252,7 @@ class PipelineStep(ABC):
         from mas.lab.benchmark.pipelines.steps.plot_multilevel_trajectory_batch import PlotMultilevelTrajectoryBatchStep
         from mas.lab.benchmark.pipelines.steps.plot_communication_flow import PlotCommunicationFlowStep
         from mas.lab.benchmark.pipelines.steps.visualize_kg import VisualizeKGStep
-        from mas.lab.benchmark.pipelines.steps.eval_mce_batch import EvalMceBatchStep
+        from mas.lab.benchmark.pipelines.steps.eval_mce import EvalMceStep
         from mas.lab.benchmark.pipelines.steps.list_neo4j_sessions import ListNeo4jSessionsStep
         from mas.lab.benchmark.pipelines.steps.list_clickhouse_sessions import ListClickhouseSessionsStep
         from mas.lab.benchmark.pipelines.steps.eval_mce_neo4j_batch import EvalMceNeo4jBatchStep
@@ -312,7 +312,7 @@ class PipelineStep(ABC):
                 "visualize_kg":       VisualizeKGStep,
                 "metric": MetricStep,
                 "eval_ioc": EvalIoCStep,
-                "eval_mce_batch": EvalMceBatchStep,
+                "eval_mce": EvalMceStep,
                 "list_neo4j_sessions": ListNeo4jSessionsStep,
                 "list_clickhouse_sessions": ListClickhouseSessionsStep,
                 "eval_mce_neo4j_batch": EvalMceNeo4jBatchStep,
@@ -365,7 +365,7 @@ def get_step_registry() -> dict[str, type]:
     from mas.lab.benchmark.pipelines.steps.plot import PlotStep
     from mas.lab.benchmark.pipelines.steps.metric import MetricStep
     from mas.lab.benchmark.pipelines.steps.eval_ioc import EvalIoCStep
-    from mas.lab.benchmark.pipelines.steps.eval_mce_batch import EvalMceBatchStep
+    from mas.lab.benchmark.pipelines.steps.eval_mce import EvalMceStep
     from mas.lab.benchmark.pipelines.steps.extract_trajectories import ExtractTrajectoriesStep
     from mas.lab.benchmark.pipelines.steps.annotate_metrics import AnnotateMetricsStep
     from mas.lab.benchmark.pipelines.steps.export_otel import ExportOtelStep
@@ -402,7 +402,7 @@ def get_step_registry() -> dict[str, type]:
         "visualize_kg":                     VisualizeKGStep,
         "metric":                           MetricStep,
         "eval_ioc":                         EvalIoCStep,
-        "eval_mce_batch":                   EvalMceBatchStep,
+        "eval_mce":                         EvalMceStep,
         "eval_mce_neo4j_batch":             EvalMceNeo4jBatchStep,
         "list_neo4j_sessions":              ListNeo4jSessionsStep,
         "list_clickhouse_sessions":         ListClickhouseSessionsStep,

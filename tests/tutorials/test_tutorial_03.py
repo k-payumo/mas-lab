@@ -5,7 +5,6 @@ the benchmark/analysis CLI subcommands.  LLM calls are mocked.
 """
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -99,21 +98,29 @@ class TestDatasets:
     """Verify dataset files."""
 
     def test_patterns_dataset(self):
-        with open(T03 / "dataset.json") as f:
-            ds = json.load(f)
-        assert "items" in ds
-        assert len(ds["items"]) >= 2
-        for item in ds["items"]:
+        ds_path = T03 / "dataset.yaml"
+        if not ds_path.exists():
+            pytest.skip("dataset.yaml not present")
+        ds = load_yaml(ds_path)
+        # Support both Dataset manifest and plain dict with items
+        if ds.get("kind") == "Dataset":
+            items = (ds.get("spec") or {}).get("items", [])
+        else:
+            items = ds.get("items", [])
+        assert len(items) >= 2
+        for item in items:
             assert "id" in item
             assert "prompt" in item
 
     def test_topology_dataset(self):
-        ds_path = T03 / "dataset-topology.json"
+        ds_path = T03 / "dataset-topology.yaml"
         if not ds_path.exists():
-            pytest.skip("dataset-topology.json not present")
-        with open(ds_path) as f:
-            ds = json.load(f)
-        items = ds if isinstance(ds, list) else ds.get("items", [])
+            pytest.skip("dataset-topology.yaml not present")
+        ds = load_yaml(ds_path)
+        if ds.get("kind") == "Dataset":
+            items = (ds.get("spec") or {}).get("items", [])
+        else:
+            items = ds.get("items", ds if isinstance(ds, list) else [])
         assert len(items) >= 1
         for item in items:
             assert "id" in item

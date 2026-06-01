@@ -81,19 +81,37 @@ _PRIORITY_LABEL = {0: "🔴 CRITICAL", 1: "🟠 HIGH", 2: "🟡 NORMAL", 3: "�
 
 @dataclass
 class ApprovalRequest:
-    """A pending human-in-the-loop approval request.
+    """A pending human-in-the-loop request.
+
+    HITL is not restricted to approve/reject.  ``question_type`` drives
+    how the operator interface renders the request and what ``response``
+    is expected:
+
+    - ``\"confirm\"``         — binary approve / reject
+    - ``\"free_form\"``       — operator types any text answer
+    - ``\"multiple_choice\"`` — operator picks exactly one of ``choices``
+    - ``\"multi_select\"``    — operator picks one or more of ``choices``
+    - ``\"form\"``            — operator fills a structured dict (``form_fields``)
+
+    The operator's answer is captured in a ``HITLResponse`` and injected
+    into ``AgentState.variables`` so the LLM sees it on the next turn.
 
     Fields
     ------
-    request_id:     Unique identifier for this approval request.
+    request_id:     Unique identifier for this request.
     run_id:         The agent run that triggered it.
-    tool_name:      Name of the tool awaiting approval.
-    arguments:      Tool arguments (for display to the approver).
-    reason:         Human-readable explanation of why approval is needed.
+    tool_name:      Name of the tool or context awaiting input.
+    arguments:      Tool arguments / trigger data (for display).
+    reason:         Human-readable explanation of why input is needed.
+    question_type:  confirm | free_form | multiple_choice | multi_select | form
+    question:       The question shown to the operator.
+    choices:        Options for multiple_choice / multi_select.
+    form_fields:    Field definitions for form type.
+    context_data:   Extra context data shown to the operator.
     created_at:     Unix timestamp.
     expires_at:     Unix timestamp after which the request auto-expires.
-    status:         ``"pending"``, ``"approved"``, ``"rejected"``, ``"expired"``.
-    approver_id:    Who approved/rejected (set on completion).
+    status:         ``\"pending\"``, ``\"answered\"``, ``\"expired\"``.
+    approver_id:    Who answered (set on completion).
     session_id:     Session to route the notification back to (optional).
     """
 
@@ -102,11 +120,46 @@ class ApprovalRequest:
     tool_name: str = ""
     arguments: Dict[str, Any] = field(default_factory=dict)
     reason: str = ""
+    question_type: str = "confirm"          # confirm | free_form | multiple_choice | multi_select | form
+    question: str = ""
+    choices: List[str] = field(default_factory=list)
+    form_fields: Dict[str, Any] = field(default_factory=dict)
+    context_data: Dict[str, Any] = field(default_factory=dict)
     created_at: float = field(default_factory=time.time)
     expires_at: float = 0.0
-    status: str = "pending"
+    status: str = "pending"                 # pending | answered | expired
     approver_id: Optional[str] = None
     session_id: Optional[str] = None
+
+
+@dataclass
+class HITLResponse:
+    """The operator's response to a HITLRequest.
+
+    Injected into ``AgentState.variables[\"hitl_<request_id>\"]`` so the LLM
+    can branch on the human answer on the next turn.
+
+    Fields
+    ------
+    request_id:   Matches the ApprovalRequest that triggered this response.
+    policy_name:  Policy that triggered the request.
+    answer:       The actual answer — type depends on question_type:
+                    confirm          → bool (True = approved, False = rejected)
+                    free_form        → str
+                    multiple_choice  → str (one of choices)
+                    multi_select     → List[str]
+                    form             → dict
+    answer_type:  Mirrors question_type for easy downstream switching.
+    approved:     Shortcut bool for confirm type; None for other types.
+    metadata:     Operator-provided notes or audit info.
+    """
+
+    request_id: str
+    policy_name: str
+    answer: Any
+    answer_type: str = "confirm"
+    approved: Optional[bool] = None
+    metadata: Dict[str, Any] = field(default_factory=dict)
 
 
 class HITLPlugin(BasePlugin):
@@ -162,7 +215,7 @@ class HITLPlugin(BasePlugin):
 
         If the policy matches, the tool call is blocked and an
         ``ApprovalRequest`` is queued.  The agent must call
-        ``await wait_for_approval(run_id)`` to receive the decision.
+        ``await wait_for_response(request_id)`` to receive the operator's answer.
 
         Returns a ``{"hitl_blocked": True, "request_id": ...}`` dict
         when blocked, or ``None`` to allow the call through.
@@ -173,13 +226,18 @@ class HITLPlugin(BasePlugin):
 
         run_id = kwargs.get("run_id") or str(uuid.uuid4())[:8]
         session_id = kwargs.get("session_id")
-        reason = rule.get("reason") or f"HITL policy requires approval for '{tool_name}'"
+        reason = rule.get("reason") or f"HITL policy requires input for '{tool_name}'"
 
         req = ApprovalRequest(
             run_id=run_id,
             tool_name=tool_name,
             arguments=arguments,
             reason=reason,
+            question_type=rule.get("question_type", "confirm"),
+            question=rule.get("question", reason),
+            choices=rule.get("choices", []),
+            form_fields=rule.get("form_fields", {}),
+            context_data=rule.get("context_data", {}),
             expires_at=time.time() + self.timeout,
             session_id=session_id,
         )
@@ -199,40 +257,69 @@ class HITLPlugin(BasePlugin):
         return {"hitl_blocked": True, "request_id": req.request_id, "reason": reason}
 
     # ------------------------------------------------------------------
-    # Approval API (called by operator / dashboard / webhook)
+    # Response API (called by operator / dashboard / webhook)
     # ------------------------------------------------------------------
 
-    def approve(self, request_id: str, approver_id: Optional[str] = None) -> bool:
-        """Approve a pending HITL request.
+    def respond(
+        self,
+        request_id: str,
+        answer: Any,
+        approver_id: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> Optional["HITLResponse"]:
+        """Submit the operator's answer to a pending HITL request.
 
-        Args:
-            request_id: As returned by ``on_pre_tool_call``.
-            approver_id: Identity of the human approver (for audit trail).
+        This is the generalized replacement for approve()/reject().
+        For ``question_type == "confirm"``, pass ``answer=True`` to approve
+        and ``answer=False`` to reject.  For other types, pass the appropriate
+        answer value (str, List[str], dict).
 
-        Returns:
-            ``True`` if the request was found and approved; ``False`` otherwise.
-        """
-        return self._resolve(request_id, "approved", approver_id)
-
-    def reject(self, request_id: str, approver_id: Optional[str] = None, reason: str = "") -> bool:
-        """Reject a pending HITL request.
-
-        Args:
-            request_id: As returned by ``on_pre_tool_call``.
-            approver_id: Identity of the human who rejected.
-            reason: Optional rejection reason injected into AgentState.
-
-        Returns:
-            ``True`` if the request was found and rejected; ``False`` otherwise.
+        Returns the ``HITLResponse`` on success, ``None`` if request not found.
         """
         req = self._pending.get(request_id)
-        if req:
-            req.metadata = getattr(req, "metadata", {})
-            req.status = "rejected"
-            req.approver_id = approver_id
-            if reason:
-                req.arguments["_rejection_reason"] = reason
-        return self._resolve(request_id, "rejected", approver_id)
+        if req is None:
+            return None
+
+        req.status = "answered"
+        req.approver_id = approver_id
+
+        approved: Optional[bool] = None
+        if req.question_type == "confirm":
+            if isinstance(answer, bool):
+                approved = answer
+            elif isinstance(answer, str):
+                approved = answer.lower() in ("yes", "approve", "approved", "true", "1", "ok")
+            else:
+                approved = bool(answer)
+
+        response = HITLResponse(
+            request_id=request_id,
+            policy_name=req.tool_name,  # tool_name carries context; policy wired at policy_engine level
+            answer=answer,
+            answer_type=req.question_type,
+            approved=approved,
+            metadata=metadata or {},
+        )
+
+        event = self._events.get(request_id)
+        if event:
+            event.set()
+
+        logger.info(
+            "[HITLPlugin] Request %s answered by %s: %s",
+            request_id, approver_id, answer,
+        )
+        return response
+
+    def approve(self, request_id: str, approver_id: Optional[str] = None) -> bool:
+        """Convenience shortcut: approve a confirm-type request."""
+        result = self.respond(request_id, True, approver_id)
+        return result is not None
+
+    def reject(self, request_id: str, approver_id: Optional[str] = None, reason: str = "") -> bool:
+        """Convenience shortcut: reject a confirm-type request."""
+        result = self.respond(request_id, False, approver_id, metadata={"reason": reason} if reason else {})
+        return result is not None
 
     def list_pending(self) -> List[ApprovalRequest]:
         """Return all pending (unresolved) approval requests."""
@@ -250,25 +337,35 @@ class HITLPlugin(BasePlugin):
     # Async wait (called inside the agent loop)
     # ------------------------------------------------------------------
 
-    async def wait_for_approval(
+    async def wait_for_response(
         self,
         request_id: str,
         poll_interval: float = 1.0,
-    ) -> str:
-        """Wait asynchronously for a pending request to be resolved.
+    ) -> "HITLResponse":
+        """Wait asynchronously for a pending request to be answered.
 
-        Returns:
-            ``"approved"``, ``"rejected"``, or ``"expired"``.
+        Returns a ``HITLResponse``.  For confirm-type requests, check
+        ``response.approved``.  For other types, read ``response.answer``.
+
+        On timeout, returns a response with ``answer=None`` and ``approved=False``.
         """
         if self.auto_approve_in_tests:
             logger.debug("[HITLPlugin] auto_approve_in_tests=True — auto-approving")
-            return "approved"
+            req = self._pending.get(request_id)
+            return HITLResponse(
+                request_id=request_id,
+                policy_name=req.tool_name if req else "",
+                answer=True,
+                answer_type="confirm",
+                approved=True,
+            )
 
         event = self._events.get(request_id)
         if event is None:
-            return "expired"
+            return HITLResponse(request_id=request_id, policy_name="", answer=None, approved=False)
 
-        deadline = self._pending[request_id].expires_at
+        req = self._pending[request_id]
+        deadline = req.expires_at
         while True:
             try:
                 remaining = max(0.0, deadline - time.time())
@@ -276,11 +373,37 @@ class HITLPlugin(BasePlugin):
                 break
             except asyncio.TimeoutError:
                 if time.time() >= deadline:
-                    self._resolve(request_id, "expired", None)
+                    req.status = "expired"
                     break
 
-        req = self._pending.get(request_id)
-        return req.status if req else "expired"
+        if req.status == "expired":
+            return HITLResponse(
+                request_id=request_id,
+                policy_name=req.tool_name,
+                answer=None,
+                answer_type=req.question_type,
+                approved=False,
+                metadata={"expired": True},
+            )
+
+        # Normal answered path
+        return HITLResponse(
+            request_id=request_id,
+            policy_name=req.tool_name,
+            answer=True if req.status == "answered" else False,
+            answer_type=req.question_type,
+            approved=(req.status == "answered"),
+        )
+
+    async def wait_for_approval(self, request_id: str, poll_interval: float = 1.0) -> str:
+        """Legacy compat: wraps wait_for_response for confirm-type requests.
+
+        Returns ``\"approved\"``, ``\"rejected\"``, or ``\"expired\"``.
+        """
+        response = await self.wait_for_response(request_id, poll_interval)
+        if response.answer is None:
+            return "expired"
+        return "approved" if response.approved else "rejected"
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -314,24 +437,44 @@ class HITLPlugin(BasePlugin):
     async def _notify(self, req: ApprovalRequest) -> None:
         if self.notify_channel is None:
             return
+        question_block = self._format_question(req)
         msg = (
-            f"⏸ **HITL Approval Required**\n"
+            f"⏸ **HITL Input Required** ({req.question_type})\n"
             f"Tool: `{req.tool_name}`\n"
             f"Reason: {req.reason}\n"
             f"Request ID: `{req.request_id}`\n"
-            f"Arguments: {req.arguments}\n"
-            f"Expires: {int(req.expires_at - time.time())}s\n\n"
-            f"Reply `approve {req.request_id}` or `reject {req.request_id}`"
+            f"{question_block}"
+            f"Expires: {int(req.expires_at - time.time())}s\n"
         )
         await self.notify_channel.push_reply(req.session_id or "default", msg)
 
     def _log_request(self, req: ApprovalRequest) -> None:
+        question_block = self._format_question(req)
         logger.warning(
-            f"[HITLPlugin] Pending approval:\n"
-            f"  request_id : {req.request_id}\n"
-            f"  tool       : {req.tool_name}\n"
-            f"  arguments  : {req.arguments}\n"
-            f"  reason     : {req.reason}\n"
-            f"  expires in : {int(req.expires_at - time.time())}s\n"
-            f"  → call hitl.approve('{req.request_id}') to continue"
+            "[HITLPlugin] Pending HITL request (%s):\n"
+            "  request_id : %s\n"
+            "  tool       : %s\n"
+            "  reason     : %s\n"
+            "%s"
+            "  expires in : %ds\n"
+            "  → call hitl.respond('%s', <answer>) to continue",
+            req.question_type, req.request_id, req.tool_name,
+            req.reason, question_block, int(req.expires_at - time.time()),
+            req.request_id,
         )
+
+    def _format_question(self, req: ApprovalRequest) -> str:
+        """Render the question block for display in logs / notifications."""
+        lines = []
+        if req.question:
+            lines.append(f"  question   : {req.question}")
+        if req.question_type in ("multiple_choice", "multi_select") and req.choices:
+            lines.append(f"  choices    : {', '.join(req.choices)}")
+        if req.question_type == "form" and req.form_fields:
+            for k, v in req.form_fields.items():
+                lines.append(f"  field      : {k} — {v.get('description', '')}")
+        if req.context_data:
+            lines.append(f"  context    : {req.context_data}")
+        if req.question_type == "confirm":
+            lines.append(f"  → respond with True/False or 'approve'/'reject'")
+        return "\n".join(lines) + "\n" if lines else ""

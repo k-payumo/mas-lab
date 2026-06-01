@@ -1,4 +1,4 @@
-"""EvalMceBatchStep \u2014 MCE session metrics for all runs in a directory tree.
+"""EvalMceStep \u2014 MCE session metrics for all runs in a directory tree.
 
 For every ``item*/r*/traces/events.jsonl`` found under ``runs_dir``,
 compute all (or a subset of) MCE LLM-as-judge session metrics and write
@@ -66,13 +66,13 @@ from mas.lab.benchmark.pipelines.executor import ExecutionContext
 logger = logging.getLogger(__name__)
 
 
-class EvalMceBatchStep(PipelineStep):
+class EvalMceStep(PipelineStep):
     """Compute MCE session metrics for every run in a directory tree.
 
     Writes a standalone ``metrics.json`` artefact per run folder.
     """
 
-    type = "eval_mce_batch"
+    type = "eval_mce"
     persistent = True  # LLM-as-judge calls are expensive; persist output to avoid re-running
 
     async def execute(self, ctx: ExecutionContext) -> StepOutput:
@@ -86,20 +86,19 @@ class EvalMceBatchStep(PipelineStep):
         config = self.config
 
         # ----------------------------------------------------------------
-        # Resolve runs_dir
+        # Resolve runs_dir — defaults to ctx.output_dir when absent
         # ----------------------------------------------------------------
         runs_dir_raw: Optional[str] = config.get("runs_dir")
-        if not runs_dir_raw:
-            raise ValueError(
-                f"EvalMceBatchStep '{self.name}': 'runs_dir' is required in config."
-            )
-        runs_dir = Path(runs_dir_raw)
-        if not runs_dir.is_absolute() and ctx.pipeline.config_path:
-            runs_dir = (ctx.pipeline.config_path.parent / runs_dir).resolve()
+        if runs_dir_raw:
+            runs_dir = Path(runs_dir_raw)
+            if not runs_dir.is_absolute() and ctx.pipeline.config_path:
+                runs_dir = (ctx.pipeline.config_path.parent / runs_dir).resolve()
+        else:
+            runs_dir = ctx.output_dir
 
         if not runs_dir.exists():
             raise FileNotFoundError(
-                f"EvalMceBatchStep '{self.name}': runs_dir not found: {runs_dir}"
+                f"EvalMceStep '{self.name}': runs_dir not found: {runs_dir}"
             )
 
         # ----------------------------------------------------------------
@@ -131,7 +130,7 @@ class EvalMceBatchStep(PipelineStep):
         trace_paths = _find_traces(runs_dir)
         if not trace_paths:
             logger.warning(
-                "EvalMceBatchStep '%s': no traces found under %s", self.name, runs_dir
+                "EvalMceStep '%s': no traces found under %s", self.name, runs_dir
             )
 
         total    = len(trace_paths)
@@ -140,7 +139,7 @@ class EvalMceBatchStep(PipelineStep):
         errors   = 0
 
         logger.info(
-            "EvalMceBatchStep '%s': %d runs in %s — metrics: %s (max_workers=%d)",
+            "EvalMceStep '%s': %d runs in %s — metrics: %s (max_workers=%d)",
             self.name, total, runs_dir, metric_names, max_workers,
         )
 
@@ -205,7 +204,7 @@ class EvalMceBatchStep(PipelineStep):
                     logger.debug("Written %s", metrics_file)
                     return 1, 0
                 except Exception as exc:
-                    logger.error("EvalMceBatchStep: failed on %s — %s", trace_path, exc)
+                    logger.error("EvalMceStep: failed on %s — %s", trace_path, exc)
                     return 0, 1
 
         if todo:
@@ -221,7 +220,7 @@ class EvalMceBatchStep(PipelineStep):
             "errors":   errors,
         }
         logger.info(
-            "EvalMceBatchStep '%s' done — %s", self.name, summary
+            "EvalMceStep '%s' done — %s", self.name, summary
         )
 
         # Surface errors visibly in the step metadata so the pipeline
@@ -230,13 +229,13 @@ class EvalMceBatchStep(PipelineStep):
             err_rate = errors / max(total - skipped, 1)
             if err_rate > fail_threshold:
                 raise RuntimeError(
-                    f"EvalMceBatchStep '{self.name}': {errors}/{total - skipped} items failed "
+                    f"EvalMceStep '{self.name}': {errors}/{total - skipped} items failed "
                     f"({err_rate:.0%} > fail_threshold={fail_threshold:.0%}). "
                     "Re-run to retry failed items (overwrite=false skips completed ones)."
                 )
             else:
                 logger.warning(
-                    "EvalMceBatchStep '%s': %d/%d items failed evaluation — "
+                    "EvalMceStep '%s': %d/%d items failed evaluation — "
                     "re-run to retry (overwrite=false will skip completed items)",
                     self.name, errors, total - skipped,
                 )

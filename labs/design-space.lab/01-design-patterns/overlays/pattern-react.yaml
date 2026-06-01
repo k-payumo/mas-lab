@@ -1,0 +1,12 @@
+apiVersion: mas/v1
+kind: Patch
+metadata:
+  name: pattern-react
+  description: "ReAct — interleaved reasoning and acting (Yao et al. 2023)"
+
+spec:
+  patch:
+    design_pattern:
+      type: react
+      config:
+        max_steps: 10

@@ -3,6 +3,7 @@
 ## Overview
 
 The adversarial evaluation provider computes specialized metrics that measure MAS advantages on:
+
 - **Semantic interference** (contradiction detection)
 - **Combinatorial explosion** (exhaustive search)  
 - **Independent verification** (error detection)
@@ -35,23 +36,24 @@ scores = provider.compute(
 
 ### Dataset Structure
 
-The provider auto-detects the dataset JSON by searching parent directories for:
-- `datasets/mas-necessity.json` (standard lab structure)
-- `mas-necessity.json` (fallback)
+The provider auto-detects the dataset YAML by searching parent directories for:
 
-Dataset format:
-```json
-{
-  "items": [
-    {
-      "id": "mn10",
-      "prompt": "...",
-      "ground_truth": {
-        "expected": "Budget contradiction..."
-      }
-    }
-  ]
-}
+- `datasets/mas-necessity.yaml` (standard lab structure)
+- `mas-necessity.yaml` (fallback)
+
+Dataset format (Dataset manifest):
+
+```yaml
+apiVersion: lab/v1
+kind: Dataset
+metadata:
+  name: mas-necessity
+spec:
+  items:
+    - id: mn10
+      prompt: "..."
+      ground_truth:
+        expected: "Budget contradiction..."
 ```
 
 ## Usage Patterns
@@ -91,6 +93,7 @@ python labs/design-space.lab/apply_adversarial_metrics.py ~/.mas-lab/mas-necessi
 ```
 
 This script:
+
 1. Reads `results.csv` from benchmark
 2. Finds all mn10/mn11/mn12 executions
 3. Applies adversarial metrics via the provider
@@ -105,6 +108,7 @@ This script:
 **NOT YET IMPLEMENTED** — requires pipeline step support.
 
 Future design:
+
 ```yaml
 # experiment.yaml
 evaluation:
@@ -139,6 +143,7 @@ all_scores = {**mce_scores, **adv_scores}
 ### Auto-Detection Logic
 
 The provider extracts:
+
 1. **output** from kg.json AgentCall.outputContent (root agent)
 2. **item_id** from kg.json session.item_id or path parsing (`/mn10/r0/` → `mn10`)
 3. **ground_truth** from dataset JSON items array
@@ -146,6 +151,7 @@ The provider extracts:
 ### Metric Computation
 
 Each metric uses **pattern matching** on output text:
+
 - **Keywords**: "impossible", "contradiction", "does not exist"
 - **Amount mentions**: "$180", "$300", "$18"
 - **Route patterns**: "tour 1", "tour 2", "celestia", "luminos"
@@ -155,6 +161,7 @@ Each metric uses **pattern matching** on output text:
 ### Error Handling
 
 If item not found in dataset or item_id doesn't match metric:
+
 ```python
 {
   "value": None,
@@ -178,10 +185,12 @@ If item not found in dataset or item_id doesn't match metric:
 ### For Opensource (outshift-open)
 
 ✅ **Working now**:
+
 - Use provider directly: `get_provider("adversarial")`
 - Use batch script: `python apply_adversarial_metrics.py`
 
 🔜 **Future work**:
+
 - Add pipeline step to `mas-lab benchmark run` workflow
 - Support multi-provider evaluation in experiment YAML
 
@@ -189,6 +198,7 @@ If item not found in dataset or item_id doesn't match metric:
 
 🔜 **Custom metric registration**:
 Create local metrics in lab:
+
 ```python
 # labs/design-space.lab/metrics/adversarial/budget_contradiction.py
 from mce.core.base import Metric, MetricResult
@@ -203,6 +213,7 @@ class BudgetContradictionDetected(Metric):
 ```
 
 Then register in experiment:
+
 ```yaml
 evaluation:
   metric_modules:
@@ -214,6 +225,7 @@ evaluation:
 ## Examples
 
 See:
+
 - Test script: `/Users/augjorda/repos/outshift-open/mas-lab/test_adversarial_provider.py`
 - Batch script: `/Users/augjorda/repos/cisco-eti/mas-lab/labs/design-space.lab/apply_adversarial_metrics.py`
 - Metric implementation: `/Users/augjorda/repos/cisco-eti/mas-lab/labs/design-space.lab/metrics/adversarial_detection.py`

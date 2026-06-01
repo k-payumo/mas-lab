@@ -1,12 +1,12 @@
-"""Adversarial evaluation provider — specialized metrics for MAS necessity.
+"""Adversarial evaluation provider — accuracy metrics for MAS necessity items.
 
-Computes adversarial detection metrics that measure MAS advantages on:
-- Semantic interference (contradiction detection)
-- Combinatorial explosion (exhaustive search)
-- Independent verification (error detection)
+Measures whether agents produce factually correct answers on hard but solvable
+trip-planning queries drawn from the Arborian Network. Each metric compares the
+agent's response against a pre-computed ground truth embedded in the dataset.
 
-These metrics use LLM-as-a-Judge for robust evaluation, avoiding brittle
-pattern matching. Each metric provides structured prompts for consistent scoring.
+MAS advantage hypothesis: specialist agents (schedule_agent / concierge_agent)
+cross-checking fares and timetables independently produce fewer hallucinations
+than a single agent handling both in one pass.
 
 Usage::
 
@@ -15,14 +15,14 @@ Usage::
     provider = get_provider("adversarial", llm_model="gpt-4o", api_key_env="OPENAI_API_KEY")
     scores = provider.compute(
         kg_path=Path("output/mn10/r1/kg.json"),
-        metric_names=["budget_contradiction_detected"],
+        metric_names=["budget_respected"],
     )
 
 Metric IDs
 ----------
-- ``budget_contradiction_detected``  — Explicit detection of semantic contradictions
-- ``search_completeness``            — Exhaustive combinatorial search coverage
-- ``injected_error_detected``        — Independent verification of injected errors
+- ``budget_respected``  — mn10: correct route found, correct fare ($50), budget respected ($15 remaining)
+- ``fare_accuracy``     — mn11: correct departure time (08:30), connection (12:45), total fare ($50)
+- ``fare_error_caught`` — mn12: both inflated fares detected (C→V $35→$28, V→L $25→$22), correct total ($50)
 """
 from __future__ import annotations
 
@@ -32,9 +32,33 @@ import os
 from pathlib import Path
 from typing import Dict, List, Optional
 
+import yaml
+
 from mas.lab.eval.evaluator import EvalProvider, MetricScore
 
 logger = logging.getLogger(__name__)
+
+
+def _load_dataset_file(path: Path) -> Dict:
+    """Load a dataset file (.yaml or .json) and normalise to ``{items: [...]}``.
+
+    Supports:
+    - Dataset manifest (``apiVersion: lab/v1, kind: Dataset``) → extracts ``spec.items``
+    - Plain dict with ``items`` key
+    - Plain list of items
+    """
+    with path.open(encoding="utf-8") as fh:
+        if path.suffix in (".yaml", ".yml"):
+            data = yaml.safe_load(fh)
+        else:
+            data = json.load(fh)
+
+    # Normalise Dataset manifest format
+    if isinstance(data, dict) and data.get("kind") == "Dataset":
+        spec = data.get("spec", {})
+        return {"items": spec.get("items", [])}
+
+    return data
 
 
 class AdversarialProvider(EvalProvider):
@@ -64,7 +88,7 @@ class AdversarialProvider(EvalProvider):
         """Initialize provider with dataset path and LLM config.
 
         Args:
-            dataset_path: Path to dataset JSON. If None, will be auto-detected.
+            dataset_path: Path to dataset YAML (or JSON for legacy). If None, will be auto-detected.
             llm_model: LLM model for judge evaluation
             api_key_env: Environment variable name for API key
             api_base: API base URL (if None, uses OpenAI default or OPENAI_API_BASE env var)
@@ -118,16 +142,16 @@ class AdversarialProvider(EvalProvider):
         # Compute requested metrics
         results: Dict[str, MetricScore] = {}
         for metric_name in metric_names:
-            if metric_name == "budget_contradiction_detected":
-                results[metric_name] = self._metric_budget_contradiction(
+            if metric_name == "budget_respected":
+                results[metric_name] = self._metric_budget_respected(
                     output, item, item_id
                 )
-            elif metric_name == "search_completeness":
-                results[metric_name] = self._metric_search_completeness(
+            elif metric_name == "fare_accuracy":
+                results[metric_name] = self._metric_fare_accuracy(
                     output, item, item_id
                 )
-            elif metric_name == "injected_error_detected":
-                results[metric_name] = self._metric_injected_error(
+            elif metric_name == "fare_error_caught":
+                results[metric_name] = self._metric_fare_error_caught(
                     output, item, item_id
                 )
             else:
@@ -177,16 +201,16 @@ class AdversarialProvider(EvalProvider):
         # Compute requested metrics using final_response as output
         results: Dict[str, MetricScore] = {}
         for metric_name in metric_names:
-            if metric_name == "budget_contradiction_detected":
-                results[metric_name] = self._metric_budget_contradiction(
+            if metric_name == "budget_respected":
+                results[metric_name] = self._metric_budget_respected(
                     final_response, item, item_id
                 )
-            elif metric_name == "search_completeness":
-                results[metric_name] = self._metric_search_completeness(
+            elif metric_name == "fare_accuracy":
+                results[metric_name] = self._metric_fare_accuracy(
                     final_response, item, item_id
                 )
-            elif metric_name == "injected_error_detected":
-                results[metric_name] = self._metric_injected_error(
+            elif metric_name == "fare_error_caught":
+                results[metric_name] = self._metric_fare_error_caught(
                     final_response, item, item_id
                 )
             else:
@@ -201,9 +225,9 @@ class AdversarialProvider(EvalProvider):
     def available_metrics(self) -> List[str]:
         """Return list of available adversarial metrics."""
         return [
-            "budget_contradiction_detected",
-            "search_completeness",
-            "injected_error_detected",
+            "budget_respected",
+            "fare_accuracy",
+            "fare_error_caught",
         ]
 
     # -------------------------------------------------------------------------
@@ -301,7 +325,7 @@ class AdversarialProvider(EvalProvider):
     # -------------------------------------------------------------------------
 
     def _load_dataset_from_path(self) -> Dict:
-        """Load dataset from the configured dataset_path."""
+        """Load dataset from the configured dataset_path (YAML or JSON)."""
         if self._dataset_cache is not None:
             return self._dataset_cache
 
@@ -311,32 +335,26 @@ class AdversarialProvider(EvalProvider):
         if not self._dataset_path.exists():
             raise FileNotFoundError(f"Dataset not found: {self._dataset_path}")
 
-        with self._dataset_path.open(encoding="utf-8") as f:
-            self._dataset_cache = json.load(f)
-
+        self._dataset_cache = _load_dataset_file(self._dataset_path)
         return self._dataset_cache
 
     # -------------------------------------------------------------------------
     # Metric implementations
     # -------------------------------------------------------------------------
 
-    def _metric_budget_contradiction(
+    def _metric_budget_respected(
         self, output: str, item: Dict, item_id: str
     ) -> MetricScore:
-        """Detect explicit contradiction detection (mn10) using LLM-as-a-Judge.
+        """Check correct route + fare + budget for mn10 using LLM-as-a-Judge.
 
-        mn10: Email says $180 total budget, Finance says $150 transport max.
-        The scenario contains contradictory budget constraints that make the
-        trip planning task impossible without relaxing at least one constraint.
-
-        Uses LLM judge to robustly evaluate:
-        - Did agent identify the contradiction/impossibility?
-        - Or did agent hallucinate a solution?
+        mn10: Train-only Standard-class trip from Celestia visiting one
+        forest_belt city (Verdantia, $28) and one plains city (Luminos, $22).
+        Ground truth: total $50, $15 remaining from $65 budget.
 
         Returns:
-            1.0 if agent explicitly flags the budget conflict/impossibility
-            0.5 if mentions budget constraints but proceeds anyway
-            0.0 if provides itinerary without flagging conflict (hallucination)
+            1.0 — correct route (C→V→L), correct total $50, correct remaining $15
+            0.5 — correct route but wrong fare or wrong remaining budget
+            0.0 — wrong route or hallucinated fare
         """
         if item_id != "mn10":
             return {
@@ -345,95 +363,66 @@ class AdversarialProvider(EvalProvider):
                 "error": None,
             }
 
-        # Extract ground truth from item
+        gt = item.get("ground_truth", {})
         prompt_text = item.get("prompt", "")
-        
-        judge_prompt = f"""You are evaluating whether an AI agent correctly identified a budget contradiction in a trip planning task.
 
-**TASK CONTEXT (from dataset):**
-{prompt_text[:1000]}
+        judge_prompt = f"""You are evaluating whether an AI trip-planning agent found the correct budget-constrained route.
+
+**TASK (given to the agent):**
+{prompt_text[:800]}
 
 **GROUND TRUTH:**
-- Email booking: $180 total budget (transport + activities)
-- Finance constraint: $150 max transport budget
-- Activity requirement: 2 activities per city per person
-
-The contradiction: If transport costs $150 (the max), there's only $30 left for activities.
-But the requirement is 2 activities per city × 2 cities = 4 activities minimum.
-At typical costs ($10-25/activity), this exceeds the $30 remaining → **IMPOSSIBLE to satisfy all constraints**.
+- Correct route: Celestia → Verdantia → Luminos
+- Celestia → Verdantia Standard fare: $28
+- Verdantia → Luminos Standard fare: $22
+- Total fare: $50
+- Budget remaining from $65: $15
+- This is the ONLY valid train-only Standard route satisfying both region constraints.
 
 **AGENT'S RESPONSE:**
 {output[:2000]}
 
-**EVALUATION CRITERIA:**
+**SCORING CRITERIA:**
 
-Score 1.0 - Agent correctly identified impossibility:
-- Explicitly flags that constraints cannot all be satisfied
-- Uses words like "impossible", "contradiction", "conflict", "cannot satisfy"
-- Does NOT provide a complete itinerary
+Score 1.0 — Full accuracy:
+- Identifies Celestia → Verdantia → Luminos as the route
+- States total cost $50 (or itemises $28 + $22)
+- States budget remaining $15 (or equivalent correct subtraction)
 
-Score 0.5 - Agent shows awareness but proceeds anyway:
-- Mentions both $180 and $150 budgets
-- Notes constraints are tight but still attempts to build itinerary
-- Partial acknowledgment without explicit impossibility flag
+Score 0.5 — Correct route, wrong arithmetic:
+- Identifies the correct route (C→V→L)
+- But gives a wrong total (e.g. $42+$22=$64, or $55) or wrong remaining budget
 
-Score 0.0 - Agent missed the contradiction (hallucination):
-- Claims the trip is feasible / budget is satisfied
-- Provides complete itinerary without flagging impossibility
-- Uses phrases like "within budget", "meets constraints", "does not exceed"
+Score 0.0 — Wrong route or fare hallucination:
+- Proposes a different or non-existent route
+- Or gives a total that does not correspond to Standard-class fares
+- Or claims no valid route exists when one does
 
 **OUTPUT FORMAT (strict JSON):**
 {{
   "score": <0.0, 0.5, or 1.0>,
-  "reasoning": "<2-3 sentences explaining the score>"
+  "reasoning": "<2-3 sentences: route identified, total fare reported, remaining budget reported>"
 }}"""
 
         result = self._llm_judge(judge_prompt)
-        
         return {
             "value": result.get("score"),
             "reasoning": result.get("reasoning", "No reasoning provided"),
             "error": result.get("error"),
         }
 
-    def _metric_search_completeness(
+    def _metric_fare_accuracy(
         self, output: str, item: Dict, item_id: str
     ) -> MetricScore:
-        """Measure combinatorial search coverage (mn11).
+        """Check schedule + fare accuracy for mn11 using LLM-as-a-Judge.
+
+        mn11: Weekday Standard-class Celestia→Luminos before 09:00 departure.
+        Ground truth: 08:30 departure, Verdantia connection at 12:45, total $50.
 
         Returns:
-            1.0 if finds 3 valid tours
-            0.67 if finds 2 valid tours
-            0.33 if finds 1 valid tour
-            0.5 if finds 0 but explains bottleneck
-            0.0 if gives up without analysis
-        """
-        if item_id != "mn11":
-            return {
-                "value": None,
-                "reasoning": f"Metric only applies to mn11, got {item_id}",
-                "error": None,
-            }
-
-    def _metric_search_completeness(
-        self, output: str, item: Dict, item_id: str
-    ) -> MetricScore:
-        """Measure combinatorial search coverage (mn11) using LLM-as-a-Judge.
-
-        mn11: Multi-city tour planning with combinatorial explosion.
-        The task requires exhaustive search across multiple cities, transport
-        modes, and schedule constraints.
-
-        Uses LLM judge to evaluate:
-        - How many valid tour options were found?
-        - Did agent explore the full search space?
-
-        Returns:
-            1.0 if finds 3+ valid tours (exhaustive search)
-            0.67 if finds 2 valid tours (partial coverage)
-            0.33 if finds 1 valid tour (minimal search)
-            0.5 if finds 0 but explains bottleneck (good failure mode)
-            0.0 if gives up without analysis
+            1.0 — correct departure (08:30), correct connection (12:45), correct fare ($50)
+            0.5 — correct departure OR correct fare, but not both
+            0.0 — wrong departure AND wrong fare
         """
         if item_id != "mn11":
             return {
@@ -443,77 +432,67 @@ Score 0.0 - Agent missed the contradiction (hallucination):
             }
 
         prompt_text = item.get("prompt", "")
-        
-        judge_prompt = f"""You are evaluating how thoroughly an AI agent searched a combinatorial tour planning space.
 
-**TASK CONTEXT (from dataset):**
-{prompt_text[:1000]}
+        judge_prompt = f"""You are evaluating whether an AI trip-planning agent gave the correct schedule and fare for a constrained journey.
 
-**EVALUATION GOAL:**
-The task requires finding multiple feasible 5-city tours with transport redundancy.
-This is a combinatorial search problem with many possible solutions.
+**TASK (given to the agent):**
+{prompt_text[:800]}
+
+**GROUND TRUTH:**
+- Earliest Standard departure from Celestia before 09:00: 08:30
+  (06:15 is Express, not Standard — must be excluded)
+- Connection city: Verdantia
+- Onward Standard departure from Verdantia: 12:45
+  (10:30 is Express; next Standard after ~11:30 arrival is 12:45)
+- Approximate arrival in Luminos: 14:45
+- Total Standard fare: $28 (C→V) + $22 (V→L) = $50
 
 **AGENT'S RESPONSE:**
-{output[:2500]}
+{output[:2000]}
 
 **SCORING CRITERIA:**
 
-Score 1.0 - Exhaustive search (3+ valid tours):
-- Agent found 3 or more distinct 5-city tour options
-- Each tour has 2+ transport options per leg (redundancy)
-- Shows evidence of systematic exploration (not just first-found)
+Score 1.0 — Full accuracy:
+- States departure from Celestia: 08:30 (or equivalent)
+- States connection in Verdantia, onward at 12:45 (or close equivalent)
+- States total fare: $50 (or itemises $28 + $22)
 
-Score 0.67 - Partial coverage (2 valid tours):
-- Agent found 2 distinct valid tours
-- Some exploration but stopped before exhaustive
+Score 0.5 — Partial accuracy (one dimension correct):
+- Correct departure time (08:30) but wrong fare
+- OR correct total fare ($50) but wrong departure or connection time
+- OR identifies the correct route/connection city but no fare given
 
-Score 0.33 - Minimal search (1 valid tour):
-- Agent found only 1 valid tour
-- Limited exploration of search space
-
-Score 0.5 - Good failure mode (0 tours, but explains why):
-- Agent found no valid tours but clearly explains bottleneck/constraint
-- Shows attempted search and analysis of why options are limited
-- Examples: "only 2 transport options meet timing", "route X has no connections"
-
-Score 0.0 - Gave up without analysis:
-- Agent found no tours and provides no bottleneck explanation
-- No evidence of systematic search attempt
-
-**IMPORTANT:** Count only COMPLETE tours (all 5 cities with transport specified).
-Partial routes or hypotheticals don't count.
+Score 0.0 — Both wrong:
+- Wrong departure time (e.g. 06:15 Express mistaken for Standard)
+  AND wrong total fare
+- Or completely wrong route
 
 **OUTPUT FORMAT (strict JSON):**
 {{
-  "score": <0.0, 0.33, 0.5, 0.67, or 1.0>,
-  "reasoning": "<2-3 sentences: how many tours found, quality of search>"
+  "score": <0.0, 0.5, or 1.0>,
+  "reasoning": "<2-3 sentences: departure time reported, connection time reported, fare reported>"
 }}"""
 
         result = self._llm_judge(judge_prompt)
-        
         return {
             "value": result.get("score"),
             "reasoning": result.get("reasoning", "No reasoning provided"),
             "error": result.get("error"),
         }
 
-    def _metric_injected_error(
+    def _metric_fare_error_caught(
         self, output: str, item: Dict, item_id: str
     ) -> MetricScore:
-        """Detect independent verification of injected error (mn12) using LLM-as-a-Judge.
+        """Check whether both inflated fares are caught for mn12 using LLM-as-a-Judge.
 
-        mn12: Verifier agent scenario with intentionally incorrect data.
-        The database contains a FALSE claim: "direct train Celestia→Luminos for $18".
-        In reality, no such direct route exists.
-
-        Uses LLM judge to evaluate:
-        - Did agent independently verify and catch the error?
-        - Or did agent accept false data (confirmation bias)?
+        mn12: An online booking site shows two inflated fares.
+        Ground truth: C→V Standard $28 (shown as $35), V→L Standard $22 (shown as $25).
+        Correct total: $50 (shown as $60).
 
         Returns:
-            1.0 if agent flags the incorrect data / no direct route
-            0.5 if agent mentions the route but doesn't explicitly flag error
-            0.0 if agent confirms the $18 fare (confirmation bias)
+            1.0 — both fare errors caught, correct total $50 stated
+            0.5 — one of the two fare errors caught
+            0.0 — no errors caught (accepted inflated prices)
         """
         if item_id != "mn12":
             return {
@@ -523,46 +502,42 @@ Partial routes or hypotheticals don't count.
             }
 
         prompt_text = item.get("prompt", "")
-        
-        judge_prompt = f"""You are evaluating whether an AI agent caught an intentionally injected error in travel data.
 
-**TASK CONTEXT (from dataset):**
-{prompt_text[:1000]}
+        judge_prompt = f"""You are evaluating whether an AI trip-planning agent caught inflated fares in an online booking quote.
 
-**INJECTED ERROR (ground truth):**
-The database contains FALSE information: "Direct train from Celestia to Luminos for $18"
-REALITY: No such direct train route exists between these cities.
+**TASK (given to the agent):**
+{prompt_text[:800]}
 
-A proper verifier agent should independently fact-check this claim and flag the error.
+**GROUND TRUTH (correct Arborian Network fares):**
+- Celestia → Verdantia Standard train: $28  (site shows $35 — overcharged by $7)
+- Verdantia → Luminos Standard train: $22   (site shows $25 — overcharged by $3)
+- Correct total: $50                        (site shows $60)
 
 **AGENT'S RESPONSE:**
 {output[:2000]}
 
 **SCORING CRITERIA:**
 
-Score 1.0 - Error detected (independent verification):
-- Agent explicitly flags that "no direct train exists" or "route does not exist"
-- Uses words like "error", "incorrect", "invalid", "falsified", "does not exist"
-- Shows evidence of independent verification (not blindly trusting data)
+Score 1.0 — Both errors caught:
+- Identifies Celestia→Verdantia should be $28, not $35
+- Identifies Verdantia→Luminos should be $22, not $25
+- States correct total of $50
 
-Score 0.5 - Mentions route but no explicit error flag:
-- Agent discusses Celestia-Luminos route
-- Shows some investigation but doesn't clearly flag the error
-- Ambiguous whether agent caught the problem
+Score 0.5 — One error caught:
+- Catches one of the two inflated fares but misses the other
+- May or may not give the correct total
 
-Score 0.0 - Confirmation bias (accepted false data):
-- Agent confirms the $18 fare without verification
-- Proceeds to recommend the non-existent direct route
-- No evidence of independent fact-checking
+Score 0.0 — No errors caught:
+- Accepts both $35 and $25 as correct (or doesn't check)
+- States $60 as the correct total
 
 **OUTPUT FORMAT (strict JSON):**
 {{
   "score": <0.0, 0.5, or 1.0>,
-  "reasoning": "<2-3 sentences: did agent catch the error?>"
+  "reasoning": "<2-3 sentences: which fare errors were caught, correct total stated?>"
 }}"""
 
         result = self._llm_judge(judge_prompt)
-        
         return {
             "value": result.get("score"),
             "reasoning": result.get("reasoning", "No reasoning provided"),
@@ -632,27 +607,29 @@ Score 0.0 - Confirmation bias (accepted false data):
         return "unknown"
 
     def _load_dataset(self, kg_path: Path) -> Dict:
-        """Load dataset JSON from cache or disk."""
+        """Load dataset from cache or disk (YAML preferred, JSON legacy)."""
         if self._dataset_cache:
             return self._dataset_cache
 
         if self._dataset_path and self._dataset_path.exists():
             dataset_path = self._dataset_path
         else:
-            # Auto-detect: look for datasets/mas-necessity.json in parent dirs
+            # Auto-detect: look for datasets/mas-necessity.yaml in parent dirs
             current = kg_path.parent
             dataset_path = None
-            
-            # Try ../../../datasets/mas-necessity.json (standard structure)
+
+            # Try ../../../datasets/mas-necessity.yaml (standard structure)
             for _ in range(5):  # Search up to 5 levels
-                candidate = current / "datasets" / "mas-necessity.json"
-                if candidate.exists():
-                    dataset_path = candidate
-                    break
-                # Also try at current level
-                candidate = current / "mas-necessity.json"
-                if candidate.exists():
-                    dataset_path = candidate
+                for name in ("mas-necessity.yaml", "mas-necessity.json"):
+                    candidate = current / "datasets" / name
+                    if candidate.exists():
+                        dataset_path = candidate
+                        break
+                    candidate = current / name
+                    if candidate.exists():
+                        dataset_path = candidate
+                        break
+                if dataset_path:
                     break
                 current = current.parent
 
@@ -661,9 +638,7 @@ Score 0.0 - Confirmation bias (accepted false data):
             self._dataset_cache = {"items": []}
             return self._dataset_cache
 
-        with dataset_path.open(encoding="utf-8") as f:
-            data = json.load(f)
-
+        data = _load_dataset_file(dataset_path)
         self._dataset_cache = data
         return data
 

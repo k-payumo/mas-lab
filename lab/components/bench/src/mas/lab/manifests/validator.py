@@ -167,23 +167,74 @@ def _check_refs(data: Dict[str, Any], kind: str, base_dir: Path) -> List[str]:
     else:
         return []
 
-    # mas.manifest or mas.configs_dir
-    mas_block = payload.get("mas", {})
-    if isinstance(mas_block, dict):
-        manifest_ref = mas_block.get("manifest")
+    # applications: list of MAS pointers (canonical); mas: single pointer (legacy)
+    _configs_dir_path: Optional[Path] = None
+    _app_entries: list = []
+    if "applications" in payload:
+        _app_entries = payload["applications"] if isinstance(payload["applications"], list) else []
+    elif "mas" in payload:
+        _app_entries = [payload["mas"]] if isinstance(payload["mas"], dict) else []
+
+    for _app in _app_entries:
+        if not isinstance(_app, dict):
+            continue
+        manifest_ref = _app.get("manifest")
         if manifest_ref:
             p = resolve_path_ref(str(manifest_ref), base_dir)
             if not p.is_file():
                 violations.append(
-                    f"mas.manifest = {manifest_ref!r} — file not found: {p}"
+                    f"applications[].manifest = {manifest_ref!r} — file not found: {p}"
                 )
-        configs_ref = mas_block.get("configs_dir")
+        configs_ref = _app.get("configs_dir")
         if configs_ref:
-            p = resolve_path_ref(str(configs_ref), base_dir)
-            if not p.is_dir():
+            _cd = resolve_path_ref(str(configs_ref), base_dir)
+            if not _cd.is_dir():
                 violations.append(
-                    f"mas.configs_dir = {configs_ref!r} — directory not found: {p}"
+                    f"applications[].configs_dir = {configs_ref!r} — directory not found: {_cd}"
                 )
+            else:
+                _configs_dir_path = _configs_dir_path or _cd
+        elif manifest_ref and _configs_dir_path is None:
+            # Auto-derive: experiment-local overlays/ first (canonical), then
+            # manifest-sibling overlays/ (legacy fallback).
+            _candidate = base_dir / "overlays"
+            if _candidate.is_dir():
+                _configs_dir_path = _candidate
+            else:
+                _manifest_path = resolve_path_ref(str(manifest_ref), base_dir)
+                _candidate = _manifest_path.parent / "overlays"
+                if _candidate.is_dir():
+                    _configs_dir_path = _candidate
+
+    # Scenario overlay file existence + metadata.name consistency
+    if _configs_dir_path is not None and kind == "experiment":
+        for i, scenario in enumerate(payload.get("scenarios", [])):
+            overlay_names = scenario.get("overlays") or [scenario.get("id")]
+            for ov_name in overlay_names:
+                if not ov_name:
+                    continue
+                ov_file = _configs_dir_path / f"{ov_name}.yaml"
+                if not ov_file.is_file():
+                    violations.append(
+                        f"scenarios[{i}] overlay {ov_name!r} — file not found: {ov_file}"
+                    )
+                else:
+                    try:
+                        with ov_file.open(encoding="utf-8") as _fh:
+                            ov_data = yaml.safe_load(_fh) or {}
+                        declared_name = (ov_data.get("metadata") or {}).get("name")
+                        if declared_name is None:
+                            violations.append(
+                                f"scenarios[{i}] overlay {ov_name!r} — missing metadata.name"
+                                f" in {ov_file.name} (kind: Patch requires it)"
+                            )
+                        elif declared_name != ov_name:
+                            violations.append(
+                                f"scenarios[{i}] overlay {ov_name!r} — metadata.name mismatch:"
+                                f" expected {ov_name!r}, got {declared_name!r} in {ov_file.name}"
+                            )
+                    except Exception:
+                        pass  # parse errors are reported by the schema pass
 
     # dataset.path
     dataset_block = payload.get("dataset", {})

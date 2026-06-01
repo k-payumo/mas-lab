@@ -64,22 +64,26 @@ class EvalAdversarialStep(PipelineStep):
     type = "eval_adversarial"
 
     async def execute(self, ctx: "ExecutionContext") -> StepOutput:
+        self._ctx = ctx
         from mas.lab.eval.evaluator import get_provider
         from mas.lab.eval.mce.runner import build_metrics_document
 
         config = self.config
 
-        # ── Resolve runs_dir ──────────────────────────────────────────
+        # ── Resolve runs_dir — defaults to ctx.output_dir when absent ──
         runs_dir_raw: Optional[str] = config.get("runs_dir")
-        if not runs_dir_raw:
-            raise ValueError(f"EvalAdversarialBatchStep '{self.name}': 'runs_dir' required")
-        runs_dir = Path(runs_dir_raw)
+        runs_dir = Path(runs_dir_raw) if runs_dir_raw else self._ctx.output_dir
         if not runs_dir.exists():
             raise FileNotFoundError(f"EvalAdversarialBatchStep '{self.name}': {runs_dir} not found")
 
         # ── Config ────────────────────────────────────────────────────
         dataset_path_raw: Optional[str] = config.get("dataset_path")
-        dataset_path = Path(dataset_path_raw) if dataset_path_raw else None
+        if dataset_path_raw:
+            dataset_path = Path(dataset_path_raw)
+            if not dataset_path.is_absolute() and ctx.pipeline.config_path:
+                dataset_path = (ctx.pipeline.config_path.parent / dataset_path).resolve()
+        else:
+            dataset_path = None
         metric_names: List[str] = config.get("metrics") or _DEFAULT_ADVERSARIAL_METRICS
         use_cache: bool = bool(config.get("use_cache", True))
         overwrite: bool = bool(config.get("overwrite", False))

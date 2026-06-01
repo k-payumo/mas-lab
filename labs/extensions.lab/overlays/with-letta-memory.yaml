@@ -1,19 +1,25 @@
-# Passive injection — LettaCoreMemoryWrapper with pre-seeded human block.
+# Scenario: with-letta-memory (passive injection via ContextContract)
 #
-# Extension model: memory as a ContextContract (system-prompt augmentation).
-# The traveler profile is always present in the system prompt via Letta's
-# Block/BasicBlockMemory; no explicit memory_search call is needed.
+# One overlay wraps Letta's BasicBlockMemory via LettaCoreMemoryWrapper.
+# The traveler profile is always present in the system prompt (Letta block);
+# no explicit memory_search call is needed by the agent.
 #
-# This overlay demonstrates wrapping an external memory library via the
-# ContextContract interface — the same experiment config, different plugin.
+# This demonstrates the ContextContract interface: an external memory library
+# (Letta) is wired in via a plugin stanza without changing the experiment
+# config. Same dataset, same pipeline, different context-provision mechanism.
+#
 # Observability here surfaces through system-prompt content inspection
-# rather than tool-call spans, illustrating the two extension models.
+# rather than memory_search spans — a different but equally traceable pattern.
 #
-# Requires the letta package:
-#   uv pip install letta
+# Comparison with with-vector-memory on the same queries shows:
+#   - both memory extension types improve quality on profile-dependent queries
+#   - the contract interface makes extensions interchangeable from the
+#     experiment perspective
 #
-# Same traveler profile as with-vector-memory (Alex) — enables direct
-# comparison: active retrieval vs passive injection on identical queries.
+# Requires the letta package:  uv pip install letta
+#
+# Same traveler profile as with-vector-memory (Alex) — direct comparison:
+# active retrieval (ToolContract) vs passive injection (ContextContract).
 spec:
   patch:
     design_pattern:

@@ -233,7 +233,7 @@ EXPERIMENT ─── the top-level unit of work
 | **Experiment** | `experiment.yaml` | 1 |
 | **App** | `mas:` block (manifest + overlays dir) | 1 per experiment (may reference a multi-agent MAS) |
 | **Scenario** | `scenarios:` list — each entry is an overlay stack | M scenarios |
-| **Test** | one item in `dataset.json` (app-specific) | D items per dataset |
+| **Test** | one item in `dataset.yaml` (app-specific) | D items per dataset |
 | **Run** | `execution.n_runs` | N repetitions per test |
 
 **Total executions = M × D × N**
@@ -270,7 +270,7 @@ incident scenarios:
 
 ```yaml
 dataset:
-  path: "dataset.json"          # items: [{id: "item1", prompt: "..."}, ...]
+  path: "dataset.yaml"          # items: [{id: "item1", prompt: "..."}, ...]
 ```
 
 **Runs** repeat each test to measure variance:
@@ -302,7 +302,7 @@ inline pipelines empty and uses a standalone, re-runnable analysis pipeline.
 pipeline:
   - name: extract
     type: extract_trajectories
-    scope: benchmark        # ← runs once for the whole experiment
+    scope: app              # ← runs once for the whole experiment
     config:
       runs_dir: runs
       csv_file: mas_benchmark_*.csv
@@ -313,7 +313,7 @@ pipeline:
 | `run` | once per run | `{scenario_id}`, `{item_id}`, `{run_dir}`, `{events_jsonl}` |
 | `item` | once per (scenario × item) | `{scenario_id}`, `{item_id}` |
 | `scenario` | once per scenario | `{scenario_id}` |
-| `benchmark` | once total | `{output_dir}` |
+| `app` | once total | `{output_dir}` |
 
 ### Lab reference
 
@@ -761,7 +761,7 @@ scenario), `service_stop` in the **post** phase (after all scenarios):
 experiment:
   default_infra: local-test    # selected when --infra is omitted
 
-  pipeline:                    # experiment-level lifecycle steps
+  pipeline:                    # app-level lifecycle steps
     - type: service_start
       name: start-otel
       phase: pre               # before the benchmark loop
@@ -868,7 +868,7 @@ Lab artifacts live in `labs/` at the repository root:
 labs/design-space.lab/
 ├── README.md
 ├── agent.yaml                       # Q&A agent (from tuto 01)
-├── dataset.json                     # 2 math/verification items
+├── dataset.yaml                     # 2 math/verification items
 ├── experiment.yaml                  # QA analysis benchmark
 ├── pipelines/
 │   └── analysis.yaml                # extract trajectories from benchmark output
@@ -884,7 +884,7 @@ labs/design-space.lab/
 labs/design-space.lab/
 ├── README.md
 ├── mas.yaml                         # trip planner MAS manifest
-├── dataset.json                     # 15-item trip planner subset
+├── dataset.yaml                     # 15-item trip planner subset
 ├── experiment.yaml                  # topology comparison benchmark
 └── topologies/
     ├── single-agent.yaml            # type: single — 1 agent, all tools

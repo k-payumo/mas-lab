@@ -1,5 +1,9 @@
-# Overlay: Reflection / Introspection design pattern
-# Uses IntrospectionDP — periodic self-review loop after each N steps.
+apiVersion: mas/v1
+kind: Patch
+metadata:
+  name: pattern-reflection
+  description: "Reflection / Introspection — periodic self-review loop after each N steps"
+
 spec:
   patch:
     design_pattern:

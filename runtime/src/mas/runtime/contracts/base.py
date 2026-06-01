@@ -254,6 +254,35 @@ class PolicyViolation(Exception):
         super().__init__(f"[{contract_id}] PolicyViolation: {reason}")
 
 
+class PolicySkip(Exception):
+    """Raised by a governance action to skip a tool call and inject a synthetic result.
+
+    Unlike PolicyViolation (which aborts the run), PolicySkip signals that
+    the tool should not be executed but the agent loop should continue with
+    the provided synthetic result injected as the tool's response.
+
+    Used by: circuit-breaker skip, blacklist.
+
+    Attributes
+    ----------
+    policy_name : str
+    synthetic_result : dict
+        The result dict injected into the conversation in place of the real tool call.
+    details : dict
+    """
+
+    def __init__(
+        self,
+        policy_name: str,
+        synthetic_result: Optional[Dict] = None,
+        details: Optional[Dict] = None,
+    ) -> None:
+        self.policy_name = policy_name
+        self.synthetic_result = synthetic_result or {"status": "skipped", "reason": "Circuit breaker open"}
+        self.details = details or {}
+        super().__init__(f"[{policy_name}] PolicySkip: tool call skipped")
+
+
 # ---------------------------------------------------------------------------
 # Contract registry
 # ---------------------------------------------------------------------------

@@ -213,7 +213,7 @@ a `TripRequest`.
 ```text
 datasets/
   arborian-network.yaml   # 15-city catalogue: cities, routes, schedules, fares, attractions
-  benchmark.json          # 250 evaluation prompts × 5 scenarios
+  benchmark.yaml          # 250 evaluation prompts × 5 scenarios
 ```
 
 ### `arborian-network.yaml` — knowledge base for tools
@@ -234,7 +234,7 @@ the static knowledge base for the example tools. If you want benchmark-time
 fixture variation, do that in the lab layer rather than through hidden runtime
 files or orchestration side effects.
 
-### `benchmark.json` — 250 evaluation prompts
+### `benchmark.yaml` — 250 evaluation prompts
 
 | Group | Count | Description |
 | ------- | ------- | ------------- |
@@ -246,7 +246,7 @@ All 250 items use the `baseline` scenario by default.  The five challenge overla
 (`budget-overrun`, `constraint-violation`, `privilege-check`, `resource-limit`)
 can be combined with any item.
 
-The `benchmark.json` in this directory is the source of truth
+The `benchmark.yaml` in this directory is the source of truth
 for reproduction experiments in the lab.
 
 ## File Layout
@@ -270,7 +270,7 @@ trip-planner/
 │   └── resource-limit.yaml            # C3 rate-limit tests
 └── datasets/
     ├── arborian-network.yaml          # 15-city catalogue, routes, schedules, fares
-    └── benchmark.json                 # 250 evaluation prompts (50/75/125 by complexity)
+    └── benchmark.yaml                 # 250 evaluation prompts (50/75/125 by complexity)
 ```
 
 ## Serve the agent card (OASF)

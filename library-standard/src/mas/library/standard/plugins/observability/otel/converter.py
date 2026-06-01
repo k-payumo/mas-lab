@@ -151,6 +151,11 @@ class MasOtelConverter:
         self._run_id: str = ""  # updated from first event that carries run_id
         # call_id → (span, context_token)
         self._open_spans: Dict[str, Tuple[Any, Any]] = {}
+        # Topology graph accumulated across the session
+        self._graph_agents: Dict[str, bool] = {}  # agent_id → seen
+        self._graph_edges: list = []  # list of {source, target, conditional}
+        self._mas_call_id: Optional[str] = None  # root task call_id
+        self._mas_call_ts: Optional[int] = None   # root task start timestamp
 
     # ------------------------------------------------------------------
     # Public API
@@ -286,6 +291,9 @@ class MasOtelConverter:
             attrs = {**attrs, "application_id": self._app_name}
             if self._run_id:
                 attrs = {**attrs, "session.id": f"{self._app_name}_{self._run_id}"}
+        if start_ns is not None:
+            # ioa_start_time: float seconds since epoch (string) — consumed by MCE timing
+            attrs = {**attrs, "ioa_start_time": str(start_ns / 1_000_000_000)}
         kwargs: Dict[str, Any] = {"context": ctx, "attributes": attrs}
         if start_ns is not None:
             kwargs["start_time"] = start_ns
@@ -337,6 +345,11 @@ class MasOtelConverter:
 
     def _h_mas_call_start(self, ev: Dict[str, Any]) -> None:
         call_id = ev.get("call_id") or str(uuid.uuid4())
+        self._mas_call_id = call_id
+        self._mas_call_ts = self._ts_ns(ev)
+        # Reset graph accumulators for each new session
+        self._graph_agents = {}
+        self._graph_edges = []
         self._open(call_id, "TaskCall", {
             "mas.boundary": "TaskCall",
             "mas.agent.id": ev.get("agent_id", "unknown"),
@@ -345,22 +358,71 @@ class MasOtelConverter:
         }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
 
     def _h_mas_call_end(self, ev: Dict[str, Any]) -> None:
+        end_ns = self._ts_ns(ev)
         self._close(ev.get("call_id"), {
             "mas.output": str(ev.get("result", ""))[:2000],
-        }, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+        }, status=ev.get("status", "success"), end_ns=end_ns)
+        # Emit topology graph span after closing the root task span
+        if self._app_name and self._graph_agents:
+            self._emit_graph_span(end_ns)
+
+    def _emit_graph_span(self, ts_ns: Optional[int] = None) -> None:
+        """Emit a session-level topology span with gen_ai.ioa.graph."""
+        nodes: Dict[str, Any] = {}
+        for agent_id in self._graph_agents:
+            nodes[agent_id] = {"id": agent_id, "name": agent_id, "data": None, "metadata": None}
+        # Deduplicate edges
+        seen_edges: set = set()
+        edges: list = []
+        for e in self._graph_edges:
+            key = (e["source"], e["target"])
+            if key not in seen_edges:
+                seen_edges.add(key)
+                edges.append(e)
+        graph = {"nodes": nodes, "edges": edges}
+        span_name = f"{self._app_name}.graph"
+        attrs: Dict[str, Any] = {
+            "application_id": self._app_name,
+            "gen_ai.ioa.graph": json.dumps(graph),
+            "gen_ai.ioa.graph_determinism_score": 0.0,
+            "gen_ai.ioa.graph_dynamism": 0.0,
+            # MCE graph entity name
+            "ioa_observe.workflow.name": self._app_name,
+        }
+        if self._run_id:
+            attrs["session.id"] = f"{self._app_name}_{self._run_id}"
+        cid = str(uuid.uuid4())
+        self._open(cid, span_name, attrs, start_ns=ts_ns)
+        self._close(cid, end_ns=ts_ns)
 
     def _h_execution_start(self, ev: Dict[str, Any]) -> None:
         call_id = ev.get("call_id") or str(uuid.uuid4())
-        self._open(call_id, "AgentCall", {
+        agent_id = ev.get("agent_id") or "unknown"
+        # Track agent in topology graph
+        self._graph_agents[agent_id] = True
+        span_name = f"{agent_id}.agent"
+        _agent_input = str(ev.get("input", ""))[:2000]
+        attrs: Dict[str, Any] = {
             "mas.boundary": "AgentCall",
-            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "agent_id": span_name,
+            "mas.agent.id": agent_id,
             "mas.run.id": ev.get("run_id", ""),
-            "mas.input": str(ev.get("input", ""))[:2000],
-            **({} if not ev.get("dp_id") else {"mas.dp.id": ev["dp_id"]}),
-        }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+            "mas.input": _agent_input,
+            # MCE entity payload attributes
+            "ioa_observe.entity.name": agent_id,
+            "ioa_observe.entity.input": _agent_input,
+        }
+        if ev.get("dp_id"):
+            attrs["mas.dp.id"] = ev["dp_id"]
+        self._open(call_id, span_name, attrs, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
 
     def _h_execution_end(self, ev: Dict[str, Any]) -> None:
-        extra: Dict[str, Any] = {"mas.output": str(ev.get("output", ""))[:2000]}
+        _agent_output = str(ev.get("output", ""))[:2000]
+        extra: Dict[str, Any] = {
+            "mas.output": _agent_output,
+            # MCE entity output payload
+            "ioa_observe.entity.output": _agent_output,
+        }
         if ev.get("failure_reason"):
             extra["mas.failure.reason"] = str(ev["failure_reason"])[:500]
         if ev.get("failure_category"):
@@ -394,17 +456,43 @@ class MasOtelConverter:
 
     def _h_llm_call_start(self, ev: Dict[str, Any]) -> None:
         call_id = ev.get("call_id") or str(uuid.uuid4())
+        agent_id = ev.get("agent_id") or "unknown"
+        model = ev.get("model") or "unknown"
+        span_name = f"{model}.chat"
         attrs: Dict[str, Any] = {
             "mas.boundary": "LLMCall",
-            "mas.agent.id": ev.get("agent_id", "unknown"),
-            "mas.llm.model": ev.get("model") or "unknown",
+            "agent_id": f"{agent_id}.agent",
+            "mas.agent.id": agent_id,
+            "mas.llm.model": model,
+            "gen_ai.request.model": model,
+            # MCE uses gen_ai.response.model as the LLM entity name
+            "gen_ai.response.model": model,
             "mas.llm.messages": self._enc(ev.get("messages"), limit=4000),
         }
         if ev.get("temperature") is not None:
             attrs["mas.llm.temperature"] = float(ev["temperature"])
+            attrs["gen_ai.request.temperature"] = float(ev["temperature"])
         if ev.get("max_tokens") is not None:
             attrs["mas.llm.max_tokens"] = int(ev["max_tokens"])
-        self._open(call_id, "LLMCall", attrs, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+        # Emit gen_ai.prompt.{i}.role/content for MCE conversation display
+        messages = ev.get("messages") or []
+        if isinstance(messages, str):
+            try:
+                messages = json.loads(messages)
+            except Exception:
+                messages = []
+        for i, msg in enumerate(messages if isinstance(messages, list) else []):
+            if isinstance(msg, dict):
+                role = str(msg.get("role", ""))
+                content = msg.get("content", "")
+                if isinstance(content, list):  # anthropic-style content blocks
+                    content = " ".join(
+                        str(c.get("text", c)) if isinstance(c, dict) else str(c)
+                        for c in content
+                    )
+                attrs[f"gen_ai.prompt.{i}.role"] = role
+                attrs[f"gen_ai.prompt.{i}.content"] = str(content)[:1000]
+        self._open(call_id, span_name, attrs, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
 
     def _h_llm_call_end(self, ev: Dict[str, Any]) -> None:
         tokens = ev.get("tokens_used") or {}
@@ -432,22 +520,39 @@ class MasOtelConverter:
             extra["metrics.token.input"] = tokens.get("prompt_tokens")
             extra["metrics.token.output"] = tokens.get("completion_tokens")
             extra["metrics.token.total"] = tokens.get("total_tokens")
+            if tokens.get("prompt_tokens") is not None:
+                extra["gen_ai.usage.prompt_tokens"] = tokens["prompt_tokens"]
+            if tokens.get("completion_tokens") is not None:
+                extra["gen_ai.usage.completion_tokens"] = tokens["completion_tokens"]
         elif tokens:
             extra["metrics.token.total"] = tokens
+        # Emit gen_ai.completion.0.role/content for MCE conversation display
+        if completion:
+            extra["gen_ai.completion.0.role"] = "assistant"
+            extra["gen_ai.completion.0.content"] = str(completion)[:2000]
         self._close(ev.get("call_id"), extra, status="success", end_ns=self._ts_ns(ev))
 
     def _h_tool_call_start(self, ev: Dict[str, Any]) -> None:
         call_id = ev.get("call_id") or str(uuid.uuid4())
+        agent_id = ev.get("agent_id") or "unknown"
+        tool_name = ev.get("tool_name") or "tool"
+        span_name = f"{tool_name}.tool"
+        _tool_input = self._enc(ev.get("arguments"), limit=1000)
         attrs: Dict[str, Any] = {
             "mas.boundary": "ToolCall",
-            "mas.agent.id": ev.get("agent_id", "unknown"),
-            "mas.tool.name": ev.get("tool_name", ""),
-            "mas.tool.input": self._enc(ev.get("arguments"), limit=1000),
+            "agent_id": f"{agent_id}.agent",
+            "mas.agent.id": agent_id,
+            "mas.tool.name": tool_name,
+            "mas.tool.input": _tool_input,
             "mas.tool.category": ev.get("tool_category", "data"),
+            # MCE tool entity attributes
+            "ioa_observe.entity.name": tool_name,
+            "traceloop.entity.name": tool_name,
+            "traceloop.entity.input": _tool_input,
         }
         if ev.get("barrier_id"):
             attrs["mas.tool.barrier_id"] = ev["barrier_id"]
-        self._open(call_id, "ToolCall", attrs, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+        self._open(call_id, span_name, attrs, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
 
     def _h_tool_call_end(self, ev: Dict[str, Any]) -> None:
         result = ev.get("result", "")
@@ -458,6 +563,8 @@ class MasOtelConverter:
             output = self._enc(result, limit=1000)
         self._close(ev.get("call_id"), {
             "mas.tool.output": output,
+            # MCE tool output payload
+            "traceloop.entity.output": output,
         }, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
 
     def _h_workflow_transition_start(self, ev: Dict[str, Any]) -> None:
@@ -545,12 +652,17 @@ class MasOtelConverter:
 
     def _h_agent_communication_start(self, ev: Dict[str, Any]) -> None:
         call_id = ev.get("call_id") or str(uuid.uuid4())
+        src = ev.get("source_agent_id") or ""
+        tgt = ev.get("target_agent_id") or ""
+        # Track edge in topology graph
+        if src and tgt:
+            self._graph_edges.append({"source": src, "target": tgt, "data": None, "conditional": True})
         self._open(call_id, "AgentCommunication", {
             "mas.boundary": "AgentCommunication",
             "mas.agent.id": ev.get("agent_id", "unknown"),
             "mas.communication.type": ev.get("message_type") or "",
-            "mas.communication.source": ev.get("source_agent_id") or "",
-            "mas.communication.target": ev.get("target_agent_id") or "",
+            "mas.communication.source": src,
+            "mas.communication.target": tgt,
         }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
 
     def _h_agent_communication_end(self, ev: Dict[str, Any]) -> None:
@@ -733,9 +845,14 @@ class MasOtelConverter:
     def _h_routing_result(self, ev: Dict[str, Any]) -> None:
         """routing_result → CallAnnotation point span."""
         ts = self._ts_ns(ev)
+        src = ev.get("agent_id", "")
+        tgt = ev.get("chosen_agent") or ev.get("selected_agent") or ev.get("target_agent_id", "")
+        # Track routing edge in topology graph
+        if src and tgt and src != "unknown":
+            self._graph_edges.append({"source": src, "target": tgt, "data": None, "conditional": True})
         self._point("CallAnnotation", {
             "mas.boundary": "CallAnnotation",
-            "mas.agent.id": ev.get("agent_id", "unknown"),
+            "mas.agent.id": src or "unknown",
             "mas.annotation.kind": "routing_result",
             "mas.annotation.content": json.dumps({
                 "selected_agent": ev.get("selected_agent", ""),

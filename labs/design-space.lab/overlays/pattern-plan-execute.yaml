@@ -1,8 +1,0 @@
-# Overlay: Plan-and-Execute design pattern
-spec:
-  patch:
-    design_pattern:
-      type: plan_execute
-      config:
-        allow_replan: true
-        max_steps: 20

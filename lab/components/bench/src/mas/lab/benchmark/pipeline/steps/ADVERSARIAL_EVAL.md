@@ -9,12 +9,14 @@ MAS Lab provides **two pipeline steps** for computing adversarial detection metr
 **Input**: `metrics.json` + `events.jsonl` (from agent execution)
 
 **How it works**:
+
 - Reads final response from `events.jsonl` (last `execution_end` event)
 - Loads dataset directly (supports list or dict format)
 - Computes adversarial metrics via pattern matching
 - Merges results into existing `metrics.json`
 
 **Configuration**:
+
 ```yaml
 pipeline:
   - name: eval-adversarial
@@ -22,12 +24,11 @@ pipeline:
     depends_on: [eval-quality]
     config:
       runs_dir: "{output_dir}"
-      dataset_path: "labs/design-space.lab/datasets/mas-necessity.json"
+      dataset_path: "labs/design-space.lab/datasets/mas-necessity.yaml"
       metrics:
         - budget_contradiction_detected
         - search_completeness
         - injected_error_detected
-```
 
 **Advantages**:
 - ✅ No normalization step required (faster)
@@ -63,7 +64,7 @@ pipeline:
       events_dir: "{output_dir}"
   
   - name: eval-quality
-    type: eval_mce_batch
+    type: eval_mce
     depends_on: [normalize]
   
   - name: eval-adversarial
@@ -71,7 +72,7 @@ pipeline:
     depends_on: [normalize, eval-quality]
     config:
       runs_dir: "{output_dir}"
-      dataset_path: "labs/design-space.lab/datasets/mas-necessity.json"
+      dataset_path: "labs/design-space.lab/datasets/mas-necessity.yaml"
       response_agent_id: null  # auto-detect root agent
       metrics:
         - budget_contradiction_detected
@@ -80,12 +81,14 @@ pipeline:
 ```
 
 **Advantages**:
+
 - ✅ Higher fidelity (graph-aware evaluation)
 - ✅ Agent-level provenance tracking
 - ✅ Can validate against KG ground truth
 - ✅ Integrates with MCEv2 custom metrics
 
 **Limitations**:
+
 - ⚠️ Requires normalization step (adds ~5-10s per run)
 - ⚠️ Needs `mas-lab-graph` extra installed
 - ⚠️ More complex pipeline
@@ -97,6 +100,7 @@ pipeline:
 Both steps use the same **`AdversarialProvider`** with two compute paths:
 
 ### Lightweight Path (events.jsonl)
+
 ```python
 provider.compute_from_text(
     final_response=response_text,
@@ -106,6 +110,7 @@ provider.compute_from_text(
 ```
 
 ### KG Path (kg.json)
+
 ```python
 provider.compute(
     kg_path=Path("/path/to/kg.json"),

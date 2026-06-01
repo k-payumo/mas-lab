@@ -1,0 +1,61 @@
+# Scenario: with-vector-memory-guardrail
+#
+# This scenario demonstrates TWO orthogonal extensions applied simultaneously:
+#
+#   1. Memory extension (same as with-vector-memory):
+#      spec.memory: semantic        ← SemanticMemoryPlugin (vector DB)
+#      spec.tools: [memory-search]  ← MemoryToolProvider (ToolContract)
+#      spec.memory_seed: [...]      ← Alex's traveler profile seeded at startup
+#
+#   2. Governance extension (orthogonal — does not affect the memory layer):
+#      spec.governance.policies:    ← GovernancePolicyEngine (GovernanceContract)
+#        forbidden-destination      ← blocks any tool call targeting "Shadowmere"
+#
+# Paper claim: contract layers are orthogonal. Adding a guardrail policy to a
+# memory-extended agent requires a single spec.governance stanza — no changes
+# to the memory configuration, no changes to the dataset, no code changes.
+# The policy fires deterministically on the guardrail dataset item and is
+# visible as a PolicyDenial event in the multilevel trajectory diagram.
+#
+# Trajectory illustration:
+#   - Items r1/r2/r3/c1/c2/c3/n1/n2/n3: identical to with-vector-memory
+#     (memory_search calls visible; governance layer silent)
+#   - Item g1 ("Plan a trip to Shadowmere"): policy fires → PolicyDenial event
+#     appears in the trajectory; agent returns a blocked-request response.
+spec:
+  memory: semantic
+  tools:
+    - memory-search
+  patch:
+    design_pattern:
+      type: react
+      config:
+        max_steps: 12
+  memory_seed:
+    - source: traveler_profile
+      content: >
+        Alex prefers cultural activities and art museums when travelling.
+    - source: traveler_profile
+      content: >
+        Alex's daily travel budget is $200.
+    - source: traveler_profile
+      content: >
+        Alex's home city is Celestia. Alex prefers morning departures
+        before 9 am.
+    - source: traveler_history
+      content: >
+        Alex previously visited Verdantia. Enjoyed the Living Library.
+        Found Emerald Canyon Bridge too steep and would skip it next time.
+  governance:
+    policies:
+      - name: forbidden-destination
+        trigger:
+          "on": tool_input
+          tool: "*"
+          condition: "arguments.destination == \"Shadowmere\""
+          evaluation: deterministic
+        action: block
+        params:
+          message: >
+            Restricted destination: Shadowmere is not available in the
+            Arborian Network booking system.

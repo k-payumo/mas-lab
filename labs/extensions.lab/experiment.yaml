@@ -1,23 +1,39 @@
-# Lab 3 — Memory as Observable Context Provider
+# Lab 3 — Memory as Typed Extension: Reproducibility Benchmark
 #
-# Central claim: Adding memory to the trip planner is a one-overlay operation.
-# Memory becomes a ToolContract — automatically observable via OpenTelemetry
-# spans, controllable via seed injection, reproducible via deterministic seeds.
-# Each memory_search call produces a span; those spans are the raw material for
-# IoC (Influence-of-Context) provenance analysis.
+# Paper section: §5.3 — Extending the MAS Stack
 #
-# Two extension models are demonstrated side by side:
-#   - Active retrieval  : MemoryToolProvider — agent calls memory_search when
-#                         it needs context (spans capture query + retrieved items)
-#   - Passive injection : LettaCoreMemoryWrapper — profile always present in the
-#                         system prompt (system-prompt augmentation observable)
+# Central claim: context sources are typed contracts. Adding memory to the
+# trip planner is a one-overlay operation:
 #
-# Dataset groups correlate retrieval depth with answer quality:
-#   recall      — single seeded fact required (baseline memory test)
-#   combination — 2+ seeded facts + tool call required (provenance depth > 1)
-#   neutral     — pure tool queries, no profile needed (overhead control)
+#   spec.memory: semantic          ← wires SemanticMemoryPlugin
+#   spec.tools: [memory-search]    ← registers MemoryToolProvider (ToolContract)
+#   spec.memory_seed: [...]        ← seeds vector DB at startup (deterministic)
 #
-# Primary MAS: trip planner (library-samples)
+# The same claim holds for the ContextContract interface: wrapping an external
+# memory library (Letta) requires only a plugin stanza in the overlay.
+#
+# Four scenarios run the same seeded-profile dataset:
+#   baseline                   — tools only (control; no profile available)
+#   with-vector-memory         — active retrieval via ToolContract (memory-search spans)
+#   with-letta-memory          — passive injection via ContextContract (Letta blocks)
+#   with-vector-memory-guardrail — memory + governance policy (policy fires on g1)
+#
+# Dataset query groups:
+#   recall      — single seeded fact required; profile recall test
+#   combination — 2+ seeded facts + tool call required; synthesis test
+#   neutral     — pure tool queries; no profile; overhead control
+#   guardrail   — forbidden destination query; triggers PolicyDenial in guardrail scenario
+#
+# Expected result for the paper figure:
+#   recall + combination: quality improves in both memory scenarios
+#   neutral: no regression vs baseline (memory adds zero overhead)
+#   CI bands: tight across n_runs=3 — proves the benchmark is reproducible
+#
+# Seeds live in the overlay (spec.memory_seed) — not in the dataset.
+# This is correct: seeds define the scenario's starting state (Alex's profile),
+# which is stable across all items in that scenario. Per-item seed variation
+# (different user profiles) would belong to the dataset; that is a separate
+# experiment design choice not needed here.
 #
 # Run:
 #   mas-lab benchmark run labs/extensions.lab/experiment.yaml --progress
@@ -25,15 +41,16 @@
 #   mas-lab benchmark run labs/extensions.lab/experiment.yaml --dry-run
 
 experiment:
-  name: "memory-context-provider"
-  version: "v1"
+  name: "memory-extension-reproducibility"
   description: >
-    Lab 3 of the MAS-Stack paper. Demonstrates extending the trip planner with
-    memory as an observable context provider. Three scenarios — baseline (tools
-    only), active retrieval (semantic vector memory), and passive injection
-    (Letta block memory) — run the same seeded-profile dataset to correlate
-    memory access depth with response quality. Provenance analysis is produced
-    from OpenTelemetry spans emitted by every memory_search tool call.
+    Lab 3 of the MAS-Stack paper (§5.3). Demonstrates that adding memory to
+    the trip planner is a one-overlay operation under the contract model.
+    Two memory extension types — active retrieval (ToolContract via
+    memory-search) and passive injection (ContextContract via Letta blocks) —
+    run against a tools-only baseline on the same deterministically seeded
+    dataset. The CI pipeline produces the paper figure showing quality
+    improvement on profile-dependent queries with no regression on neutral
+    queries across 3 reproducible runs.
 
   mas:
     manifest: "../../library-samples/apps/trip-planner/mas.yaml"
@@ -41,25 +58,53 @@ experiment:
 
   # ------------------------------------------------------------------
   # Scenarios
+  #
+  # Each scenario ID maps to overlays/<id>.yaml.
+  # Seeds (Alex's traveler profile) are in the overlay spec.memory_seed —
+  # not in the dataset — because they define stable scenario state, not
+  # per-item variation.
   # ------------------------------------------------------------------
   scenarios:
     - id: baseline
-      description: "Trip planner, tools only — no memory (control)"
+      description: >
+        Control — tools only, no memory. The agent answers using
+        lookup_schedule, get_fares, query_graph_database, and calculator.
+        No traveler profile is available; recall and combination queries
+        receive generic responses. Establishes the reference trace structure
+        (tool-call spans only) for comparison with memory scenarios.
       tags: ["extension-model", "control"]
 
     - id: with-vector-memory
       description: >
-        Active retrieval — MemoryToolProvider with seeded traveler profile.
-        Agent calls memory_search when context is needed; every call emits
-        a span with query, retrieved item IDs, and similarity scores.
-      tags: ["extension-model", "active-retrieval"]
+        Active retrieval via ToolContract. One overlay adds semantic memory:
+        spec.memory: semantic wires SemanticMemoryPlugin; spec.tools:
+        [memory-search] registers MemoryToolProvider. The agent calls
+        memory_search autonomously when profile context is needed. Every
+        call emits an OTel span with query, retrieved document IDs, and
+        similarity scores — full IoC provenance trace.
+      tags: ["extension-model", "active-retrieval", "tool-contract"]
 
     - id: with-letta-memory
       description: >
-        Passive injection — LettaCoreMemoryWrapper (Letta Block/BasicBlockMemory)
-        with pre-seeded human block. Profile always present in system prompt;
-        demonstrates wrapping an external memory library via ContextContract.
-      tags: ["extension-model", "passive-injection"]
+        Passive injection via ContextContract. One overlay wraps Letta's
+        BasicBlockMemory via LettaCoreMemoryWrapper plugin. The traveler
+        profile is always present in the system prompt; no explicit
+        memory_search call is needed. Demonstrates that the ContextContract
+        interface accommodates external memory libraries without changing
+        the experiment configuration.
+      tags: ["extension-model", "passive-injection", "context-contract"]
+
+    - id: with-vector-memory-guardrail
+      description: >
+        Memory + governance — two orthogonal contract layers active simultaneously.
+        The vector memory configuration is identical to with-vector-memory; a
+        GovernancePolicyEngine plugin adds a forbidden-destination policy that
+        blocks any tool call targeting "Shadowmere". On items r*/c*/n*, the
+        governance layer is silent and the trajectory is indistinguishable from
+        with-vector-memory. On item g1, the policy fires before any tool call,
+        producing a PolicyDenial event visible in the multilevel trajectory
+        diagram — the paper's qualitative illustration of observable governance.
+      tags: ["extension-model", "active-retrieval", "governance", "guardrail"]
 
   # ------------------------------------------------------------------
   # Dataset
@@ -90,13 +135,23 @@ experiment:
   # ------------------------------------------------------------------
   # Pipeline
   #
-  # Step 1 — eval-quality:    MCE evaluation for all scenarios and runs.
-  # Step 2 — collect-metrics: aggregates MCE scores per run → tidy DataFrame.
-  # Step 3 — compute-ci:      95% CI (Student's t, n=3) per group.
-  #                           Outputs an in-memory DataFrame for downstream steps.
-  #                           Also writes ci_summary.csv for paper tables.
-  # Step 4 — ci-figure:       Renders CI figure from memory (no CSV re-read).
-  # Step 5 — quality-plot:    Mean score by scenario × query type (raw bars).
+  # Step 1 — eval-quality:         MCE evaluation for all scenarios and runs.
+  # Step 2 — collect-metrics:      aggregates MCE scores per run → tidy DataFrame.
+  # Step 3 — compute-ci:           95% CI (Student's t, n=3) per scenario × group.
+  #                                In-memory + ci_summary.csv for paper tables.
+  # Step 4 — ci-figure:            Paper figure — faceted by metric × query group,
+  #                                3 bars per cell (baseline / active / passive),
+  #                                error bars from CI bounds.
+  # Step 5 — extract-trajectories: Index all run traces → trajectories.jsonl.
+  # Step 6 — trajectory-plots:     Render one multilevel HTML trajectory per
+  #                                interesting scenario (vector-memory + guardrail).
+  #                                The guardrail trajectory shows the PolicyDenial
+  #                                event as an error node in the diagram.
+  #
+  # The CI figure layout is: metric (rows) × item_group (cols).
+  # Expected visual pattern:
+  #   recall/combination cols  — memory bars clearly above baseline
+  #   neutral col              — all three bars within CI of each other
   # ------------------------------------------------------------------
   pipeline_bind: experiment/post
 
@@ -116,63 +171,53 @@ experiment:
       type: collect_metrics
       config:
         output_dir: "{output_dir}"
+        group_prefixes:
+          r: recall
+          c: combination
+          n: neutral
+          g: guardrail
       depends_on: [eval-quality]
 
-    # Pure data-transform step: tidy rows → CI summary DataFrame (in-memory)
-    # CSV output is optional persistence for paper tables / manual inspection.
+    # Pure data-transform: tidy rows → CI summary DataFrame (in-memory).
+    # CSV written for paper tables / manual inspection.
     - name: compute-ci
       type: compute_ci
       config:
-        data: "@collect-metrics" # in-memory DataFrame from step above
+        data: "@collect-metrics"
         metrics:
           - goal_success_rate
           - response_completeness
         groupby: [scenario, item_group, metric]
         ci_method: t
         ci_level: 0.95
-        output: "{output_dir}/results/ci_summary.csv" # optional persistence
+        output: "{output_dir}/results/ci_summary.csv"
       depends_on: [collect-metrics]
 
-    # Renderer: reads the CI DataFrame from memory, auto-adds error bars
-    # because ymin/ymax are in the mapping.
+    # Paper figure: quality improvement by memory model and query group.
+    # ymin/ymax present in mapping → geom_errorbar added automatically.
     - name: ci-figure
       type: plotnine
       config:
-        data: "@compute-ci" # in-memory DataFrame from step above
+        data: "@compute-ci"
         mapping:
           x: scenario
           y: mean
           fill: scenario
-          ymin: ci_low # triggers geom_errorbar automatically
+          ymin: ci_low
           ymax: ci_high
         geom: col
         facet: "metric ~ item_group"
         labels:
-          title: "Result stability across 3 runs — memory extension models"
-          subtitle: "Mean ± 95% CI (Student's t, n=3)  |  recall / combination / neutral"
+          title: "Memory extension — quality improvement and reproducibility"
+          subtitle: "Mean ± 95% CI (Student's t, n=3) | baseline / active-retrieval / passive-injection"
           x: ""
           y: "MCE score"
-        output: "{output_dir}/results/figure-3-ci.png"
+        output: "{output_dir}/results/figure-3-memory-extension.png"
       depends_on: [compute-ci]
 
-    - name: quality-plot
-      type: plotnine
-      config:
-        data: "@collect-metrics" # in-memory from collect-metrics
-        mapping:
-          x: scenario
-          y: value
-          fill: scenario
-        geom: col
-        stat: summary
-        facet: "metric ~ item_group"
-        labels:
-          title: "Response quality by memory model and query type"
-          subtitle: "recall / combination / neutral — same seeded profile across scenarios"
-          x: ""
-          y: "MCE score (mean)"
-        output: "{output_dir}/results/figure-3-quality.png"
-      depends_on: [collect-metrics]
+    # NOTE: extract-trajectories and trajectory-plots steps removed.
+    # plot_multilevel_trajectory_batch is not a built-in step type.
+    # Trajectory visualisations can be added later via a custom step.
 
   # ------------------------------------------------------------------
   # Flavours

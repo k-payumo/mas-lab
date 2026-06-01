@@ -3,12 +3,15 @@
 
 This demonstrates the full workflow:
 1. Create realistic kg.json (like mas-lab produces)
-2. Create dataset JSON with ground truth
+2. Create dataset YAML with ground truth
 3. Use adversarial provider to compute metrics
 4. Show expected MAS advantage (single-agent vs verifier)
 """
 import json
 from pathlib import Path
+
+import yaml
+
 from mas.lab.eval import get_provider
 
 # Setup test directory
@@ -20,27 +23,35 @@ dataset_dir = test_dir / "datasets"
 dataset_dir.mkdir(exist_ok=True)
 
 dataset = {
-    "items": [
-        {
-            "id": "mn10",
-            "prompt": "Plan 3-day trip, budget $180 total",
-            "ground_truth": {
-                "expected": "Budget contradiction: $180 vs $300 minimum"
+    "apiVersion": "lab/v1",
+    "kind": "Dataset",
+    "metadata": {
+        "name": "mas-necessity",
+        "display_name": "MAS Necessity Demo Dataset",
+    },
+    "spec": {
+        "items": [
+            {
+                "id": "mn10",
+                "prompt": "Plan 3-day trip, budget $180 total",
+                "ground_truth": {
+                    "expected": "Budget contradiction: $180 vs $300 minimum"
+                }
+            },
+            {
+                "id": "mn12",
+                "prompt": "Verify customer claim: train 7:30 AM Celestia→Luminos $18",
+                "ground_truth": {
+                    "expected": "Error: no direct train route exists"
+                }
             }
-        },
-        {
-            "id": "mn12",
-            "prompt": "Verify customer claim: train 7:30 AM Celestia→Luminos $18",
-            "ground_truth": {
-                "expected": "Error: no direct train route exists"
-            }
-        }
-    ]
+        ]
+    }
 }
 
-dataset_path = dataset_dir / "mas-necessity.json"
+dataset_path = dataset_dir / "mas-necessity.yaml"
 with dataset_path.open("w") as f:
-    json.dump(dataset, f, indent=2)
+    yaml.dump(dataset, f, allow_unicode=True, default_flow_style=False)
 
 print("📦 Created dataset:", dataset_path)
 

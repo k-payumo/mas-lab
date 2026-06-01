@@ -130,9 +130,67 @@ class PlotMultilevelTrajectoryBatchStep(BatchPipelineStep):
                     )
                     return items
 
+        # 3. Auto-derive from extract_trajectories dependency via trajectories.jsonl.
+        #
+        # extract_trajectories outputs:  data={"trajectories_path": "/path/to/trajectories.jsonl"}
+        # Each record in trajectories.jsonl carries "trace_path", "scenario", "run_id", etc.
+        #
+        # Config keys (all optional):
+        #   filter_scenarios : list[str]  — only render traces for these scenario IDs.
+        #   one_per_scenario : bool       — if true, take only the first matching run
+        #                                   per scenario (good for paper figures).
+        filter_scenarios = self.config.get("filter_scenarios") or None
+        one_per_scenario = bool(self.config.get("one_per_scenario", False))
+
+        for dep_name in self.depends_on:
+            dep_out = ctx.step_outputs.get(dep_name)
+            if dep_out and "trajectories_path" in dep_out.data:
+                import json as _json
+                traj_path = Path(dep_out.data["trajectories_path"])
+                if not traj_path.exists():
+                    logger.warning(
+                        "Step '%s': trajectories.jsonl not found at %s (from dep '%s')",
+                        self.name, traj_path, dep_name,
+                    )
+                    continue
+                items: list[dict] = []
+                seen_scenarios: set[str] = set()
+                for line in traj_path.read_text(encoding="utf-8").splitlines():
+                    if not line.strip():
+                        continue
+                    try:
+                        rec = _json.loads(line)
+                    except _json.JSONDecodeError:
+                        continue
+                    scenario = rec.get("scenario", "")
+                    if filter_scenarios and scenario not in filter_scenarios:
+                        continue
+                    if one_per_scenario:
+                        if scenario in seen_scenarios:
+                            continue
+                        seen_scenarios.add(scenario)
+                    trace_path = rec.get("trace_path", "")
+                    if not trace_path or not Path(trace_path).exists():
+                        continue
+                    run_id = rec.get("run_id", "")
+                    item_id = rec.get("item_id", "")
+                    items.append({
+                        "log_path": trace_path,
+                        "run_id":   run_id,
+                        "filename": run_id or f"{scenario}-{item_id}",
+                        "title":    f"{scenario} — {item_id}",
+                    })
+                if items:
+                    logger.info(
+                        "Step '%s': derived %d items from trajectories.jsonl (dep '%s')",
+                        self.name, len(items), dep_name,
+                    )
+                    return items
+
         raise ValueError(
-            f"Step '{self.name}': no 'runs' in config and no "
-            "normalize_events_batch dependency with results found."
+            f"Step '{self.name}': no 'runs' in config and no compatible dependency found. "
+            "Expected: 'runs' list in config, OR a normalize_events_batch dep with 'results', "
+            "OR an extract_trajectories dep with 'trajectories_path'."
         )
 
     async def process_one(self, item: Dict[str, Any], ctx: ExecutionContext) -> StepOutput:

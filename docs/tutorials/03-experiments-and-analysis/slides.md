@@ -149,7 +149,7 @@ Available metrics: `answer_relevancy`, `goal_success_rate`, `groundedness`, `res
 | `mas-lab graph normalize` | `normalize_manifold` |
 | `mas-lab plot trajectory` | `plot_trajectory` |
 | `mas-lab plot multilevel-trajectory` | `processor: multilevel-trajectory-plotter` |
-| `mas-lab eval-output --metric ...` | `eval_mce_batch` |
+| `mas-lab eval-output --metric ...` | `eval_mce` |
 
 One manual command = one declarative YAML step.
 

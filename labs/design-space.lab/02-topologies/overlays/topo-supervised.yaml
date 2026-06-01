@@ -1,0 +1,19 @@
+apiVersion: mas/v1
+kind: Patch
+metadata:
+  name: topo-supervised
+  description: "Supervised topology — broker with a supervisor review loop after each sub-agent"
+  tags: [topology, exp-1.2]
+
+spec:
+  patch:
+    workflow:
+      type: supervised
+      entry: moderator
+      max_rounds: 20
+      nodes:
+        - id: moderator
+          delegates_to: [schedule_agent, itinerary_agent, concierge_agent]
+        - id: schedule_agent
+        - id: itinerary_agent
+        - id: concierge_agent

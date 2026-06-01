@@ -810,7 +810,7 @@ class PipelineStepSpec:
     """When True, expand this step once for each scenario in the experiment."""
 
     scope: str = ""
-    """Execution scope: ``run``, ``test``, ``scenario``, or ``experiment``.
+    """Execution scope: ``run``, ``test``, ``scenario``, or ``app``.
 
     When set, this step runs at the declared scope level.  Replaces the
     boolean ``per_scenario`` for finer-grained control.  When empty,

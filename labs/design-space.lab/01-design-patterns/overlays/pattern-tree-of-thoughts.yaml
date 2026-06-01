@@ -1,0 +1,14 @@
+apiVersion: mas/v1
+kind: Patch
+metadata:
+  name: pattern-tree-of-thoughts
+  description: "Tree-of-Thoughts — branching reasoning with evaluation and pruning (Yao et al. 2023)"
+
+spec:
+  patch:
+    design_pattern:
+      type: tree_of_thoughts
+      config:
+        depth: 2
+        breadth: 3
+        eval_threshold: 0.7

@@ -80,7 +80,7 @@ experiment:
   # Dataset
   # ------------------------------------------------------------------
   dataset:
-    name: lifecycle-control-queries
+    name: lifecycle-queries
 
   # ------------------------------------------------------------------
   # Evaluation
@@ -109,7 +109,7 @@ experiment:
   # Pipeline
   #
   # Two-phase pipeline:
-  #   1. eval_mce_batch — MCE quality metrics on all traces
+  #   1. eval_mce — MCE quality metrics on all traces
   #   2. collect_metrics — aggregates per-run metric.json → results.csv
   #   3. plotnine — GSR bar chart faceted by metric
   #
@@ -126,40 +126,39 @@ experiment:
       - name: normalize
         type: normalize_events
 
-  experiment:
-    post:
-      - name: eval-quality
-        type: eval_mce_batch
-        config:
-          runs_dir: "{output_dir}"
-          max_workers: 2 # reduced concurrency avoids LLM proxy burst limit
-          fail_threshold: 0.5 # warn (not fail) if <50% items error
-          metrics:
-            - goal_success_rate
-            - groundedness
-            - response_completeness
-            - workflow_cohesion_index
+  pipeline:
+    - name: eval-quality
+      type: eval_mce
+      config:
+        runs_dir: "{output_dir}"
+        max_workers: 2 # reduced concurrency avoids LLM proxy burst limit
+        fail_threshold: 0.5 # warn (not fail) if <50% items error
+        metrics:
+          - goal_success_rate
+          - groundedness
+          - response_completeness
+          - workflow_cohesion_index
 
-      - name: collect-metrics
-        type: collect_metrics
-        depends_on: [eval-quality]
-        config:
-          output_dir: "{output_dir}"
+    - name: collect-metrics
+      type: collect_metrics
+      depends_on: [eval-quality]
+      config:
+        output_dir: "{output_dir}"
 
-      - name: quality-by-governance-level
-        type: plotnine
-        depends_on: [collect-metrics]
-        config:
-          data: "@collect-metrics"
-          mapping: { x: scenario, y: value, fill: scenario }
-          geom: col
-          stat: summary
-          facet: "~ metric"
-          labels:
-            title: "Quality Across Lifecycle Stages"
-            x: ""
-            y: "Mean score"
-          output: "{output_dir}/results/figure-2-quality-across-stages.png"
+    - name: quality-by-governance-level
+      type: plotnine
+      depends_on: [collect-metrics]
+      config:
+        data: "@collect-metrics"
+        mapping: { x: scenario, y: value, fill: scenario }
+        geom: col
+        stat: summary
+        facet: "~ metric"
+        labels:
+          title: "Quality Across Lifecycle Stages"
+          x: ""
+          y: "Mean score"
+        output: "{output_dir}/results/figure-2-quality-across-stages.png"
 
   # ------------------------------------------------------------------
   # Flavours

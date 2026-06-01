@@ -221,6 +221,10 @@ class ExtractTrajectoriesStep(PipelineStep):
                 "prompt": row.get("prompt", ""),
                 "status": row.get("status", ""),
                 "elapsed_ms": float(row.get("elapsed_ms", 0) or 0),
+                # Include trace_path so trajectories.jsonl records carry the
+                # events.jsonl location — needed by plot_multilevel_trajectory_batch
+                # when auto-deriving items from extract_trajectories output.
+                "trace_path": trace_path,
             }
 
             extractor = TrajectoryExtractor(trace_path, run_meta=run_meta)

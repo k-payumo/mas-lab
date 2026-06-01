@@ -2,8 +2,14 @@
 
 Sub-commands
 ------------
-``mas-lab run processor``    — run a single processor against one input
-``mas-lab run pipeline``     — alias for ``mas-lab benchmark run`` (coming soon)
+``mas-lab run processor``          — run a single processor against one input
+``mas-lab run pipeline step``      — run one or more pipeline steps given an output
+                                     directory and any required inputs.
+                                     This is NOT equivalent to ``benchmark run``:
+                                     it does not manage experiments, scenarios,
+                                     tests or agent runs — it only executes the
+                                     declared pipeline steps against data that
+                                     already exists on disk.
 
 CLI syntax
 ----------
@@ -267,3 +273,205 @@ def _load_input(proc_cls, source: str):
         run_id=source if not p.suffix else p.stem,
         meta={"source": str(source)},
     )
+
+
+# ---------------------------------------------------------------------------
+# ``mas-lab run pipeline`` sub-group
+# ---------------------------------------------------------------------------
+
+@run_group.group("pipeline")
+def pipeline_group() -> None:
+    """Execute pipeline steps directly.
+
+    This command operates on the pipeline layer only — it reads and writes
+    files in an output directory but knows nothing about experiments, scenarios,
+    tests or agent runs.  Use ``mas-lab benchmark run`` to orchestrate a full
+    experiment (scenarios → tests → runs → pipeline).
+    """
+
+
+@pipeline_group.command("step")
+@click.argument("experiment_yaml", metavar="EXPERIMENT", type=click.Path(exists=True, dir_okay=False))
+@click.argument("step_names", metavar="STEP...", nargs=-1, required=True)
+@click.option(
+    "--output-dir", "-o", "output_dir",
+    default=None, metavar="DIR",
+    help="Override the output directory (default: last run for this experiment).",
+)
+@click.option(
+    "--force", "-f",
+    is_flag=True, default=False,
+    help="Re-run even if step outputs are already cached.",
+)
+@click.option(
+    "--set", "overrides",
+    multiple=True, metavar="step.key=value",
+    help="Override a step config value.  Format: step_name.key=value",
+)
+def pipeline_step_cmd(
+    experiment_yaml: str,
+    step_names: tuple[str, ...],
+    output_dir: str | None,
+    force: bool,
+    overrides: tuple[str, ...],
+) -> None:
+    """Run one or more pipeline steps from EXPERIMENT.
+
+    Reads the pipeline definition from EXPERIMENT (an experiment.yaml) and
+    executes the requested steps against OUTPUT_DIR.  This does NOT run
+    scenarios, tests or agent runs \u2014 it only executes the pipeline steps
+    themselves (evaluation, aggregation, plot generation, etc.).
+
+    STEP is one or more step names (from the experiment's pipeline:).
+    Use '*' to run all steps.
+
+    \b
+    Examples:
+      # Regenerate the pipeline SVG diagram
+      mas-lab run pipeline step labs/design-space.lab/01-design-patterns/experiment.yaml pipeline-diagram
+
+      # Re-run all post-processing steps
+      mas-lab run pipeline step labs/design-space.lab/01-design-patterns/experiment.yaml '*'
+
+      # Override a config key on the fly
+      mas-lab run pipeline step labs/.../experiment.yaml figure-patterns-quality \\
+          --set figure-patterns-quality.output=/tmp/preview.png
+    """
+    import asyncio as _asyncio
+    import sys as _sys
+
+    exp_path = Path(experiment_yaml).resolve()
+
+    # ── load experiment config ───────────────────────────────────────────────
+    try:
+        from mas.lab.lab.config import MASExperimentConfig
+    except ImportError as exc:
+        click.echo(f"❌  Cannot import MASExperimentConfig: {exc}", err=True)
+        _sys.exit(1)
+
+    try:
+        exp = MASExperimentConfig.from_yaml(exp_path)
+    except Exception as exc:
+        click.echo(f"❌  Cannot load {exp_path}: {exc}", err=True)
+        _sys.exit(1)
+
+    # ── resolve output_dir ──────────────────────────────────────────────────
+    if output_dir:
+        out = Path(output_dir).expanduser().resolve()
+    else:
+        # Use the experiment's auto-derived output dir (same logic as benchmark run)
+        out = exp.output_dir
+        if not out.exists():
+            click.echo(
+                f"❌  Output directory does not exist: {out}\n"
+                f"    Run the benchmark first, or pass --output-dir DIR.",
+                err=True,
+            )
+            _sys.exit(1)
+
+    click.echo(f"Output dir : {out}")
+
+    # ── collect pipeline steps ───────────────────────────────────────────────
+    all_steps_specs = exp.pipeline or list(exp.all_pipeline_steps())
+    if not all_steps_specs:
+        click.echo("❌  No pipeline steps found in this experiment.", err=True)
+        _sys.exit(1)
+
+    # Filter to requested step names ('*' = all)
+    want = set(step_names)
+    if "*" in want:
+        selected = all_steps_specs
+        force_names = {s.name for s in selected}
+    else:
+        # Expand to include transitive dependencies
+        specs_by_name = {s.name: s for s in all_steps_specs}
+        missing = want - specs_by_name.keys()
+        if missing:
+            available = ", ".join(s.name for s in all_steps_specs)
+            click.echo(
+                f"❌  Step(s) not found: {', '.join(sorted(missing))}\n"
+                f"    Available: {available}",
+                err=True,
+            )
+            _sys.exit(1)
+
+        # BFS to collect transitive deps
+        def _transitive_deps(names: set) -> list:
+            visited, order = set(), []
+            queue = list(names)
+            while queue:
+                n = queue.pop(0)
+                if n in visited or n not in specs_by_name:
+                    continue
+                visited.add(n)
+                for dep in specs_by_name[n].depends_on:
+                    if dep not in visited:
+                        queue.append(dep)
+                order.append(n)
+            # Return in original pipeline order
+            name_order = {s.name: i for i, s in enumerate(all_steps_specs)}
+            return sorted(visited, key=lambda n: name_order.get(n, 999))
+
+        dep_names = _transitive_deps(want)
+        selected = [specs_by_name[n] for n in dep_names]
+        force_names = want  # only force-rerun explicitly requested steps
+        if set(dep_names) != want:
+            extra = set(dep_names) - want
+            click.echo(f"Including  : {', '.join(sorted(extra))} (transitive dependencies)")
+
+    # ── parse --set overrides ────────────────────────────────────────────────
+    step_overrides: dict[str, dict] = {}
+    for ov in overrides:
+        if "." not in ov or "=" not in ov:
+            click.echo(f"⚠️   Ignoring malformed --set value: {ov!r}  (expect step.key=value)", err=True)
+            continue
+        step_key, _, val = ov.partition("=")
+        step_name, _, cfg_key = step_key.partition(".")
+        step_overrides.setdefault(step_name, {})[cfg_key] = _coerce(val)
+
+    # ── build and run the pipeline ───────────────────────────────────────────
+    try:
+        from mas.lab.benchmark.pipeline.pipeline import Pipeline, PipelineConfig, PipelineStep
+        from mas.lab.benchmark.pipeline.executor import PipelineExecutor
+    except ImportError as exc:
+        click.echo(f"❌  Cannot import pipeline engine: {exc}", err=True)
+        _sys.exit(1)
+
+    pipe_cfg = PipelineConfig(name=f"{exp.name}-standalone")
+    pipe_steps: list[PipelineStep] = []
+    for spec in selected:
+        import copy as _copy
+        step_cfg = _copy.deepcopy(spec.config) if spec.config else {}
+        # Apply {output_dir} substitution
+        def _sub(obj):
+            if isinstance(obj, str):
+                return obj.replace("{output_dir}", str(out))
+            if isinstance(obj, dict):
+                return {k: _sub(v) for k, v in obj.items()}
+            if isinstance(obj, list):
+                return [_sub(v) for v in obj]
+            return obj
+        step_cfg = _sub(step_cfg)
+        # Apply --set overrides
+        step_cfg.update(step_overrides.get(spec.name, {}))
+        step = PipelineStep.from_dict(
+            {"type": spec.type, "name": spec.name,
+             "depends_on": spec.depends_on, "config": step_cfg},
+            base_dir=exp_path.parent,
+        )
+        pipe_steps.append(step)
+
+    pipeline = Pipeline(config=pipe_cfg, steps=pipe_steps, config_path=exp_path)
+
+    click.echo(f"Steps      : {', '.join(s.name for s in pipe_steps)}")
+    click.echo(f"Force rerun: {', '.join(sorted(force_names)) if force else 'off'}")
+
+    async def _run() -> None:
+        executor = PipelineExecutor(pipeline, output_dir=out)
+        result = await executor.run(
+            force_rerun=list(force_names) if force else None,
+        )
+        click.echo()
+        click.echo(result.summary())
+
+    _asyncio.run(_run())

@@ -5,7 +5,7 @@ import os
 import subprocess
 from pathlib import Path
 
-DATASET_PATH = Path("examples/incident-triage/datasets/benchmark.json")
+DATASET_PATH = Path("examples/incident-triage/datasets/benchmark.yaml")
 RESULTS_PATH = Path("logs/benchmark_results.json")
 
 

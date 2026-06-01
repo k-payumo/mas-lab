@@ -49,10 +49,12 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from dataclasses import dataclass, field
-from typing import Any, ClassVar, Dict, List, Optional
+from enum import Enum
+from typing import Any, ClassVar, Dict, List, Optional, Set
 
-from mas.runtime.contracts.base import BasePlugin, GovernanceContract, PolicyViolation
+from mas.runtime.contracts.base import BasePlugin, GovernanceContract, PolicySkip, PolicyViolation
 
 logger = logging.getLogger(__name__)
 
@@ -61,18 +63,29 @@ logger = logging.getLogger(__name__)
 # Policy model
 # ---------------------------------------------------------------------------
 
+class CircuitState(Enum):
+    """State of a per-tool circuit breaker."""
+    CLOSED    = "closed"     # Normal operation
+    OPEN      = "open"       # Blocking — too many failures
+    HALF_OPEN = "half_open"  # One probe allowed to test recovery
+
+
 @dataclass
 class PolicyTrigger:
     """Declarative trigger specification for a governance policy."""
 
-    on: str  # tool_input | tool_output | llm_output | delegation_output | budget_threshold | event
+    on: str  # tool_input | tool_output | llm_output | delegation_output | budget_threshold | event | tool_failure_streak
     tool: str = "*"  # Tool name filter (* = all)
     condition: str = ""  # JSONPath-style condition expression
     evaluation: str = "deterministic"  # deterministic | llm_judge
+    # tool_failure_streak specific
+    threshold: int = 3    # consecutive failures before firing
+    reset_on: str = "success"  # success | never
 
     VALID_TRIGGER_POINTS = frozenset({
         "tool_input", "tool_output", "llm_output",
         "delegation_output", "budget_threshold", "event",
+        "tool_failure_streak",
     })
 
     def __post_init__(self) -> None:
@@ -89,11 +102,12 @@ class PolicyDefinition:
 
     name: str
     trigger: PolicyTrigger
-    action: str  # hitl | block | terminate | log | modify
+    action: str  # hitl | block | terminate | log | modify | skip | retry | blacklist
     params: Dict[str, Any] = field(default_factory=dict)
+    recovery: Dict[str, Any] = field(default_factory=dict)
     enabled: bool = True
 
-    VALID_ACTIONS = frozenset({"hitl", "block", "terminate", "log", "modify"})
+    VALID_ACTIONS = frozenset({"hitl", "block", "terminate", "log", "modify", "skip", "retry", "blacklist"})
 
     def __post_init__(self) -> None:
         if self.action not in self.VALID_ACTIONS:
@@ -109,12 +123,45 @@ class PolicyDefinition:
 
 @dataclass
 class HITLRequest:
-    """Emitted when a policy triggers human-in-the-loop review."""
+    """Emitted when a policy triggers human-in-the-loop review.
+
+    HITL is not restricted to yes/no.  The ``question_type`` field drives
+    how the operator interface renders the request:
+
+    - ``"confirm"``        — binary approve / reject (default)
+    - ``"free_form"``      — operator types any text; answer is a string
+    - ``"multiple_choice"`` — operator picks one of ``choices``
+    - ``"multi_select"``   — operator picks one or more of ``choices``
+    - ``"form"``           — operator fills a structured dict (fields in ``form_fields``)
+
+    The response is always captured in a ``HITLResponse`` object injected
+    into ``AgentState.variables["hitl_response_<policy_name>"]`` so the
+    LLM sees it on the next turn.
+    """
 
     policy_name: str
     trigger_data: Dict[str, Any]
+    question_type: str = "confirm"       # confirm | free_form | multiple_choice | multi_select | form
+    question: str = ""                   # human-readable question shown to the operator
+    choices: List[str] = field(default_factory=list)  # for multiple_choice / multi_select
+    form_fields: Dict[str, Any] = field(default_factory=dict)  # for form type
+    context_data: Dict[str, Any] = field(default_factory=dict) # extra context for the operator
     auto_approve: bool = False
     timeout_s: float = 30.0
+
+
+@dataclass
+class HITLResponse:
+    """The operator's response to a HITLRequest.
+
+    Injected into AgentState so the LLM can act on it.
+    """
+    request_id: str
+    policy_name: str
+    answer: Any                           # str | List[str] | dict depending on question_type
+    answer_type: str = "confirm"          # mirrors HITLRequest.question_type
+    approved: Optional[bool] = None       # set for confirm type (True=approve, False=reject)
+    metadata: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -283,10 +330,18 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
         Args:
             policies: List of policy definitions from ``governance.policies``
                       in the agent or overlay YAML. Each dict has keys:
-                      name, trigger, action, params, enabled.
+                      name, trigger, action, params, recovery, enabled.
         """
         self._policies: List[PolicyDefinition] = []
         self._llm_judge_fn: Optional[Any] = None  # injected by runtime if needed
+
+        # Circuit breaker state (per tool name)
+        self._tool_streak: Dict[str, int] = {}           # consecutive failure count
+        self._circuit_state: Dict[str, CircuitState] = {}  # CLOSED / OPEN / HALF_OPEN
+        self._last_failure_time: Dict[str, float] = {}   # epoch of last failure
+        # Tools permanently blacklisted for this session
+        self._tool_blacklist: Set[str] = set()
+
         if policies:
             self._load_policies(policies)
 
@@ -300,12 +355,15 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
                     tool=trigger_raw.get("tool", "*"),
                     condition=trigger_raw.get("condition", ""),
                     evaluation=trigger_raw.get("evaluation", "deterministic"),
+                    threshold=trigger_raw.get("threshold", 3),
+                    reset_on=trigger_raw.get("reset_on", "success"),
                 )
                 policy = PolicyDefinition(
                     name=raw.get("name", "unnamed"),
                     trigger=trigger,
                     action=raw.get("action", "log"),
                     params=raw.get("params", {}),
+                    recovery=raw.get("recovery", {}),
                     enabled=raw.get("enabled", True),
                 )
                 self._policies.append(policy)
@@ -346,8 +404,47 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
     # Hook methods — registered by PluginRegistry
     # -------------------------------------------------------------------
 
+    def on_pre_llm_call(self, data: Any, **context: Any) -> Any:
+        """Filter available_tools before the LLM sees them.
+
+        Removes tools that are blacklisted or whose circuit is OPEN from the
+        tool list passed to the LLM.  This prevents the LLM from requesting
+        tools it cannot use, avoiding hallucinated calls that will be skipped
+        anyway by on_pre_tool_call.
+        """
+        if not isinstance(data, dict):
+            return data
+        tools = data.get("available_tools")
+        if not tools:
+            return data
+        hidden = self._hidden_tools()
+        if not hidden:
+            return data
+        filtered = [t for t in tools if t.get("name") not in hidden]
+        if len(filtered) < len(tools):
+            removed = {t["name"] for t in tools} - {t["name"] for t in filtered}
+            logger.debug("Governance: hiding tools from LLM: %s", sorted(removed))
+            data = dict(data)
+            data["available_tools"] = filtered
+        return data
+
+    def _hidden_tools(self) -> Set[str]:
+        """Return tool names that should be hidden from the LLM right now."""
+        hidden: Set[str] = set(self._tool_blacklist)
+        for tool_name, state in self._circuit_state.items():
+            if state == CircuitState.OPEN:
+                # Check if any policy with hide_from_llm=True covers this tool
+                for policy in self._policies:
+                    if policy.trigger.on != "tool_failure_streak":
+                        continue
+                    if policy.trigger.tool not in ("*", tool_name):
+                        continue
+                    if policy.params.get("hide_from_llm", True):
+                        hidden.add(tool_name)
+        return hidden
+
     def on_pre_tool_call(self, data: Any, **context: Any) -> Any:
-        """Evaluate tool_input policies before tool execution.
+        """Evaluate tool_input and tool_failure_streak policies before tool execution.
 
         Args:
             data: Dict with keys: tool_name, arguments, ...
@@ -356,15 +453,38 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
         Returns:
             Modified data (for modify action) or original data.
             Raises PolicyViolation for block action.
+            Raises PolicySkip for skip/blacklist action (circuit OPEN).
         """
         tool_name = self._extract_tool_name(data)
-        matching = self._get_matching_policies("tool_input", tool_name)
 
+        # --- circuit breaker check (tool_failure_streak) -----------------
+        cb_state = self._circuit_state.get(tool_name, CircuitState.CLOSED)
+        if cb_state == CircuitState.OPEN:
+            last_fail = self._last_failure_time.get(tool_name, 0.0)
+            matching_cb = self._get_matching_policies("tool_failure_streak", tool_name)
+            for policy in matching_cb:
+                recovery_timeout = policy.recovery.get("timeout", 30.0)
+                if time.time() - last_fail > recovery_timeout:
+                    # Transition to HALF_OPEN — allow one probe
+                    self._circuit_state[tool_name] = CircuitState.HALF_OPEN
+                    self._emit_circuit_event(tool_name, "half_open", policy.name)
+                    logger.info("[CB] %s: OPEN → HALF_OPEN (probe allowed)", tool_name)
+                    break
+                else:
+                    # Still OPEN — fast-fail
+                    self._emit_circuit_event(tool_name, "open_fast_fail", policy.name)
+                    synthetic = self._build_skip_result(policy, tool_name)
+                    raise PolicySkip(
+                        policy_name=policy.name,
+                        synthetic_result=synthetic,
+                        details={"tool": tool_name, "state": "open"},
+                    )
+
+        # --- tool_input policies ------------------------------------------
+        matching = self._get_matching_policies("tool_input", tool_name)
         for policy in matching:
-            # Build evaluation context from tool input
             eval_data = self._build_eval_data(data, "tool_input")
             fired = self._evaluate_condition(policy, eval_data)
-
             if fired:
                 result = self._dispatch_action(policy, eval_data, data, context)
                 if result is not None:
@@ -375,6 +495,10 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
     def on_post_tool_call(self, data: Any, **context: Any) -> Any:
         """Evaluate tool_output policies after tool execution.
 
+        Also updates the per-tool streak counter used by tool_failure_streak
+        triggers: success resets the counter; failure increments it and may
+        open the circuit.
+
         Args:
             data: Dict with keys: tool_name, result, ...
             context: Runtime context.
@@ -383,16 +507,21 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
             Modified data or original. Raises PolicyViolation for block.
         """
         tool_name = self._extract_tool_name(data)
-        matching = self._get_matching_policies("tool_output", tool_name)
 
+        # --- update streak counter ----------------------------------------
+        result = data.get("result") if isinstance(data, dict) else None
+        is_failure = self._is_tool_failure(result)
+        self._update_streak(tool_name, is_failure)
+
+        # --- tool_output policies -----------------------------------------
+        matching = self._get_matching_policies("tool_output", tool_name)
         for policy in matching:
             eval_data = self._build_eval_data(data, "tool_output")
             fired = self._evaluate_condition(policy, eval_data)
-
             if fired:
-                result = self._dispatch_action(policy, eval_data, data, context)
-                if result is not None:
-                    data = result
+                result_val = self._dispatch_action(policy, eval_data, data, context)
+                if result_val is not None:
+                    data = result_val
 
         return data
 
@@ -612,6 +741,39 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
             self._emit_policy_event(policy, "fired", eval_data, action_taken="modify")
             return self._apply_modification(policy, hook_data)
 
+        elif action == "skip":
+            # Circuit is OPEN — inject synthetic result, agent continues.
+            tool_name = eval_data.get("tool_name", "unknown")
+            self._emit_policy_event(policy, "fired", eval_data, action_taken="skip")
+            self._emit_circuit_event(tool_name, "skip", policy.name)
+            synthetic = self._build_skip_result(policy, tool_name)
+            raise PolicySkip(
+                policy_name=policy.name,
+                synthetic_result=synthetic,
+                details={"policy": policy.name, "tool": tool_name},
+            )
+
+        elif action == "blacklist":
+            # Permanently remove this tool from the session.
+            tool_name = eval_data.get("tool_name", "unknown")
+            self._tool_blacklist.add(tool_name)
+            self._circuit_state[tool_name] = CircuitState.OPEN  # treat as permanently open
+            self._emit_policy_event(policy, "fired", eval_data, action_taken="blacklist")
+            self._emit_circuit_event(tool_name, "blacklisted", policy.name)
+            synthetic = self._build_skip_result(policy, tool_name)
+            raise PolicySkip(
+                policy_name=policy.name,
+                synthetic_result=synthetic,
+                details={"policy": policy.name, "tool": tool_name, "permanent": True},
+            )
+
+        elif action == "retry":
+            # Retry is handled at the runtime level via on_exhausted after max_retries.
+            # At policy-engine level we just log the intent; the runtime loop
+            # re-calls the tool. This action is only valid at tool_output trigger.
+            self._emit_policy_event(policy, "fired", eval_data, action_taken="retry")
+            return None
+
         else:
             logger.warning("Unknown action %r for policy %s", action, policy.name)
             return None
@@ -725,27 +887,45 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
         eval_data: Dict[str, Any],
         context: Dict[str, Any],
     ) -> None:
-        """Emit a HITL request event for the runtime to intercept."""
+        """Emit a HITL request event for the runtime to intercept.
+
+        The request carries the full question specification from policy.params:
+          question_type:  confirm | free_form | multiple_choice | multi_select | form
+          question:       human-readable question text
+          choices:        list of options (for multiple_choice / multi_select)
+          form_fields:    field definitions (for form type)
+          context_data:   extra info shown to the operator (tool args, fare, etc.)
+          auto_approve:   bool
+          timeout_s:      float
+        """
+        params = policy.params
         request = HITLRequest(
             policy_name=policy.name,
             trigger_data=eval_data,
-            auto_approve=policy.params.get("auto_approve", False),
-            timeout_s=policy.params.get("timeout_s", 30.0),
+            question_type=params.get("question_type", "confirm"),
+            question=params.get("question", params.get("message", f"Policy '{policy.name}' requires human input")),
+            choices=params.get("choices", []),
+            form_fields=params.get("form_fields", {}),
+            context_data=params.get("context_data", {}),
+            auto_approve=params.get("auto_approve", False),
+            timeout_s=params.get("timeout_s", 30.0),
         )
         event_dict = {
-            "kind": "hitl_request",
+            "kind": "hitl_gate",
             "policy_name": request.policy_name,
+            "question_type": request.question_type,
+            "question": request.question,
+            "choices": request.choices,
+            "form_fields": request.form_fields,
+            "context_data": request.context_data,
             "auto_approve": request.auto_approve,
             "timeout_s": request.timeout_s,
             "trigger_data_keys": list(request.trigger_data.keys()),
         }
-        # Emit via recorder (native events.jsonl)
         if hasattr(self, "agent") and hasattr(self.agent, "recorder"):
             recorder = getattr(self.agent, "recorder", None)
             if recorder is not None:
                 recorder.emit(event_dict)
-
-        # Dispatch to observability plugins (OTel spans in real-time)
         self._dispatch_to_obs_plugins(event_dict)
 
     def _dispatch_to_obs_plugins(self, event_dict: Dict[str, Any]) -> None:
@@ -783,6 +963,88 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
                         )
                     except Exception:
                         pass
+
+    # -------------------------------------------------------------------
+    # Circuit breaker state helpers
+    # -------------------------------------------------------------------
+
+    def _is_tool_failure(self, result: Any) -> bool:
+        """Determine if a tool result represents a failure."""
+        if result is None:
+            return False
+        if isinstance(result, Exception):
+            return True
+        if isinstance(result, dict):
+            status = result.get("status", "")
+            if status in ("error", "failed", "failure"):
+                return True
+            if "error" in result and result["error"]:
+                return True
+        return False
+
+    def _update_streak(self, tool_name: str, is_failure: bool) -> None:
+        """Update the per-tool streak counter and check CB thresholds."""
+        if is_failure:
+            self._tool_streak[tool_name] = self._tool_streak.get(tool_name, 0) + 1
+            self._last_failure_time[tool_name] = time.time()
+
+            # Check if any tool_failure_streak policy fires
+            current_streak = self._tool_streak[tool_name]
+            matching = self._get_matching_policies("tool_failure_streak", tool_name)
+            for policy in matching:
+                if current_streak >= policy.trigger.threshold:
+                    current_state = self._circuit_state.get(tool_name, CircuitState.CLOSED)
+                    if current_state != CircuitState.OPEN:
+                        self._circuit_state[tool_name] = CircuitState.OPEN
+                        self._emit_circuit_event(tool_name, "opened", policy.name)
+                        logger.warning(
+                            "[CB] %s: CLOSED → OPEN after %d consecutive failures",
+                            tool_name, current_streak,
+                        )
+            # HALF_OPEN probe failed — re-open
+            if self._circuit_state.get(tool_name) == CircuitState.HALF_OPEN:
+                self._circuit_state[tool_name] = CircuitState.OPEN
+                self._emit_circuit_event(tool_name, "probe_failed", "circuit_breaker")
+                logger.warning("[CB] %s: HALF_OPEN → OPEN (probe failed)", tool_name)
+        else:
+            # Success — check reset policy
+            if self._tool_streak.get(tool_name, 0) > 0:
+                matching = self._get_matching_policies("tool_failure_streak", tool_name)
+                for policy in matching:
+                    if policy.trigger.reset_on == "success":
+                        prev_state = self._circuit_state.get(tool_name, CircuitState.CLOSED)
+                        self._tool_streak[tool_name] = 0
+                        self._circuit_state[tool_name] = CircuitState.CLOSED
+                        if prev_state != CircuitState.CLOSED:
+                            self._emit_circuit_event(tool_name, "closed", policy.name)
+                            logger.info("[CB] %s: %s → CLOSED (probe succeeded)", tool_name, prev_state.value)
+                        break
+
+    def _build_skip_result(self, policy: PolicyDefinition, tool_name: str) -> Dict[str, Any]:
+        """Build the synthetic tool result injected when a tool is skipped."""
+        message = policy.params.get("message") or f"Tool '{tool_name}' is temporarily unavailable."
+        return {
+            "status": "skipped",
+            "tool": tool_name,
+            "reason": message,
+            "policy": policy.name,
+            "circuit_state": self._circuit_state.get(tool_name, CircuitState.OPEN).value,
+        }
+
+    def _emit_circuit_event(self, tool_name: str, event_type: str, policy_name: str) -> None:
+        """Emit a circuit breaker state change event for observability."""
+        event_dict = {
+            "kind": f"circuit_{event_type}",
+            "tool": tool_name,
+            "policy_name": policy_name,
+            "streak": self._tool_streak.get(tool_name, 0),
+            "state": self._circuit_state.get(tool_name, CircuitState.CLOSED).value,
+        }
+        if hasattr(self, "agent") and hasattr(self.agent, "recorder"):
+            recorder = getattr(self.agent, "recorder", None)
+            if recorder is not None:
+                recorder.emit(event_dict)
+        self._dispatch_to_obs_plugins(event_dict)
 
     # -------------------------------------------------------------------
     # Class factory: from YAML config

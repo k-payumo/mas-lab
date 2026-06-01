@@ -10,7 +10,7 @@ Usage in Python::
     # Get the root Path of an installed app
     path = get_app("trip-planner")
     mas_yaml = get_app("trip-planner") / "mas.yaml"
-    dataset  = get_app("trip-planner") / "datasets" / "benchmark.json"
+    dataset  = get_app("trip-planner") / "datasets" / "benchmark.yaml"
 
 Usage in experiment.yaml::
 
@@ -19,7 +19,7 @@ Usage in experiment.yaml::
       configs_dir: "overlays"  # lab-local overlays on top of the app
 
     dataset:
-      app: trip-planner        # apps/trip-planner/datasets/benchmark.json
+      app: trip-planner        # apps/trip-planner/datasets/benchmark.yaml
       name: benchmark          # optional, defaults to "benchmark"
 
 Extensibility

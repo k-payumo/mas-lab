@@ -1,5 +1,10 @@
-# Overlay: Moderator-broker topology (dynamic delegation)
-# Moderator dynamically delegates to the appropriate specialist(s).
+apiVersion: mas/v1
+kind: Patch
+metadata:
+  name: topo-moderator-broker
+  description: "Moderator-broker topology — moderator dynamically delegates to the appropriate specialist(s)"
+  tags: [topology, exp-1.2]
+
 spec:
   patch:
     workflow:

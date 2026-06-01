@@ -80,7 +80,7 @@ _reg("experiment",
      "dataset", "generate_dataset", "experiment",
      "extract_trajectories", "analysis")
 _reg("eval",
-     "eval_ioc", "eval_mce_batch", "eval_mce_neo4j_batch",
+     "eval_ioc", "eval_mce", "eval_mce_neo4j_batch",
      "metric", "annotate_metrics")
 _reg("embed",
      "embed_trajectories", "embed_states", "compute_drift")

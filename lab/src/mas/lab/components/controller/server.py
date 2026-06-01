@@ -749,13 +749,18 @@ class ControllerHandler(SimpleHTTPRequestHandler):
             _datasets_dir = _base.parent
 
             if _parsed.path == "/api/datasets":
-                # List all dataset JSON files in the same directory
+                # List all dataset YAML files in the same directory
+                import yaml as _ds_yaml_list
                 _entries: list = []
                 if _datasets_dir.is_dir():
-                    for _f in sorted(_datasets_dir.glob("*.json")):
+                    for _f in sorted(_datasets_dir.glob("*.yaml")):
                         try:
-                            _p = json.loads(_f.read_text(encoding="utf-8"))
-                            _entries.append({"name": _p.get("dataset", _f.stem), "file": _f.name})
+                            _p = _ds_yaml_list.safe_load(_f.read_text(encoding="utf-8"))
+                            if isinstance(_p, dict) and _p.get("kind") == "Dataset":
+                                _name = (_p.get("metadata") or {}).get("display_name") or _f.stem
+                            else:
+                                _name = (_p or {}).get("dataset", _f.stem) if isinstance(_p, dict) else _f.stem
+                            _entries.append({"name": _name, "file": _f.name})
                         except Exception:
                             _entries.append({"name": _f.stem, "file": _f.name})
                 if not _entries:

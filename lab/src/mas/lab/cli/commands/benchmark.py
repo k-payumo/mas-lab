@@ -692,6 +692,45 @@ def pipeline_validate_cmd(config: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
+# benchmark compile — fully-resolved experiment manifest
+# ---------------------------------------------------------------------------
+
+@group.command("compile")
+@click.argument("experiment_yaml", type=Path, metavar="EXPERIMENT_YAML")
+@click.option("--flavour", "flavour_name", default=None,
+              help="Override the flavour name (default: experiment default or 'local').")
+@click.option("--format", "fmt",
+              type=click.Choice(["yaml", "json"]), default="yaml", show_default=True,
+              help="Output format.")
+def compile_cmd(experiment_yaml: Path, flavour_name: str | None, fmt: str) -> None:
+    """Show the fully-resolved experiment manifest.
+
+    Loads the experiment YAML, applies all defaults, resolves every name to an
+    absolute path, and emits the complete picture — exactly what will execute.
+
+    This is the experiment equivalent of ``kustomize build`` or
+    ``docker compose config``: the source YAML stays minimal and
+    ``compile`` fills in the rest.
+
+    Fields prefixed with ``_`` are computed/resolved values (not author-declared).
+
+    \b
+    Examples
+    --------
+    mas-lab benchmark compile labs/design-space.lab/01-design-patterns/experiment.yaml
+    mas-lab benchmark compile experiment.yaml --flavour azure
+    mas-lab benchmark compile experiment.yaml --format json
+    """
+    from mas.lab.cli_benchmark import compile_experiment
+
+    raise SystemExit(compile_experiment(
+        experiment_yaml=experiment_yaml,
+        flavour_name=flavour_name,
+        fmt=fmt,
+    ))
+
+
+# ---------------------------------------------------------------------------
 # benchmark daemon — run the Benchmark Explorer as a background process
 # ---------------------------------------------------------------------------
 #

@@ -8,7 +8,7 @@ from mas.lab.benchmark.pipelines.steps.analysis import AnalysisStep
 from mas.lab.benchmark.pipelines.steps.plot import PlotStep
 from mas.lab.benchmark.pipelines.steps.metric import MetricStep
 from mas.lab.benchmark.pipelines.steps.eval_ioc import EvalIoCStep
-from mas.lab.benchmark.pipelines.steps.eval_mce_batch import EvalMceBatchStep
+from mas.lab.benchmark.pipelines.steps.eval_mce import EvalMceStep
 from mas.lab.benchmark.pipelines.steps.extract_trajectories import ExtractTrajectoriesStep
 from mas.lab.benchmark.pipelines.steps.annotate_metrics    import AnnotateMetricsStep
 from mas.lab.benchmark.pipelines.steps.export_otel         import ExportOtelStep
@@ -33,7 +33,7 @@ __all__ = [
     "PlotMessageGraphStep",
     "MetricStep",
     "EvalIoCStep",
-    "EvalMceBatchStep",
+    "EvalMceStep",
     "ExtractTrajectoriesStep",
     "AnnotateMetricsStep",
     "ExportOtelStep",

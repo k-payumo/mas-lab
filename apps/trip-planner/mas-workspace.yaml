@@ -32,6 +32,7 @@ mas_lab:
   manifest: ../../library-samples/apps/trip-planner/mas.yaml # same manifest for check-run
   flavour: local # bundled in mas-library-standard
   benchmark_flavour: local-benchmark # default flavour for ``mas-lab benchmark run``
+  infra: infra/llm-proxy.yaml # LLM proxy config for MCE judge
   scenario: baseline # default scenario for check-run and demo
   use_case: trip-planner # default use-case for ``mas-lab demo``
   demo_port: 8089 # UI server port (avoid clash with sre-triage:8088)

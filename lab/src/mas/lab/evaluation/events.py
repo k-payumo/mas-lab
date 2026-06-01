@@ -195,9 +195,18 @@ class Kind:
     POLICY_DENIAL           = "policy_denial"
     POLICY_ALLOW            = "policy_allow"
     HITL_GATE               = "hitl_gate"
+    HITL_RESPONSE           = "hitl_response"
+    HITL_TIMEOUT            = "hitl_timeout"
     BUDGET_EVENT            = "budget_event"
     CONTROL_INTERVENTION    = "control_intervention"
     TRANSFORMATION_EVENT    = "transformation_event"
+    # Circuit Breaker lifecycle
+    CIRCUIT_OPEN            = "circuit_opened"
+    CIRCUIT_HALF_OPEN       = "circuit_half_open"
+    CIRCUIT_CLOSED          = "circuit_closed"
+    CIRCUIT_SKIP            = "circuit_skip"
+    CIRCUIT_PROBE_FAILED    = "circuit_probe_failed"
+    TOOL_BLACKLISTED        = "tool_blacklisted"
     # Structural
     PARALLEL_GROUP          = "parallel_group"
     # meta
@@ -267,9 +276,18 @@ _GOVERNANCE_KIND_TO_NODE: Dict[str, str] = {
     "governance_event":     "GovernanceEvent",
     "governance_checked":   "GovernanceEvent",
     "hitl_gate":            "HITLGate",
+    "hitl_response":        "HITLGate",
+    "hitl_timeout":         "HITLGate",
     "budget_event":         "BudgetEvent",
     "control_intervention": "ControlIntervention",
     "transformation_event": "TransformationEvent",
+    # Circuit Breaker
+    "circuit_opened":       "ControlIntervention",
+    "circuit_half_open":    "ControlIntervention",
+    "circuit_closed":       "GovernanceEvent",
+    "circuit_skip":         "ControlIntervention",
+    "circuit_probe_failed": "ControlIntervention",
+    "tool_blacklisted":     "ControlIntervention",
 }
 
 # node_type → relationship label used for the parent edge

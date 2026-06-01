@@ -1,11 +1,15 @@
-# Overlay: Supervised topology (broker + supervisor review loop)
-# The moderator acts as supervisor, re-invoking itself after each sub-agent.
+apiVersion: mas/v1
+kind: Patch
+metadata:
+  name: topo-moderator-broker
+  description: "Moderator-broker topology — moderator dynamically delegates to the appropriate specialist(s)"
+  tags: [topology, exp-1.2]
+
 spec:
   patch:
     workflow:
-      type: supervised
+      type: dynamic
       entry: moderator
-      max_rounds: 20
       nodes:
         - id: moderator
           delegates_to: [schedule_agent, itinerary_agent, concierge_agent]

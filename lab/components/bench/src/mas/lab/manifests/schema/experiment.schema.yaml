@@ -28,23 +28,28 @@ properties:
         type: string
         description: "Free-text description shown in benchmark reports."
 
-      # ── MAS configuration ─────────────────────────────────────────────────
-      mas:
-        type: object
-        additionalProperties: false
-        description: "Pointer to the MAS use-case."
-        required: [manifest]
-        properties:
-          manifest:
-            type: string
-            description: "Path to mas.yaml. Overlays are resolved from scenarios[].id against configs_dir."
-          configs_dir:
-            type: string
-            description: "Path to the overlays directory (auto-derived from manifest location if absent)."
-          base_scenario:
-            type: string
-            default: "baseline"
-            description: "Default scenario used as reference/baseline."
+      # ── MAS applications ──────────────────────────────────────────────────
+      applications:
+        type: array
+        description: "One or more MAS use-cases targeted by this experiment."
+        items:
+          type: object
+          additionalProperties: false
+          description: "Pointer to a MAS use-case (manifest path, app name, or configs directory)."
+          properties:
+            manifest:
+              type: string
+              description: "Path to mas.yaml. Overlays resolved from scenarios[].id against configs_dir."
+            app:
+              type: string
+              description: "Registered app name (resolved from mas-apps registry)."
+            configs_dir:
+              type: string
+              description: "Path to the overlays directory (auto-derived from manifest location if absent)."
+            base_scenario:
+              type: string
+              default: "baseline"
+              description: "Default scenario used as reference/baseline."
 
       # ── Scenarios ─────────────────────────────────────────────────────────
       scenarios:
@@ -76,22 +81,26 @@ properties:
       dataset:
         type: object
         additionalProperties: false
-        required: [name]
         description: >-
-          Benchmark dataset reference — resolved by metadata.name.
+          Benchmark dataset reference.  Resolved via mas.registry in priority
+          order: explicit path > cross-app lookup > global mas.datasets registry
+          > local datasets/ folder fallback.
         properties:
           name:
             type: string
             description: >-
-              Dataset name — must match the metadata.name of a Dataset manifest.
-          locator:
+              Dataset name — resolved via the global mas.datasets registry, or
+              as a local-folder fallback ({experiment_dir}/datasets/{name}.yaml).
+          app:
             type: string
             description: >-
-              Where to find the dataset.  Absent or "local" (default): scan the
-              lab's own datasets/ folder, then the lab directory itself.
-              "<package-name>": find the dataset inside an installed Python
-              package (e.g. "mas.library.samples") or a local library path
-              registered under 'libraries:' in mas-workspace.yaml.
+              App name (from mas.apps registry).  When present, the dataset is
+              resolved as {app_root}/datasets/{name}.yaml.  Requires 'name'.
+          path:
+            type: string
+            description: >-
+              Explicit relative or absolute path to the dataset YAML.  Overrides
+              name/app resolution.
           filter:
             type: object
             additionalProperties: true
@@ -124,13 +133,8 @@ properties:
       execution:
         type: object
         additionalProperties: false
-        description: "Batch execution parameters (MASExperimentConfig only)."
+        description: "Batch execution parameters (MASExperimentConfig only). All fields are optional — defaults apply when absent."
         properties:
-          n_runs:
-            type: integer
-            minimum: 1
-            default: 3
-            description: "Runs per (scenario × item)."
           parallel_scenarios:
             type: integer
             minimum: 1
@@ -146,10 +150,6 @@ properties:
             minimum: 0
             default: 1.0
             description: "Sleep in seconds between runs (let resources settle)."
-          emulation:
-            type: object
-            description: "Layered emulation config — controls which layers run live vs cached/mocked."
-            additionalProperties: true
           strategy:
             type: string
             enum: [coverage, depth]
@@ -158,29 +158,6 @@ properties:
               Execution ordering strategy.
               'coverage' (default): breadth-first — one round across all conditions before the next.
               'depth': depth-first — finish all n_runs for one condition before moving on.
-
-      # ── Flavours ──────────────────────────────────────────────────────────
-      flavours:
-        type: object
-        additionalProperties:
-          type: object
-          additionalProperties: false
-          properties:
-            mode:
-              type: string
-              enum: [single_process, multi_process]
-              description: "Process model for this flavour."
-            instrumentation:
-              type: string
-              enum: [otel_file, otel_otlp, otel, none]
-              description: "Telemetry backend."
-        description: >
-          Named runtime flavours (keyed by flavour name).
-          Example: {local: {mode: single_process, instrumentation: otel_file}}
-
-      default_flavour:
-        type: string
-        description: "Flavour to use when --flavour is not specified on the CLI."
 
       # ── Plots ─────────────────────────────────────────────────────────────
       plots:
@@ -204,23 +181,36 @@ properties:
 
       # ── Level hooks ────────────────────────────────────────────────────────────
       # Each level has a pre: and post: phase:
-      #   run        → once per (scenario × item × run)
+      #   run        → once per (scenario × item × run)  — also declares n_runs
       #   test       → once per (scenario × item), after all runs
       #   scenario   → once per scenario, after all tests
-      #   experiment → once, after all scenarios complete
       #
       # pre: fires before the level's execution, post: after.
       # Each phase accepts inline steps (list), a file ref (string),
       # or the long form {steps: [...]} / {ref: "path"}.
       run:
-        $ref: "#/$defs/level_section"
+        $ref: "#/$defs/run_level_section"
       test:
         $ref: "#/$defs/level_section"
       scenario:
         $ref: "#/$defs/level_section"
-      experiment:
-        $ref: "#/$defs/level_section"
-        description: "Experiment-level hooks — fire once after all scenarios complete."
+
+      # ── Experiment-level pipelines ─────────────────────────────────────────
+      # pipelines-pre: runs before execution starts (setup, infra allocation).
+      # pipelines:     runs after all scenarios complete (eval, aggregation, plots).
+      # Each accepts a list of pipelines; each pipeline is inline steps (list),
+      # a file reference (string), or the long form {steps: [...]} / {ref: "..."}.
+      pipelines-pre:
+        type: array
+        description: "Pipelines to run before execution starts (setup, infra allocation)."
+        items:
+          $ref: "#/$defs/pipeline_phase"
+
+      pipelines:
+        type: array
+        description: "Pipelines to run after all scenarios complete (eval, aggregation, plots)."
+        items:
+          $ref: "#/$defs/pipeline_phase"
 
       # ── UI hints (LabConfig / demo only) ──────────────────────────────────
       ui:
@@ -287,13 +277,14 @@ $defs:
               default: false
               description: "Validate artifact schema after creation."
 
-  # ── Level section (run / test / scenario / experiment) ──────────────────
+  # ── Level section (test / scenario) ────────────────────────────────────
   level_section:
     type: object
     additionalProperties: false
     description: >-
-      Pre/post hooks and artifacts at a single hierarchy level.
+      Pre/post hooks and artifacts at a single hierarchy level (test, scenario).
       pre runs before the level's execution, post runs after.
+      Experiment-level post-processing uses the top-level pipelines: key instead.
     properties:
       artifacts:
         $ref: "#/$defs/artifact_declarations"
@@ -304,6 +295,31 @@ $defs:
         $ref: "#/$defs/pipeline_phase"
         description: "Pipeline to run after this level's execution (evaluation, aggregation, plots)."
 
+  # ── Run level section ────────────────────────────────────────────────────
+  # Extends level_section with n_runs — the only per-run execution parameter
+  # that belongs at this scope (not in execution:).
+  run_level_section:
+    type: object
+    additionalProperties: false
+    description: >-
+      Pre/post hooks, artifacts, and run-count declaration for the run scope.
+      n_runs is declared here rather than in execution: to keep the execution
+      block free of per-run settings.
+    properties:
+      n_runs:
+        type: integer
+        minimum: 1
+        default: 3
+        description: "How many times each (scenario × item) combination is executed."
+      artifacts:
+        $ref: "#/$defs/artifact_declarations"
+      pre:
+        $ref: "#/$defs/pipeline_phase"
+        description: "Pipeline to run before each run."
+      post:
+        $ref: "#/$defs/pipeline_phase"
+        description: "Pipeline to run after each run (per-run evaluation)."
+
   # ── Pipeline phase (inline or by reference) ───────────────────────────────
   pipeline_phase:
     description: >
@@ -312,7 +328,7 @@ $defs:
         # Inline shorthand — list of steps directly:
         post:
           - {type: normalize_events}
-          - {type: eval_mce_batch, depends_on: [normalize_events]}
+          - {type: eval_mce, depends_on: [normalize_events]}
 
         # File reference — path to an external pipeline.yaml:
         post: ./pipelines/post-run.yaml

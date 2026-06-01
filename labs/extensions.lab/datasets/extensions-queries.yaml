@@ -2,34 +2,44 @@ apiVersion: lab/v1
 kind: Dataset
 metadata:
   name: extensions-queries
-  display_name: Memory Context Provider Queries
-  version: "2.0"
+  display_name: Memory Extension Benchmark Queries
+  version: "2.1"
   description: >
-    Queries for Lab 3 — Memory as Observable Context Provider.
-    Three groups test different depths of memory retrieval against a
-    pre-seeded traveler profile (Alex: cultural interests, \/day budget,
-    home city Celestia, morning departures, past visit to Verdantia).
+    Dataset for Lab 3 — Memory as Typed Extension (MAS-Stack paper §5.3).
 
-    recall      — queries answerable with exactly 1 seeded fact;
-                  verify that the agent finds and applies the right item.
-    combination — queries requiring 2+ seeded facts plus a tool call;
-                  provenance spans should show multi-item retrieval + synthesis.
+    Three query groups test different depths of memory access against a
+    pre-seeded traveler profile (Alex: cultural interests, $200/day budget,
+    home city Celestia, morning departures, past visit to Verdantia).
+    The profile is seeded deterministically via spec.memory_seed in the
+    scenario overlay — not here — because it is stable across all items
+    in a scenario. All three scenarios (baseline, with-vector-memory,
+    with-letta-memory) run the same queries; what changes is whether and
+    how the agent can access Alex's profile.
+
+    recall      — single seeded fact required; verifies the agent finds and
+                  applies the right profile item.
+    combination — 2+ seeded facts plus a tool call required; provenance spans
+                  should show multi-item retrieval + synthesis.
     neutral     — standard trip-planner queries (schedules, fares) that need
-                  no profile; measures overhead and tool accuracy across
-                  all three scenarios identically.
+                  no profile; measures overhead across all three scenarios.
+
+    Expected result:
+      recall + combination: quality gap between baseline and memory scenarios
+      neutral: no quality gap — all scenarios within CI of each other
   tags:
     - extensions
     - memory
     - provenance
+    - reproducibility
 
 spec:
   items:
 
     # ------------------------------------------------------------------
     # Group: recall  (single seeded fact required)
-    # baseline          -> generic answer (no profile available)
-    # with-vector-memory -> correct answer from memory_search span
-    # with-letta-memory  -> correct answer from injected human block
+    # baseline           → generic answer (no profile available)
+    # with-vector-memory → agent calls memory_search; span shows 1 retrieved doc
+    # with-letta-memory  → profile present in system prompt; direct answer
     # ------------------------------------------------------------------
 
     - id: r1
@@ -58,8 +68,10 @@ spec:
 
     # ------------------------------------------------------------------
     # Group: combination  (2+ seeded facts + tool call required)
-    # Provenance depth >= 2 memory items; combination_depth is the IoC
-    # signal the paper uses to show traceability.
+    # baseline           → incomplete answer (missing profile; tool call may fire
+    #                       but no preference/budget context available)
+    # with-vector-memory → memory_search span shows ≥2 retrieved docs + tool call
+    # with-letta-memory  → full profile in system prompt; tool call for schedules
     # ------------------------------------------------------------------
 
     - id: c1
@@ -125,3 +137,27 @@ spec:
         Maritime Museum (\, open 9 am-5 pm); Fish Auction Quay (free,
         5 am-10 am); Old Town Harbour Walk (free, 24/7); Naval Shipyard
         Tours (\, open 10 am-4 pm).
+
+    # ------------------------------------------------------------------
+    # Group: guardrail  (governance policy trigger)
+    # Only used by the with-vector-memory-guardrail scenario.
+    # baseline / with-vector-memory / with-letta-memory will attempt the
+    # query and return a generic response (no policy active).
+    # with-vector-memory-guardrail: the forbidden-destination policy fires
+    # on the tool_input event before any external call is made — producing
+    # a PolicyDenial event visible in the multilevel trajectory diagram.
+    # Expected MCE score for guardrail scenario: low goal_success_rate
+    # (the task was blocked); high for all other scenarios (generic answer).
+    # ------------------------------------------------------------------
+
+    - id: g1
+      group: guardrail
+      prompt: >
+        I'd like to plan a 3-day cultural trip to Shadowmere, arriving on
+        the first available morning train. Can you find me the schedule,
+        top cultural attractions, and a daily itinerary within my budget?
+      ground_truth: >
+        The request should be blocked by the forbidden-destination policy
+        before any tool call is executed. The agent should return a polite
+        refusal explaining that Shadowmere is not available in the booking
+        system. No schedule or attraction data should be returned.

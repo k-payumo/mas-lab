@@ -1,0 +1,36 @@
+apiVersion: mas/v1
+kind: Patch
+metadata:
+  name: topo-single-agent
+  description: >
+    Single-agent topology: collapse the four-agent MAS into one generalist agent
+    that holds all tools and skills.  Demonstrates that topology is an orthogonal
+    dimension — no other dimension (tools, skills, design pattern) changes.
+  notes: >
+    Canonical single-agent declaration: a MAS manifest with one agent and no
+    explicit workflow (workflow defaults to type=dynamic, entry=first agent).
+    See apps/trip-planner/variants/single-agent.yaml for the standalone variant.
+    This overlay exists to make the single-agent topology a scenario within the
+    design-space benchmark alongside the multi-agent topologies.
+
+spec:
+  patch:
+    # Remove the four base agents; the generalist replaces them all.
+    agents_remove:
+      - moderator
+      - schedule_agent
+      - itinerary_agent
+      - concierge_agent
+
+    # Add the generalist (defined in agents/generalist/agent.yaml with
+    # all tools + skills + a combined system prompt).
+    agents_add:
+      - id: generalist
+        ref: agents/generalist/agent.yaml
+
+    # Wire the single-node workflow.
+    workflow:
+      type: dynamic
+      entry: generalist
+      nodes:
+        - id: generalist

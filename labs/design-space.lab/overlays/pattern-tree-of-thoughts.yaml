@@ -1,9 +1,0 @@
-# Overlay: Tree-of-Thoughts design pattern
-spec:
-  patch:
-    design_pattern:
-      type: tree_of_thoughts
-      config:
-        depth: 2
-        breadth: 3
-        eval_threshold: 0.7

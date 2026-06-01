@@ -38,7 +38,7 @@ pipeline:
 1. Create a directory under `library-samples/apps/` (e.g. `library-samples/apps/my-app/`)
 2. Add at minimum:
    - `mas.yaml` — MAS manifest
-   - `datasets/benchmark.json` — default dataset
+   - `datasets/benchmark.yaml` — default dataset
    - `pipeline.yaml` — (optional) reusable pipeline
 3. Register a path resolver in `src/mas/library/samples/apps.py`
 4. Add an entry point in `pyproject.toml` under `[project.entry-points."mas.apps"]`

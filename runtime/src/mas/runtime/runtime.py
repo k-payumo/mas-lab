@@ -980,6 +980,8 @@ class AgentRuntime(BaseAgent):
                 hook_data = {"content": content, "usage": step_usage, "tool_calls": response.tool_calls}
                 if response.thinking:
                     hook_data["thinking"] = response.thinking
+                # Include cumulative_usage so budget_threshold policies can evaluate total spend
+                hook_data["cumulative_usage"] = dict(session.token_usage)
                 hook_data = self.plugins.execute_hooks("post_llm_call", hook_data, **hook_context)
                 content = hook_data.get("content", content) if hook_data else content
 
@@ -1376,7 +1378,28 @@ class AgentRuntime(BaseAgent):
                     arguments,
                 )
                 hook_data = {"arguments": arguments}
-                hook_data = self.plugins.execute_hooks("pre_tool_call", hook_data, **tc)
+                try:
+                    hook_data = self.plugins.execute_hooks("pre_tool_call", hook_data, **tc)
+                except Exception as _pre_hook_exc:
+                    from mas.runtime.contracts.base import PolicySkip
+                    if isinstance(_pre_hook_exc, PolicySkip):
+                        _skip = _pre_hook_exc
+                        _skip_result = _skip.synthetic_result
+                        _skip_str = str(_skip_result)
+                        logger.info(
+                            "[%s] GOVERNANCE SKIP for '%s' (policy=%s) → injecting synthetic: %s",
+                            self.agent_id, effective_tool, _skip.policy_name, _skip_str[:200],
+                        )
+                        # Inject synthetic result as a tool message so the LLM sees it
+                        _tc_id = tc.get("tool_call_id") or tc.get("id", "")
+                        messages.append({
+                            "role": "tool",
+                            "tool_call_id": _tc_id,
+                            "content": _skip_str,
+                        })
+                        session.resolve_call(_pending_call.call_id, _skip_result)
+                        continue
+                    raise  # re-raise non-PolicySkip hook errors
                 updated_args = hook_data.get("arguments", arguments) if hook_data else arguments
 
                 try:

@@ -1,6 +1,10 @@
-# Overlay: Linear pipeline topology
-# schedule_agent → itinerary_agent → concierge_agent sequential chain.
-# Each agent can only delegate to the next in the pipeline.
+apiVersion: mas/v1
+kind: Patch
+metadata:
+  name: topo-linear-pipeline
+  description: "Sequential pipeline: schedule_agent → itinerary_agent → concierge_agent"
+  tags: [topology, exp-1.2]
+
 spec:
   patch:
     workflow:

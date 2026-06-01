@@ -1,0 +1,13 @@
+apiVersion: mas/v1
+kind: Patch
+metadata:
+  name: pattern-plan-execute
+  description: "Plan-and-Execute — generate a full plan, then execute steps sequentially"
+
+spec:
+  patch:
+    design_pattern:
+      type: plan_execute
+      config:
+        allow_replan: true
+        max_steps: 20

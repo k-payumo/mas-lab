@@ -1,0 +1,23 @@
+apiVersion: lab/v1
+kind: Dataset
+metadata:
+  name: qa-agent-default
+  display_name: QA Agent Default Dataset
+  version: "1.0"
+  description: General-purpose Q&A evaluation dataset for the qa-agent sample app.
+  tags:
+    - qa
+    - general-knowledge
+    - math
+spec:
+  items:
+    - id: q1
+      prompt: What is the capital of France?
+    - id: q2
+      prompt: How many days are there in a leap year?
+    - id: q3
+      prompt: What is 127 * 34 + 56?
+    - id: q4
+      prompt: Who wrote the novel '1984'?
+    - id: q5
+      prompt: What is the current population of Tokyo?

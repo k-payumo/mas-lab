@@ -75,10 +75,18 @@ def push_file(
     path: str | Path,
     endpoint: str,
     service_name: str = "agent-runtime",
+    app_name: str = "",
     dry_run: bool = False,
     batch_size: int = 200,
 ) -> dict:
     """Convert *path* and push spans to OTLP HTTP collector at *endpoint*.
+
+    Parameters
+    ----------
+    app_name:
+        When non-empty, sets ``application_id`` on every span so the
+        Claris/ClickHouse platform groups traces under this application name.
+        Defaults to *service_name* when not provided.
 
     Returns a summary dict::
 
@@ -88,15 +96,16 @@ def push_file(
     if not events:
         return {"spans": 0, "batches": 0, "status": "ok", "detail": "empty file"}
 
+    effective_app_name = app_name or service_name
+
     # Detect format
     first = events[0]
     if "context" in first and isinstance(first.get("context"), dict) and "trace_id" in first["context"]:
         # Already OTel SDK spans — convert directly.
         spans = _sdk_spans_to_otlp(events)
         resource_attrs = _resource_from_sdk(first)
-        app_id = resource_attrs.get("service.name", service_name)
         for s in spans:
-            s.attributes.setdefault("application_id", app_id)
+            s.attributes["application_id"] = effective_app_name
     else:
         # MAS native events — use the authoritative MasOtelConverter.
         run_id = first.get("run_id", "unknown")
@@ -109,7 +118,7 @@ def push_file(
             MasOtelConverter.replay_file(
                 path, tmp_path,
                 service_name=service_name,
-                app_name=service_name,  # sets application_id on every span
+                app_name=effective_app_name,
             )
             sdk_spans = load_events(tmp_path)
         finally:
@@ -146,11 +155,18 @@ def convert_to_jsonl(
     path: str | Path,
     output: str | Path,
     service_name: str = "agent-runtime",
+    app_name: str = "",
 ) -> dict:
     """Convert *path* to OTLP JSON spans and write to *output* (JSONL, no push).
 
     Each line of *output* is a JSON-serialised OTLP ``ResourceSpans`` object.
     The file is safe to feed to ``push_file`` later or to any OTel-aware tool.
+
+    Parameters
+    ----------
+    app_name:
+        When non-empty, sets ``application_id`` on every span so Claris groups
+        traces under this application name.  Defaults to *service_name*.
 
     Returns a summary dict::
 
@@ -163,15 +179,15 @@ def convert_to_jsonl(
 
     out_path = Path(output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    effective_app_name = app_name or service_name
 
     if "context" in first and isinstance(first.get("context"), dict) and "trace_id" in first["context"]:
         # Already OTel SDK spans — convert and write as OTLP payload.
         events = load_events(path)
         spans = _sdk_spans_to_otlp(events)
         resource_attrs = _resource_from_sdk(first)
-        app_id = resource_attrs.get("service.name", service_name)
         for s in spans:
-            s.attributes.setdefault("application_id", app_id)
+            s.attributes["application_id"] = effective_app_name
         payload = _build_otlp_payload(spans, resource_attrs)
         with open(out_path, "w", encoding="utf-8") as fh:
             fh.write(json.dumps(payload) + "\n")
@@ -185,7 +201,7 @@ def convert_to_jsonl(
         MasOtelConverter.replay_file(
             path, out_path,
             service_name=service_name,
-            app_name=service_name,
+            app_name=effective_app_name,
         )
         span_count = sum(1 for _ in open(out_path, encoding="utf-8") if _)
         return {"spans": span_count, "status": "ok", "detail": str(out_path)}
