@@ -93,8 +93,20 @@ tasks:
       - git push origin --tags
 
   reproduce:
-    desc: "Reproduce all 3 paper experiments. Uses content-addressed trace cache — typically completes in seconds."
+    desc: "Reproduce all paper experiments. Uses content-addressed trace cache — re-runs complete in seconds."
     cmds:
-      - mas-lab benchmark run labs/design-space.lab/experiment.yaml --no-progress
+      # §5.1 — two sub-experiments: design patterns on QA Agent, topologies on Trip Planner
+      - mas-lab benchmark run labs/design-space.lab/01-design-patterns/experiment.yaml --no-progress
+      - mas-lab benchmark run labs/design-space.lab/02-topologies/experiment.yaml --no-progress
+      # §5.2 — lifecycle control and governance
       - mas-lab benchmark run labs/lifecycle-control.lab/experiment.yaml --no-progress
+      # §5.3 — extensions (context sources and memory strategies)
       - mas-lab benchmark run labs/extensions.lab/experiment.yaml --no-progress
+
+  validate:
+    desc: "Dry-run all reproduce commands — validates config, paths, and pipeline without executing. Safe to run without API keys."
+    cmds:
+      - mas-lab benchmark run labs/design-space.lab/01-design-patterns/experiment.yaml --dry-run
+      - mas-lab benchmark run labs/design-space.lab/02-topologies/experiment.yaml --dry-run
+      - mas-lab benchmark run labs/lifecycle-control.lab/experiment.yaml --dry-run
+      - mas-lab benchmark run labs/extensions.lab/experiment.yaml --dry-run

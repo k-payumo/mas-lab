@@ -6,7 +6,9 @@ Covers:
   - dataset: name: + mode:       (real cisco-eti extensions.lab shape)
   - dataset: absent              (optional dataset, valid)
   - Smoke-parse of every real experiment.yaml in labs/
+  - Dry-run of every reproduce command (validates config + pipeline end-to-end)
 """
+import subprocess
 import textwrap
 import warnings
 from pathlib import Path
@@ -185,3 +187,51 @@ def test_lab_experiment_yaml_parses(label, exp_yaml):
     # If a dataset block is present the path must have been resolved
     if cfg.dataset is not None:
         assert isinstance(cfg.dataset, Path), f"{label}: dataset must resolve to a Path"
+
+
+# ---------------------------------------------------------------------------
+# Dry-run: every reproduce command must pass `mas-lab benchmark run --dry-run`
+#
+# This is the strongest validation short of actually running the experiments:
+# it exercises the full config-loading, scenario discovery, dataset resolution,
+# and pipeline planning code path.  Safe to run without any API keys.
+# ---------------------------------------------------------------------------
+
+#: Experiments listed in `task reproduce` — the exact commands an experimenter runs.
+_REPRODUCE_EXPERIMENTS = [
+    "labs/design-space.lab/01-design-patterns/experiment.yaml",
+    "labs/design-space.lab/02-topologies/experiment.yaml",
+    "labs/lifecycle-control.lab/experiment.yaml",
+    "labs/extensions.lab/experiment.yaml",
+]
+
+_REPO_ROOT = Path(__file__).parents[3]
+"""Absolute path to the repository root (outshift-open/mas-lab)."""
+
+
+@pytest.mark.parametrize("rel_path", _REPRODUCE_EXPERIMENTS)
+def test_reproduce_command_dry_run(rel_path: str):
+    """``mas-lab benchmark run <experiment> --dry-run`` must exit 0 and report valid config.
+
+    Runs the actual CLI in a subprocess so the test exercises the same code
+    path as an experimenter, including config loading, path resolution,
+    dataset discovery, and pipeline planning.  No LLM calls are made.
+    """
+    exp_yaml = _REPO_ROOT / rel_path
+    assert exp_yaml.exists(), f"Experiment YAML not found: {exp_yaml}"
+
+    result = subprocess.run(
+        ["mas-lab", "benchmark", "run", str(exp_yaml), "--dry-run"],
+        capture_output=True,
+        text=True,
+        cwd=str(_REPO_ROOT),
+    )
+
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, (
+        f"`mas-lab benchmark run {rel_path} --dry-run` exited with code "
+        f"{result.returncode}.\n\nOutput:\n{output}"
+    )
+    assert "Configuration valid" in output, (
+        f"`--dry-run` did not print 'Configuration valid' for {rel_path}.\n\nOutput:\n{output}"
+    )
