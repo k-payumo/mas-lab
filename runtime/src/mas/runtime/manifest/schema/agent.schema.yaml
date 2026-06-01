@@ -212,9 +212,10 @@ properties:
             type: array
             description: >
               Skill names to auto-inject into the system prompt via
-              ContextFacetProvider.  Resolved by proximity search the same
-              way spec.skills are.  This is the context path — complements
-              the tool path (spec.skills → consult_skills tool).
+              ContextFacetProvider.  Resolved by the same locator chain as
+              spec.skills (app-local → libraries → packages).
+              This is the context path — complements the tool path
+              (spec.skills → consult_skills tool).
             default: []
             items:
               type: string
@@ -226,13 +227,6 @@ properties:
             default: []
             items:
               type: string
-
-      skills_dir:
-        type: string
-        description: >
-          Path to the shared skills directory (AgentSkills.io layout).
-          Relative paths are resolved from the agent manifest directory.
-          E.g. ../../skills  — points to skills/ at the sre-triage root.
 
       memory_seed:
         type: array
@@ -580,14 +574,41 @@ properties:
       skills:
         type: array
         description: >
-          Flat list of skill names (snake_case) to load from skills_dir.
-          Each name must match an AgentSkills.io directory name with hyphens
-          replaced by underscores, e.g. memory-protocol → memory_protocol.
-          When empty or absent, all skills in skills_dir are loaded.
-          E.g. [triage_protocol, severity_classification, memory_protocol]
+          Skills to activate for this agent.  Two equivalent forms:
+
+            # Name only — resolved from the default locator (app's own skills/,
+            # then registered libraries in mas-workspace.yaml):
+            skills:
+              - triage-protocol
+              - memory-protocol
+
+            # Locator + name — explicit library source:
+            skills:
+              - locator: sre-skills
+                name: triage-protocol
+              - locator: mas.library.samples
+                name: web-search-skill
+
+          No file paths, no directory references.  Resolution order:
+          1. App-local skills/ directory (if present).
+          2. Libraries declared under 'libraries:' in mas-workspace.yaml.
+          3. Installed Python packages.
         default: []
         items:
-          type: string
+          oneOf:
+            - type: string
+              description: "Skill name — resolved from the default locator chain."
+            - type: object
+              required: [name]
+              additionalProperties: false
+              description: "Explicit locator + name."
+              properties:
+                locator:
+                  type: string
+                  description: "Library name or package identifier (e.g. sre-skills, mas.library.samples)."
+                name:
+                  type: string
+                  description: "Skill name within the locator."
 
       tools_ref:
         type: [string, "null"]
