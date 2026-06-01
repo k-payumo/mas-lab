@@ -1,0 +1,40 @@
+# Passive injection — LettaCoreMemoryWrapper with pre-seeded human block.
+#
+# Extension model: memory as a ContextContract (system-prompt augmentation).
+# The traveler profile is always present in the system prompt via Letta's
+# Block/BasicBlockMemory; no explicit memory_search call is needed.
+#
+# This overlay demonstrates wrapping an external memory library via the
+# ContextContract interface — the same experiment config, different plugin.
+# Observability here surfaces through system-prompt content inspection
+# rather than tool-call spans, illustrating the two extension models.
+#
+# Requires the letta package:
+#   uv pip install letta
+#
+# Same traveler profile as with-vector-memory (Alex) — enables direct
+# comparison: active retrieval vs passive injection on identical queries.
+spec:
+  patch:
+    design_pattern:
+      type: react
+      config:
+        max_steps: 12
+  plugins:
+    - module_path: lib.memory.letta_wrapper
+      class_name: LettaCoreMemoryWrapper
+      priority: 70
+      params:
+        blocks:
+          - label: persona
+            value: "I am a personalized travel planning assistant."
+            limit: 8000
+          - label: human
+            value: |
+              Traveler profile — Alex:
+              - Interests: cultural activities and art museums
+              - Daily budget: $200
+              - Home city: Celestia; prefers morning departures before 9 am
+              - Past trips: Visited Verdantia — enjoyed the Living Library;
+                found Emerald Canyon Bridge too steep and would skip next time.
+            limit: 8000

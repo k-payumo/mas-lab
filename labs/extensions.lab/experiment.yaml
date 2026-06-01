@@ -1,22 +1,39 @@
-# Lab 3 — Extensions & Reproducible Research
+# Lab 3 — Memory as Observable Context Provider
 #
-# Central claim: MAS-Stack is extended via the contract interface — new tools,
-# skills, and memories are typed context sources — and the experimental
-# infrastructure produces reproducible results.
+# Central claim: Adding memory to the trip planner is a one-overlay operation.
+# Memory becomes a ToolContract — automatically observable via OpenTelemetry
+# spans, controllable via seed injection, reproducible via deterministic seeds.
+# Each memory_search call produces a span; those spans are the raw material for
+# IoC (Influence-of-Context) provenance analysis.
 #
-# Primary MAS: trip planner
-# Absorbs: memory-provenance.lab concepts
+# Two extension models are demonstrated side by side:
+#   - Active retrieval  : MemoryToolProvider — agent calls memory_search when
+#                         it needs context (spans capture query + retrieved items)
+#   - Passive injection : LettaCoreMemoryWrapper — profile always present in the
+#                         system prompt (system-prompt augmentation observable)
+#
+# Dataset groups correlate retrieval depth with answer quality:
+#   recall      — single seeded fact required (baseline memory test)
+#   combination — 2+ seeded facts + tool call required (provenance depth > 1)
+#   neutral     — pure tool queries, no profile needed (overhead control)
+#
+# Primary MAS: trip planner (library-samples)
 #
 # Run:
 #   mas-lab benchmark run labs/extensions.lab/experiment.yaml --progress
+# Dry-run:
+#   mas-lab benchmark run labs/extensions.lab/experiment.yaml --dry-run
 
 experiment:
-  name: "extensions-reproducibility"
+  name: "memory-context-provider"
   version: "v1"
   description: >
-    Lab 3 of the MAS-Stack paper. Two sub-experiments:
-    Exp 3.1 (context sources taxonomy: tool vs skill vs memory) and
-    Exp 3.2 (memory strategy comparison on personalized tasks).
+    Lab 3 of the MAS-Stack paper. Demonstrates extending the trip planner with
+    memory as an observable context provider. Three scenarios — baseline (tools
+    only), active retrieval (semantic vector memory), and passive injection
+    (Letta block memory) — run the same seeded-profile dataset to correlate
+    memory access depth with response quality. Provenance analysis is produced
+    from OpenTelemetry spans emitted by every memory_search tool call.
 
   mas:
     manifest: "../../library-samples/apps/trip-planner/mas.yaml"
@@ -26,48 +43,29 @@ experiment:
   # Scenarios
   # ------------------------------------------------------------------
   scenarios:
-    # --- Exp 3.1: Context Source Taxonomy ---
-    - id: context-tool
-      description: "Knowledge via ToolContract (attractions_lookup tool)"
-      tags: ["exp-3.1", "context-source"]
+    - id: baseline
+      description: "Trip planner, tools only — no memory (control)"
+      tags: ["extension-model", "control"]
 
-    - id: context-skill
-      description: "Knowledge via SkillContract (static file-prompt injection)"
-      tags: ["exp-3.1", "context-source"]
+    - id: with-vector-memory
+      description: >
+        Active retrieval — MemoryToolProvider with seeded traveler profile.
+        Agent calls memory_search when context is needed; every call emits
+        a span with query, retrieved item IDs, and similarity scores.
+      tags: ["extension-model", "active-retrieval"]
 
-    - id: context-memory
-      description: "Knowledge via MemoryContract (prior seeding + retrieval)"
-      tags: ["exp-3.1", "context-source"]
-
-    # --- Exp 3.2: Memory Strategy Comparison ---
-    - id: memory-none
-      description: "No memory — sliding window context only (baseline)"
-      tags: ["exp-3.2", "memory"]
-
-    - id: memory-letta-native
-      description: "Letta-native: MemGPT-style core memory blocks"
-      tags: ["exp-3.2", "memory"]
-
-    - id: memory-semantic
-      description: "Semantic memory: auto-extraction + vector retrieval"
-      tags: ["exp-3.2", "memory"]
+    - id: with-letta-memory
+      description: >
+        Passive injection — LettaCoreMemoryWrapper (Letta Block/BasicBlockMemory)
+        with pre-seeded human block. Profile always present in system prompt;
+        demonstrates wrapping an external memory library via ContextContract.
+      tags: ["extension-model", "passive-injection"]
 
   # ------------------------------------------------------------------
   # Dataset
   # ------------------------------------------------------------------
   dataset:
     path: ./datasets/extensions-queries.yaml
-
-  # ------------------------------------------------------------------
-  # Evaluation
-  # ------------------------------------------------------------------
-  evaluation:
-    method: "llm_judge"
-    config:
-      criteria:
-        - correctness
-        - response_quality
-        - memory_utilization
 
   output_dir: ~/mas-data/extensions-lab
 
@@ -76,7 +74,7 @@ experiment:
   # ------------------------------------------------------------------
   execution:
     n_runs: 1
-    parallel_scenarios: 4
+    parallel_scenarios: 3
     timeout: 300
     pause_between_runs: 1.0
     strategy: coverage
@@ -92,22 +90,23 @@ experiment:
   # ------------------------------------------------------------------
   # Pipeline
   #
-  # eval-quality runs once across the full output_dir (all scenarios).
-  # Quality plots use the benchmark results.csv directly.
+  # Step 1 — eval-quality: MCE evaluation for all scenarios.
+  # Step 2 — collect-metrics: aggregates span telemetry (memory_search calls,
+  #           retrieved_item_ids, combination_depth) from OTEL traces.
+  # Step 3 — provenance-plot: combination_depth vs response_completeness per
+  #           scenario — the IoC preview figure for the paper.
   # ------------------------------------------------------------------
-
   pipeline:
     - name: eval-quality
       type: eval_mce_batch
       config:
         runs_dir: "{output_dir}"
-        max_workers: 2 # reduced concurrency avoids LLM proxy burst limit
-        fail_threshold: 0.5 # warn (not fail) if <50% items error
+        max_workers: 2
+        fail_threshold: 0.5
         metrics:
           - goal_success_rate
-          - groundedness
           - response_completeness
-          - workflow_cohesion_index
+          - groundedness
 
     - name: collect-metrics
       type: collect_metrics
@@ -115,17 +114,23 @@ experiment:
         output_dir: "{output_dir}"
       depends_on: [eval-quality]
 
-    - name: memory-quality-plot
+    - name: provenance-plot
       type: plotnine
       config:
         data: "{output_dir}/results.csv"
-        mapping: { x: scenario, y: elapsed_ms, fill: scenario }
+        mapping:
+          x: scenario
+          y: response_completeness
+          fill: scenario
         geom: col
+        facet: "item_group"
         labels:
-          title: "Memory Strategy Comparison"
+          title: "Response completeness by memory model and query type"
+          subtitle: "recall / combination / neutral — same seeded profile across scenarios"
           x: ""
-          y: "Latency (ms)"
-        output: "{output_dir}/results/figure-4-memory-quality.png"
+          y: "MCE response_completeness"
+        output: "{output_dir}/results/figure-3-memory-provenance.png"
+      depends_on: [collect-metrics]
 
   # ------------------------------------------------------------------
   # Flavours

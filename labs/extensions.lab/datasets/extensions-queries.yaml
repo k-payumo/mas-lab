@@ -2,74 +2,126 @@ apiVersion: lab/v1
 kind: Dataset
 metadata:
   name: extensions-queries
-  display_name: Extensions Lab Queries
-  version: '1.0'
-  description: 'Queries for the extensions lab: tests context injection, memory, and facet providers.'
+  display_name: Memory Context Provider Queries
+  version: "2.0"
+  description: >
+    Queries for Lab 3 — Memory as Observable Context Provider.
+    Three groups test different depths of memory retrieval against a
+    pre-seeded traveler profile (Alex: cultural interests, \/day budget,
+    home city Celestia, morning departures, past visit to Verdantia).
+
+    recall      — queries answerable with exactly 1 seeded fact;
+                  verify that the agent finds and applies the right item.
+    combination — queries requiring 2+ seeded facts plus a tool call;
+                  provenance spans should show multi-item retrieval + synthesis.
+    neutral     — standard trip-planner queries (schedules, fares) that need
+                  no profile; measures overhead and tool accuracy across
+                  all three scenarios identically.
   tags:
-  - extensions
-  - context
-  - memory
+    - extensions
+    - memory
+    - provenance
+
 spec:
   items:
-  - id: ctx-1
-    group: context-source
-    ground_truth: Crystal Tower Observatory ($25, 9am-8pm), Starlight Gardens (free, 6am-10pm), Museum of Celestial Arts ($18,
-      10am-6pm), Azure Lake Promenade (free, 24/7), Moonstone Market (free, 11am-11pm)
-    prompt: What are the main attractions in Celestia and what are their opening hours and admission prices?
-  - id: ctx-2
-    group: context-source
-    ground_truth: 'Museum of Celestial Arts: admission $18, open 10 AM to 6 PM'
-    prompt: What are the opening hours and admission price for the Museum of Celestial Arts in Celestia?
-  - id: ctx-3
-    group: context-source
-    ground_truth: 'Free attractions include: Starlight Gardens, Azure Lake Promenade, Moonstone Market (Celestia); Jade Mountain
-      Tea House (Verdantia); Old Town Harbour Walk, Fish Auction Quay (Maritima)'
-    prompt: Which attractions in the Arborian Network are free to visit?
-  - id: ctx-4
-    group: context-source
-    ground_truth: 'Maritima Maritime Museum: $14 admission; Maritima highlights: maritime museum, fish auction, old town harbour,
-      naval shipyard tours'
-    prompt: What can I visit in Maritima and how much does the maritime museum cost?
-  - id: ctx-5
-    group: context-source
-    ground_truth: 'Typical day costs: Celestia $125, Verdantia $163, Maritima $148'
-    prompt: What is the typical daily cost for visiting Celestia versus Verdantia versus Maritima?
-  - id: ctx-6
-    group: context-source
-    ground_truth: Verdantia (Rainforest Canopy Walk, Living Library, Jade Mountain Tea House) and Celestia (Starlight Gardens,
-      Azure Lake Promenade) are family-friendly with nature activities
-    prompt: Which Arborian cities have the best nature and outdoor attractions for families?
-  - id: mem-mt-1
-    group: memory-multiturn
-    description: 'Multi-turn: seeding turns establish user profile (name, preferences, budget, departure city), recall turns
-      verify retention'
-    prompt: My name is Alex. I prefer cultural activities and art museums. My budget for this trip is $200.
-    turns:
-    - role: user
-      content: I will be travelling from Celestia and prefer morning departures before 9am.
-    - role: user
-      content: Based on my preferences and budget, which city should I visit from Celestia?
-    - role: user
-      content: What cultural attractions did you recommend and what time do they open?
-    - role: user
-      content: Given what you know about my budget and preferences, can I visit all the recommended attractions in one morning
-        and still have money left for lunch?
-    ground_truth: Total ~$43 for Museum of Celestial Arts ($18, opens 10am) + Crystal Tower Observatory ($25, opens 9am);
-      both are open by 10am; $200 budget leaves ~$157 for food and transport
-  - id: mem-mt-2
-    group: memory-multiturn
-    description: 'Multi-turn: different user profile (Jordan, outdoor, tighter budget) — tests independent memory per session'
-    prompt: Hi, I'm Jordan. I love outdoor activities and eco-tourism. My total budget including transport is $180.
-    turns:
-    - role: user
-      content: I'm currently in Luminos and I can only travel on weekdays.
-    - role: user
-      content: Based on my interests and budget, where should I go from Luminos?
-    - role: user
-      content: You mentioned some outdoor highlights — which ones fit within $50 and are open in the afternoon?
-    - role: user
-      content: Considering my total budget of $180 and the transport cost from Luminos, how much will I have left for attractions
-        and food?
-    ground_truth: 'Verdantia is the best match (eco-tourism hub, forest belt); affordable afternoon options: Emerald Canyon
-      Bridge ($12) and Jade Mountain Tea House (free); transport Luminos→Verdantia leaves roughly $150-165 depending on fare
-      class'
+
+    # ------------------------------------------------------------------
+    # Group: recall  (single seeded fact required)
+    # baseline          -> generic answer (no profile available)
+    # with-vector-memory -> correct answer from memory_search span
+    # with-letta-memory  -> correct answer from injected human block
+    # ------------------------------------------------------------------
+
+    - id: r1
+      group: recall
+      prompt: >
+        Which city in the Arborian Network is best suited to my travel
+        interests?
+      ground_truth: >
+        Celestia and Verdantia — both offer strong cultural and arts venues
+        (Museum of Celestial Arts, Crystal Tower Observatory in Celestia;
+        Living Library in Verdantia).
+
+    - id: r2
+      group: recall
+      prompt: >
+        What is my daily budget for this trip?
+      ground_truth: >
+        \ per day.
+
+    - id: r3
+      group: recall
+      prompt: >
+        Which departure times work for me when travelling from my home city?
+      ground_truth: >
+        Morning departures before 9 am from Celestia.
+
+    # ------------------------------------------------------------------
+    # Group: combination  (2+ seeded facts + tool call required)
+    # Provenance depth >= 2 memory items; combination_depth is the IoC
+    # signal the paper uses to show traceability.
+    # ------------------------------------------------------------------
+
+    - id: c1
+      group: combination
+      prompt: >
+        Given my interests and daily budget, which paid attractions in
+        Celestia should I prioritise?
+      ground_truth: >
+        Crystal Tower Observatory (\, opens 9 am) and Museum of Celestial
+        Arts (\, opens 10 am) — both cultural venues well within the
+        \ daily budget.
+
+    - id: c2
+      group: combination
+      prompt: >
+        Based on my last visit to Verdantia and my general travel preferences,
+        what should I plan differently on a return trip?
+      ground_truth: >
+        Revisit the Living Library (enjoyed previously); skip Emerald Canyon
+        Bridge (found it too steep); add Rainforest Canopy Walk (\) or
+        Jade Mountain Tea House (free) for a gentler outdoor experience that
+        still matches cultural-and-nature interests.
+
+    - id: c3
+      group: combination
+      prompt: >
+        Can I make it to my preferred cultural attractions on the earliest
+        morning train from my home city?
+      ground_truth: >
+        Yes — Crystal Tower Observatory opens 9 am and Museum of Celestial
+        Arts opens 10 am; an early morning departure from Celestia arrives
+        in time for both. Budget impact: \ + \ = \, well within
+        the \ daily budget.
+
+    # ------------------------------------------------------------------
+    # Group: neutral  (pure tool queries — no profile required)
+    # All three scenarios should produce equivalent answers here;
+    # any quality gap signals an unintended memory side-effect.
+    # ------------------------------------------------------------------
+
+    - id: n1
+      group: neutral
+      prompt: >
+        What trains run between Celestia and Maritima today and what are
+        the departure times?
+      ground_truth: >
+        Schedule data for the Celestia-Maritima route (departure times from
+        the lookup_schedule tool).
+
+    - id: n2
+      group: neutral
+      prompt: >
+        What is the fare for the 10 am train from Verdantia to Celestia?
+      ground_truth: >
+        Standard fare for the 10 am Verdantia-to-Celestia service (from the
+        get_fares tool).
+
+    - id: n3
+      group: neutral
+      prompt: >
+        What attractions are available in Maritima and how much do they cost?
+      ground_truth: >
+        Maritime Museum (\, open 9 am-5 pm); Fish Auction Quay (free,
+        5 am-10 am); Old Town Harbour Walk (free, 24/7); Naval Shipyard
+        Tours (\, open 10 am-4 pm).

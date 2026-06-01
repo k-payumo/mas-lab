@@ -1,0 +1,14 @@
+# Baseline — standard trip planner, no memory.
+#
+# Control scenario: agents answer using tools only (lookup_schedule,
+# query_graph_database, get_fares, calculator).  No traveler profile is
+# available; recall and combination queries will receive generic responses.
+#
+# OpenTelemetry spans emitted here establish the reference trace structure
+# (tool call spans only) against which memory scenarios are compared.
+spec:
+  patch:
+    design_pattern:
+      type: react
+      config:
+        max_steps: 10

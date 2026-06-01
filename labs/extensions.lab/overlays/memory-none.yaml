@@ -1,8 +1,0 @@
-# Memory strategy: None — no persistent memory, default sliding window context.
-# Baseline scenario: agents answer from tools and skills only per-turn.
-spec:
-  patch:
-    design_pattern:
-      type: react
-      config:
-        max_steps: 10
