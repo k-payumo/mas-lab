@@ -1,0 +1,74 @@
+# Exp 02 — Topology Variations on Trip Planner
+#
+# Central claim: switching the collaboration topology (single-agent → pipeline
+# → moderator-broker → supervised → verifier) is a single-overlay change —
+# zero agent code is modified.
+#
+# Run:
+#   mas-lab benchmark run labs/design-space.lab/02-topologies/experiment.yaml --progress
+
+experiment:
+  name: "topologies-trip-planner"
+  description: >
+    Exp 02 of Lab 1 (§5.1). Sweeps 5 collaboration topologies on the 4-agent
+    trip-planner MAS across 10 trip-planning queries. Demonstrates that
+    topology selection is a declarative overlay change — no agent code is
+    modified.
+
+  applications:
+    - app: trip-planner
+
+  scenarios:
+    - id: topo-single-agent
+      description: "Single-agent — all tasks handled by one agent"
+
+    - id: topo-linear-pipeline
+      description: "Linear pipeline — agents execute in a fixed sequential chain"
+
+    - id: topo-moderator-broker
+      description: "Moderator-broker — dynamic delegation to the right specialist"
+
+    - id: topo-supervised
+      description: "Supervised — supervisor reviews and approves each output"
+
+    - id: topo-verifier
+      description: "Verifier — a dedicated verifier checks all agent outputs"
+
+  dataset:
+    name: trip-planner-queries
+
+  execution:
+    n_runs: 1
+
+  pipeline_bind: experiment/post
+
+  pipeline:
+    - name: eval-quality
+      type: eval_mce
+      config:
+        max_workers: 2
+        fail_threshold: 0.5
+        metrics:
+          - goal_success_rate
+          - groundedness
+          - response_completeness
+          - workflow_cohesion_index
+
+    - name: collect-metrics
+      type: collect_metrics
+      depends_on: [eval-quality]
+
+    - name: figure-topologies-quality
+      type: plotnine
+      depends_on: [collect-metrics]
+      config:
+        data: "@collect-metrics"
+        mapping: { x: scenario, y: value, fill: scenario }
+        geom: col
+        stat: summary
+        facet: "~ metric"
+        labels:
+          title: "Topology Quality Comparison — Trip Planner"
+          x: ""
+          y: "Mean score"
+        output: "{output_dir}/results/figure-02-topologies-quality.png"

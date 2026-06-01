@@ -98,9 +98,11 @@ experiment:
   # Step 4 — ci-figure:       Renders CI figure from memory (no CSV re-read).
   # Step 5 — quality-plot:    Mean score by scenario × query type (raw bars).
   # ------------------------------------------------------------------
+  pipeline_bind: experiment/post
+
   pipeline:
     - name: eval-quality
-      type: eval_mce_batch
+      type: eval_mce
       config:
         runs_dir: "{output_dir}"
         max_workers: 2
@@ -121,14 +123,14 @@ experiment:
     - name: compute-ci
       type: compute_ci
       config:
-        data: "@collect-metrics"          # in-memory DataFrame from step above
+        data: "@collect-metrics" # in-memory DataFrame from step above
         metrics:
           - goal_success_rate
           - response_completeness
         groupby: [scenario, item_group, metric]
         ci_method: t
         ci_level: 0.95
-        output: "{output_dir}/results/ci_summary.csv"  # optional persistence
+        output: "{output_dir}/results/ci_summary.csv" # optional persistence
       depends_on: [collect-metrics]
 
     # Renderer: reads the CI DataFrame from memory, auto-adds error bars
@@ -136,12 +138,12 @@ experiment:
     - name: ci-figure
       type: plotnine
       config:
-        data: "@compute-ci"              # in-memory DataFrame from step above
+        data: "@compute-ci" # in-memory DataFrame from step above
         mapping:
           x: scenario
           y: mean
           fill: scenario
-          ymin: ci_low                   # triggers geom_errorbar automatically
+          ymin: ci_low # triggers geom_errorbar automatically
           ymax: ci_high
         geom: col
         facet: "metric ~ item_group"
@@ -156,7 +158,7 @@ experiment:
     - name: quality-plot
       type: plotnine
       config:
-        data: "@collect-metrics"         # in-memory from collect-metrics
+        data: "@collect-metrics" # in-memory from collect-metrics
         mapping:
           x: scenario
           y: value
