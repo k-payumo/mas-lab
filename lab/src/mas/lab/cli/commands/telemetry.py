@@ -822,6 +822,7 @@ def verify_cmd(
           .chat spans have gen_ai.request/response.model + usage tokens
           .tool spans have traceloop.entity.input/output
           .graph spans have ioa_observe.workflow.name
+          .workflow spans have ioa_observe.workflow.name + traceloop.entity.input/output
       L4: ioa_start_time present on all spans (MCE timing)
 
     \b
@@ -959,6 +960,22 @@ def verify_cmd(
                 if not attrs_s.get("ioa_observe.workflow.name"):
                     l3_issues.append(f"{sname}: missing 'ioa_observe.workflow.name'")
 
+            elif sname.endswith(".workflow"):
+                if not attrs_s.get("ioa_observe.workflow.name"):
+                    l3_issues.append(f"{sname}: missing 'ioa_observe.workflow.name'")
+                for key in ("traceloop.entity.input", "traceloop.entity.output"):
+                    if not attrs_s.get(key):
+                        l3_issues.append(f"{sname}: missing '{key}'")
+
+        # L3 extra: warn if no .workflow span found (MCE WorkflowDataTransformer gap)
+        workflow_spans = [s for s in spans if s.get("name", "").endswith(".workflow")]
+        if not workflow_spans:
+            warnings.append(
+                "l3_no_workflow_span: no .workflow span found — "
+                "MCE WorkflowDataTransformer will return empty workflow_data"
+            )
+        stats["workflow_spans"] = len(workflow_spans)
+
         if l3_issues:
             warnings.append(
                 f"l3_entity_attrs: {len(l3_issues)} span(s) missing MCE-required "
@@ -1001,6 +1018,8 @@ def verify_cmd(
             click.echo(f"  trace ids   : {stats['trace_ids']}")
         if stats.get("l3_issues") is not None:
             click.echo(f"  l3 issues   : {stats['l3_issues']}")
+        if stats.get("workflow_spans") is not None:
+            click.echo(f"  workflow spans: {stats['workflow_spans']}")
         if stats.get("l4_missing_start_time") is not None:
             click.echo(f"  ioa_start_time missing: {stats['l4_missing_start_time']}")
         if errors:

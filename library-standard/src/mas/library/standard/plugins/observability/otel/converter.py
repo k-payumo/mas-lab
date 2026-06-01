@@ -156,6 +156,9 @@ class MasOtelConverter:
         self._graph_edges: list = []  # list of {source, target, conditional}
         self._mas_call_id: Optional[str] = None  # root task call_id
         self._mas_call_ts: Optional[int] = None   # root task start timestamp
+        # Session-level query/response for WorkflowDataTransformer
+        self._session_query: str = ""
+        self._session_response: str = ""
 
     # ------------------------------------------------------------------
     # Public API
@@ -347,9 +350,11 @@ class MasOtelConverter:
         call_id = ev.get("call_id") or str(uuid.uuid4())
         self._mas_call_id = call_id
         self._mas_call_ts = self._ts_ns(ev)
-        # Reset graph accumulators for each new session
+        # Reset topology graph accumulators for each new session
         self._graph_agents = {}
         self._graph_edges = []
+        # Note: _session_query/_session_response are NOT reset here — user_input
+        # may arrive before mas_call_start (it does in the canonical event order)
         self._open(call_id, "TaskCall", {
             "mas.boundary": "TaskCall",
             "mas.agent.id": ev.get("agent_id", "unknown"),
@@ -362,9 +367,12 @@ class MasOtelConverter:
         self._close(ev.get("call_id"), {
             "mas.output": str(ev.get("result", ""))[:2000],
         }, status=ev.get("status", "success"), end_ns=end_ns)
-        # Emit topology graph span after closing the root task span
-        if self._app_name and self._graph_agents:
-            self._emit_graph_span(end_ns)
+        if self._app_name:
+            # Emit topology graph span after closing the root task span
+            if self._graph_agents:
+                self._emit_graph_span(end_ns)
+            # Emit session-level workflow span for MCE WorkflowDataTransformer
+            self._emit_workflow_span(end_ns)
 
     def _emit_graph_span(self, ts_ns: Optional[int] = None) -> None:
         """Emit a session-level topology span with gen_ai.ioa.graph."""
@@ -395,6 +403,32 @@ class MasOtelConverter:
         self._open(cid, span_name, attrs, start_ns=ts_ns)
         self._close(cid, end_ns=ts_ns)
 
+    def _emit_workflow_span(self, ts_ns: Optional[int] = None) -> None:
+        """Emit a session-level .workflow span for MCE WorkflowDataTransformer.
+
+        Carries traceloop.entity.input/output in the format MCE expects:
+        input  → {"inputs":  {"chat_history": [{"message": "<query>"}]}}
+        output → {"outputs": {"messages": [{"kwargs": {"content": "<response>"}}]}}
+        """
+        span_name = f"{self._app_name}.workflow"
+        attrs: Dict[str, Any] = {
+            "application_id": self._app_name,
+            "ioa_observe.workflow.name": self._app_name,
+        }
+        if self._session_query:
+            attrs["traceloop.entity.input"] = json.dumps(
+                {"inputs": {"chat_history": [{"message": self._session_query}]}}
+            )
+        if self._session_response:
+            attrs["traceloop.entity.output"] = json.dumps(
+                {"outputs": {"messages": [{"kwargs": {"content": self._session_response}}]}}
+            )
+        if self._run_id:
+            attrs["session.id"] = f"{self._app_name}_{self._run_id}"
+        cid = str(uuid.uuid4())
+        self._open(cid, span_name, attrs, start_ns=ts_ns)
+        self._close(cid, end_ns=ts_ns)
+
     def _h_execution_start(self, ev: Dict[str, Any]) -> None:
         call_id = ev.get("call_id") or str(uuid.uuid4())
         agent_id = ev.get("agent_id") or "unknown"
@@ -415,6 +449,11 @@ class MasOtelConverter:
         if ev.get("dp_id"):
             attrs["mas.dp.id"] = ev["dp_id"]
         self._open(call_id, span_name, attrs, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
+        # OTel span event consumed by MCE AgentTransitionTransformer
+        # (stored in ClickHouse Events.Attributes column after OTLP push)
+        span_obj = self._open_spans.get(call_id)
+        if span_obj:
+            span_obj[0].add_event("agent_event", {"agent_name": agent_id})
 
     def _h_execution_end(self, ev: Dict[str, Any]) -> None:
         _agent_output = str(ev.get("output", ""))[:2000]
@@ -864,21 +903,29 @@ class MasOtelConverter:
     def _h_user_input(self, ev: Dict[str, Any]) -> None:
         """user_input → CallAnnotation point span (HumanInteraction annotation)."""
         ts = self._ts_ns(ev)
+        content = str(ev.get("content") or ev.get("input", ""))[:2000]
+        # Capture the first user input as session query for WorkflowDataTransformer
+        if not self._session_query:
+            self._session_query = content
         self._point("CallAnnotation", {
             "mas.boundary": "CallAnnotation",
             "mas.agent.id": ev.get("agent_id", "unknown"),
             "mas.annotation.kind": "user_input",
-            "mas.annotation.content": str(ev.get("content") or ev.get("input", ""))[:2000],
+            "mas.annotation.content": content,
         }, ev.get("parent_call_id"), ts_ns=ts)
 
     def _h_user_output(self, ev: Dict[str, Any]) -> None:
         """user_output → CallAnnotation point span (final response annotation)."""
         ts = self._ts_ns(ev)
+        content = str(ev.get("content") or ev.get("output", ""))[:2000]
+        # Always update so we keep the last user output as session response
+        if content:
+            self._session_response = content
         self._point("CallAnnotation", {
             "mas.boundary": "CallAnnotation",
             "mas.agent.id": ev.get("agent_id", "unknown"),
             "mas.annotation.kind": "user_output",
-            "mas.annotation.content": str(ev.get("content") or ev.get("output", ""))[:2000],
+            "mas.annotation.content": content,
         }, ev.get("parent_call_id"), ts_ns=ts)
 
     def _h_compaction(self, ev: Dict[str, Any]) -> None:
