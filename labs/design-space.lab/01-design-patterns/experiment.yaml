@@ -1,0 +1,81 @@
+# Exp 01 — Design Pattern Variations on QA Agent
+#
+# Central claim: switching design pattern (CoT, ReAct, Plan-Execute, Reflection,
+# Tree-of-Thoughts) is a single-overlay change — zero code modification.
+#
+# Run:
+#   mas-lab benchmark run labs/design-space.lab/01-design-patterns/experiment.yaml --progress
+
+experiment:
+  name: "design-patterns-qa"
+  description: >
+    Exp 01 of Lab 1 (§5.1). Sweeps 5 design patterns on a single QA agent
+    across 8 reasoning queries. Demonstrates that pattern selection is
+    a declarative overlay change — no agent code is modified.
+
+  mas:
+    manifest: "../../../library-samples/apps/qa-agent/mas.yaml"
+    configs_dir: "../overlays"
+
+  scenarios:
+    - id: pattern-cot
+    - id: pattern-react
+    - id: pattern-plan-execute
+    - id: pattern-reflection
+    - id: pattern-tree-of-thoughts
+
+  dataset:
+    name: qa-reasoning-queries
+
+  execution:
+    n_runs: 1
+    parallel_scenarios: 4
+    timeout: 300
+    pause_between_runs: 1.0
+    strategy: coverage
+    emulation:
+      infra:
+        llm: live
+        tools: live
+      runtime:
+        cache: content-addressed
+
+  experiment:
+    pipeline:
+      - name: eval-quality
+        type: eval_mce_batch
+        config:
+          runs_dir: "{output_dir}"
+          max_workers: 2
+          fail_threshold: 0.5
+          metrics:
+            - goal_success_rate
+            - groundedness
+            - response_completeness
+            - workflow_cohesion_index
+
+      - name: collect-metrics
+        type: collect_metrics
+        depends_on: [eval-quality]
+        config:
+          output_dir: "{output_dir}"
+
+      - name: figure-patterns-quality
+        type: plotnine
+        depends_on: [collect-metrics]
+        config:
+          data: "@collect-metrics"
+          mapping: { x: scenario, y: value, fill: scenario }
+          geom: col
+          stat: summary
+          facet: "~ metric"
+          labels:
+            title: "Design Pattern Quality Comparison — QA Agent"
+            x: ""
+            y: "Mean score"
+          output: "{output_dir}/results/figure-01-patterns-quality.png"
+
+  flavours:
+    local:
+      mode: "single_process"
+      instrumentation: "otel_file"

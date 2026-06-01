@@ -11,7 +11,6 @@
 
 experiment:
   name: "lifecycle-control"
-  version: "v1"
   description: >
     Lab 2 of the MAS-Stack paper. Three sub-experiments:
     Exp 2.1 (progressive control stacking via flavour escalation),
@@ -81,15 +80,13 @@ experiment:
   # Dataset
   # ------------------------------------------------------------------
   dataset:
-    path: ./datasets/lifecycle-queries.yaml
+    name: lifecycle-control-queries
 
   # ------------------------------------------------------------------
   # Evaluation
   # ------------------------------------------------------------------
   evaluation:
     method: "trace_only"
-
-  output_dir: ~/mas-data/lifecycle-control-lab
 
   # ------------------------------------------------------------------
   # Execution
@@ -100,7 +97,6 @@ experiment:
     timeout: 300
     pause_between_runs: 1.0
     strategy: coverage
-    reset_state: true
 
     emulation:
       infra:
@@ -130,39 +126,40 @@ experiment:
       - name: normalize
         type: normalize_events
 
-  pipeline:
-    - name: eval-quality
-      type: eval_mce_batch
-      config:
-        runs_dir: "{output_dir}"
-        max_workers: 2 # reduced concurrency avoids LLM proxy burst limit
-        fail_threshold: 0.5 # warn (not fail) if <50% items error
-        metrics:
-          - goal_success_rate
-          - groundedness
-          - response_completeness
-          - workflow_cohesion_index
+  experiment:
+    pipeline:
+      - name: eval-quality
+        type: eval_mce_batch
+        config:
+          runs_dir: "{output_dir}"
+          max_workers: 2 # reduced concurrency avoids LLM proxy burst limit
+          fail_threshold: 0.5 # warn (not fail) if <50% items error
+          metrics:
+            - goal_success_rate
+            - groundedness
+            - response_completeness
+            - workflow_cohesion_index
 
-    - name: collect-metrics
-      type: collect_metrics
-      depends_on: [eval-quality]
-      config:
-        output_dir: "{output_dir}"
+      - name: collect-metrics
+        type: collect_metrics
+        depends_on: [eval-quality]
+        config:
+          output_dir: "{output_dir}"
 
-    - name: quality-by-governance-level
-      type: plotnine
-      depends_on: [collect-metrics]
-      config:
-        data: "{output_dir}/results.csv"
-        mapping: { x: scenario, y: value, fill: scenario }
-        geom: col
-        stat: summary
-        facet: "~ metric"
-        labels:
-          title: "Quality Across Lifecycle Stages"
-          x: ""
-          y: "Mean score"
-        output: "{output_dir}/results/figure-2-quality-across-stages.png"
+      - name: quality-by-governance-level
+        type: plotnine
+        depends_on: [collect-metrics]
+        config:
+          data: "@collect-metrics"
+          mapping: { x: scenario, y: value, fill: scenario }
+          geom: col
+          stat: summary
+          facet: "~ metric"
+          labels:
+            title: "Quality Across Lifecycle Stages"
+            x: ""
+            y: "Mean score"
+          output: "{output_dir}/results/figure-2-quality-across-stages.png"
 
   # ------------------------------------------------------------------
   # Flavours

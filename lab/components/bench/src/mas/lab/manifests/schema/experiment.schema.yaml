@@ -24,11 +24,6 @@ properties:
         minLength: 1
         description: "Unique experiment identifier (used in output paths and reports)."
 
-      version:
-        type: string
-        description: "Format version — omit or set 'v1' to silence future warnings."
-        default: "v1"
-
       description:
         type: string
         description: "Free-text description shown in benchmark reports."
@@ -37,21 +32,19 @@ properties:
       mas:
         type: object
         additionalProperties: false
-        description: "Pointer to the MAS use-case (manifest or configs directory)."
+        description: "Pointer to the MAS use-case."
+        required: [manifest]
         properties:
           manifest:
             type: string
-            description: "Path to mas.yaml (Form B). Overlays come from scenarios[].overlays."
+            description: "Path to mas.yaml. Overlays are resolved from scenarios[].id against configs_dir."
           configs_dir:
             type: string
-            description: "Path to the scenario YAML/JSON directory (Form A; legacy)."
+            description: "Path to the overlays directory (auto-derived from manifest location if absent)."
           base_scenario:
             type: string
             default: "baseline"
             description: "Default scenario used as reference/baseline."
-        anyOf:
-          - required: [manifest]
-          - required: [configs_dir]
 
       # ── Scenarios ─────────────────────────────────────────────────────────
       scenarios:
@@ -65,15 +58,12 @@ properties:
             id:
               type: string
               minLength: 1
-              description: "Unique scenario identifier within this experiment."
-            overlay:
-              type: string
-              description: "Single overlay name — Form A (legacy shorthand for overlays: [name])."
+              description: "Unique scenario identifier within this experiment. Also used as overlay name when overlays is absent."
             overlays:
               type: array
               items:
                 type: string
-              description: "Ordered overlay stack applied on top of mas.yaml (Form B)."
+              description: "Ordered overlay stack applied on top of mas.yaml. Defaults to [id] when absent."
             description:
               type: string
             tags:
@@ -86,38 +76,22 @@ properties:
       dataset:
         type: object
         additionalProperties: false
+        required: [name]
         description: >-
-          Benchmark dataset reference.  Always reference by name (v2 canonical).
-          Type is implicit — this attribute always resolves a Dataset manifest.
-        oneOf:
-          - required: [name]
-            description: "v2 canonical form: resolve by metadata.name."
-          - required: [path]
-            description: "v1 legacy form: direct relative file path (deprecated — use name)."
+          Benchmark dataset reference — resolved by metadata.name.
         properties:
           name:
             type: string
             description: >-
               Dataset name — must match the metadata.name of a Dataset manifest.
-              Never a file path.
           locator:
             type: string
             description: >-
-              Where to find the dataset.  Two valid values:
-
-              absent / "local" (default): scan the lab's own datasets/ folder,
-              then the lab directory itself.
-
+              Where to find the dataset.  Absent or "local" (default): scan the
+              lab's own datasets/ folder, then the lab directory itself.
               "<package-name>": find the dataset inside an installed Python
               package (e.g. "mas.library.samples") or a local library path
               registered under 'libraries:' in mas-workspace.yaml.
-              Cross-lab references are not supported — use a shared library
-              package for datasets needed by multiple labs.
-          path:
-            type: string
-            description: >-
-              (Deprecated — use 'name' instead)
-              Relative path to the dataset file from this experiment YAML.
           filter:
             type: object
             additionalProperties: true
@@ -140,10 +114,6 @@ properties:
             description: "Method-specific configuration."
 
       # ── Output ────────────────────────────────────────────────────────────
-      output_dir:
-        type: string
-        description: "Output root directory (relative to this file). Default: './output'."
-
       trace_cache_dir:
         type: string
         description: >
@@ -228,26 +198,18 @@ properties:
               additionalProperties: true
         description: "Post-run plot specifications (keyed by plot name)."
 
-      # ── Inline pipeline (v1 — DEPRECATED) ───────────────────────────────
-      # REMOVED: do not use the flat top-level `pipeline:` key.
-      # Use `experiment: { pipeline: [...] }` instead (see level sections below).
-      # The flat key is accepted by the parser for backward-compat but MUST NOT
-      # appear in new experiment manifests and will be rejected in v2.
-
-      # ── Experiment-level artifacts (v2) ───────────────────────────────────
+      # ── Artifacts ─────────────────────────────────────────────────────────
       artifacts:
         $ref: "#/$defs/artifact_declarations"
 
-      # ── Level sections (v2) ───────────────────────────────────────────────
-      # All four levels are symmetric: each has pipeline (list) + artifacts.
-      # Execution order (innermost first):
+      # ── Level pipeline hooks ───────────────────────────────────────────────
+      # Each level runs its pipeline at the appropriate granularity:
       #   run        → once per (scenario × item × run)
       #   test       → once per (scenario × item), after all runs
       #   scenario   → once per scenario, after all tests
-      #   experiment → once, after all scenarios
+      #   experiment → once, after all scenarios complete
       #
-      # pipeline: is ALWAYS a list of steps — scalar form is NOT supported.
-      # Even a single step must be a one-element list: pipeline: [{type: foo}]
+      # pipeline: is always a list of steps.
       run:
         $ref: "#/$defs/level_section"
       test:
@@ -256,9 +218,7 @@ properties:
         $ref: "#/$defs/level_section"
       experiment:
         $ref: "#/$defs/level_section"
-        description: >-
-          Experiment-level phase — runs once after all scenarios complete.
-          Symmetric with run/test/scenario.
+        description: "Experiment-level phase — runs once after all scenarios complete."
 
       # ── UI hints (LabConfig / demo only) ──────────────────────────────────
       ui:
@@ -325,24 +285,17 @@ $defs:
               default: false
               description: "Validate artifact schema after creation."
 
-  # ── Level section (run / test / scenario / experiment) ─────────────────────────────────
+  # ── Level section (run / test / scenario / experiment) ──────────────────
   level_section:
     type: object
     additionalProperties: false
-    description: >
-      Pipeline and artifacts at a specific hierarchy level.
-      run:        once per (scenario × item × run)
-      test:       once per (scenario × item), after all runs
-      scenario:   once per scenario, after all tests
-      experiment: once, after all scenarios
+    description: "Pipeline steps and artifacts at a single hierarchy level."
     properties:
       artifacts:
         $ref: "#/$defs/artifact_declarations"
       pipeline:
         type: array
-        description: >
-          Ordered list of pipeline steps to execute at this level.
-          MUST be a list even with a single step — scalar form is not accepted.
+        description: "Ordered list of pipeline steps to execute at this level."
         items:
           $ref: "#/$defs/pipeline_step"
 
@@ -387,12 +340,3 @@ $defs:
         type: object
         additionalProperties: true
         description: "Step-type-specific configuration."
-      # v1 compat fields (ignored in v2 level-based pipelines)
-      scope:
-        type: string
-        enum: [benchmark, scenario, item, run]
-        description: "(v1) Processing scope for this step."
-      per_scenario:
-        type: boolean
-        default: false
-        description: "(v1) Expand once per scenario."
