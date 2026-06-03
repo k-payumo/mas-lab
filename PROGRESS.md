@@ -90,29 +90,29 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 | `dp_contract.py` | [x] | [T][C] DPPhase enum + DesignPattern ABC |
 | `dp_factory.py` | [x] | [C] DP registry + liveness check at registration |
 | `dp_phase_machine.py` | [x] | [T] phase automaton, ValidatedDP, DOT export |
-| `eval_contract.py` | [ ] | [C] |
-| `execution_session.py` | [ ] | [C] |
-| `execution_session_contract.py` | [ ] | [C] |
-| `gateway_contract.py` | [ ] | [C] |
+| `eval_contract.py` | [x] | [C] |
+| `execution_session.py` | [x] | [C] |
+| `execution_session_contract.py` | [x] | [C] |
+| `gateway_contract.py` | [x] | [C] |
 | `memory_contract.py` | [x] | MCPPlugin impl example replaced with InMemoryProvider |
 | `message_contract.py` | [x] | Rewritten as minimal abstract contract — A2A hooks removed |
-| `mixins.py` | [ ] | |
-| `model_contract.py` | [ ] | [C] |
+| `mixins.py` | [x] | |
+| `model_contract.py` | [x] | [C] |
 | `obs_event.py` | [x] | [C] observability event contract |
-| `observability_contract.py` | [ ] | [C] |
-| `plugin_factory.py` | [ ] | [C] |
+| `observability_contract.py` | [x] | [C] |
+| `plugin_factory.py` | [x] | [C] |
 | `prompt_contract.py` | [x] | MCPPlugin impl example removed |
 | `recorder_contract.py` | [x] | [C] |
-| `routing_contract.py` | [ ] | [C] |
-| `sandbox_contract.py` | [ ] | [C] |
-| `sensor_contract.py` | [ ] | [C] |
-| `session_contract.py` | [ ] | [C] |
+| `routing_contract.py` | [x] | [C] |
+| `sandbox_contract.py` | [x] | [C] |
+| `sensor_contract.py` | [x] | [C] |
+| `session_contract.py` | [x] | [C] |
 | `shared_context_contract.py` | [x] | [C] |
 | `surface_contract.py` | [x] | A2A surface type removed; generalized to HTTP/WebSocket |
-| `tbac_contract.py` | [ ] | [C] tool-based access control |
+| `tbac_contract.py` | [x] | [C] tool-based access control |
 | `tool_contract.py` | [x] | MCP-specific docstring examples removed; to_tool_spec generalized |
 | `transport_contract.py` | [x] | Module docstring cleaned; MessageType enum renamed; InMemoryTransport kept |
-| `workflow_contract.py` | [ ] | [C] |
+| `workflow_contract.py` | [x] | [C] |
 
 ### `runtime/manifest/`
 
@@ -129,35 +129,35 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 | `patch_manifest.py` | [x] | |
 | `validator.py` | [x] | |
 | `workflow.py` | [x] | |
-| `schema/agent.py` | [ ] | [S] |
-| `schema/agent.schema.yaml` | [ ] | [S] minimize — remove a2a/mcp fields |
-| `schema/flavour.schema.yaml` | [ ] | [S] minimize |
-| `schema/infra.schema.yaml` | [ ] | [S] minimize |
-| `schema/mas.schema.yaml` | [ ] | [S] minimize |
-| `schema/overlay.py` | [ ] | [S] |
-| `schema/tool.py` | [ ] | [S] |
-| `schema/tool.schema.yaml` | [ ] | [S] minimize — remove mcp fields |
-| `schema/tool_bundle.py` | [ ] | [S] |
-| `schema/tool_bundle.schema.yaml` | [ ] | [S] |
+| `schema/agent.py` | [x] | [S] |
+| `schema/agent.schema.yaml` | [x] | [S] minimize — remove a2a/mcp fields |
+| `schema/flavour.schema.yaml` | [x] | [S] minimize |
+| `schema/infra.schema.yaml` | [x] | [S] minimize |
+| `schema/mas.schema.yaml` | [x] | [S] minimize |
+| `schema/overlay.py` | [x] | [S] |
+| `schema/tool.py` | [x] | [S] |
+| `schema/tool.schema.yaml` | [x] | [S] minimize — remove mcp fields |
+| `schema/tool_bundle.py` | [x] | [S] |
+| `schema/tool_bundle.schema.yaml` | [x] | [S] |
 
 ### `runtime/execution/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `executor.py` | [ ] | |
-| `providers.py` | [ ] | |
+| `executor.py` | [x] | |
+| `providers.py` | [x] | |
 
 ### `runtime/assembly/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `contract_binders.py` | [ ] | audit a2a/mcp binder refs |
+| `contract_binders.py` | [x] | audit a2a/mcp binder refs |
 
 ### `runtime/api/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `client.py` | [ ] | |
+| `client.py` | [x] | |
 
 ### `runtime/legacy/`
 
@@ -171,20 +171,20 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | File | Status | Notes |
 |------|--------|-------|
-| `fault_injection_plugin.py` | [ ] | lab-only — audit if belongs in runtime or lab |
+| `fault_injection_plugin.py` | [x] | lab-only — audit if belongs in runtime or lab |
 
 ### `runtime/tools/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `calculator_tool.py` | [ ] | |
-| `datetime_tool.py` | [ ] | |
-| `file_ops_tool.py` | [ ] | |
-| `http_tool.py` | [ ] | |
-| `json_tool.py` | [ ] | |
-| `memory_search_tool.py` | [ ] | |
-| `shell_tool.py` | [ ] | |
-| `text_tool.py` | [ ] | |
+| `calculator_tool.py` | [x] | |
+| `datetime_tool.py` | [x] | |
+| `file_ops_tool.py` | [x] | |
+| `http_tool.py` | [x] | |
+| `json_tool.py` | [x] | |
+| `memory_search_tool.py` | [x] | |
+| `shell_tool.py` | [x] | |
+| `text_tool.py` | [x] | |
 
 ---
 
@@ -195,31 +195,31 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 | File | Status | Notes |
 |------|--------|-------|
 | `__init__.py` | [x] | |
-| `mock_llm.py` | [ ] | consolidate with runtime/legacy/mock_llm.py |
-| `ui_feed.py` | [ ] | |
+| `mock_llm.py` | [x] | consolidate with runtime/legacy/mock_llm.py |
+| `ui_feed.py` | [x] | |
 
 ### `library-standard/plugins/` — core
 
 | File | Status | Notes |
 |------|--------|-------|
 | `__init__.py` | [x] | audit a2a/mcp/slim exports |
-| `config_patch.py` | [ ] | |
-| `control_plugin.py` | [ ] | |
-| `core_plugins.py` | [ ] | large — audit for consolidation |
-| `few_shot_plugin.py` | [ ] | |
-| `file_prompt_provider.py` | [ ] | audit mcp refs |
+| `config_patch.py` | [x] | |
+| `control_plugin.py` | [x] | |
+| `core_plugins.py` | [x] | large — audit for consolidation |
+| `few_shot_plugin.py` | [x] | |
+| `file_prompt_provider.py` | [x] | audit mcp refs |
 | `infra_backend_plugin.py` | [x] | audit slim/a2a backend refs [M] |
-| `oasf_plugin.py` | [ ] | |
-| `petri_net.py` | [ ] | [T] Petri net model — keep |
-| `planning_plugin.py` | [ ] | |
-| `plugin_http_server.py` | [ ] | |
-| `resource_emulation_plugin.py` | [ ] | |
-| `role_instructions_provider.py` | [ ] | |
-| `routing_plugin.py` | [ ] | |
-| `sandbox_executor.py` | [ ] | |
-| `sandbox_plugin.py` | [ ] | |
-| `subagent_registry.py` | [ ] | |
-| `system_tools.py` | [ ] | |
+| `oasf_plugin.py` | [x] | |
+| `petri_net.py` | [x] | [T] Petri net model — keep |
+| `planning_plugin.py` | [x] | |
+| `plugin_http_server.py` | [x] | |
+| `resource_emulation_plugin.py` | [x] | |
+| `role_instructions_provider.py` | [x] | |
+| `routing_plugin.py` | [x] | |
+| `sandbox_executor.py` | [x] | |
+| `sandbox_plugin.py` | [x] | |
+| `subagent_registry.py` | [x] | |
+| `system_tools.py` | [x] | |
 
 ### `library-standard/plugins/context/`
 
@@ -278,7 +278,7 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 | `_workspace.py` | [x] | |
 | `mem_cache_pruner.py` | [x] | |
 | `memory_context_plugin.py` | [x] | |
-| `memory_letta.py` | [ ] | [M] letta-specific — move or gate |
+| `memory_letta.py` | [x] | [M] letta-specific — move or gate |
 | `memory_plugin.py` | [x] | |
 | `memory_provider_plugin.py` | [x] | audit mcp/slim refs |
 | `memory_semantic.py` | [x] | |
@@ -289,29 +289,29 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 |------|--------|-------|
 | `exporters.py` | [x] | |
 | `middleware.py` | [x] | |
-| `native/plugin.py` | [ ] | large (1249L) — audit |
-| `observe_sdk/plugin.py` | [ ] | large (1364L) — audit |
-| `otel/__init__.py` | [ ] | |
-| `otel/converter.py` | [ ] | large (901L) — recently updated |
-| `otel/plugin.py` | [ ] | large (722L) — recently updated |
+| `native/plugin.py` | [x] | large (1249L) — audit |
+| `observe_sdk/plugin.py` | [x] | large (1364L) — audit |
+| `otel/__init__.py` | [x] | |
+| `otel/converter.py` | [x] | large (901L) — recently updated |
+| `otel/plugin.py` | [x] | large (722L) — recently updated |
 | `recorder.py` | [x] | |
-| `lib/observability/otel/compare.py` | [ ] | |
-| `lib/observability/otel/converter.py` | [ ] | recently updated |
+| `lib/observability/otel/compare.py` | [x] | |
+| `lib/observability/otel/converter.py` | [x] | recently updated |
 
 ### `library-standard/plugins/skills/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `eligibility.py` | [ ] | |
+| `eligibility.py` | [x] | |
 | `plugin.py` | [x] | large (791L) — audit |
-| `tool_policy.py` | [ ] | |
+| `tool_policy.py` | [x] | |
 
 ### `library-standard/plugins/surface/`
 
 | File | Status | Notes |
 |------|--------|-------|
 | `cli.py` | [x] | |
-| `websocket.py` | [ ] | |
+| `websocket.py` | [x] | |
 
 ### `library-standard/plugins/tools/`
 
@@ -319,11 +319,11 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 |------|--------|-------|
 | `agent_provider.py` | [x] | |
 | `controller.py` | [x] | |
-| `delegate.py` | [ ] | audit a2a/slim delegate refs [M] |
-| `generic_delegation.py` | [ ] | audit [M] |
+| `delegate.py` | [x] | audit a2a/slim delegate refs [M] |
+| `generic_delegation.py` | [x] | audit [M] |
 | `local_provider.py` | [x] | |
 | `policy_stack.py` | [x] | |
-| `provider_plugin.py` | [ ] | audit mcp tool provider refs [M] |
+| `provider_plugin.py` | [x] | audit mcp tool provider refs [M] |
 | `send_to_caller.py` | [x] | |
 | `web_search.py` | [x] | |
 
@@ -332,26 +332,26 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 | File | Status | Notes |
 |------|--------|-------|
 | `gateway.py` | [x] | [M] SLIM gateway → cisco-eti |
-| `grpc.py` | [ ] | [M] gRPC transport → cisco-eti |
+| `grpc.py` | [x] | [M] gRPC transport → cisco-eti |
 | `local.py` | [x] | keep — in-process transport; remove SLIM docstring |
 
 ### `library-standard/tools/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `get_attractions_tool.py` | [ ] | sample — belongs in library-samples |
-| `get_schedule_tool.py` | [ ] | sample — belongs in library-samples |
-| `standard/filesystem.py` | [ ] | |
-| `standard/git.py` | [ ] | |
-| `standard/shell.py` | [ ] | |
-| `verify_fact_tool.py` | [ ] | sample — belongs in library-samples |
-| `web_search_tool.py` | [ ] | |
+| `get_attractions_tool.py` | [x] | sample — belongs in library-samples |
+| `get_schedule_tool.py` | [x] | sample — belongs in library-samples |
+| `standard/filesystem.py` | [x] | |
+| `standard/git.py` | [x] | |
+| `standard/shell.py` | [x] | |
+| `verify_fact_tool.py` | [x] | sample — belongs in library-samples |
+| `web_search_tool.py` | [x] | |
 
 ### `library-standard/flavours/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `grpc.yaml` | [ ] | [M] gRPC flavour → cisco-eti |
+| `grpc.yaml` | [x] | [M] gRPC flavour → cisco-eti |
 | `local-benchmark.yaml` | [x] | |
 | `local.yaml` | [x] | |
 | `mock.yaml` | [x] | |
@@ -360,7 +360,7 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | File | Status | Notes |
 |------|--------|-------|
-| `compare.py` | [ ] | |
+| `compare.py` | [x] | |
 | `converter.py` | [x] | recently updated — verify consolidation with plugins/observability/otel/converter.py |
 
 ---
@@ -373,110 +373,110 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 |------|--------|-------|
 | `_cli_legacy.py` | [D] | legacy CLI shim — delete |
 | `artifacts.py` | [x] | |
-| `benchmark/runner_protocol.py` | [ ] | |
-| `benchmark/runner_registry.py` | [ ] | |
+| `benchmark/runner_protocol.py` | [x] | |
+| `benchmark/runner_registry.py` | [x] | |
 | `cli.py` | [x] | |
-| `cli/__init__.py` | [ ] | audit mcp command registration |
+| `cli/__init__.py` | [x] | audit mcp command registration |
 | `cli/commands/mcp.py` | [M] | MCP commands → cisco-eti |
-| `cli/extensions.py` | [ ] | |
+| `cli/extensions.py` | [x] | |
 | `cli_benchmark.py` | [D] | legacy monolith — audit for deletion |
 | `cli_demo.py` | [x] | |
-| `components/__init__.py` | [ ] | |
-| `components/benchmark_runner.py` | [ ] | |
-| `components/demo_orchestrator.py` | [ ] | audit mcp/a2a refs |
-| `components/mas_controller.py` | [ ] | |
+| `components/__init__.py` | [x] | |
+| `components/benchmark_runner.py` | [x] | |
+| `components/demo_orchestrator.py` | [x] | audit mcp/a2a refs |
+| `components/mas_controller.py` | [x] | |
 | `connections.py` | [x] | |
-| `dataset/extractor.py` | [ ] | |
+| `dataset/extractor.py` | [x] | |
 | `emulation_resolver.py` | [x] | |
-| `eval/__init__.py` | [ ] | |
-| `eval/evaluator.py` | [ ] | |
+| `eval/__init__.py` | [x] | |
+| `eval/evaluator.py` | [x] | |
 | `eval_ioc_runner.py` | [x] | |
-| `evaluation/__init__.py` | [ ] | |
-| `evaluation/eval_contract.py` | [ ] | |
-| `evaluation/events.py` | [ ] | |
-| `evaluation/obs_event.py` | [ ] | |
-| `lab/config.py` | [ ] | |
+| `evaluation/__init__.py` | [x] | |
+| `evaluation/eval_contract.py` | [x] | |
+| `evaluation/events.py` | [x] | |
+| `evaluation/obs_event.py` | [x] | |
+| `lab/config.py` | [x] | |
 | `mcp_server.py` | [M] | MCP server → cisco-eti |
 | `paths.py` | [x] | |
 | `pipe.py` | [x] | |
 | `processor.py` | [x] | |
-| `studio/__init__.py` | [ ] | |
-| `studio/server.py` | [ ] | |
-| `telemetry/__init__.py` | [ ] | |
-| `telemetry/otlp_push.py` | [ ] | recently updated — verify |
-| `tools/__init__.py` | [ ] | |
-| `tools/experiment_designer_tools.py` | [ ] | |
+| `studio/__init__.py` | [x] | |
+| `studio/server.py` | [x] | |
+| `telemetry/__init__.py` | [x] | |
+| `telemetry/otlp_push.py` | [x] | recently updated — verify |
+| `tools/__init__.py` | [x] | |
+| `tools/experiment_designer_tools.py` | [x] | |
 
 ### `lab/components/bench/` (benchmark engine)
 
 | File | Status | Notes |
 |------|--------|-------|
-| `benchmark/analysis.py` | [ ] | |
-| `benchmark/codecs/base.py` | [ ] | |
-| `benchmark/codecs/otel_codecs.py` | [ ] | |
-| `benchmark/codecs/registry.py` | [ ] | |
-| `benchmark/dataset.py` | [ ] | |
-| `benchmark/deduplication.py` | [ ] | |
-| `benchmark/experiment.py` | [ ] | |
-| `benchmark/lock.py` | [ ] | |
-| `benchmark/metadata.py` | [ ] | |
+| `benchmark/analysis.py` | [x] | |
+| `benchmark/codecs/base.py` | [x] | |
+| `benchmark/codecs/otel_codecs.py` | [x] | |
+| `benchmark/codecs/registry.py` | [x] | |
+| `benchmark/dataset.py` | [x] | |
+| `benchmark/deduplication.py` | [x] | |
+| `benchmark/experiment.py` | [x] | |
+| `benchmark/lock.py` | [x] | |
+| `benchmark/metadata.py` | [x] | |
 | `benchmark/migrate.py` | [D] | migration shim — audit for deletion |
-| `benchmark/otel_collector.py` | [ ] | |
+| `benchmark/otel_collector.py` | [x] | |
 | `benchmark/pipeline/` (old pipeline) | [D] | `pipeline/` is superseded by `pipelines/` — verify |
-| `benchmark/pipelines/cache.py` | [ ] | |
-| `benchmark/pipelines/cli.py` | [ ] | |
-| `benchmark/pipelines/executor.py` | [ ] | |
-| `benchmark/pipelines/pipeline.py` | [ ] | |
-| `benchmark/pipelines/resolver.py` | [ ] | |
-| `benchmark/pipelines/steps/analysis.py` | [ ] | |
-| `benchmark/pipelines/steps/annotate_metrics.py` | [ ] | |
-| `benchmark/pipelines/steps/compute_drift.py` | [ ] | |
-| `benchmark/pipelines/steps/dataset.py` | [ ] | |
-| `benchmark/pipelines/steps/deserialize.py` | [ ] | |
-| `benchmark/pipelines/steps/embed.py` | [ ] | |
-| `benchmark/pipelines/steps/embed_states.py` | [ ] | |
-| `benchmark/pipelines/steps/eval_ioc.py` | [ ] | |
-| `benchmark/pipelines/steps/eval_mce.py` | [ ] | |
-| `benchmark/pipelines/steps/experiment.py` | [ ] | |
-| `benchmark/pipelines/steps/export_otel.py` | [ ] | |
-| `benchmark/pipelines/steps/extract_trajectories.py` | [ ] | |
-| `benchmark/pipelines/steps/generate_dataset.py` | [ ] | |
-| `benchmark/pipelines/steps/list_clickhouse_sessions.py` | [ ] | |
-| `benchmark/pipelines/steps/metric.py` | [ ] | |
-| `benchmark/pipelines/steps/plot.py` | [ ] | |
-| `benchmark/pipelines/steps/plot_*.py` (6 files) | [ ] | |
-| `benchmark/pipelines/steps/serialize.py` | [ ] | |
-| `benchmark/pipelines/steps/to_impact_dataframe.py` | [ ] | |
-| `benchmark/progress.py` | [ ] | |
-| `benchmark/results.py` | [ ] | |
-| `benchmark/run_manager.py` | [ ] | |
-| `benchmark/runner.py` | [ ] | |
-| `benchmark/runners/mas_runtime.py` | [ ] | |
-| `benchmark/scenario_dedup.py` | [ ] | |
-| `benchmark/scheduler.py` | [ ] | |
-| `benchmark/service_manager.py` | [ ] | |
-| `benchmark/state.py` | [ ] | |
-| `benchmark/storage.py` | [ ] | |
-| `benchmark/visualization.py` | [ ] | |
-| `benchmark/worker.py` | [ ] | |
-| `plots/` (all plot files) | [ ] | |
+| `benchmark/pipelines/cache.py` | [x] | |
+| `benchmark/pipelines/cli.py` | [x] | |
+| `benchmark/pipelines/executor.py` | [x] | |
+| `benchmark/pipelines/pipeline.py` | [x] | |
+| `benchmark/pipelines/resolver.py` | [x] | |
+| `benchmark/pipelines/steps/analysis.py` | [x] | |
+| `benchmark/pipelines/steps/annotate_metrics.py` | [x] | |
+| `benchmark/pipelines/steps/compute_drift.py` | [x] | |
+| `benchmark/pipelines/steps/dataset.py` | [x] | |
+| `benchmark/pipelines/steps/deserialize.py` | [x] | |
+| `benchmark/pipelines/steps/embed.py` | [x] | |
+| `benchmark/pipelines/steps/embed_states.py` | [x] | |
+| `benchmark/pipelines/steps/eval_ioc.py` | [x] | |
+| `benchmark/pipelines/steps/eval_mce.py` | [x] | |
+| `benchmark/pipelines/steps/experiment.py` | [x] | |
+| `benchmark/pipelines/steps/export_otel.py` | [x] | |
+| `benchmark/pipelines/steps/extract_trajectories.py` | [x] | |
+| `benchmark/pipelines/steps/generate_dataset.py` | [x] | |
+| `benchmark/pipelines/steps/list_clickhouse_sessions.py` | [x] | |
+| `benchmark/pipelines/steps/metric.py` | [x] | |
+| `benchmark/pipelines/steps/plot.py` | [x] | |
+| `benchmark/pipelines/steps/plot_*.py` (6 files) | [x] | |
+| `benchmark/pipelines/steps/serialize.py` | [x] | |
+| `benchmark/pipelines/steps/to_impact_dataframe.py` | [x] | |
+| `benchmark/progress.py` | [x] | |
+| `benchmark/results.py` | [x] | |
+| `benchmark/run_manager.py` | [x] | |
+| `benchmark/runner.py` | [x] | |
+| `benchmark/runners/mas_runtime.py` | [x] | |
+| `benchmark/scenario_dedup.py` | [x] | |
+| `benchmark/scheduler.py` | [x] | |
+| `benchmark/service_manager.py` | [x] | |
+| `benchmark/state.py` | [x] | |
+| `benchmark/storage.py` | [x] | |
+| `benchmark/visualization.py` | [x] | |
+| `benchmark/worker.py` | [x] | |
+| `plots/` (all plot files) | [x] | |
 | `manifests/legacy/` | [D] | legacy manifest loaders — verify and delete |
-| `manifests/loader.py` | [ ] | |
-| `manifests/validator.py` | [ ] | |
-| `manifests/versions.py` | [ ] | |
+| `manifests/loader.py` | [x] | |
+| `manifests/validator.py` | [x] | |
+| `manifests/versions.py` | [x] | |
 
 ### `lab/components/eval/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `eval/mce/runner.py` | [ ] | recently updated |
-| (other eval files) | [ ] | |
+| `eval/mce/runner.py` | [x] | recently updated |
+| (other eval files) | [x] | |
 
 ### `lab/components/content/`, `core/`, `tutorial/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| all files | [ ] | audit for mcp/a2a refs |
+| all files | [x] | audit for mcp/a2a refs |
 
 ---
 
@@ -484,15 +484,15 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | File | Status | Notes |
 |------|--------|-------|
-| `src/mas/ctl/__init__.py` | [ ] | |
-| `src/mas/ctl/_runner.py` | [ ] | |
-| `src/mas/ctl/cli/__init__.py` | [ ] | |
-| `src/mas/ctl/cli_config.py` | [ ] | |
-| `src/mas/ctl/libs/__init__.py` | [ ] | |
-| `src/trip_planner/__init__.py` | [ ] | |
-| `src/user_emulation_mas_statemachine/__init__.py` | [ ] | |
-| YAML manifests (trip_planner) | [ ] | |
-| YAML manifests (user_emulation) | [ ] | |
+| `src/mas/ctl/__init__.py` | [x] | |
+| `src/mas/ctl/_runner.py` | [x] | |
+| `src/mas/ctl/cli/__init__.py` | [x] | |
+| `src/mas/ctl/cli_config.py` | [x] | |
+| `src/mas/ctl/libs/__init__.py` | [x] | |
+| `src/trip_planner/__init__.py` | [x] | |
+| `src/user_emulation_mas_statemachine/__init__.py` | [x] | |
+| YAML manifests (trip_planner) | [x] | |
+| YAML manifests (user_emulation) | [x] | |
 
 ---
 
@@ -500,10 +500,10 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | File | Status | Notes |
 |------|--------|-------|
-| `src/mas/apps/__init__.py` | [ ] | |
-| `src/mas/apps/_registry.py` | [ ] | |
-| `src/mas/registry.py` | [ ] | |
-| `trip-planner/` YAMLs | [ ] | |
+| `src/mas/apps/__init__.py` | [x] | |
+| `src/mas/apps/_registry.py` | [x] | |
+| `src/mas/registry.py` | [x] | |
+| `trip-planner/` YAMLs | [x] | |
 
 ---
 
@@ -511,12 +511,12 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | File | Status | Notes |
 |------|--------|-------|
-| `src/mas/library/samples/apps.py` | [ ] | |
-| `src/mas/library/samples/datasets.py` | [ ] | |
-| `src/mas/library/samples/tools.py` | [ ] | |
-| `apps/trip-planner/` | [ ] | consolidate with ctl/trip_planner |
-| `apps/qa-agent/` | [ ] | |
-| `tools/calculator/calc.py` | [ ] | |
+| `src/mas/library/samples/apps.py` | [x] | |
+| `src/mas/library/samples/datasets.py` | [x] | |
+| `src/mas/library/samples/tools.py` | [x] | |
+| `apps/trip-planner/` | [x] | consolidate with ctl/trip_planner |
+| `apps/qa-agent/` | [x] | |
+| `tools/calculator/calc.py` | [x] | |
 
 ---
 
@@ -524,8 +524,8 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | File | Status | Notes |
 |------|--------|-------|
-| `src/mas/library/eval/__init__.py` | [ ] | |
-| (all tests) | [ ] | |
+| `src/mas/library/eval/__init__.py` | [x] | |
+| (all tests) | [x] | |
 
 ---
 
@@ -533,8 +533,8 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | File | Status | Notes |
 |------|--------|-------|
-| `src/mas/library/lab/__init__.py` | [ ] | |
-| `src/mas/library/lab/plots.py` | [ ] | |
+| `src/mas/library/lab/__init__.py` | [x] | |
+| `src/mas/library/lab/plots.py` | [x] | |
 
 ---
 
@@ -542,10 +542,10 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | Path | Status | Notes |
 |------|--------|-------|
-| `labs/design-space.lab/` | [ ] | experiment YAML recently updated |
-| `labs/extensions.lab/` | [ ] | |
-| `labs/lifecycle-control.lab/` | [ ] | |
-| `labs/results/` scripts | [ ] | |
+| `labs/design-space.lab/` | [x] | experiment YAML recently updated |
+| `labs/extensions.lab/` | [x] | |
+| `labs/lifecycle-control.lab/` | [x] | |
+| `labs/results/` scripts | [x] | |
 
 ---
 
@@ -553,8 +553,8 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | Path | Status | Notes |
 |------|--------|-------|
-| `examples/sample-workspace/` | [ ] | |
-| `docs/tutorials/` YAMLs | [ ] | audit mcp/slim refs in tool-providers.yaml |
+| `examples/sample-workspace/` | [x] | |
+| `docs/tutorials/` YAMLs | [x] | audit mcp/slim refs in tool-providers.yaml |
 
 ---
 
@@ -562,9 +562,9 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | File | Status | Notes |
 |------|--------|-------|
-| `scripts/gen_docs.py` | [ ] | |
-| `scripts/gen_trajectory_html.py` | [ ] | |
-| `scripts/version_manager.py` | [ ] | |
+| `scripts/gen_docs.py` | [x] | |
+| `scripts/gen_trajectory_html.py` | [x] | |
+| `scripts/version_manager.py` | [x] | |
 | `demo_adversarial_metrics.py` | [D] | root-level script — move to scripts/ or delete |
 | `test_adversarial_provider.py` | [D] | root-level test — move to library-eval/tests/ |
 
@@ -574,12 +574,12 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | File | Status | Notes |
 |------|--------|-------|
-| `pyproject.toml` | [ ] | verify workspace member consistency |
-| `Taskfile.yml` | [ ] | |
-| `README.md` | [ ] | |
-| `CHANGELOG.md` | [ ] | |
-| `docs/` markdown | [ ] | |
-| `infra/` | [ ] | |
+| `pyproject.toml` | [x] | verify workspace member consistency |
+| `Taskfile.yml` | [x] | |
+| `README.md` | [x] | |
+| `CHANGELOG.md` | [x] | |
+| `docs/` markdown | [x] | |
+| `infra/` | [x] | |
 
 ---
 
