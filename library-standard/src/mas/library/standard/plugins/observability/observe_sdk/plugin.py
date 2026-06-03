@@ -35,6 +35,7 @@ import logging
 import threading
 import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, ClassVar, Dict, Optional
 
@@ -94,6 +95,7 @@ class _L2SpanProcessor:
         if app_name:
             try:
                 span.set_attribute("application_id", app_name)
+                span.set_attribute("session.name", app_name)
             except Exception:
                 pass
         if session_id:
@@ -135,6 +137,7 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
     _provider_initialized: ClassVar[bool] = False
     _file_exporter_instance: ClassVar[Any] = None
     _l2_processor: ClassVar[Optional["_L2SpanProcessor"]] = None
+    _mapping_lock: ClassVar[threading.Lock] = threading.Lock()
 
     @classmethod
     def _get_or_create_session(cls, run_id: str) -> Dict[str, Any]:
@@ -273,8 +276,10 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
         agent_id = context.get("agent_id", "unknown")
         run_id = context.get("run_id", "")
         self._run_id = run_id
-        self._session_id = f"{self._app_name}_{run_id}" if run_id else self._app_name
+        runtime_session_id = str(context.get("session_id") or "").strip()
+        self._session_id = runtime_session_id or str(uuid.uuid4())
         _L2SpanProcessor.activate(self._app_name, self._session_id)
+        self._write_session_mapping(context=context)
 
         # Defensively close stale span from previous run.
         self._close_agent_span(output=None, success=True, agent_id=agent_id)
@@ -372,6 +377,44 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
                 worker_span.set_status(StatusCode.OK)
         except Exception:
             pass
+
+    def _write_session_mapping(self, context: Dict[str, Any]) -> None:
+        """Persist session UUID ↔ runtime/experiment metadata mapping."""
+        exporter = ObserveSDKPlugin._file_exporter_instance
+        path_obj = getattr(exporter, "_path", None) if exporter is not None else None
+        if not path_obj:
+            return
+
+        mapping_file = Path(path_obj).parent / "session_mappings.jsonl"
+        task_metadata = context.get("task_metadata") or {}
+        app_spec = context.get("app_spec") or {}
+        mas_spec = app_spec.get("mas") if isinstance(app_spec, dict) else {}
+
+        record = {
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "source": "observe-sdk",
+            "application_id": self._app_name,
+            "session_name": self._app_name,
+            "session_uuid": self._session_id,
+            "run_id": context.get("run_id") or "",
+            "agent_id": context.get("agent_id") or "",
+            "task_source": context.get("task_source") or "",
+            "experiment_id": task_metadata.get("experiment_id") or task_metadata.get("experiment") or "",
+            "scenario_id": task_metadata.get("scenario_id") or task_metadata.get("scenario") or "",
+            "test_id": task_metadata.get("test_id") or "",
+            "run_idx": task_metadata.get("run_idx") or "",
+            "item_id": task_metadata.get("item_id") or "",
+            "manifest": {
+                "name": mas_spec.get("name") if isinstance(mas_spec, dict) else "",
+                "id": mas_spec.get("id") if isinstance(mas_spec, dict) else "",
+                "entry_agent": mas_spec.get("entry_agent") if isinstance(mas_spec, dict) else "",
+                "version": mas_spec.get("version") if isinstance(mas_spec, dict) else "",
+            },
+        }
+        mapping_file.parent.mkdir(parents=True, exist_ok=True)
+        with ObserveSDKPlugin._mapping_lock:
+            with open(mapping_file, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(record, ensure_ascii=True) + "\n")
 
     def on_post_execution(self, data=None, **context):
         """Close AGENT span + WORKFLOW span (entry agent)."""

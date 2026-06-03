@@ -1604,6 +1604,11 @@ class AgentRuntime(BaseAgent):
 
         # Agent state (for control plane / checkpointing)
         run_id = self.config.get("run_id", "local")
+        _raw_session_id = (
+            task.get("session_id")
+            or (task.get("metadata") or {}).get("session_id")
+            or str(uuid.uuid4())
+        )
         state = AgentState(
             agent_id=self.agent_id,
             run_id=run_id,
@@ -1619,14 +1624,18 @@ class AgentRuntime(BaseAgent):
             # execution_start without temporal-containment heuristics.
             _tracing = (payload["task"].get("_tracing") or {})
             _parent_exec_call_id = _tracing.get("parent_exec_call_id")
-            _task_session_id = (
-                task.get("session_id")
-                or (task.get("metadata") or {}).get("session_id")
-            )
+            _task_metadata = task.get("metadata") or {}
             hook_data = self.plugins.execute_hooks(
                 "pre_execution", {"state": state},
                 agent_id=self.agent_id, run_id=run_id,
-                **( {"session_id": _task_session_id} if _task_session_id else {}),
+                # Always pass the effective runtime session_id so observability
+                # plugins can generate stable session UUID mappings independent
+                # of run_id / benchmark context.
+                session_id=_raw_session_id,
+                app_spec=self.config.get("_app_spec") or {},
+                task_metadata=_task_metadata,
+                task_source=task.get("source"),
+                task_contact_id=task.get("contact_id"),
                 **( {"parent_exec_call_id": _parent_exec_call_id}
                     if _parent_exec_call_id else {}),
             )
@@ -1645,11 +1654,6 @@ class AgentRuntime(BaseAgent):
         # Create or restore the Mealy-layer session for this invocation.
         # Sessions are keyed by session_id so the same agent process can handle
         # multiple concurrent sessions without dp_state cross-contamination.
-        _raw_session_id = (
-            task.get("session_id")
-            or (task.get("metadata") or {}).get("session_id")
-            or str(uuid.uuid4())
-        )
         session = self._sessions.get(_raw_session_id)
         if session is None:
             # If we have a restored session dict from checkpoint, use it.
@@ -2674,8 +2678,13 @@ class MasRuntime:
         agents = {}
         entry_agent_id = config.get("mas", {}).get("entry_agent")
         mas_id: str = config.get("mas", {}).get("id") or ""
+        # Provide observability plugins with a stable, serializable snapshot of
+        # the full application spec (manifest + resolved runtime config).
+        app_spec_snapshot = json.loads(json.dumps(config, default=str))
 
         for agent_cfg in config.get("agents", []):
+            agent_cfg = dict(agent_cfg)
+            agent_cfg["_app_spec"] = app_spec_snapshot
             agent_id = agent_cfg["id"]
             self._resolve_agent_refs(agent_cfg, base_dir)
             agent = AgentRuntime(

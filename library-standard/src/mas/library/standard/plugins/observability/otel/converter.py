@@ -149,6 +149,7 @@ class MasOtelConverter:
         self.tracer = tracer
         self._app_name = app_name
         self._run_id: str = ""  # updated from first event that carries run_id
+        self._session_uuid: str = str(uuid.uuid4())
         # call_id → (span, context_token)
         self._open_spans: Dict[str, Tuple[Any, Any]] = {}
 
@@ -156,11 +157,18 @@ class MasOtelConverter:
     # Public API
     # ------------------------------------------------------------------
 
+    _SENTINEL_RUN_IDS: frozenset = frozenset({"local", "unknown"})
+
     def process_event(self, event: Dict[str, Any]) -> None:
         """Dispatch a single native event record to the appropriate handler."""
         run_id = event.get("run_id") or (event.get("context") or {}).get("run_id", "")
-        if run_id and run_id != "local":
+        if run_id and run_id not in self._SENTINEL_RUN_IDS:
             self._run_id = run_id
+        explicit_session_id = str(
+            event.get("session_id") or (event.get("context") or {}).get("session_id") or ""
+        ).strip()
+        if explicit_session_id and explicit_session_id not in self._SENTINEL_RUN_IDS:
+            self._session_uuid = explicit_session_id
         kind = event.get("kind", "")
         handler = self._HANDLERS.get(kind)
         if handler:
@@ -221,10 +229,7 @@ class MasOtelConverter:
         tracer = provider.get_tracer("mas-otel-converter")
 
         converter = cls(tracer, app_name=effective_app_name)
-        # Pre-seed a stable UUID per replay so session.id is always emitted.
-        # process_event will override this with the real run_id if events carry one.
-        import uuid as _uuid
-        converter._run_id = str(_uuid.uuid4())
+        converter._session_uuid = str(uuid.uuid4())
         count = 0
         with open(input_path, encoding="utf-8") as fh:
             for line in fh:
@@ -284,8 +289,9 @@ class MasOtelConverter:
         ctx = self._parent_ctx(parent_call_id)
         if self._app_name:
             attrs = {**attrs, "application_id": self._app_name}
-            if self._run_id:
-                attrs = {**attrs, "session.id": f"{self._app_name}_{self._run_id}"}
+            attrs = {**attrs, "session.name": self._app_name}
+            if self._session_uuid:
+                attrs = {**attrs, "session.id": self._session_uuid}
         kwargs: Dict[str, Any] = {"context": ctx, "attributes": attrs}
         if start_ns is not None:
             kwargs["start_time"] = start_ns

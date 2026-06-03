@@ -44,6 +44,7 @@ experiment:
       config:
         max_workers: 2
         fail_threshold: 0.5
+        overwrite: true
         metrics:
           - goal_success_rate
           - answer_relevancy

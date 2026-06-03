@@ -16,6 +16,9 @@ import atexit
 import logging
 import time
 import uuid
+import threading
+import json
+from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -45,6 +48,8 @@ if OTEL_AVAILABLE:
 
 class MasOtelPlugin(ObservabilityPluginBase, BasePlugin):
     """
+
+    _mapping_lock = threading.Lock()
     OpenTelemetry plugin with MAS-O boundary instrumentation.
 
     Implements the ObservabilityPluginBase contract — all hooks defined in
@@ -188,6 +193,7 @@ class MasOtelPlugin(ObservabilityPluginBase, BasePlugin):
         import os as _os
         import socket as _socket
         agent_id = context.get("agent_id", "unknown")
+        runtime_session_id = str(context.get("session_id") or "").strip() or str(uuid.uuid4())
         cid, parent_cid = self._push_call([self._exec_call_ids])
         self._emit({
             "kind": "execution_start",
@@ -195,10 +201,12 @@ class MasOtelPlugin(ObservabilityPluginBase, BasePlugin):
             "parent_call_id": parent_cid,
             "agent_id": agent_id,
             "run_id": context.get("run_id", ""),
+            "session_id": runtime_session_id,
             "dp_id": context.get("dp_id", ""),
             "input": str(data or ""),
             "timestamp": time.time(),
         })
+        self._write_session_mapping(context=context, session_uuid=runtime_session_id)
         # Infrastructure point span
         self._emit({
             "kind": "infrastructure_info",
@@ -209,6 +217,42 @@ class MasOtelPlugin(ObservabilityPluginBase, BasePlugin):
             "durable_backend": context.get("durable_backend", "in_memory"),
             "timestamp": time.time(),
         })
+
+    def _write_session_mapping(self, context: Dict[str, Any], session_uuid: str) -> None:
+        """Persist session UUID ↔ runtime/experiment metadata mapping."""
+        if not self.file_export_path:
+            return
+        export_path = Path(self.file_export_path)
+        mapping_file = export_path.parent / "session_mappings.jsonl"
+        task_metadata = context.get("task_metadata") or {}
+        app_spec = context.get("app_spec") or {}
+        mas_spec = app_spec.get("mas") if isinstance(app_spec, dict) else {}
+
+        record = {
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "source": "otel-plugin",
+            "application_id": self.service_name,
+            "session_name": self.service_name,
+            "session_uuid": session_uuid,
+            "run_id": context.get("run_id") or "",
+            "agent_id": context.get("agent_id") or "",
+            "task_source": context.get("task_source") or "",
+            "experiment_id": task_metadata.get("experiment_id") or task_metadata.get("experiment") or "",
+            "scenario_id": task_metadata.get("scenario_id") or task_metadata.get("scenario") or "",
+            "test_id": task_metadata.get("test_id") or "",
+            "run_idx": task_metadata.get("run_idx") or "",
+            "item_id": task_metadata.get("item_id") or "",
+            "manifest": {
+                "name": mas_spec.get("name") if isinstance(mas_spec, dict) else "",
+                "id": mas_spec.get("id") if isinstance(mas_spec, dict) else "",
+                "entry_agent": mas_spec.get("entry_agent") if isinstance(mas_spec, dict) else "",
+                "version": mas_spec.get("version") if isinstance(mas_spec, dict) else "",
+            },
+        }
+        mapping_file.parent.mkdir(parents=True, exist_ok=True)
+        with self._mapping_lock:
+            with open(mapping_file, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(record, ensure_ascii=True) + "\n")
 
     def on_post_execution(self, data=None, **context) -> None:
         cid = self._pop_call([self._exec_call_ids])

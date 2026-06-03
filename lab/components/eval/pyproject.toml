@@ -16,6 +16,8 @@ dependencies = [
     # MCE v1 — public packages from telemetry-hub
     "metrics-computation-engine>=0.1.0",
     "mce-metrics-plugin>=0.1.0",
+    # DeepEval — LLM-as-judge with native continuous scores (no BinaryGrading)
+    "deepeval>=4.0.0",
     # Standard dependencies
     "click>=8.0",
     "pandas>=2.0.0",

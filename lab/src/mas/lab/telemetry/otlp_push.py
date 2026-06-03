@@ -102,8 +102,11 @@ def push_file(
     first = events[0]
     if "context" in first and isinstance(first.get("context"), dict) and "trace_id" in first["context"]:
         # Already OTel SDK spans — convert directly.
+        # service.name is already set on the resource by the plugin/converter;
+        # only fill a fallback if the spans don't carry one.
         spans = _sdk_spans_to_otlp(events)
         resource_attrs = _resource_from_sdk(first)
+        resource_attrs.setdefault("service.name", service_name)
         for s in spans:
             s.attributes["application_id"] = effective_app_name
     else:
@@ -183,9 +186,12 @@ def convert_to_jsonl(
 
     if "context" in first and isinstance(first.get("context"), dict) and "trace_id" in first["context"]:
         # Already OTel SDK spans — convert and write as OTLP payload.
+        # service.name is already set on the resource by the plugin/converter;
+        # only fill a fallback if the spans don't carry one.
         events = load_events(path)
         spans = _sdk_spans_to_otlp(events)
         resource_attrs = _resource_from_sdk(first)
+        resource_attrs.setdefault("service.name", service_name)
         for s in spans:
             s.attributes["application_id"] = effective_app_name
         payload = _build_otlp_payload(spans, resource_attrs)

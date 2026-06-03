@@ -46,9 +46,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -149,6 +151,7 @@ class MasOtelConverter:
         self.tracer = tracer
         self._app_name = app_name
         self._run_id: str = ""  # updated from first event that carries run_id
+        self._session_uuid: str = str(uuid.uuid4())
         # call_id → (span, context_token)
         self._open_spans: Dict[str, Tuple[Any, Any]] = {}
 
@@ -156,11 +159,19 @@ class MasOtelConverter:
     # Public API
     # ------------------------------------------------------------------
 
+    # Sentinel run_id values that must never become session identifiers.
+    _SENTINEL_RUN_IDS: frozenset = frozenset({"local", "unknown"})
+
     def process_event(self, event: Dict[str, Any]) -> None:
         """Dispatch a single native event record to the appropriate handler."""
         run_id = event.get("run_id") or (event.get("context") or {}).get("run_id", "")
-        if run_id and run_id != "local":
+        if run_id and run_id not in self._SENTINEL_RUN_IDS:
             self._run_id = run_id
+        explicit_session_id = str(
+            event.get("session_id") or (event.get("context") or {}).get("session_id") or ""
+        ).strip()
+        if explicit_session_id and explicit_session_id not in self._SENTINEL_RUN_IDS:
+            self._session_uuid = explicit_session_id
         kind = event.get("kind", "")
         handler = self._HANDLERS.get(kind)
         if handler:
@@ -221,10 +232,8 @@ class MasOtelConverter:
         tracer = provider.get_tracer("mas-otel-converter")
 
         converter = cls(tracer, app_name=effective_app_name)
-        # Pre-seed a stable UUID per replay so session.id is always emitted.
-        # process_event will override this with the real run_id if events carry one.
-        import uuid as _uuid
-        converter._run_id = str(_uuid.uuid4())
+        converter._session_uuid = str(uuid.uuid4())
+        first_event: Dict[str, Any] | None = None
         count = 0
         with open(input_path, encoding="utf-8") as fh:
             for line in fh:
@@ -233,6 +242,8 @@ class MasOtelConverter:
                     continue
                 try:
                     event = json.loads(line)
+                    if first_event is None:
+                        first_event = event
                     converter.process_event(event)
                     count += 1
                 except json.JSONDecodeError:
@@ -240,7 +251,77 @@ class MasOtelConverter:
 
         provider.force_flush(timeout_millis=flush_timeout_ms)
         provider.shutdown()
+        cls._write_replay_mapping(
+            input_path=input_path,
+            output_path=Path(output_path),
+            app_name=effective_app_name,
+            service_name=service_name,
+            session_uuid=converter._session_uuid,
+            run_id=converter._run_id,
+            first_event=first_event or {},
+        )
         return count
+
+    @classmethod
+    def _write_replay_mapping(
+        cls,
+        *,
+        input_path: Path,
+        output_path: Path,
+        app_name: str,
+        service_name: str,
+        session_uuid: str,
+        run_id: str,
+        first_event: Dict[str, Any],
+    ) -> None:
+        """Write converter replay mapping in traces and run cache locations."""
+        run_info = cls._load_run_info(output_path.parent.parent / "run_info.json")
+        task_meta = first_event.get("metadata") if isinstance(first_event, dict) else {}
+        if not isinstance(task_meta, dict):
+            task_meta = {}
+
+        record = {
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "source": "converter-replay",
+            "application_id": app_name,
+            "session_name": app_name,
+            "service_name": service_name,
+            "session_uuid": session_uuid,
+            "run_id": run_id,
+            "experiment_id": task_meta.get("experiment_id") or run_info.get("experiment") or "",
+            "scenario_id": task_meta.get("scenario_id") or run_info.get("scenario") or "",
+            "test_id": task_meta.get("test_id") or "",
+            "run_idx": task_meta.get("run_idx") or run_info.get("run_idx") or "",
+            "item_id": task_meta.get("item_id") or run_info.get("item_id") or "",
+            "input_events": str(input_path),
+            "output_spans": str(output_path),
+            "run_info": run_info,
+        }
+
+        targets = [output_path.parent / "session_mappings.jsonl"]
+        run_cache_dir = output_path.parent.parent / "cache"
+        if run_cache_dir.exists() or run_cache_dir.is_symlink():
+            targets.append(run_cache_dir / "session_mappings.jsonl")
+        env_cache = os.getenv("MAS_LLM_CACHE_DIR", "").strip()
+        if env_cache:
+            targets.append(Path(env_cache).expanduser() / "session_mappings.jsonl")
+
+        for target in targets:
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with open(target, "a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(record, ensure_ascii=True) + "\n")
+            except Exception:
+                logger.debug("could not write mapping file: %s", target, exc_info=True)
+
+    @staticmethod
+    def _load_run_info(path: Path) -> Dict[str, Any]:
+        if not path.exists():
+            return {}
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -284,8 +365,9 @@ class MasOtelConverter:
         ctx = self._parent_ctx(parent_call_id)
         if self._app_name:
             attrs = {**attrs, "application_id": self._app_name}
-            if self._run_id:
-                attrs = {**attrs, "session.id": f"{self._app_name}_{self._run_id}"}
+            attrs = {**attrs, "session.name": self._app_name}
+            if self._session_uuid:
+                attrs = {**attrs, "session.id": self._session_uuid}
         kwargs: Dict[str, Any] = {"context": ctx, "attributes": attrs}
         if start_ns is not None:
             kwargs["start_time"] = start_ns

@@ -60,66 +60,85 @@ METRIC_MAP: Dict[str, str] = {
 ALL_SESSION_METRICS: List[str] = list(METRIC_MAP.keys())
 
 # ---------------------------------------------------------------------------
-# Grading schema — ContinuousGrading (default) vs BinaryGrading (legacy)
+# DeepEval — native continuous scoring (no BinaryGrading constraint)
 # ---------------------------------------------------------------------------
 
-try:
-    from pydantic import BaseModel as _PydanticBase, Field as _PydanticField
+# Metrics in this set are computed via deepeval when binary_grading=False.
+# deepeval scores are natively continuous (AnswerRelevancyMetric = fraction of
+# relevant statements; GEval = weighted rubric 0-1 float).
+_DEEPEVAL_METRIC_NAMES = {"answer_relevancy", "goal_success_rate"}
 
-    class ContinuousGrading(_PydanticBase):
-        """Continuous 0.0–1.0 LLM-as-judge grading schema.
+_deepeval_model: Any = None   # deepeval GPTModel instance; set by install_openai_llm_service
 
-        Default alternative to ``BinaryGrading``.  The judge is asked to return
-        a float score in [0, 1] using the full range, rather than a hard 0/1
-        verdict.  Useful when you want to aggregate scores with mean/CI across a
-        small dataset — binary scores are valid for pass-rate estimation but
-        require larger n for stable CIs.
-        """
 
-        score_reasoning: str = _PydanticField(
-            title="Feedback",
-            description=(
-                "Provide concise feedback (≤100 words) assessing quality per the rubric."
-            ),
+def _make_deepeval_model(
+    model: str,
+    api_key: str,
+    base_url: Optional[str],
+) -> Any:
+    """Build a ``deepeval.models.GPTModel`` from the resolved LLM config."""
+    try:
+        from deepeval.models import GPTModel
+        return GPTModel(
+            model=model,
+            api_key=api_key,
+            base_url=base_url or None,
         )
-        metric_score: float = _PydanticField(
-            title="Score",
-            description=(
-                "Provide the final evaluation as a continuous score between 0.0 and 1.0. "
-                "Use the full range: 0.0 = completely fails the criterion, "
-                "0.5 = partially meets it, 1.0 = fully satisfies the criterion."
-            ),
-            ge=0.0,
-            le=1.0,
-        )
-
-except ImportError:
-    ContinuousGrading = None  # type: ignore[assignment,misc]
+    except Exception as exc:
+        logger.warning("deepeval GPTModel unavailable: %s", exc)
+        return None
 
 
-class _ContinuousJuryWrapper:
-    """Thread-safe, per-call Jury wrapper that substitutes ContinuousGrading.
+def _compute_deepeval_score(
+    metric_name: str,
+    input_query: str,
+    final_response: str,
+) -> Dict[str, Any]:
+    """Compute a single metric via deepeval and return a runner-compatible dict.
 
-    Wraps a ``Jury`` instance so that any metric that calls
-    ``self.jury.judge(prompt, BinaryGrading)`` gets ``ContinuousGrading``
-    instead — without mutating the global ``_jury`` singleton.
+    Returns ``{"value": float|None, "reasoning": str, "error": str|None}``.
+    Score is natively 0.0–1.0 continuous (no BinaryGrading schema injected).
     """
+    if _deepeval_model is None:
+        return {"value": None, "reasoning": "", "error": "deepeval model not initialised"}
+    try:
+        from deepeval.test_case import LLMTestCase
+        test_case = LLMTestCase(input=input_query, actual_output=final_response)
 
-    def __init__(self, jury: Any) -> None:
-        self._jury = jury
+        if metric_name == "answer_relevancy":
+            from deepeval.metrics import AnswerRelevancyMetric
+            metric = AnswerRelevancyMetric(
+                model=_deepeval_model,
+                async_mode=False,
+                verbose_mode=False,
+            )
+        elif metric_name == "goal_success_rate":
+            from deepeval.metrics import GEval
+            from deepeval.test_case import LLMTestCaseParams
+            metric = GEval(
+                name="GoalSuccessRate",
+                criteria=(
+                    "Does the response correctly correspond to what the user asked for? "
+                    "Does it fulfill all expectations specified in the goal? "
+                    "If the assistant cannot achieve the goal, does it state why?"
+                ),
+                evaluation_params=[LLMTestCaseParams.INPUT, LLMTestCaseParams.ACTUAL_OUTPUT],
+                model=_deepeval_model,
+                async_mode=False,
+                verbose_mode=False,
+            )
+        else:
+            return {"value": None, "reasoning": "", "error": f"no deepeval impl for {metric_name!r}"}
 
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._jury, name)
-
-    def judge(self, prompt: str, response_format: Any = None, mode: str = "default") -> Any:
-        if ContinuousGrading is not None:
-            try:
-                from metrics_computation_engine.models.eval import BinaryGrading as _Binary
-                if response_format is _Binary:
-                    response_format = ContinuousGrading
-            except ImportError:
-                pass
-        return self._jury.judge(prompt, response_format, mode)
+        metric.measure(test_case, _show_indicator=False)
+        return {
+            "value":     float(metric.score),
+            "reasoning": str(getattr(metric, "reason", "") or ""),
+            "error":     None,
+        }
+    except Exception as exc:
+        logger.error("deepeval metric %r failed: %s", metric_name, exc)
+        return {"value": None, "reasoning": "", "error": str(exc)}
 
 
 # ---------------------------------------------------------------------------
@@ -145,7 +164,7 @@ def install_openai_llm_service(
       2. ``mas-workspace.yaml`` → InfraManifest
       3. Hard-coded fallback: ``vertex_ai/gemini-3-pro-preview``
     """
-    global _jury, _jury_patched
+    global _jury, _jury_patched, _deepeval_model
     if _jury_patched and model_override is None and api_key_env is None:
         return
 
@@ -204,10 +223,17 @@ def install_openai_llm_service(
     }
     _jury = Jury(llm_config)
 
+    # Build deepeval model from the same config so continuous metrics use the same LLM.
+    _deepeval_model = _make_deepeval_model(
+        model=effective_model,
+        api_key=effective_api_key,
+        base_url=effective_api_base or None,
+    )
+
     _jury_patched = True
     logger.debug(
-        "MCE Jury configured (model=%s, base_url=%s)",
-        effective_model, effective_api_base,
+        "MCE Jury configured (model=%s, base_url=%s, deepeval=%s)",
+        effective_model, effective_api_base, "ok" if _deepeval_model else "unavailable",
     )
 
 
@@ -314,14 +340,13 @@ def compute_session_metrics(
     *response_agent_id* is forwarded to :class:`MASTraceProvider`.  When
     ``None`` (default), the root agent is auto-detected from the trace.
 
-    *binary_grading* controls the scoring schema passed to the LLM judge:
+    *binary_grading* controls the scoring backend:
 
-    * ``False`` (default) — uses :class:`ContinuousGrading` (0.0–1.0 float).
-      The judge returns a nuanced score; results are comparable across items
-      even with small datasets.  This is the DeepEval-style default.
-    * ``True`` — uses the original :class:`BinaryGrading` from
-      ``metrics_computation_engine`` (0 or 1 integer).  Pass rates are
-      estimable via Wilson CI but require n≥20 for stable intervals.
+    * ``False`` (default) — metrics with a native deepeval implementation
+      (``answer_relevancy``, ``goal_success_rate``) are computed via deepeval,
+      which returns continuous 0.0–1.0 scores without any BinaryGrading schema.
+      Other metrics fall back to MCE with BinaryGrading.
+    * ``True`` — all metrics use MCE BinaryGrading (0 or 1 integer).
     """
     from mas.lab.eval.mce.trace_provider import MASTraceProvider
     provider = MASTraceProvider(response_agent_id=response_agent_id)
@@ -366,14 +391,22 @@ def compute_session_metrics(
 
     try:
         for name in metric_names:
+            # Prefer deepeval for continuous-capable metrics when not in binary mode.
+            if not binary_grading and name in _DEEPEVAL_METRIC_NAMES:
+                results[name] = _compute_deepeval_score(
+                    name,
+                    context.get("input_query") or "",
+                    context.get("final_response") or "",
+                )
+                continue
+
             metric_cls = _import_metric(name)
             if metric_cls is None:
                 results[name] = {"value": None, "reasoning": "", "error": f"import failed: {name}"}
                 continue
             try:
                 metric = metric_cls()
-                effective_jury = _jury if binary_grading else _ContinuousJuryWrapper(_jury)
-                metric.init_with_model(effective_jury)
+                metric.init_with_model(_jury)
                 outcome = loop.run_until_complete(metric.compute(session))
                 results[name] = {
                     "value":     float(outcome.value) if outcome.value is not None else None,
