@@ -56,7 +56,7 @@ This causes ``AgentBuilder.build()`` to additionally register
 ``GenericDelegationPlugin`` alongside the standard system tools.
 
 When ``delegation_style: typed`` (default), ``DelegationContract`` (via
-``LocalAgentDelegate`` or ``A2AAgentDelegate``) provides ``delegate_to_<id>``
+``LocalAgentDelegate`` or ``RemoteAgentDelegate``) provides ``delegate_to_<id>``
 tools — the generic plugin is NOT registered.
 """
 
@@ -78,7 +78,7 @@ class GenericDelegationPlugin(ToolContract):
 
         delegate_task(agent_id: str, task: str, context?: dict) → result
 
-    The call is routed via the agent's ``a2a_bus`` (same transport as typed
+    The call is routed via the agent's ``transport_bus`` (same transport as typed
     delegation).  This matches the pattern used by ADK, LangChain, AutoGen,
     and Bedrock Agents.
 
@@ -88,7 +88,7 @@ class GenericDelegationPlugin(ToolContract):
 
     def attach_agent(self, agent: Any) -> None:
         super().attach_agent(agent)
-        self._a2a_bus = getattr(agent, "a2a_bus", None)
+        self._transport_bus = getattr(agent, "transport_bus", None)
 
     # ------------------------------------------------------------------
     # ToolContract
@@ -132,8 +132,8 @@ class GenericDelegationPlugin(ToolContract):
         target = str(arguments.get("agent_id", "")).strip()
         if not target:
             return {"status": "error", "tool": tool_name, "error": "Missing agent_id"}
-        if not self._a2a_bus:
-            return {"status": "error", "tool": tool_name, "error": "A2A bus not available"}
+        if not self._transport_bus:
+            return {"status": "error", "tool": tool_name, "error": "transport bus not available"}
 
         task = arguments.get("task", "")
         context = arguments.get("context", {})
@@ -170,7 +170,7 @@ class GenericDelegationPlugin(ToolContract):
             getattr(self, "agent_id", "?"), target,
         )
 
-        result = self._a2a_bus.send(target, task_payload)
+        result = self._transport_bus.send(target, task_payload)
 
         if _agent:
             try:

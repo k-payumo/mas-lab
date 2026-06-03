@@ -26,15 +26,15 @@ class DelegateTaskTool(ToolContract):
 
     def attach_agent(self, agent: Any) -> None:
         super().attach_agent(agent)
-        self._a2a_bus = getattr(agent, "a2a_bus", None)  # transport bus (local or gRPC)
+        self._transport_bus = getattr(agent, "transport_bus", None)  # transport bus (local or gRPC)
 
     # -- ToolContract hooks ----------------------------------------------
 
     def on_collect_tools(self, **kwargs) -> List[Dict[str, Any]]:
-        # Only expose the delegation tool when an A2A bus is available.
+        # Only expose the delegation tool when an transport bus is available.
         # Standalone agents (no MAS topology) must not see this tool —
         # otherwise the LLM calls it and gets a confusing error.
-        if not self._a2a_bus:
+        if not self._transport_bus:
             return []
         return [{
             "name": "delegate_task",
@@ -58,8 +58,8 @@ class DelegateTaskTool(ToolContract):
         target = str(arguments.get("agent_id") or arguments.get("agent") or "").strip()
         if not target:
             return {"status": "error", "tool": tool_name, "data": {}, "error": "Missing agent_id for delegation"}
-        if not self._a2a_bus:
-            return {"status": "error", "tool": tool_name, "data": {}, "error": "A2A bus is not available"}
+        if not self._transport_bus:
+            return {"status": "error", "tool": tool_name, "data": {}, "error": "transport bus is not available"}
 
         task_payload: Dict[str, Any] = {}
         prompt_ref = arguments.get("prompt_ref_id") or arguments.get("prompt_ref")
@@ -92,7 +92,7 @@ class DelegateTaskTool(ToolContract):
         if parent_exec_call_id:
             task_payload["_tracing"] = {"parent_exec_call_id": parent_exec_call_id}
 
-        result = self._a2a_bus.send(target, task_payload)
+        result = self._transport_bus.send(target, task_payload)
 
         if hasattr(self, "agent"):
             self.agent.plugins.execute_hooks(

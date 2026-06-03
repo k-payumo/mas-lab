@@ -300,7 +300,7 @@ class AgentRuntime(BaseAgent):
         recorder: Any,
         middleware: Any,
         control: FileBasedControlPlane,
-        a2a_bus: Any = None,
+        transport_bus: Any = None,
         is_entry_agent: bool = False,
         **kwargs: Any,
     ) -> None:
@@ -308,7 +308,7 @@ class AgentRuntime(BaseAgent):
         self.config = config
         self.middleware = middleware
         self.control = control
-        self.a2a_bus = a2a_bus
+        self.transport_bus = transport_bus
         self.is_entry_agent = is_entry_agent
         # Design pattern set via register_plugin()
         self.pattern: DesignPatternContract | None = None
@@ -564,10 +564,10 @@ class AgentRuntime(BaseAgent):
             pass
 
     def send_message(self, recipient_id: str, message: Any, **kwargs: Any) -> None:
-        """Send a message to another agent via the A2A bus."""
-        if self.a2a_bus is None:
+        """Send a message to another agent via the transport bus."""
+        if self.transport_bus is None:
             raise RuntimeError(
-                f"send_message() called by '{self.agent_id}' but no A2A bus is configured."
+                f"send_message() called by '{self.agent_id}' but no transport bus is configured."
             )
         event = {
             "source_agent_id": self.agent_id,
@@ -577,7 +577,7 @@ class AgentRuntime(BaseAgent):
             "context": kwargs,
         }
         self.plugins.execute_hooks("pre_agent_communication", event)
-        self.a2a_bus.send(recipient_id, message)
+        self.transport_bus.send(recipient_id, message)
         event["status"] = "sent"
         self.plugins.execute_hooks("post_agent_communication", event)
 
@@ -1952,7 +1952,7 @@ class MasRuntime:
         self.bus = self._build_transport(flavour)
         self.bus.attach_mas(self.agents)
         for agent in self.agents.values():
-            agent.a2a_bus = self.bus
+            agent.transport_bus = self.bus
 
         # Workflow contract — execution topology (dynamic vs supervised…)
         self.workflow = self._build_workflow(config)
