@@ -50,7 +50,7 @@ class AgentCommunicationEvent:
     source_agent_id : ID of the sending agent.
     target_agent_id : ID of the receiving agent.
     message_type    : ``"delegation"`` (DelegationContract / tool_delegate),
-                      ``"a2a"`` (A2APlugin direct message), or custom strings.
+                      or a custom transport string (e.g. ``"http"``, ``"grpc"``).
     task            : The task description or content being sent.
     correlation_id  : UUID used to pair pre/post calls; empty string if not set.
     context         : Opaque extra payload (e.g. original arguments, metadata).

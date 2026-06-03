@@ -19,9 +19,9 @@ Hook Usage:
 - post_tool_call: Process results, filter, audit AFTER tool execution
 
 Implementations:
-- MCPPlugin: MCP protocol tool serving
+Implementations (examples):
 - LlamaIndexToolsPlugin: LlamaIndex tool integration
-- MCPBundleServer: ToolBundle manifest → full MCP server
+- Any ToolBundle-backed server
 
 Pydantic Input pattern (recommended for new tools)
 --------------------------------------------------
@@ -30,7 +30,7 @@ picks it up automatically:
 
   1. ``get_parameters_schema()``   → JSON Schema derived from ``Input.model_json_schema()``
   2. ``call_tool()``               → ``Input(**arguments)`` validates args before ``execute()``
-  3. MCP ``inputSchema``          → identical JSON Schema served to any MCP client
+    3. ``inputSchema``              → standard JSON Schema for tool spec
 
 Example::
 
@@ -352,11 +352,10 @@ class ToolContract(CapabilityContract, Invocable):
         return [{"name": name, "description": desc, "parameters": params}]
 
     def to_tool_spec(self) -> Dict[str, Any]:
-        """Return the MCP-compatible tool spec dict.
+        """Return the standard tool spec dict.
 
-        Convenience wrapper around ``list_tools()[0]``, structured as the
-        MCP ``/tools/list`` entry:
-        ``{"name": ..., "description": ..., "inputSchema": ...}``.
+        Convenience wrapper around ``list_tools()[0]`` with JSON Schema
+        format: ``{"name": ..., "description": ..., "inputSchema": ...}``.
         """
         tools = self.list_tools()
         if not tools:

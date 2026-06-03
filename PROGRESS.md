@@ -40,8 +40,7 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 | `control.py` | [ ] | |
 | `control_protocol.py` | [ ] | |
 | `dispatch.py` | [ ] | |
-| `logging_setup.py` | [ ] | remove `slimrpc` logger stubs |
-| `logging_setup.py` — slim logger | [M] | slimrpc logger config belongs in cisco-eti |
+| `logging_setup.py` | [x] | slimrpc logger stubs removed |
 | `observability_setup.py` | [ ] | |
 | `overlay.py` | [ ] | |
 | `package_refs.py` | [ ] | |
@@ -73,7 +72,7 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | File | Status | Notes |
 |------|--------|-------|
-| `__init__.py` | [ ] | audit exports — remove anything referencing transport impls |
+| `__init__.py` | [x] | A2AAgentDelegate removed from exports; transport description cleaned |
 | `agent_state.py` | [ ] | [T] |
 | `base.py` | [ ] | [C] root contract ABC |
 | `budget_contract.py` | [ ] | [C] |
@@ -86,7 +85,7 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 | `context_source_contract.py` | [ ] | [C] |
 | `control_contract.py` | [ ] | [C] |
 | `coordination_contract.py` | [ ] | [C] |
-| `delegation_contract.py` | [ ] | [C] audit a2a delegation refs |
+| `delegation_contract.py` | [x] | A2AAgentDelegate removed; LocalAgentDelegate and abstract DelegationContract kept |
 | `dp_bisimulation.py` | [ ] | [T] **HK bisimilarity** — Hopcroft-Karp, language equivalence |
 | `dp_contract.py` | [ ] | [T][C] DPPhase enum + DesignPattern ABC |
 | `dp_factory.py` | [ ] | [C] DP registry + liveness check at registration |
@@ -96,7 +95,7 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 | `execution_session_contract.py` | [ ] | [C] |
 | `gateway_contract.py` | [ ] | [C] |
 | `memory_contract.py` | [ ] | [C] |
-| `message_contract.py` | [ ] | [C] remove SLIM-specific docstring refs — keep abstract |
+| `message_contract.py` | [x] | Rewritten as minimal abstract contract — A2A hooks removed |
 | `mixins.py` | [ ] | |
 | `model_contract.py` | [ ] | [C] |
 | `obs_event.py` | [ ] | [C] observability event contract |
@@ -112,7 +111,7 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 | `surface_contract.py` | [ ] | [C] audit mcp refs |
 | `tbac_contract.py` | [ ] | [C] tool-based access control |
 | `tool_contract.py` | [ ] | [C] audit mcp tool provider refs |
-| `transport_contract.py` | [ ] | [C] **abstract only** — remove SLIM/A2A impl examples |
+| `transport_contract.py` | [x] | Module docstring cleaned; MessageType enum renamed; InMemoryTransport kept |
 | `workflow_contract.py` | [ ] | [C] |
 
 ### `runtime/manifest/`
@@ -120,7 +119,7 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 | File | Status | Notes |
 |------|--------|-------|
 | `__init__.py` | [ ] | |
-| `agent_manifest.py` | [ ] | [S] audit a2a/mcp fields |
+| `agent_manifest.py` | [x] | as_a2a_agent_card → as_agent_card; A2A refs in docstrings cleaned |
 | `bundle_loader.py` | [ ] | |
 | `composition.py` | [ ] | |
 | `contract.py` | [ ] | |
@@ -164,8 +163,9 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | File | Status | Notes |
 |------|--------|-------|
-| `__init__.py` | [D] | entire legacy/ dir — evaluate delete vs keep as stub |
-| `mock_llm.py` | [D] | duplicate of `library-standard/standard/mock_llm.py` — DELETE |
+| `__init__.py` | [x] | DELETED |
+| `mock_llm.py` | [x] | DELETED (was re-export shim for library-standard mock_llm) |
+- [x] `runtime/src/mas/runtime/builder.py` — DELETED (dead duplicate of assembly/builder.py)
 
 ### `runtime/plugins/`
 
@@ -587,7 +587,7 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 These items contain SLIM / A2A / MCP protocol specifics that belong in the private repo:
 
-- [ ] `library-standard/plugins/transport/gateway.py` — SLIM gateway
+- [~] `library-standard/plugins/transport/gateway.py` — SLIM gateway (pending move to cisco-eti)
 - [ ] `library-standard/plugins/transport/grpc.py` — gRPC transport
 - [ ] `library-standard/flavours/grpc.yaml` — gRPC flavour
 - [ ] `library-standard/plugins/infra_backend_plugin.py` — SLIM/A2A backend wiring

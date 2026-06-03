@@ -258,13 +258,13 @@ class AgentMainLoop:
 
         The implementation depends on the deployment mode:
         - CLI / local: polls the agent's inbox queue
-        - A2A mode: blocks on a network message queue
+        - Remote mode: blocks on a network message queue
         - Controller mode: receives IPC signals
 
         Returns ``None`` when no event source is available (loop exits).
         """
         # Delegate to the agent — it knows how to receive events for its
-        # deployment mode (local queue, A2A, etc.).
+        # deployment mode (local queue, network, etc.).
         recv = getattr(self.agent, "recv_event", None)
         if recv is None:
             return None

@@ -64,13 +64,13 @@ class MessagePriority(Enum):
 class TransportContract(ABC):
     """Abstract transport layer for inter-agent message delivery.
 
-    Implementors handle the physical delivery channel.  Callers (e.g.
-    ``A2APlugin``) use ``send()`` without knowing whether SLIM, HTTP,
-    or an in-memory queue is underneath.
+    Implementors handle the physical delivery channel.  Callers use
+    ``send()`` without knowing whether HTTP, gRPC, or an in-memory
+    queue is underneath.
 
     Lifecycle::
 
-        transport = SlimPlugin(config=...)
+        transport = HttpTransportPlugin(config=...)
         await transport.start()
         response = await transport.send("agent-B", payload, msg_type=MessageType.REQUEST)
         await transport.stop()

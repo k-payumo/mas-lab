@@ -19,8 +19,8 @@ Hook Usage:
 - post_prompt_build: Modify AFTER prompt construction (allows modification)
 
 Implementations:
-- MCPPlugin: MCP protocol prompt serving
-- FilePromptProvider: Local file-based prompts (future)
+Implementations:
+- FilePromptProvider: Local file-based prompts
 - RegistryPromptProvider: Centralized registry (future)
 
 Architecture Note:

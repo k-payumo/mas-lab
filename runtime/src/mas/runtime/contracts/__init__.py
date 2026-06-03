@@ -83,8 +83,8 @@ Every plugin declares its contract relationships:
 Registries:
     ContractRegistry.get("tool")         → ToolContract class
     ContractRegistry.all_governance()    → [BudgetContract, SandboxContract, TBACContract]
-    PluginRegistry.all_implementing("tool") → [MCPPlugin, …]
-    PluginRegistry.all_governed_by("budget") → [MCPPlugin, …]
+    PluginRegistry.all_implementing("tool") → [SearchTool, CalcTool, …]
+    PluginRegistry.all_governed_by("budget") → [SearchTool, …]
 
 ─────────────────────────────────────────────────────────────────────────────
 SIGNAL FLOW (unchanged)

@@ -97,7 +97,7 @@ class DelegationContract(ToolContract):
                                  so that ``ObservabilityPlugin.on_pre_execution``
                                  emits the correct ``parent_call_id`` without
                                  any temporal containment heuristic.  Every
-                                 transport implementation (Local, A2A, gRPC…)
+                                  transport implementation (Local, HTTP, gRPC…)
                                  **must** forward this field.
 
         Returns:

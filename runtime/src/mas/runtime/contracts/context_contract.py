@@ -29,10 +29,11 @@ The ``ContextContract`` solves this by separating two responsibilities:
        and writes the final ``messages[]`` list once.
 
 Design alignment with A2A
---------------------------
-A2A's ``Task.message.parts`` is a ``List[TextPart | DataPart | FilePart]``.
-Our ``ContextPart`` maps directly: a context section that crosses an agent
-boundary becomes an A2A ``Part`` without loss of typing.
+Structured part model
+----------------------
+``ContextPart`` mirrors common multi-agent message part types
+(text, data, file).  A context section that crosses an agent boundary
+maps directly to a typed part without loss of information.
 
 Hook name
 ---------
@@ -586,7 +587,7 @@ class ContextContract(BasePlugin):
     - Stable ordering independent of plugin registration order
     - Testability (assert on parts, not on raw strings)
     - Eviction strategies (memory compression, sliding window)
-    - A2A interoperability (parts map to A2A message parts)
+    - Cross-agent serialization (parts map to typed message parts)
 
     For plugins that need deterministic tool or memory access during context
     collection, use the ``resolver`` property::

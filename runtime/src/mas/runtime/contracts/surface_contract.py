@@ -1,13 +1,13 @@
 """Surface adapter — multi-surface ingress/egress through plugins.
 
 A ``SurfaceAdapter`` is a plugin that connects one delivery surface
-(Slack, Teams, Discord, web, CLI, A2A, email…) to the agent runtime
+(Slack, Teams, Discord, web, CLI, HTTP, WebSocket, email…) to the agent runtime
 through the standard hook system.
 
 How it works
 ────────────
 1. The adapter converts surface-specific input (a Slack event, an HTTP
-   POST, an A2A TaskSendParams) into a ``ChannelMessage`` and fires
+    POST, a WebSocket message) into a ``ChannelMessage`` and fires
    ``user_input``.
 2. The agent processes the task through the normal hook pipeline.
 3. The adapter hooks ``user_output`` to convert the agent's response back
@@ -43,7 +43,7 @@ class SurfaceEnvelope:
     injecting them into the hook pipeline.
     """
 
-    surface_type: str            # "slack", "discord", "web", "cli", "a2a", "email"
+    surface_type: str            # "slack", "discord", "web", "cli", "http", "websocket", "email"
     channel_id: str = ""         # surface-native channel ID
     sender_id: str = ""          # surface-native sender ID
     thread_id: str = ""          # surface-native thread/conversation ID

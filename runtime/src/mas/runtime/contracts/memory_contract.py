@@ -19,7 +19,8 @@ Hook Usage:
 - post_memory_store: Audit AFTER memory written
 
 Implementations:
-- MCPPlugin: MCP protocol memory serving
+Implementations:
+- InMemoryProvider: in-process memory (default, for testing)
 - RedisMemoryProvider: Redis-backed memory (future)
 - PGVectorMemoryProvider: PostgreSQL pgvector (future)
 
