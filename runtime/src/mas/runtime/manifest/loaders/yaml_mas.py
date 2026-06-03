@@ -485,7 +485,7 @@ class YAMLMASLoader(MASManifestLoader):
         # plugins: declarative list — forwarded so the MAS runtime can
         # instantiate and register each entry after the flavour stack is built.
         if "plugins" in spec:
-            raw["spec_plugins"] = spec["plugins"]  # list[dict]
+            raw["plugins"] = spec["plugins"]  # list[dict]
 
         return raw
 

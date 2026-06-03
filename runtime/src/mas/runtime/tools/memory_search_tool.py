@@ -102,13 +102,22 @@ class MemorySearchTool(ToolContract):
             if sources:
                 kw["sources"] = sources
             raw = self._memory.read_memory("semantic", **kw)
-            # Normalise to list[{text, source, score}] for uniform downstream handling
+            # Normalise to list[{text, source, score, key}] for uniform downstream handling.
+            # key / doc_id is preserved for provenance tracking (eval pipelines compare
+            # retrieved doc_ids against expected_facts ground truth).
             items = raw.get("items", []) if isinstance(raw, dict) else []
             results = [
                 {
                     "text": item.get("content", ""),
-                    "source": item.get("source", ""),
-                    "score": item.get("score", 0.0),
+                    "source": (
+                        item.get("source")
+                        or (item.get("metadata") or {}).get("source", "")
+                    ),
+                    "score": (
+                        item.get("score")
+                        or (item.get("metadata") or {}).get("score", 0.0)
+                    ),
+                    "key": item.get("key") or item.get("doc_id") or "",
                 }
                 for item in items
             ]
@@ -131,6 +140,7 @@ class MemorySearchTool(ToolContract):
                     "text": r.get("text", "")[:DEFAULT_MAX_SNIPPET_CHARS],
                     "source": r.get("source", ""),
                     "score": r.get("score", 0.0),
+                    "key": r.get("key", ""),
                 }
                 for r in results
             ],

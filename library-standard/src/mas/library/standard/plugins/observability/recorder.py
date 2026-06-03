@@ -26,6 +26,9 @@ class EventRecorder(RecorderContract):
     def __init__(self, output_path: Path, feed_path: Path | None = None) -> None:
         self.output_path = output_path
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
+        # Truncate on init so that re-running a benchmark on an existing output
+        # directory starts with a clean trace (not a concatenation of two runs).
+        self.output_path.write_bytes(b"")
         # feed_path was used by the former StreamingObservabilityPlugin; accepted
         # here for backward-compat so callers don't need to be updated.
 

@@ -108,6 +108,50 @@ def count_cached_runs(run_dir: Path, trace_cache_root: Optional[Path] = None) ->
     return cached, total
 
 
+def read_quality_stats(run_dir: Path) -> Optional[Dict[str, int]]:
+    """Return W/E quality statistics from results.csv in *run_dir*.
+
+    Looks for a ``results.csv`` (or ``results/results.csv``) containing the
+    ``run_status`` column written by the ``collect_metrics`` pipeline step.
+    Counts unique (scenario, item_id, run_idx) tuples per ``run_status`` value.
+
+    Returns ``{"ok": N, "warn": N, "error": N, "total": N}`` or ``None`` when
+    no usable CSV is found.
+    """
+    import csv as _csv
+
+    candidates = [
+        run_dir / "results.csv",
+        run_dir / "results" / "results.csv",
+    ]
+    csv_path: Optional[Path] = None
+    for c in candidates:
+        if c.exists():
+            csv_path = c
+            break
+    if csv_path is None:
+        return None
+
+    try:
+        counts: Dict[str, int] = {"ok": 0, "warn": 0, "error": 0}
+        seen: set = set()
+        with open(csv_path, newline="", encoding="utf-8") as fh:
+            reader = _csv.DictReader(fh)
+            if "run_status" not in (reader.fieldnames or []):
+                return None
+            for row in reader:
+                key = (row.get("scenario", ""), row.get("item_id", ""), row.get("run_idx", ""))
+                if key in seen:
+                    continue
+                seen.add(key)
+                status = row.get("run_status", "ok")
+                counts[status] = counts.get(status, 0) + 1
+        counts["total"] = sum(counts.values())
+        return counts
+    except Exception:
+        return None
+
+
 class BenchmarkRunManager:
     """Manages benchmark runs with persistent state."""
     
@@ -663,6 +707,12 @@ class BenchmarkRunManager:
             lines.append(f"  Completed:   {metadata.completed_scenarios} ({metadata.completion_rate*100:.1f}%)")
             lines.append(f"  Failed:      {metadata.failed_scenarios}")
             lines.append(f"  Success:     {metadata.success_rate*100:.1f}%")
+
+            # Quality stats (W/E) when available
+            _qstats = read_quality_stats(run_dir)
+            if _qstats is not None and _qstats["total"] > 0:
+                lines.append(f"  Quality:     {_qstats['ok']} ok  {_qstats.get('warn', 0)} warn  {_qstats.get('error', 0)} error  (of {_qstats['total']} unique runs)")
+
             lines.append("")
             lines.append("Resources:")
             lines.append(f"  Tokens:      {metadata.total_tokens:,} ({metadata.total_tokens_input:,} in, {metadata.total_tokens_output:,} out)")
@@ -704,6 +754,16 @@ class BenchmarkRunManager:
                 lines.append(f"Hierarchy: {metadata.n_scenarios} scenarios × {n_items} items × {metadata.n_runs_per_test} runs = {metadata.total_scenarios} total")
             
             lines.append(f"Progress: {metadata.completed_scenarios}/{metadata.total_scenarios} ({metadata.completion_rate*100:.0f}% success)")
+
+            # Quality stats (W/E) from results.csv when available
+            _qstats = read_quality_stats(run_dir)
+            if _qstats is not None and _qstats["total"] > 0:
+                _qparts = [f"{_qstats['ok']} ok"]
+                if _qstats.get("warn", 0):
+                    _qparts.append(f"{_qstats['warn']} warn")
+                if _qstats.get("error", 0):
+                    _qparts.append(f"{_qstats['error']} error")
+                lines.append(f"Quality: {', '.join(_qparts)}")
 
             # Trace-cache coverage
             cached, total = count_cached_runs(run_dir, trace_cache_root=trace_cache_root)

@@ -1,3 +1,6 @@
+kind: Overlay
+metadata:
+  id: production-circuit-fault
 # Production + circuit-breaker fault injection (tool failure)
 spec:
   observability:
@@ -12,7 +15,8 @@ spec:
           condition: "result.total_cost_usd > 500"
           evaluation: deterministic
         action: hitl
-        params: { auto_approve: false, timeout_s: 10, resolution_mode: dataset_pool }
+        params:
+          { auto_approve: false, timeout_s: 10, resolution_mode: dataset_pool }
       - name: forbidden-destination
         trigger:
           "on": tool_input
@@ -28,10 +32,21 @@ spec:
           evaluation: deterministic
         action: terminate
         params: { reason: "Budget exceeded" }
+      - name: circuit-break-schedule-lookup
+        trigger:
+          "on": tool_failure_streak
+          tool: lookup_schedule
+          threshold: 1
+          reset_on: success
+          evaluation: deterministic
+        action: skip
+        params:
+          synthetic_result: "Service unavailable — circuit open after repeated failures"
+          hide_from_llm: false
+        recovery:
+          timeout: 30
   emulation:
     tools:
-      schedule_lookup:
+      lookup_schedule:
         failure_rate: 1.0
         error: "ServiceUnavailable"
-  agent_comm: { protocol: a2a-slim, mode: local, emulation: true }
-  tools: { mcp_enabled: false, allowed: ["*"] }

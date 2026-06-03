@@ -139,6 +139,9 @@ def _events_to_otlp(events: list[dict], service_name: str) -> list[OtlpSpan]:
     session_end = max(ts_all)
     session_sid = _stable_id(f"{run_id}:session", length=16)
 
+    # session.id follows Claris convention: "{service_name}_{run_id}"
+    session_dot_id = f"{service_name}_{run_id}"
+
     spans: list[OtlpSpan] = [
         OtlpSpan(
             trace_id=trace_id,
@@ -147,7 +150,11 @@ def _events_to_otlp(events: list[dict], service_name: str) -> list[OtlpSpan]:
             start_ns=_ts_ns(session_start),
             end_ns=_ts_ns(session_end),
             kind=1,
-            attributes={"mas.run.id": run_id, "service.name": service_name},
+            attributes={
+                "mas.run.id": run_id,
+                "service.name": service_name,
+                "session.id": session_dot_id,
+            },
             status_code=1,
         )
     ]
@@ -291,6 +298,24 @@ def _events_to_otlp(events: list[dict], service_name: str) -> list[OtlpSpan]:
         if sp.end_ns <= sp.start_ns:
             sp.end_ns = sp.start_ns + 1_000_000  # 1 ms
         spans.append(sp)
+
+    # Emit session.end span — required by Claris to trigger RabbitMQ MV → KG
+    session_end_ns = _ts_ns(session_end)
+    spans.append(OtlpSpan(
+        trace_id=trace_id,
+        span_id=_stable_id(f"{run_id}:session_end", length=16),
+        name="session.end",
+        start_ns=session_end_ns,
+        end_ns=session_end_ns,
+        kind=1,
+        attributes={
+            "service.name": service_name,
+            "session.id": session_dot_id,
+            "session.ended_at": str(session_end),
+            "ioa_start_time": str(session_start),
+        },
+        status_code=1,
+    ))
 
     return spans
 

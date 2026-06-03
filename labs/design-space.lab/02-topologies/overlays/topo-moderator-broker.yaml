@@ -1,7 +1,7 @@
 apiVersion: mas/v1
-kind: Patch
+kind: Overlay
 metadata:
-  name: topo-moderator-broker
+  id: topo-moderator-broker
   description: "Moderator-broker topology — moderator dynamically delegates to the appropriate specialist(s)"
   tags: [topology, exp-1.2]
 

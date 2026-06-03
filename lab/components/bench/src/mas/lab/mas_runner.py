@@ -292,7 +292,7 @@ class MASTestRunner:
 
             # Create runtime and run once
             runtime = MasRuntime(config, str(config_path), flavour=flavour_manifest)
-            result_dict = runtime.run_once(prompt=scenario.user_prompt)
+            result_dict = runtime.run(prompt=scenario.user_prompt)
 
             # Extract content from result
             output = result_dict.get("content", str(result_dict))

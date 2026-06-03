@@ -131,7 +131,8 @@ def eval_output_cmd(
     # ── Output ───────────────────────────────────────────────────────────────
     label = overlay or trace_path.stem
     if output_json:
-        click.echo(_json.dumps(results_dict, indent=2))
+        # Filter internal meta-keys (prefixed with __) from JSON output
+        click.echo(_json.dumps({k: v for k, v in results_dict.items() if not k.startswith("__")}, indent=2))
     else:
         _print_v2_table(results_dict, label)
 
@@ -149,6 +150,8 @@ def _print_v2_table(results_dict: dict, label: str) -> None:
     click.echo(f"  {'Metric':<30}  {'Score':>6}  Reasoning")
     click.echo(f"  {'─'*30}  {'─'*6}  {'─'*30}")
     for name, result in results_dict.items():
+        if name.startswith("__"):
+            continue
         value = result.get("value")
         error = result.get("error")
         reasoning = (result.get("reasoning") or "").replace("\n", " ")[:60]

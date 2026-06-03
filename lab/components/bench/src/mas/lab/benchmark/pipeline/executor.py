@@ -365,25 +365,50 @@ class PipelineExecutor:
         # Execute steps
         executed_steps = []
         failed_steps = []
-        
-        # Pre-populate ctx.step_outputs for cached steps so that dependent
-        # steps can still find their inputs even when a dependency was cached.
-        for step_name in steps_cached:
-            step_out_dir = self.output_dir / "data" / step_name
-            restored: dict = {}
-            if step_out_dir.is_dir():
-                for fname, key in [
-                    ("kg.json",               "kg_path"),
-                    ("events.jsonl",           "trace_path"),
-                    ("normalized_trace.jsonl", "normalized_trace_path"),  # legacy compat
-                ]:
-                    candidate = step_out_dir / fname
-                    if candidate.exists():
-                        restored[key] = str(candidate)
-            if restored:
+
+        # Restore cached steps: iterate the step's declared output_artifacts and
+        # load each one from disk.  Steps that produced no serialized artifacts
+        # (output_artifacts == []) cannot be resumed and are demoted to rerun.
+        for step_name in list(steps_cached):
+            step = self.pipeline.get_step(step_name)
+            if step is None:
+                continue
+            artifacts = step.output_artifacts
+            if not artifacts:
+                logger.info("Step '%s' declares no output_artifacts — will re-run", step_name)
+                steps_cached.remove(step_name)
+                steps_to_rerun.append(step_name)
+                continue
+            data: dict = {}
+            files: list = []
+            failed = False
+            for data_key, artifact in artifacts:
+                # Prefer a pre-resolved path attached by the step; fall back to
+                # ctx-based resolution so the step doesn't need to know output_dir.
+                path = getattr(artifact, "_resolved_path", None)
+                if path is None:
+                    path = artifact.resolve_path(ctx)
+                value = artifact.load(path)
+                if value is None:
+                    logger.info(
+                        "Step '%s': artifact '%s' not found at %s — will re-run",
+                        step_name, data_key, path,
+                    )
+                    failed = True
+                    break
+                data[data_key] = value
+                if path.exists():
+                    files.append(path)
+            if failed:
+                steps_cached.remove(step_name)
+                steps_to_rerun.append(step_name)
+            else:
                 from mas.lab.benchmark.pipeline.pipeline import StepOutput as _SO
-                ctx.step_outputs[step_name] = _SO(data=restored, files=[], metadata={"cached": True})
-        
+                ctx.step_outputs[step_name] = _SO(
+                    data=data, files=files, metadata={"cached": True}
+                )
+                logger.info("Step '%s' restored from %d artifact(s)", step_name, len(artifacts))
+
         if parallel:
             # Execute by layers (parallel within layer)
             for layer in execution_layers:
@@ -429,6 +454,18 @@ class PipelineExecutor:
                     await self._execute_step(step_name, ctx)
                     executed_steps.append(step_name)
                 except Exception as e:
+                    # Fatal errors (missing API key, authentication failure) must
+                    # propagate immediately rather than being recorded as a soft
+                    # step failure.
+                    _err = str(e)
+                    if (
+                        "AuthenticationError" in type(e).__name__
+                        or "Incorrect API key" in _err
+                        or "invalid_api_key" in _err
+                        or "is not set" in _err
+                        or ("401" in _err and "api" in _err.lower())
+                    ):
+                        raise
                     logger.error(f"Step '{step_name}' failed: {e}")
                     failed_steps.append(step_name)
         

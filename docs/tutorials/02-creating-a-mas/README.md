@@ -257,16 +257,13 @@ definitions. The `workflow.type` field selects the workflow strategy:
 
 ```yaml
 # overlays/single-agent.yaml
-apiVersion: mas/v1
-kind: Patch
+kind: Overlay
 metadata:
-  name: single-agent
+  id: single-agent                 # ← referenced by id in experiment.yaml
   description: >
     Collapse the MAS to a single generalist agent. No delegation.
 
 spec:
-  target:
-    kind: MAS
   patch:
     agents:
       - id: generalist
@@ -284,17 +281,14 @@ accumulating context at each step:
 
 ```yaml
 # overlays/linear.yaml
-apiVersion: mas/v1
-kind: Patch
+kind: Overlay
 metadata:
-  name: linear
+  id: linear                       # ← referenced by id in experiment.yaml
   description: >
     Sequential pipeline: schedule → itinerary → concierge.
     An automaton (not an LLM) drives the order.
 
 spec:
-  target:
-    kind: MAS
   patch:
     agents:
       - id: schedule_agent
@@ -312,6 +306,17 @@ spec:
           to: [ itinerary_agent ]
         - from: itinerary_agent
           to: [ concierge_agent ]
+```
+
+Overlays are referenced by their `metadata.id` in experiment scenarios:
+
+```yaml
+# experiment.yaml
+scenarios:
+  - id: single-agent
+    overlays: [single-agent]       # ← references the overlay by id
+  - id: linear
+    overlays: [linear]
 ```
 
 Overlays only touch the **agents list and workflow** — each agent's

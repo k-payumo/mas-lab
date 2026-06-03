@@ -110,11 +110,21 @@ class EvalMceStep(PipelineStep):
         do_validate: bool = bool(config.get("validate", True))
         max_workers: int = int(config.get("max_workers", 2))
         fail_threshold: float = float(config.get("fail_threshold", 1.0))
+        model_override: Optional[str] = config.get("model") or None
+        metrics_filename: str = config.get("metrics_filename", "metrics.json")
+        # binary_grading: false (default) — continuous 0–1 score from the LLM judge.
+        # Set to true to use the legacy BinaryGrading schema (0 or 1 integer).
+        binary_grading: bool = bool(config.get("binary_grading", False))
 
         # ----------------------------------------------------------------
         # Install MCE LLM service (once per process)
         # ----------------------------------------------------------------
-        install_openai_llm_service()
+        if model_override:
+            # Force re-install with the requested judge model so Lab 4.A can
+            # re-evaluate the same traces under multiple judges.
+            install_openai_llm_service(model_override=model_override)
+        else:
+            install_openai_llm_service()
 
         # ----------------------------------------------------------------
         # Load JSON schema for validation
@@ -137,6 +147,7 @@ class EvalMceStep(PipelineStep):
         computed = 0
         skipped  = 0
         errors   = 0
+        warnings_count = 0
 
         logger.info(
             "EvalMceStep '%s': %d runs in %s — metrics: %s (max_workers=%d)",
@@ -148,7 +159,7 @@ class EvalMceStep(PipelineStep):
         # ------------------------------------------------------------------
         todo: List[Path] = []
         for trace_path in trace_paths:
-            metrics_file = trace_path.parent.parent / "metrics.json"
+            metrics_file = trace_path.parent.parent / metrics_filename
             if metrics_file.exists() and not overwrite:
                 skipped += 1
             else:
@@ -162,9 +173,9 @@ class EvalMceStep(PipelineStep):
         loop = asyncio.get_event_loop()
         semaphore = asyncio.Semaphore(max_workers)
 
-        async def _process_one(trace_path: Path) -> Tuple[int, int]:  # (computed, errors)
+        async def _process_one(trace_path: Path) -> Tuple[int, int, int]:  # (computed, errors, warnings)
             run_folder = trace_path.parent.parent
-            metrics_file = run_folder / "metrics.json"
+            metrics_file = run_folder / metrics_filename
             try:
                 item_dir  = run_folder.parent
                 rel_parts = run_folder.relative_to(runs_dir).parts
@@ -188,6 +199,7 @@ class EvalMceStep(PipelineStep):
                         trace_path,
                         metric_names,
                         response_agent_id=response_agent,
+                        binary_grading=binary_grading,
                     )
                     session_scores = await loop.run_in_executor(None, fn)
                     doc = build_metrics_document(
@@ -202,22 +214,25 @@ class EvalMceStep(PipelineStep):
                         encoding="utf-8",
                     )
                     logger.debug("Written %s", metrics_file)
-                    return 1, 0
+                    has_warning = bool(doc.get("run_quality", {}).get("warnings"))
+                    return 1, 0, (1 if has_warning else 0)
                 except Exception as exc:
                     logger.error("EvalMceStep: failed on %s — %s", trace_path, exc)
-                    return 0, 1
+                    return 0, 1, 0
 
         if todo:
             results = await asyncio.gather(*[_process_one(p) for p in todo])
-            for c, e in results:
+            for c, e, w in results:
                 computed += c
                 errors   += e
+                warnings_count += w
 
         summary = {
             "total":    total,
             "computed": computed,
             "skipped":  skipped,
             "errors":   errors,
+            "warnings": warnings_count,
         }
         logger.info(
             "EvalMceStep '%s' done — %s", self.name, summary
@@ -245,7 +260,7 @@ class EvalMceStep(PipelineStep):
             files=[],
             metadata={
                 "runs_dir": str(runs_dir),
-                "summary": f"computed={computed}, skipped={skipped}, errors={errors}",
+                "summary": f"computed={computed}, skipped={skipped}, errors={errors}, warnings={warnings_count}",
                 **summary,
             },
         )

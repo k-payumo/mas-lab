@@ -50,25 +50,59 @@ experiment:
         fail_threshold: 0.5
         metrics:
           - goal_success_rate
-          - groundedness
-          - response_completeness
-          - workflow_cohesion_index
+          - answer_relevancy
+          # Domain-specific metrics — moved to Exp 03
+          # - groundedness
+          # - response_completeness
+          # - workflow_cohesion_index
 
     - name: collect-metrics
       type: collect_metrics
       depends_on: [eval-quality]
+      config:
+        scenarios:
+          [
+            topo-single-agent,
+            topo-linear-pipeline,
+            topo-moderator-broker,
+            topo-supervised,
+            topo-verifier,
+          ]
 
-    - name: figure-topologies-quality
+    - name: figure-overhead-quality
       type: plotnine
       depends_on: [collect-metrics]
       config:
         data: "@collect-metrics"
-        mapping: { x: scenario, y: value, fill: scenario }
-        geom: col
-        stat: summary
+        filter:
+          metric: [answer_relevancy, goal_success_rate]
+        mapping: { x: latency_s, y: value, color: scenario }
+        geom: point
         facet: "~ metric"
+        ncol: 1
         labels:
-          title: "Topology Quality Comparison — Trip Planner"
-          x: ""
-          y: "Mean score"
-        output: "{output_dir}/results/figure-02-topologies-quality.png"
+          title: "Overhead / Quality Tradeoff — Trip Planner Topologies"
+          x: "Latency (s)"
+          y: "Score"
+          color: "Topology"
+        output: "{output_dir}/results/figure-02-overhead-quality.png"
+        width: 8
+        height: 7
+        factor_levels:
+          metric: ["Answer Relevancy", "Goal Success Rate"]
+        rename_values:
+          metric:
+            answer_relevancy: "Answer Relevancy"
+            goal_success_rate: "Goal Success Rate"
+          scenario:
+            topo-single-agent: "Single Agent"
+            topo-linear-pipeline: "Linear Pipeline"
+            topo-moderator-broker: "Moderator-Broker"
+            topo-supervised: "Supervised"
+            topo-verifier: "Verifier"
+
+
+            topo-linear-pipeline: "Linear Pipeline"
+            topo-moderator-broker: "Moderator-Broker"
+            topo-supervised: "Supervised"
+            topo-verifier: "Verifier"

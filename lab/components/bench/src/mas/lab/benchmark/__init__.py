@@ -23,6 +23,7 @@ from mas.lab.benchmark.metadata import (
 )
 from mas.lab.benchmark.state import EnhancedBenchmarkState
 from mas.lab.benchmark.lock import BenchmarkLock, LockInfo
+from mas.lab.benchmark.results import ExperimentResults, ScenarioView, ItemView, RunView
 
 __all__ = [
     "Dataset",
@@ -40,4 +41,8 @@ __all__ = [
     "EnhancedBenchmarkState",
     "BenchmarkLock",
     "LockInfo",
+    "ExperimentResults",
+    "ScenarioView",
+    "ItemView",
+    "RunView",
 ]

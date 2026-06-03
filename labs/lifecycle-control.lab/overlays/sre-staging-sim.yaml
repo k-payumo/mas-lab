@@ -1,3 +1,6 @@
+kind: Overlay
+metadata:
+  id: sre-staging-sim
 # SRE Triage — staging-sim flavour (OTel pointing to file, simulating collector)
 spec:
   mas_ref: "../../cognitive-mas/sre-triage.lab/mas.yaml"
@@ -7,4 +10,3 @@ spec:
         service_name: sre-triage
         output_path: traces/otel-staging
         exporter: file
-  agent_comm: { protocol: a2a-slim, mode: local, emulation: true }

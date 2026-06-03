@@ -92,8 +92,8 @@ properties:
         properties:
           type:
             type: string
-            enum: [a2a-slim, a2a]
-            default: "a2a-slim"
+            enum: [local, a2a]
+            default: "local"
           mode:
             type: string
             enum: [local, remote]

@@ -120,7 +120,9 @@ class PlanExecuteDP(TypeDPlugin, DPContract):
             self._current_phase = DPPhase.ACT
             
             if not plan_steps:
-                return DPAction(action_type="final", phase=DPPhase.FINALIZE, content="No plan generated")
+                # LLM responded in prose (no JSON plan) — preserve the actual response
+                prose = llm_response.strip() if llm_response else "No plan generated"
+                return DPAction(action_type="final", phase=DPPhase.FINALIZE, content=prose)
             
             # Execute first step
             return DPAction(

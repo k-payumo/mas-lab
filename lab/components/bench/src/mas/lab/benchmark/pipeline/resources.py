@@ -168,6 +168,64 @@ class Artifact:
         """True if the artifact already exists on disk."""
         return self.resolve_path(ctx).exists()
 
+    def load(self, path: Path) -> Any:
+        """Deserialize the artifact from *path*.
+
+        Supported formats: ``json``, ``jsonl``, ``csv``.  Returns ``None``
+        when the file does not exist or the format is not recognized.
+        """
+        if not path.exists():
+            return None
+        fmt = self.format
+        try:
+            if fmt == "json":
+                import json as _json
+                return _json.loads(path.read_text(encoding="utf-8"))
+            if fmt == "jsonl":
+                import json as _json
+                lines = [
+                    _json.loads(ln)
+                    for ln in path.read_text(encoding="utf-8").splitlines()
+                    if ln.strip()
+                ]
+                return lines
+            if fmt == "csv":
+                import csv as _csv
+                with open(path, newline="", encoding="utf-8") as f:
+                    rows = list(_csv.DictReader(f))
+                return rows
+        except Exception:
+            logger.exception("Artifact.load failed for %s (format=%s)", path, fmt)
+        return None
+
+    def dump(self, value: Any, path: Path) -> None:
+        """Serialize *value* to *path* according to :attr:`format`.
+
+        Supported formats: ``json``, ``jsonl``, ``csv`` (list-of-dicts only).
+        """
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fmt = self.format
+        if fmt == "json":
+            import json as _json
+            path.write_text(_json.dumps(value, indent=2), encoding="utf-8")
+        elif fmt == "jsonl":
+            import json as _json
+            path.write_text(
+                "\n".join(_json.dumps(item) for item in value), encoding="utf-8"
+            )
+        elif fmt == "csv":
+            import csv as _csv
+            if not value:
+                path.write_text("", encoding="utf-8")
+                return
+            fieldnames = list(value[0].keys())
+            with open(path, "w", newline="", encoding="utf-8") as f:
+                writer = _csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
+                writer.writeheader()
+                writer.writerows(value)
+        else:
+            raise ValueError(f"Artifact.dump: unsupported format '{fmt}'")
+
 
 class Resource(Artifact):
     """An :class:`Artifact` that is long-lived, appendable, and resumable.

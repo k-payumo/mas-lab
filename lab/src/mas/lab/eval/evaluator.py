@@ -67,6 +67,27 @@ _PROVIDER_ORDER = ["mce", "mce_oss"]
 # Note: "locomo" is not in auto-discovery — it requires explicit provider="locomo"
 # since it reads a different data format (locomo_qa_gt.json vs KG metrics).
 
+# Runtime registry — populated by register_provider().  Lab pipeline steps load
+# domain-specific providers from lab-local files and register them here so that
+# get_provider(name) works for the lifetime of the process without modifying
+# the core evaluator module.
+_RUNTIME_PROVIDERS: Dict[str, EvalProvider] = {}
+
+
+def register_provider(name: str, provider: EvalProvider) -> None:
+    """Register a provider instance with the MCE wrapper at runtime.
+
+    Called by pipeline steps that load lab-local provider implementations
+    (e.g. ``eval_trip_planner_gt`` loading from ``eval/trip_planner_gt.py``).
+    After registration, ``get_provider(name)`` returns this instance for the
+    lifetime of the process.
+
+    Args:
+        name:     Provider identifier, e.g. ``"trip_planner_gt"``.
+        provider: Fully-initialised EvalProvider instance.
+    """
+    _RUNTIME_PROVIDERS[name] = provider
+
 
 def get_provider(name: str = "auto") -> EvalProvider:
     """Instantiate an evaluation provider by name.
@@ -93,6 +114,8 @@ def get_provider(name: str = "auto") -> EvalProvider:
 
 def _make_provider(name: str) -> EvalProvider:
     """Import and instantiate a provider.  Raises ImportError if deps missing."""
+    if name in _RUNTIME_PROVIDERS:
+        return _RUNTIME_PROVIDERS[name]
     if name == "mce":
         from mas.lab.eval.providers.mce import MCEProvider
         return MCEProvider()

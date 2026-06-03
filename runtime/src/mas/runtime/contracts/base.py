@@ -95,8 +95,83 @@ Contracts auto-register via ``__init_subclass__``.  Query the registry:
 """
 
 from abc import ABC
+from dataclasses import dataclass
 import re as _re
 from typing import Any, ClassVar, Dict, List, Optional, Type
+
+
+# ---------------------------------------------------------------------------
+# ContractBinding — declarative plugin-to-contract coupling  (L3)
+# ---------------------------------------------------------------------------
+# Replaces the PHASE_SECURITY / PHASE_TRANSFORMATION / PHASE_OBSERVABILITY
+# priority bands.  Each plugin declares what it does (role) and which
+# contract events it cares about, instead of encoding that semantics in an
+# opaque integer.
+#
+# Dispatch order inside a single hook is now deterministic by ROLE:
+#
+#   ROLE_WITNESS    (points 1 & 3) — fires before AND after governance
+#   ROLE_TRANSFORM  (point ~2.5)   — fires after witness_pre, before governance
+#   ROLE_GOVERNANCE (point 2)      — fires between the two witness passes
+#
+# This makes the 7-point interception chain a STRUCTURAL property of the
+# dispatch, not a convention maintained by plugin authors choosing the right
+# priority integer.
+# ---------------------------------------------------------------------------
+
+ROLE_WITNESS    = "witness"     # read-only observer — fires at points 1, 3, 5, 7
+ROLE_GOVERNANCE = "governance"  # blocking policy evaluator — fires at points 2, 6
+ROLE_TRANSFORM  = "transform"   # data modifier — fires at point ~2.5 (pre-gov)
+
+ACCESS_READ       = "read"        # may inspect data only (by convention)
+ACCESS_READ_WRITE = "read_write"  # may return modified data
+ACCESS_BLOCK      = "block"       # may raise PolicyViolation to abort the call
+
+EVENT_PRE  = "pre_call"   # fires on the pre-call hook for this contract
+EVENT_POST = "post_call"  # fires on the post-call hook for this contract
+EVENT_BOTH = "both"       # fires on both pre- and post-call hooks
+
+
+@dataclass(frozen=True)
+class ContractBinding:
+    """Declarative coupling between a plugin and a contract event.
+
+    Replaces ``priority: int`` in ``PluginEntry``.  Instead of encoding
+    behaviour in a number, the plugin states *what it does* and *where*.
+
+    Example::
+
+        class GovernancePolicyEngine(BasePlugin):
+            contract_bindings = [
+                ContractBinding("*", EVENT_BOTH, ROLE_GOVERNANCE, ACCESS_BLOCK),
+            ]
+
+        class MasOtelPlugin(BasePlugin):
+            contract_bindings = [
+                ContractBinding("*", EVENT_BOTH, ROLE_WITNESS, ACCESS_READ),
+            ]
+
+        class ContextAssemblerPlugin(BasePlugin):
+            contract_bindings = [
+                ContractBinding("ContextContract", EVENT_PRE, ROLE_TRANSFORM, ACCESS_READ_WRITE),
+            ]
+
+    Fields
+    ------
+    contract : str
+        Contract class name the plugin binds to (e.g. ``"ModelContract"``),
+        or ``"*"`` to bind to ALL contracts.
+    event : str
+        ``EVENT_PRE`` | ``EVENT_POST`` | ``EVENT_BOTH``
+    role : str
+        ``ROLE_WITNESS`` | ``ROLE_GOVERNANCE`` | ``ROLE_TRANSFORM``
+    access : str
+        ``ACCESS_READ`` | ``ACCESS_READ_WRITE`` | ``ACCESS_BLOCK``
+    """
+    contract: str
+    event:    str
+    role:     str
+    access:   str = ACCESS_READ
 
 
 # ---------------------------------------------------------------------------
@@ -208,10 +283,21 @@ class BasePlugin:
         e.g. ``["budget", "sandbox"]``.
     """
 
-    plugin_id:   ClassVar[Optional[str]]  = None
-    implements:  ClassVar[List[str]]      = []
-    requires:    ClassVar[List[str]]      = []
-    governed_by: ClassVar[List[str]]      = []
+    plugin_id:         ClassVar[Optional[str]]           = None
+    implements:        ClassVar[List[str]]               = []
+    requires:          ClassVar[List[str]]               = []
+    governed_by:       ClassVar[List[str]]               = []
+    contract_bindings: ClassVar[List["ContractBinding"]] = []
+    """Declarative contract bindings (replaces ``priority`` integer).
+
+    Each entry declares which contract this plugin observes or governs and
+    what role it plays (witness / governance / transform).  The dispatch
+    engine uses these to route the plugin into the correct sub-loop of the
+    7-point interception chain.
+
+    Plugins that declare no bindings fall back to the legacy priority-sorted
+    single-loop dispatch for backward compatibility.
+    """
 
     def attach_agent(self, agent: Any) -> None:
         """Attach agent metadata (agent_id, config) to this plugin instance.

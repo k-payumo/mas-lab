@@ -15,7 +15,7 @@ description: >
   A typical Flavour only needs:
     spec:
       skills: {backend: llamaindex, embed_model: ...}
-      agent_comm: {protocol: a2a-slim, mode: local, emulation: true}
+      agent_comm: {protocol: local, mode: local, emulation: true}
       tools: {mcp_enabled: false, allowed: ["*"]}
       telemetry: {backend: file, path: logs/}
 
@@ -177,7 +177,7 @@ properties:
         properties:
           protocol:
             type: string
-            description: "a2a-slim | grpc | hybrid"
+            description: "local | grpc | hybrid"
           mode:
             type: string
             description: "local | remote"
@@ -225,8 +225,6 @@ properties:
           backend:
             type: string
             description: "otel_sdk | ioa_observe | none"
-          service_name:
-            type: string
           output_path:
             type: string
             description: >

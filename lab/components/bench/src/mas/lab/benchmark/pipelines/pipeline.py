@@ -6,11 +6,30 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import logging
+import warnings as _warnings_module
 import yaml
 from pathlib import Path
 from typing import Any, ClassVar, Dict, Iterable, List, Optional, Union
 from dataclasses import dataclass, field
 from abc import ABC, abstractmethod
+
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Schema constants
+# ---------------------------------------------------------------------------
+
+#: Keys accepted at the step level in a pipelines/ YAML file.
+#: Any other key triggers a warning at parse time.
+_STEP_KNOWN_KEYS: frozenset[str] = frozenset({
+    "name", "type", "config", "depends_on", "description", "persist",
+})
+
+#: Keys accepted at the pipeline-config level.
+_CONFIG_KNOWN_KEYS: frozenset[str] = frozenset({
+    "name", "version", "description", "output", "steps",
+})
 
 
 # ---------------------------------------------------------------------------
@@ -124,6 +143,15 @@ class PipelineConfig:
     
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> PipelineConfig:
+        unknown = set(data) - _CONFIG_KNOWN_KEYS
+        if unknown:
+            _warnings_module.warn(
+                f"Pipeline config has unknown keys: {sorted(unknown)}. "
+                "These will be ignored. Check for typos or wrong system "
+                "(experiment.yaml pipeline: uses the benchmark runner, "
+                "not the standalone pipeline executor).",
+                stacklevel=3,
+            )
         return cls(
             name=data["name"],
             version=data.get("version", "v1"),
@@ -193,7 +221,6 @@ class PipelineStep(ABC):
         self.config = config
         self.depends_on = depends_on or []
         self.phase = phase
-        """Execution phase: ``pre`` (before benchmark loop) or ``post`` (after)."""
 
     def is_persistent(self) -> bool:
         """Return True if this step's output should be persisted to disk.
@@ -251,15 +278,30 @@ class PipelineStep(ABC):
         from mas.lab.benchmark.pipelines.steps.plot_multilevel_trajectory import PlotMultilevelTrajectoryStep
         from mas.lab.benchmark.pipelines.steps.plot_multilevel_trajectory_batch import PlotMultilevelTrajectoryBatchStep
         from mas.lab.benchmark.pipelines.steps.plot_communication_flow import PlotCommunicationFlowStep
-        from mas.lab.benchmark.pipelines.steps.visualize_kg import VisualizeKGStep
         from mas.lab.benchmark.pipelines.steps.eval_mce import EvalMceStep
-        from mas.lab.benchmark.pipelines.steps.list_neo4j_sessions import ListNeo4jSessionsStep
+
+        # visualize_kg is optional — shipped separately
+        try:
+            from mas.lab.benchmark.pipelines.steps.visualize_kg import VisualizeKGStep as _VisualizeKGStep
+            _visualize_kg_steps: dict = {"visualize-kg": _VisualizeKGStep, "visualize_kg": _VisualizeKGStep}
+        except ImportError:
+            _visualize_kg_steps: dict = {}
         from mas.lab.benchmark.pipelines.steps.list_clickhouse_sessions import ListClickhouseSessionsStep
-        from mas.lab.benchmark.pipelines.steps.eval_mce_neo4j_batch import EvalMceNeo4jBatchStep
         from mas.lab.benchmark.pipeline.steps.eval_batch import EvalBatchStep
         from mas.lab.benchmark.pipeline.steps.collect_metrics import CollectMetricsStep
         from mas.lab.benchmark.pipelines.steps.serialize import SerializeStep
         from mas.lab.benchmark.pipelines.steps.deserialize import DeserializeStep
+
+        # Neo4j-specific steps are optional — requires mas-lab-neo4j
+        try:
+            from mas.lab.benchmark.pipelines.steps.list_neo4j_sessions import ListNeo4jSessionsStep
+            from mas.lab.benchmark.pipelines.steps.eval_mce_neo4j_batch import EvalMceNeo4jBatchStep
+            _neo4j_steps: dict = {
+                "list_neo4j_sessions":  ListNeo4jSessionsStep,
+                "eval_mce_neo4j_batch": EvalMceNeo4jBatchStep,
+            }
+        except ImportError:
+            _neo4j_steps: dict = {}
 
         # Graph steps are optional — requires mas-lab-graph (rdflib, neo4j)
         try:
@@ -308,14 +350,11 @@ class PipelineStep(ABC):
                 "plot_multilevel_trajectory": PlotMultilevelTrajectoryStep,
                 "plot_multilevel_trajectory_batch": PlotMultilevelTrajectoryBatchStep,
                 "plot_communication_flow": PlotCommunicationFlowStep,
-                "visualize-kg":       VisualizeKGStep,
-                "visualize_kg":       VisualizeKGStep,
+                **_visualize_kg_steps,
                 "metric": MetricStep,
                 "eval_ioc": EvalIoCStep,
                 "eval_mce": EvalMceStep,
-                "list_neo4j_sessions": ListNeo4jSessionsStep,
                 "list_clickhouse_sessions": ListClickhouseSessionsStep,
-                "eval_mce_neo4j_batch": EvalMceNeo4jBatchStep,
                 "extract_trajectories": ExtractTrajectoriesStep,
                 "annotate_metrics": AnnotateMetricsStep,
                 "export_otel": ExportOtelStep,
@@ -328,6 +367,8 @@ class PipelineStep(ABC):
                 "collect_metrics": CollectMetricsStep,
                 "serialize": SerializeStep,
                 "deserialize": DeserializeStep,
+                **_visualize_kg_steps,
+                **_neo4j_steps,
                 **_graph_steps,
                 **_service_steps,
             }
@@ -336,11 +377,19 @@ class PipelineStep(ABC):
         if not step_class:
             raise ValueError(f"Unknown step type: {step_type} (did you forget to register it?)")
         
+        unknown = set(data) - _STEP_KNOWN_KEYS
+        if unknown:
+            _warnings_module.warn(
+                f"Step '{data.get('name', '?')}' (type '{step_type}') has "
+                f"unknown keys: {sorted(unknown)}. These will be ignored. "
+                "Hint: 'phase' belongs to the benchmark runner pipeline "
+                "(experiment.yaml), not the standalone pipeline executor.",
+                stacklevel=3,
+            )
         return step_class(
             name=data["name"],
             config=data.get("config", {}),
             depends_on=data.get("depends_on", []),
-            phase=data.get("phase", "post"),
         )
 
     @classmethod
@@ -697,6 +746,20 @@ class Pipeline:
             resolver.resolve()
         except ValueError as e:
             raise ValueError(f"Pipeline validation failed: {e}")
+
+        # Warn about steps that declare 'persist' inside their config dict
+        # (correct) vs as a top-level step key (now caught by from_dict above).
+        # This guard is a belt-and-suspenders check for subclasses that call
+        # super().__init__() directly.
+        for step in self.steps:
+            if hasattr(step, "phase"):
+                logger.warning(
+                    "Step '%s' has a 'phase' attribute. 'phase' is only "
+                    "meaningful in the benchmark runner pipeline "
+                    "(experiment.yaml / pipeline.pipeline). It is ignored here "
+                    "in the standalone pipelines executor. Remove it.",
+                    step.name,
+                )
     
     def get_step(self, name: str) -> Optional[PipelineStep]:
         """Get step by name."""

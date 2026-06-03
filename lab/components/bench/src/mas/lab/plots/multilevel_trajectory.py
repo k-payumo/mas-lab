@@ -35,6 +35,7 @@ from typing import Any, Optional, Union
 
 from mas.lab.plots.palette import PALETTE
 from mas.lab.plots.trajectory import load_trace
+from mas.lab.plots._trajectory_validator import validate_trajectory_dag
 
 __all__ = ["load_trace", "plot_multilevel_trajectory"]
 
@@ -171,6 +172,10 @@ class StateNode:
     is_connector_only: bool = False  # injected for sharedBuckets — rendered as invisible dot (no box)
     is_interrupted: bool = False  # agent had no execution_end — trace was cut while running
     is_error:       bool = False  # execution_end.status was non-success
+    is_fork:        bool = False  # parallel fork point (two agents branch here)
+    is_join:        bool = False  # parallel join point (two branches merge here)
+    parallel_group_id: str  = ""  # non-empty when this state is a fork/join boundary
+    parallel_size:     int  = 0   # number of parallel branches at this fork/join
     cpr_data:  list = field(default_factory=list)  # CPR parts inherited from preceding ProcessingCall
     model:     str  = ""  # model name inherited from the LLM call record
 
@@ -195,6 +200,9 @@ class TransNode:
     is_instant: bool = False  # True when call_type=="ProcessingCall" and duration ≈ 0
     cpr_data:  list = field(default_factory=list)  # structured CPR parts for rich JS rendering
     model:     str  = ""
+    parallel_group_id: str = ""  # non-empty for transitions inside a parallel fork group
+    parallel_rank:     int = 0   # 0-based branch index within the parallel group
+    parallel_size:     int = 0   # total number of branches in the parallel group
 
     @property
     def color(self) -> str:
@@ -214,6 +222,7 @@ class LaneDef:
     label:    str
     sequence: list = field(default_factory=list)
     connector_only_ts: set = field(default_factory=set)
+    parallel_spans: list = field(default_factory=list)  # [{startTs, endTs, size}, …]
 
 
 # ---------------------------------------------------------------------------
@@ -389,6 +398,34 @@ def _build_call_records(events: list[dict]) -> list[dict]:
             # Ensure parent_call_id key is always present (may be None for roots).
             rec.setdefault("parent_call_id", None)
         records.extend(pending_list)
+
+    # Fix synthetic end_ts for governance-orphaned LLMCalls.
+    # When governance fires between two llm_call_start events, the first call
+    # never receives an llm_call_end and gets the placeholder end_ts of
+    # start_ts + 1.0.  Replace that with the start_ts of the chronologically
+    # next sibling LLMCall so that the orphan's duration is accurate (≈ the
+    # time until governance handed off to the next call) and child records
+    # (e.g. memory_search ToolCalls nested under the orphan) don't get their
+    # boundaries inflated by _align_record_boundaries Rule 3.
+    _by_parent: dict[Any, list[dict]] = defaultdict(list)
+    for r in records:
+        if r.get("call_type") == "LLMCall":
+            _by_parent[r.get("parent_call_id")].append(r)
+    for _siblings in _by_parent.values():
+        if len(_siblings) < 2:
+            continue
+        _llm_sorted = sorted(_siblings, key=lambda r: r["start_ts"])
+        for _idx, _llm in enumerate(_llm_sorted):
+            if not _llm.get("_end_missing"):
+                continue
+            # Find the next sibling that starts strictly after this one.
+            # Use a 1 ms tolerance (not _TS_TOL=50 ms) so that even rapid
+            # governance short-circuits (< 50 ms) get their end_ts fixed.
+            for _j in range(_idx + 1, len(_llm_sorted)):
+                _nxt = _llm_sorted[_j]
+                if _nxt["start_ts"] > _llm["start_ts"] + 0.001:
+                    _llm["end_ts"] = _nxt["start_ts"]
+                    break
 
     # Agent records that never received an execution_end event were still
     # executing when the trace was cut.  Using start_ts + 1.0 as their end
@@ -567,9 +604,23 @@ def _align_record_boundaries(
         # parent boundary.  The delta between execution_start and the first
         # child is pure Python/instrumentation overhead and must not appear
         # as a visible gap column.
-        sk[0]["start_ts"] = parent["start_ts"]
-        # Rule 3
-        sk[-1]["end_ts"] = parent["end_ts"]
+        # Governance-orphaned LLM calls (no llm_call_end) have synthetic
+        # boundaries; applying Rules 1 & 3 to their children (e.g. ToolCalls
+        # for memory_search) would corrupt the children's real event
+        # timestamps.  Skip both rules in that case so children keep their
+        # accurate start/end from the emitted events.
+        _orphan_llm_parent = (
+            parent.get("_end_missing") and parent.get("call_type") == "LLMCall"
+        )
+        if not _orphan_llm_parent:
+            # Rule 1 — snap the first work item (including ProcessingCall) to the
+            # parent boundary.  The delta between execution_start and the first
+            # child is pure Python/instrumentation overhead and must not appear
+            # as a visible gap column.
+            sk[0]["start_ts"] = parent["start_ts"]
+        # Rule 3 — last child shares the parent's end boundary.
+        if not _orphan_llm_parent:
+            sk[-1]["end_ts"] = parent["end_ts"]
         # Rule 2 (consecutive siblings share boundaries — sequential only).
         # Skip when two children start at the same timestamp (parallel
         # execution, e.g. a moderator dispatching 3 agents concurrently):
@@ -712,16 +763,38 @@ def _make_call_sequence(
             # Delegation tools are covered by the agent lane — skip them.
             if _is_delegation_tool(child):
                 continue
-            result.append(child)
-            seen_ids.add(child["call_id"])
+            # Governance-orphaned LLM calls are implementation artifacts:
+            # governance intercepted the call before it completed and no
+            # llm_call_end was emitted.  Showing them would produce two
+            # consecutive LLM-call bars with no state node between them,
+            # which is semantically invalid.  We still recurse so that any
+            # ToolCall / non-LLM descendants (e.g. memory_search whose
+            # parent_call_id points to the orphaned call) are promoted to
+            # the call lane.
+            is_orphan_llm = (
+                child.get("_end_missing") and child["call_type"] == "LLMCall"
+            )
+            if not is_orphan_llm:
+                result.append(child)
+                seen_ids.add(child["call_id"])
             # Recurse for calls nested under non-LLM parents (e.g. ToolCall
-            # wrapping sub-calls).  LLMCalls are leaves in new traces.
-            if child["call_type"] != "LLMCall":
+            # wrapping sub-calls).  LLMCalls are leaves in new traces; but in
+            # older traces a governance short-circuit leaves a stale LLM
+            # call_id on the stack causing the next step's calls to be parented
+            # under it — recurse in that case too so those calls are visible.
+            if child["call_type"] != "LLMCall" or children_of.get(child["call_id"]):
                 _collect(child["call_id"], child["start_ts"], child["end_ts"])
 
     for arec in agent_sequence:
         _collect(arec["call_id"], arec["start_ts"], arec["end_ts"])
 
+    # Sort chronologically.  The tree-recursion order can put a child (e.g.
+    # a ToolCall nested under a governance-orphaned LLMCall) before its
+    # sibling that starts earlier in wall-clock time, causing xr_nat < xl
+    # in the JS renderer and making calls invisible.  Sorting by start_ts
+    # restores the natural time ordering; LLM calls always precede their
+    # own ToolCall children so parent-before-child order is preserved.
+    result.sort(key=lambda r: r["start_ts"])
     return result
 
 
@@ -1017,6 +1090,7 @@ def _stagger_coinc_processing_calls(seq: list[dict]) -> list[dict]:
 def _build_dag(
     records: list[dict],
     events:  list[dict],
+    show_provenance: bool = True,
 ) -> tuple[dict[float, StateNode], list[LaneDef]]:
     """Assemble the DAG from the call tree.
 
@@ -1053,7 +1127,9 @@ def _build_dag(
     ann_map: dict[str, list[str]] = _collect_annotations(events, records)
 
     # L4 context provenance: context_part_contributed → per-call_id summary
-    cpr_map: dict[str, list[dict]] = _collect_context_provenance(events, records)
+    cpr_map: dict[str, list[dict]] = (
+        _collect_context_provenance(events, records) if show_provenance else {}
+    )
 
     def state(ts: float, hover: str = "", level: str = "") -> StateNode:
         """Fetch or create the StateNode at *ts* (exact timestamp key).
@@ -1192,7 +1268,7 @@ def _build_dag(
         # For ProcessingCall records that carry their own ``segments`` (per-actor
         # spans emitted by ObservabilityPlugin), build CPR from those segments
         # directly instead of from the cpr_map (which maps LLMCall call_ids).
-        _rec_segments = rec.get("segments") if ct == "ProcessingCall" else None
+        _rec_segments = rec.get("segments") if (show_provenance and ct == "ProcessingCall") else None
         if _rec_segments:
             _cpr_structured: list[dict] = []
             for _s in _rec_segments:
@@ -1343,23 +1419,93 @@ def _build_dag(
     lanes.append(mas_lane)
 
     # ── Agent lane: DFS-derived sequence, delegation splits included ─────────
+
+    # Detect parallel agent groups: non-fragment records whose start_ts values
+    # overlap (within _TS_TOL) share the same parallel fork/join span.  We
+    # collect them into groups and assign a stable group id so the JS renderer
+    # can display them side-by-side instead of sequentially.
+    _parallel_info: dict[str, tuple[str, int, int]] = {}  # cid → (group_id, rank, size)
+    _parallel_group_spans: list[dict] = []   # [{startTs, endTs, size}, …] for lane JSON
+    _pg_counter = 0
+    _active_pg: list[dict] = []             # accumulator for the current group
+    _active_pg_end: float  = -1.0
+
+    def _flush_parallel_group() -> None:
+        nonlocal _pg_counter
+        if len(_active_pg) > 1:
+            _pg_counter += 1
+            _gid = f"pg-{_pg_counter}"
+            for _rank, _r in enumerate(_active_pg):
+                _parallel_info[_r["call_id"]] = (_gid, _rank, len(_active_pg))
+            _parallel_group_spans.append({
+                "startTs": min(_r["start_ts"] for _r in _active_pg),
+                "endTs":   max(_r["end_ts"]   for _r in _active_pg),
+                "size":    len(_active_pg),
+            })
+
+    for _arec in agent_sequence:
+        if _arec.get("_fragment"):
+            _flush_parallel_group()
+            _active_pg = []
+            _active_pg_end = -1.0
+            continue
+        if not _active_pg:
+            _active_pg     = [_arec]
+            _active_pg_end = _arec["end_ts"]
+        elif abs(_arec["start_ts"] - _active_pg[0]["start_ts"]) <= _TS_TOL:
+            # Same-time start → parallel branch
+            _active_pg.append(_arec)
+            _active_pg_end = max(_active_pg_end, _arec["end_ts"])
+        else:
+            _flush_parallel_group()
+            _active_pg     = [_arec]
+            _active_pg_end = _arec["end_ts"]
+    _flush_parallel_group()
+
     if agent_sequence:
         agent_lane = LaneDef("agents", "agent", "Agents")
+        agent_lane.parallel_spans = _parallel_group_spans
         elems = [state(t_min, s_in, "session")]
         for i, arec in enumerate(agent_sequence):
             short  = arec["agent_id"].split(".")[-1][:18]
             end_ts = arec["end_ts"] if arec.get("end_ts", 0) > 0 else t_max
+            _par   = _parallel_info.get(arec["call_id"])  # (group_id, rank, size) or None
+
             # Populate the START state of each agent fragment with its input so
             # delegation handoff boundaries show the task being passed in.
             # We do NOT append st_start: the previous fragment's st_end already
             # placed this state in the sequence (it's the same StateNode object).
             # For the first fragment, state(t_min) is pre-appended above.
-            # Appending st_start would duplicate every boundary box in the lane
-            # (JS does not deduplicate adjacent identical states).
+            # Exception: for parallel agents with rank > 0, the previous element
+            # in elems is the first branch's join state (at a later ts), so we
+            # MUST explicitly insert the fork state to maintain sequence validity.
             st_start = state(arec["start_ts"], arec.get("input", ""), "agent")
             st_start.hover_by_lane["agents"] = arec.get("input", "")
-            elems.append(trans(arec, lane_level="agent", node_id=f"tr-agent-{i}",
-                               label=short, end_ts=end_ts))
+            if _par:
+                _gid, _rank, _size = _par
+                if _rank == 0:
+                    # Fork state: mark the boundary where parallel branches split.
+                    # For rank 0 the fork state is already the previous iteration's
+                    # st_end — just annotate it; never insert it again.
+                    st_start.is_fork           = True
+                    st_start.parallel_group_id = _gid
+                    st_start.parallel_size     = _size
+                # rank > 0: do NOT insert st_start into elems.
+                # The JS parallel-slot renderer uses TransNode.startTs directly
+                # (via agentParallelSlot) to position the bar — it does not need
+                # a preceding StateNode anchor in the sequence.  Inserting one
+                # for rank > 0 produces two consecutive StateNodes at slightly
+                # different timestamps (the branches may start 1 ms apart),
+                # causing the "S8 → S9" with no transition between them bug.
+
+            _tr = trans(arec, lane_level="agent", node_id=f"tr-agent-{i}",
+                        label=short, end_ts=end_ts)
+            if _par:
+                _gid, _rank, _size = _par
+                _tr.parallel_group_id = _gid
+                _tr.parallel_rank     = _rank
+                _tr.parallel_size     = _size
+            elems.append(_tr)
             _agent_output = arec.get("output", "")
             # Suppress bookkeeping strings that carry no semantic content.
             if _agent_output.startswith("Completed tool calls"):
@@ -1378,6 +1524,13 @@ def _build_dag(
                 st_end.is_interrupted = True
             elif arec.get("_exec_status"):
                 st_end.is_error = True
+            if _par:
+                _gid, _rank, _size = _par
+                if _rank == _size - 1:
+                    # Join state: last branch ends at the fork/join boundary
+                    st_end.is_join           = True
+                    st_end.parallel_group_id = _gid
+                    st_end.parallel_size     = _size
             elems.append(st_end)
         if not (isinstance(elems[-1], StateNode)
                 and abs(elems[-1].ts - t_max) <= _TS_TOL):
@@ -1558,6 +1711,9 @@ def _build_dag(
     all_trans.sort(key=lambda t: (t.start_ts, _LEVEL_ORDER.get(t.level, 9)))
     for i, t in enumerate(all_trans):
         t.seq = i + 1
+
+    # ── Structural sanity check ──────────────────────────────────────────
+    validate_trajectory_dag(state_reg, lanes)
 
     return state_reg, lanes
 
@@ -2151,6 +2307,10 @@ def _build_chart_data(
                     "gapMarker":     el.ts in gap_ts_set,
                     "pinNote":       _pin.get("note")    or None,
                     "pinExcerpt":    _pin.get("excerpt") or None,
+                    **({"isFork": True, "parallelGroupId": el.parallel_group_id,
+                        "parallelSize": el.parallel_size} if el.is_fork else {}),
+                    **({"isJoin": True, "parallelGroupId": el.parallel_group_id,
+                        "parallelSize": el.parallel_size} if el.is_join else {}),
                     **({
                         "cprData": el.cpr_data,
                         "model":   el.model,
@@ -2173,13 +2333,20 @@ def _build_chart_data(
                     _td["cprData"] = el.cpr_data
                 if el.model:
                     _td["model"] = el.model
+                if el.parallel_group_id:
+                    _td["parallelGroupId"] = el.parallel_group_id
+                    _td["parallelRank"]    = el.parallel_rank
+                    _td["parallelSize"]    = el.parallel_size
                 seq.append(_td)
-        lanes_json.append({
+        _lane_d: dict[str, Any] = {
             "laneId":   lane.lane_id,
             "level":    lane.level,
             "label":    lane.label,
             "sequence": seq,
-        })
+        }
+        if lane.parallel_spans:
+            _lane_d["parallelSpans"] = lane.parallel_spans
+        lanes_json.append(_lane_d)
 
     t_min_chart = all_buckets[0]  if all_buckets else 0.0
     t_max_chart = all_buckets[-1] if all_buckets else 0.0
@@ -2218,6 +2385,7 @@ def build_trajectory_chart_data(
     width_mode: str = "log",
     show_user_actors: bool = True,
     show_time_axis: bool = True,
+    show_provenance: bool = True,
     annotations: dict | None = None,
 ) -> dict:
     """Build the chart data dict for the D3 multilevel renderer.
@@ -2260,7 +2428,7 @@ def build_trajectory_chart_data(
     records = _build_call_records(trace)
     if not records:
         return {}
-    state_reg, lanes = _build_dag(records, trace)
+    state_reg, lanes = _build_dag(records, trace, show_provenance=show_provenance)
     if not lanes:
         return {}
     return _build_chart_data(
@@ -2281,6 +2449,7 @@ def build_trajectory_chart_data_from_kg(
     width_mode: str = "log",
     show_user_actors: bool = True,
     show_time_axis: bool = True,
+    show_provenance: bool = True,
 ) -> dict:
     """KG-backed variant of :func:`build_trajectory_chart_data`.
 
@@ -2308,7 +2477,7 @@ def build_trajectory_chart_data_from_kg(
     records, events = src.load(q)
     if not records:
         return {}
-    state_reg, lanes = _build_dag(records, events)
+    state_reg, lanes = _build_dag(records, events, show_provenance=show_provenance)
     if not lanes:
         return {}
     return _build_chart_data(
@@ -2332,6 +2501,7 @@ def plot_multilevel_trajectory(
     width_mode: str = "log",
     show_user_actors: bool = True,
     show_time_axis: bool = True,
+    show_provenance: bool = True,
     annotations: dict | None = None,
 ) -> str:
     """Generate a multilevel trajectory DAG diagram.
@@ -2363,6 +2533,13 @@ def plot_multilevel_trajectory(
         When ``True`` (default, HTML only) a time ruler is drawn below the
         diagram showing relative timestamps (+Xs) at each state boundary.
         Hover tooltips also always include the call start/end times and type.
+    show_provenance:
+        When ``True`` (default) each LLM call and processing call that carries
+        L4 context-provenance data (``context_part_contributed`` events, or
+        per-actor ``segments``) renders a rich CPR card on click/hover — a
+        pie chart of source categories, token counts, and a per-part chain.
+        Set to ``False`` to omit all CPR data from the output (lighter HTML,
+        useful for sharing / publishing).
     """
     if not isinstance(trace, list):
         trace = load_trace(trace)
@@ -2373,7 +2550,7 @@ def plot_multilevel_trajectory(
     if not records:
         return "(no timed execution records found in trace)"
 
-    state_reg, lanes = _build_dag(records, trace)
+    state_reg, lanes = _build_dag(records, trace, show_provenance=show_provenance)
     if not lanes:
         return "(empty DAG)"
 
@@ -2399,6 +2576,7 @@ def plot_multilevel_trajectory_from_kg(
     width_mode: str = "log",
     show_user_actors: bool = True,
     show_time_axis: bool = True,
+    show_provenance: bool = True,
     annotations: dict | None = None,
 ) -> str:
     """Generate a multilevel trajectory diagram from a KG (kg.json).
@@ -2424,8 +2602,15 @@ def plot_multilevel_trajectory_from_kg(
     fmt:
         ``"html"`` (default) or ``"svg"`` — same as
         :func:`plot_multilevel_trajectory`.
-    title, width_mode, show_user_actors, show_time_axis, annotations:
+    title, width_mode, show_user_actors, show_time_axis, show_provenance, annotations:
         Same semantics as :func:`plot_multilevel_trajectory`.
+
+        .. note::
+            KG-backed traces do not carry ``context_part_contributed`` events,
+            so ``show_provenance=True`` will simply produce no CPR cards when
+            the source KG was generated without an L4 observability plugin.
+            The parameter is honoured for forward-compatibility (when future
+            KG exporters include per-segment provenance fields).
 
     Returns
     -------
@@ -2485,7 +2670,7 @@ def plot_multilevel_trajectory_from_kg(
     if not records:
         return "(no call records after applying query)"
 
-    state_reg, lanes = _build_dag(records, events)
+    state_reg, lanes = _build_dag(records, events, show_provenance=show_provenance)
     if not lanes:
         return "(empty DAG)"
 

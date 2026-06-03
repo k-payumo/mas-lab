@@ -1,7 +1,7 @@
 apiVersion: mas/v1
-kind: Patch
+kind: Overlay
 metadata:
-  name: pattern-reflection
+  id: pattern-reflection
   description: "Reflection / Introspection — periodic self-review loop after each N steps"
 
 spec:

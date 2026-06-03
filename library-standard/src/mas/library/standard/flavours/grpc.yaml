@@ -9,7 +9,7 @@ kind: Flavour
 # Transport selection:
 #   protocol: grpc    — all agents are remote, addressed via agent_comm.agents
 #   protocol: hybrid  — listed agents are remote, unlisted agents stay local
-#   protocol: a2a-slim — (default) fully in-process, no gRPC involved
+#   protocol: local — (default) fully in-process, no gRPC involved
 #
 # Requires: uv pip install 'agent-runtime[grpc]'
 
@@ -30,7 +30,7 @@ spec:
     backend: auto
 
   agent_comm:
-    protocol: hybrid          # local | grpc | hybrid
+    protocol: hybrid # local | grpc | hybrid
     mode: remote
     emulation: false
     # Agent-id → socket address map.

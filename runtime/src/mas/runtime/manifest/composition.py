@@ -151,6 +151,17 @@ def merge_agent_overlay(base: Dict[str, Any], overlay: Dict[str, Any]) -> Dict[s
     if "memory" in overlay_spec:
         base_spec["memory"] = overlay_spec["memory"]
 
+    if "memory_params" in overlay_spec:
+        # Deep-merge so overlays can override individual keys (e.g. blocks)
+        # without replacing unrelated memory params.
+        base_mp = base_spec.get("memory_params") or {}
+        ov_mp = overlay_spec["memory_params"] or {}
+        if isinstance(ov_mp, dict) and isinstance(base_mp, dict):
+            base_mp.update(ov_mp)
+            base_spec["memory_params"] = base_mp
+        else:
+            base_spec["memory_params"] = ov_mp
+
     if "memory_seed" in overlay_spec:
         existing_seed = list(base_spec.get("memory_seed") or [])
         existing_seed.extend(overlay_spec["memory_seed"] or [])

@@ -1,7 +1,7 @@
 apiVersion: mas/v1
-kind: Patch
+kind: Overlay
 metadata:
-  name: topo-single-agent
+  id: topo-single-agent
   description: >
     Single-agent topology: collapse the four-agent MAS into one generalist agent
     that holds all tools and skills.  Demonstrates that topology is an orthogonal

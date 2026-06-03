@@ -1,7 +1,7 @@
 apiVersion: mas/v1
-kind: Patch
+kind: Overlay
 metadata:
-  name: pattern-plan-execute
+  id: pattern-plan-execute
   description: "Plan-and-Execute — generate a full plan, then execute steps sequentially"
 
 spec:

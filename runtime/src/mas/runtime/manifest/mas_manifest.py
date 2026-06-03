@@ -71,7 +71,7 @@ class MASManifest:
     # Capabilities flags
     capabilities: Dict[str, Any] = field(default_factory=dict)
 
-    # Transport config (a2a-slim / local / etc.)
+    # Transport config (local / grpc / hybrid)
     transport: Dict[str, Any] = field(default_factory=dict)
 
     # Telemetry config

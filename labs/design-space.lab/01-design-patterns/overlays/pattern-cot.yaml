@@ -1,7 +1,7 @@
 apiVersion: mas/v1
-kind: Patch
+kind: Overlay
 metadata:
-  name: pattern-cot
+  id: pattern-cot
   description: "Chain-of-Thought — explicit reasoning chain before action (Wei et al. 2022)"
 
 spec:

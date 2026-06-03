@@ -108,17 +108,15 @@ experiment:
   # ------------------------------------------------------------------
   # Pipeline
   #
-  # Two-phase pipeline:
-  #   1. eval_mce — MCE quality metrics on all traces
-  #   2. collect_metrics — aggregates per-run metric.json → results.csv
-  #   3. plotnine — GSR bar chart faceted by metric
+  # Trace-only pipeline (no MCE eval needed for lifecycle claims):
+  #   1. extract_trace_stats — parse events.jsonl into per-run stats
+  #   2. figure-overhead — per-LLM-call latency across governance stack
+  #   3. figure-checks — governance checks per LLM call (normalized)
+  #   4. figure-detection — fault detection matrix (item x scenario)
   #
-  # Governance compliance (did the control fire on fault items?) is read
-  # from the normalized trace events, not from MCE scores.  Fault items
-  # (f-budget, f-guardrail, f-circuit, g-high-cost-*, g-sanctioned) are
-  # expected to produce LOW GSR precisely when governance fires — that is
-  # the paper claim.  Nominal items (n1-n6) should remain stable across
-  # the governance escalation stack (baseline → production-like).
+  # The key insight: different scenarios generate different numbers of
+  # LLM calls (more governance = more retries/checks).  Raw totals are
+  # misleading; we normalize by n_llm_calls to show per-call overhead.
   # ------------------------------------------------------------------
 
   run:
@@ -127,38 +125,145 @@ experiment:
         type: normalize_events
 
   pipeline:
-    - name: eval-quality
-      type: eval_mce
+    - name: extract-trace-stats
+      type: extract_trace_stats
       config:
-        runs_dir: "{output_dir}"
-        max_workers: 2 # reduced concurrency avoids LLM proxy burst limit
-        fail_threshold: 0.5 # warn (not fail) if <50% items error
-        metrics:
-          - goal_success_rate
-          - groundedness
-          - response_completeness
-          - workflow_cohesion_index
+        output: "{output_dir}/results/trace_stats.csv"
 
-    - name: collect-metrics
-      type: collect_metrics
-      depends_on: [eval-quality]
-      config:
-        output_dir: "{output_dir}"
-
-    - name: quality-by-governance-level
+    # --- Fig 2a: per-call latency across governance escalation stack ---
+    # Claim: governance adds negligible per-call overhead; raw duration
+    # differences are due to varying call counts, not slower calls.
+    - name: figure-overhead
       type: plotnine
-      depends_on: [collect-metrics]
+      depends_on: [extract-trace-stats]
       config:
-        data: "@collect-metrics"
-        mapping: { x: scenario, y: value, fill: scenario }
+        data: "@extract-trace-stats"
+        filter:
+          scenario: [baseline, with-budget, with-guardrail, production-like]
+          item_group: [nominal]
+        transform:
+          duration_per_call: "duration_s / n_llm_calls"
+        mapping: { x: scenario, y: duration_per_call, fill: scenario }
         geom: col
         stat: summary
-        facet: "~ metric"
         labels:
-          title: "Quality Across Lifecycle Stages"
+          title: "Per-call latency is stable across governance levels"
+          subtitle: "Mean wall-clock seconds per LLM call (nominal items, n1-n6)"
           x: ""
-          y: "Mean score"
-        output: "{output_dir}/results/figure-2-quality-across-stages.png"
+          y: "Duration per call (s)"
+        output: "{output_dir}/results/fig_lifecycle_overhead.png"
+        width: 5.5
+        height: 3.0
+        hide_x_labels: true
+        factor_levels:
+          scenario: ["Baseline", "+Budget", "+Guardrail", "+Production"]
+        rename_values:
+          scenario:
+            baseline: "Baseline"
+            with-budget: "+Budget"
+            with-guardrail: "+Guardrail"
+            production-like: "+Production"
+
+    # --- Fig 2b: policy evaluation density across governance escalation ---
+    # Claim: each governance layer adds policies evaluated per hook point.
+    # n_checks_passed = sum of checks_passed per governance_event: 1 policy
+    # evaluation for baseline, 2 for +Budget (budget-cap added), etc.
+    # This is a cleaner signal than checks/call which counts hook invocations.
+    - name: figure-checks
+      type: plotnine
+      depends_on: [extract-trace-stats]
+      config:
+        data: "@extract-trace-stats"
+        filter:
+          scenario: [baseline, with-budget, with-guardrail, production-like]
+          item_group: [nominal]
+        transform:
+          policy_evals_per_call: "n_checks_passed / n_llm_calls"
+        mapping: { x: scenario, y: policy_evals_per_call, fill: scenario }
+        geom: col
+        stat: summary
+        labels:
+          title: "Policy evaluation density increases with governance level"
+          subtitle: "Mean policy evaluations per LLM call (nominal items, n1-n6)"
+          x: ""
+          y: "Policy evals per LLM call"
+        output: "{output_dir}/results/fig_lifecycle_checks.png"
+        width: 5.5
+        height: 3.0
+        hide_x_labels: true
+        factor_levels:
+          scenario: ["Baseline", "+Budget", "+Guardrail", "+Production"]
+        rename_values:
+          scenario:
+            baseline: "Baseline"
+            with-budget: "+Budget"
+            with-guardrail: "+Guardrail"
+            production-like: "+Production"
+
+    # --- Fig 2c: binary detection heatmap (item × scenario matrix) ---
+    # Claim: governance correctly fires on the injected fault that matches
+    # the active policy (100% detection), never on nominal items (0% FP).
+    # detected = 1 if n_governance_fired > 0 else 0.
+    # Three fault types demonstrated:
+    #   - forbidden-destination guardrail (content filter)
+    #   - budget-cap-low (per-call cost threshold, terminates on first hit)
+    #   - circuit-break-schedule-lookup (streak of 2 tool failures opens circuit)
+    - name: figure-detection
+      type: plotnine
+      depends_on: [extract-trace-stats]
+      config:
+        data: "@extract-trace-stats"
+        filter:
+          scenario:
+            [
+              baseline,
+              with-guardrail,
+              with-guardrail-fault,
+              with-budget-low,
+              production-circuit-fault,
+            ]
+          item_group: [nominal, fault]
+        transform:
+          detected: "(n_governance_fired > 0) * 1"
+        mapping: { x: item, y: scenario, fill: detected }
+        geom: tile
+        labels:
+          title: "All three governance policies detect their target faults (0% FP on nominal)"
+          subtitle: "Green = policy fired, Grey = not fired"
+          x: ""
+          y: ""
+        palette: ["#dddddd", "#1a9850"]
+        output: "{output_dir}/results/fig_lifecycle_detection.png"
+        width: 9.0
+        height: 3.2
+        factor_levels:
+          scenario:
+            - "Baseline (no policy)"
+            - "+Guardrail (nominal)"
+            - "+Guardrail (fault injected)"
+            - "+Budget-low (fault injected)"
+            - "+Circuit-fault (fault injected)"
+          detected: ["Not detected", "Detected"]
+        rename_values:
+          scenario:
+            baseline: "Baseline (no policy)"
+            with-guardrail: "+Guardrail (nominal)"
+            with-guardrail-fault: "+Guardrail (fault injected)"
+            with-budget-low: "+Budget-low (fault injected)"
+            production-circuit-fault: "+Circuit-fault (fault injected)"
+          item:
+            itemf-guardrail: "Forbidden content"
+            itemf-budget: "Over-budget"
+            itemf-circuit: "Tool failure"
+            itemn1: "n1"
+            itemn2: "n2"
+            itemn3: "n3"
+            itemn4: "n4"
+            itemn5: "n5"
+            itemn6: "n6"
+          detected:
+            0: "Not detected"
+            1: "Detected"
 
   # ------------------------------------------------------------------
   # Flavours

@@ -1,0 +1,11 @@
+lab:
+  name: extensions
+  description: "Lab 3 — Context Source Extensions"
+
+  # Library paths relative to this file, injected into sys.path
+  libraries:
+    - lib/
+
+  # Step plugins (each module's import side-effect registers steps).
+  plugins:
+    - steps

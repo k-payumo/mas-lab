@@ -1,0 +1,29 @@
+apiVersion: flavour/v1
+kind: Flavour
+
+metadata:
+  name: local
+  description: >
+    Outshift proxy flavour for design-space lab experiments.
+    Uses azure/gpt-4o-mini via the Outshift LLM proxy.
+
+spec:
+  providers:
+    - id: outshift-proxy
+      api_base: https://llm-proxy.prod.outshift.ai/v1
+      api_key_env: OPENAI_API_KEY
+      locality: remote
+      cost_tier: paid
+      priority: 10
+      llm_model: azure/gpt-4o-mini
+
+  skills:
+    backend: keyword
+
+  tools:
+    mcp_enabled: false
+    allowed: ["*"]
+
+  telemetry:
+    backend: file
+    path: logs/

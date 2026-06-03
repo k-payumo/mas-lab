@@ -1122,7 +1122,9 @@ function redraw(xPos) {
         .attr('font-size',9).attr('font-weight','bold').attr('fill',stateTxt)
         .attr('pointer-events','none').attr('font-family','ui-monospace,monospace').text(lbl);
       // Fork/join are rendered as dedicated timeline glyphs near the state, not as states.
-      if (st.isFork && st.parallelSize>=2) {
+      // They are ONLY drawn in the agent lane — fork/join flags propagate via the shared
+      // StateNode registry to other lanes (e.g. calls), but those lanes should not repeat them.
+      if (st.isFork && st.parallelSize>=2 && lane.level==='agent') {
         const groupNo=parallelGroupNo(st.parallelGroupId);
         const branches=branchListLabel(st.parallelSize);
         const forkX=scx+SW/2+AG+10;
@@ -1142,7 +1144,7 @@ function redraw(xPos) {
           branches
         );
       }
-      if (st.isJoin && st.parallelSize>=2) {
+      if (st.isJoin && st.parallelSize>=2 && lane.level==='agent') {
         const groupNo=parallelGroupNo(st.parallelGroupId);
         const branches=branchListLabel(st.parallelSize);
         const joinX=scx-SW/2-AG-10;

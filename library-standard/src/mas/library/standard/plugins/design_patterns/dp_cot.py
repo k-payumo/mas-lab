@@ -135,8 +135,10 @@ EXECUTE THE CURRENT STEP. DO NOT PLAN AGAIN.
             plan_steps = response_data.get("plan", [])
             logger.debug("Extracted plan steps: %s", plan_steps)
             if not plan_steps:
-                 logger.debug("Plan missing in response data: %s", response_data)
-                 return DPAction(action_type="final", phase=DPPhase.FINALIZE, content="Could not generate plan.")
+                logger.debug("Plan missing in response data: %s", response_data)
+                # LLM responded in prose (no JSON plan) — preserve the actual response
+                prose = response_data.get("content", llm_response)
+                return DPAction(action_type="final", phase=DPPhase.FINALIZE, content=prose)
             
             state.memory["steps"] = plan_steps
             state.memory["current_step_index"] = 0

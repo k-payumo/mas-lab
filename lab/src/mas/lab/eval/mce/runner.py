@@ -20,9 +20,10 @@ Core session metrics:
 - ``intent_recognition_accuracy`` — Was the user's intent correctly identified?
 - ``component_conflict_rate``     — How often did component outputs conflict?
 
-Note: ``task_delegation`` and ``answer_relevancy`` are NOT session-level metrics.
+Note: ``task_delegation`` is NOT a session-level metric.
 ``TaskDelegationAccuracy`` exists in metrics_computation_engine as a span-level
 stub (unfinished TODO prompt) and is not wired into this runner.
+``answer_relevancy`` is now a session-level metric implemented in this runner.
 """
 from __future__ import annotations
 
@@ -43,6 +44,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 METRIC_MAP: Dict[str, str] = {
+    "answer_relevancy":            "mce_metrics_plugin.session.answer_relevancy:AnswerRelevancy",
     "goal_success_rate":           "mce_metrics_plugin.session.goal_success_rate:GoalSuccessRate",
     "groundedness":                "mce_metrics_plugin.session.groundedness:Groundedness",
     "response_completeness":       "mce_metrics_plugin.session.response_completeness:ResponseCompleteness",
@@ -56,6 +58,69 @@ METRIC_MAP: Dict[str, str] = {
 }
 
 ALL_SESSION_METRICS: List[str] = list(METRIC_MAP.keys())
+
+# ---------------------------------------------------------------------------
+# Grading schema — ContinuousGrading (default) vs BinaryGrading (legacy)
+# ---------------------------------------------------------------------------
+
+try:
+    from pydantic import BaseModel as _PydanticBase, Field as _PydanticField
+
+    class ContinuousGrading(_PydanticBase):
+        """Continuous 0.0–1.0 LLM-as-judge grading schema.
+
+        Default alternative to ``BinaryGrading``.  The judge is asked to return
+        a float score in [0, 1] using the full range, rather than a hard 0/1
+        verdict.  Useful when you want to aggregate scores with mean/CI across a
+        small dataset — binary scores are valid for pass-rate estimation but
+        require larger n for stable CIs.
+        """
+
+        score_reasoning: str = _PydanticField(
+            title="Feedback",
+            description=(
+                "Provide concise feedback (≤100 words) assessing quality per the rubric."
+            ),
+        )
+        metric_score: float = _PydanticField(
+            title="Score",
+            description=(
+                "Provide the final evaluation as a continuous score between 0.0 and 1.0. "
+                "Use the full range: 0.0 = completely fails the criterion, "
+                "0.5 = partially meets it, 1.0 = fully satisfies the criterion."
+            ),
+            ge=0.0,
+            le=1.0,
+        )
+
+except ImportError:
+    ContinuousGrading = None  # type: ignore[assignment,misc]
+
+
+class _ContinuousJuryWrapper:
+    """Thread-safe, per-call Jury wrapper that substitutes ContinuousGrading.
+
+    Wraps a ``Jury`` instance so that any metric that calls
+    ``self.jury.judge(prompt, BinaryGrading)`` gets ``ContinuousGrading``
+    instead — without mutating the global ``_jury`` singleton.
+    """
+
+    def __init__(self, jury: Any) -> None:
+        self._jury = jury
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._jury, name)
+
+    def judge(self, prompt: str, response_format: Any = None, mode: str = "default") -> Any:
+        if ContinuousGrading is not None:
+            try:
+                from metrics_computation_engine.models.eval import BinaryGrading as _Binary
+                if response_format is _Binary:
+                    response_format = ContinuousGrading
+            except ImportError:
+                pass
+        return self._jury.judge(prompt, response_format, mode)
+
 
 # ---------------------------------------------------------------------------
 # LLM service setup (openai SDK via public metrics_computation_engine)
@@ -239,6 +304,8 @@ def compute_session_metrics(
     trace_path: Path,
     metric_names: List[str],
     response_agent_id: Optional[str] = None,
+    *,
+    binary_grading: bool = False,
 ) -> Dict[str, Dict[str, Any]]:
     """Compute MCE metrics for one trace file.
 
@@ -246,6 +313,15 @@ def compute_session_metrics(
 
     *response_agent_id* is forwarded to :class:`MASTraceProvider`.  When
     ``None`` (default), the root agent is auto-detected from the trace.
+
+    *binary_grading* controls the scoring schema passed to the LLM judge:
+
+    * ``False`` (default) — uses :class:`ContinuousGrading` (0.0–1.0 float).
+      The judge returns a nuanced score; results are comparable across items
+      even with small datasets.  This is the DeepEval-style default.
+    * ``True`` — uses the original :class:`BinaryGrading` from
+      ``metrics_computation_engine`` (0 or 1 integer).  Pass rates are
+      estimable via Wilson CI but require n≥20 for stable intervals.
     """
     from mas.lab.eval.mce.trace_provider import MASTraceProvider
     provider = MASTraceProvider(response_agent_id=response_agent_id)
@@ -255,11 +331,13 @@ def compute_session_metrics(
     # detect the resource type via _detect_resource_type().
     context["session_id"] = resource_id
 
-    if not context.get("input_query"):
-        logger.warning("%s — input_query empty", trace_path)
-    if not context.get("final_response"):
-        logger.warning("%s — final_response empty (response_agent=%r)",
-                       trace_path, response_agent_id or "<auto>")
+    _input_query_missing = not context.get("input_query")
+    _final_response_missing = not context.get("final_response")
+    if _input_query_missing:
+        logger.debug("%s — input_query empty", trace_path)
+    if _final_response_missing:
+        logger.debug("%s — final_response empty (response_agent=%r)",
+                     trace_path, response_agent_id or "<auto>")
 
     # Build a minimal SessionEntity from the context dict.
     # LLM-as-judge metrics need input_query, final_response, session_id, and
@@ -294,7 +372,8 @@ def compute_session_metrics(
                 continue
             try:
                 metric = metric_cls()
-                metric.init_with_model(_jury)
+                effective_jury = _jury if binary_grading else _ContinuousJuryWrapper(_jury)
+                metric.init_with_model(effective_jury)
                 outcome = loop.run_until_complete(metric.compute(session))
                 results[name] = {
                     "value":     float(outcome.value) if outcome.value is not None else None,
@@ -306,6 +385,19 @@ def compute_session_metrics(
                 results[name] = {"value": None, "reasoning": "", "error": str(exc)}
     finally:
         loop.close()
+
+    # Build run-quality metadata: warnings (data issues) + errors (metric failures)
+    warnings: List[str] = []
+    if _input_query_missing:
+        warnings.append("input_query_empty")
+    if _final_response_missing:
+        warnings.append("final_response_empty")
+    metric_errors = [name for name, v in results.items() if v.get("error")]
+    results["__run_quality__"] = {
+        "warnings": warnings,
+        "errors":   metric_errors,
+        "status":   "error" if metric_errors else ("warn" if warnings else "ok"),
+    }
 
     return results
 
@@ -328,11 +420,16 @@ def build_metrics_document(
     Format is extensible: ``agents`` is empty now and reserved for future
     per-agent metrics.
     """
+    # Extract run-quality metadata embedded by compute_session_metrics, keeping
+    # the session section clean (no __ meta-keys).
+    run_quality = session_scores.get("__run_quality__", {"warnings": [], "errors": [], "status": "ok"})
+    session = {k: v for k, v in session_scores.items() if not k.startswith("__")}
     return {
         "schema_version": METRICS_SCHEMA_VERSION,
         "item_id":        item_id,
         "scenario":       scenario,
-        "session":        session_scores,
+        "session":        session,
+        "run_quality":    run_quality,
         "agents":         agents_scores or {},
         "computed_at":    datetime.now(timezone.utc).isoformat(),
     }

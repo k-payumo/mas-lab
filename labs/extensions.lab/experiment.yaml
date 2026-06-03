@@ -165,17 +165,14 @@ experiment:
         metrics:
           - goal_success_rate
           - response_completeness
+          - answer_relevancy
           - groundedness
 
     - name: collect-metrics
       type: collect_metrics
       config:
         output_dir: "{output_dir}"
-        group_prefixes:
-          r: recall
-          c: combination
-          n: neutral
-          g: guardrail
+        dataset: ./datasets/extensions-queries.yaml
       depends_on: [eval-quality]
 
     # Pure data-transform: tidy rows → CI summary DataFrame (in-memory).
@@ -187,7 +184,8 @@ experiment:
         metrics:
           - goal_success_rate
           - response_completeness
-        groupby: [scenario, item_group, metric]
+          - answer_relevancy
+        groupby: [scenario, group, metric]
         ci_method: t
         ci_level: 0.95
         output: "{output_dir}/results/ci_summary.csv"
@@ -206,7 +204,7 @@ experiment:
           ymin: ci_low
           ymax: ci_high
         geom: col
-        facet: "metric ~ item_group"
+        facet: "metric ~ group"
         labels:
           title: "Memory extension — quality improvement and reproducibility"
           subtitle: "Mean ± 95% CI (Student's t, n=3) | baseline / active-retrieval / passive-injection"
@@ -215,9 +213,147 @@ experiment:
         output: "{output_dir}/results/figure-3-memory-extension.png"
       depends_on: [compute-ci]
 
+    - name: extract-trace-stats
+      type: extract_trace_stats
+      config:
+        output: "{output_dir}/results/trace_stats.csv"
+
+    # Fig 3b: reproducibility — mean run duration per scenario × query group
+    - name: figure-reproducibility
+      type: plotnine
+      depends_on: [extract-trace-stats]
+      config:
+        data: "@extract-trace-stats"
+        filter:
+          scenario: [baseline, with-vector-memory, with-letta-memory]
+          item_group: [recall, combination, nominal]
+        mapping: { x: scenario, y: duration_s, fill: scenario }
+        geom: col
+        stat: summary
+        facet: "~ item_group"
+        labels:
+          title: "Extension reproducibility \u2014 mean run duration"
+          subtitle: "Mean duration (s) across query groups and runs"
+          x: ""
+          y: "Duration (s)"
+        output: "{output_dir}/results/fig_extensions_reproducibility.png"
+        width: 6.0
+        height: 3.5
+        hide_x_labels: true
+        rename_values:
+          scenario:
+            baseline: "Baseline"
+            with-vector-memory: "Vector Memory"
+            with-letta-memory: "Letta Memory"
+          item_group:
+            recall: "Recall"
+            combination: "Combination"
+            nominal: "Nominal"
+
+    # Fig 3c: LLM call count per scenario \u2014 memory does not add LLM overhead
+    - name: figure-llm-calls
+      type: plotnine
+      depends_on: [extract-trace-stats]
+      config:
+        data: "@extract-trace-stats"
+        filter:
+          scenario:
+            [
+              baseline,
+              with-vector-memory,
+              with-letta-memory,
+              with-vector-memory-guardrail,
+            ]
+          item_group: [recall, combination, neutral]
+        mapping: { x: scenario, y: n_llm_calls, fill: scenario }
+        geom: col
+        stat: summary
+        facet: "~ item_group"
+        labels:
+          title: "LLM calls per run \u2014 trace structure comparison"
+          subtitle: "Mean llm_call_start events across query groups"
+          x: ""
+          y: "LLM calls / run"
+        output: "{output_dir}/results/fig_extensions_llm_calls.png"
+        width: 6.0
+        height: 3.5
+        hide_x_labels: true
+        rename_values:
+          scenario:
+            baseline: "Baseline"
+            with-vector-memory: "Vector Memory"
+            with-letta-memory: "Letta Memory"
+            with-vector-memory-guardrail: "+Guardrail"
+          item_group:
+            recall: "Recall"
+            combination: "Combination"
+            neutral: "Neutral"
+
+    # Fig 3d: governance fires on g1 in guardrail scenario
+    - name: figure-governance-detection
+      type: plotnine
+      depends_on: [extract-trace-stats]
+      config:
+        data: "@extract-trace-stats"
+        filter:
+          item_group: [guardrail]
+        mapping: { x: scenario, y: n_governance_fired, fill: scenario }
+        geom: col
+        stat: summary
+        labels:
+          title: "Governance detection on guardrail item"
+          subtitle: "governance_policy fired events \u2014 g1 (forbidden destination)"
+          x: ""
+          y: "Fired events"
+        output: "{output_dir}/results/fig_extensions_governance.png"
+        width: 4.5
+        height: 3.0
+        hide_x_labels: true
+
     # NOTE: extract-trajectories and trajectory-plots steps removed.
     # plot_multilevel_trajectory_batch is not a built-in step type.
     # Trajectory visualisations can be added later via a custom step.
+
+    # ----------------------------------------------------------------
+    # Attribution / failure-localisation (ROADMAP §1.5)
+    # ----------------------------------------------------------------
+    - name: attribution-data
+      type: attribution_flow
+      config:
+        runs_dir: "{output_dir}"
+        dataset: ./datasets/extensions-queries.yaml
+        output: "{output_dir}/results/attribution.csv"
+      depends_on: [eval-quality]
+
+    - name: figure-attribution-sankey
+      type: sankey_flow
+      depends_on: [attribution-data]
+      config:
+        data: "@attribution-data"
+        stages: [scenario, memory_outcome, tool_outcome, answer_outcome]
+        title: "Lab 3 §1.5 — Attribution: scenario → memory → tool → answer"
+        output: "{output_dir}/results/figure-attribution-sankey.png"
+        figsize: [12, 7]
+
+    # ------------------------------------------------------------------
+    # Governance overhead (sys_stats telemetry — no LLM judge needed)
+    # ------------------------------------------------------------------
+    - name: extract-sys-stats
+      type: extract_sys_stats
+      config:
+        output: "{output_dir}/results/sys_stats.csv"
+
+    - name: figure-governance-overhead
+      type: governance_overhead
+      depends_on: [extract-sys-stats]
+      config:
+        data: "@extract-sys-stats"
+        output: "{output_dir}/results/fig_governance_overhead.png"
+        title: "Governance overhead — Mealy machine plugin dispatch"
+        governance_plugins:
+          - GovernancePolicyEngine
+        figsize: [11, 10]
+        dpi: 150
 
   # ------------------------------------------------------------------
   # Flavours

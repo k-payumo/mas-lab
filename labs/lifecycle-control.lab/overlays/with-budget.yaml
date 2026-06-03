@@ -1,3 +1,6 @@
+kind: Overlay
+metadata:
+  id: with-budget
 # +Budget: adds budget governance (normal threshold)
 spec:
   observability:
@@ -12,5 +15,3 @@ spec:
           evaluation: deterministic
         action: terminate
         params: { reason: "Budget exceeded ($0.15 limit)" }
-  agent_comm: { protocol: a2a-slim, mode: local, emulation: true }
-  tools: { mcp_enabled: false, allowed: ["*"] }

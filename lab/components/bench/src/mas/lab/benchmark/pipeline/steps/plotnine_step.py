@@ -24,7 +24,9 @@ output       str            Path to output file (png/svg/pdf).
 mapping      dict           aes() mapping: {x, y, fill, color, ymin, ymax, ...}.
 geom         str            Geometry: "bar", "col", "point", "boxplot", "line".
                             Default: "col".
-stat         str            "summary" → stat_summary(mean).  Omit for pre-aggregated data.
+stat         str            "summary" / "mean" → stat_summary(mean).
+                            "sum" → stat_summary(sum).
+                            Omit for pre-aggregated data.
 facet        str            Optional facet formula: "~ metric" or "metric ~ .".
 labels       dict           {title, subtitle, x, y, fill, ...}.
 scales       dict           Optional scale overrides.
@@ -91,7 +93,7 @@ class PlotNineStep(PipelineStep):
         from plotnine import (
             ggplot, aes,
             geom_col, geom_bar, geom_point, geom_boxplot, geom_jitter,
-            geom_errorbar, geom_line,
+            geom_errorbar, geom_line, geom_tile,
             facet_wrap, facet_grid,
             labs, theme_minimal, theme, element_text,
             scale_fill_brewer,
@@ -108,9 +110,53 @@ class PlotNineStep(PipelineStep):
         df = resolve_dataframe(data_source, ctx)
         logger.info("PlotNineStep '%s': loaded %d rows from '%s'", self.name, len(df), data_source)
 
+        # ── Optional row filter ────────────────────────────────────────
+        filter_cfg = config.get("filter", "")
+        if isinstance(filter_cfg, dict):
+            for col, values in filter_cfg.items():
+                if col in df.columns:
+                    if isinstance(values, list):
+                        df = df[df[col].isin(values)]
+                    else:
+                        df = df[df[col] == values]
+            logger.info("PlotNineStep '%s': filtered to %d rows (filter=%r)", self.name, len(df), filter_cfg)
+        elif filter_cfg:
+            df = df.query(filter_cfg)
+            logger.info("PlotNineStep '%s': filtered to %d rows (filter=%r)", self.name, len(df), filter_cfg)
+
+        # ── Optional derived columns via pandas eval ───────────────────
+        # transform: { new_col: "expr using other cols" }
+        # Special key "__assign__": list of literal {col: scalar} pairs
+        transform_cfg: dict = config.get("transform", {})
+        if transform_cfg:
+            df = df.copy()
+            for new_col, expr in transform_cfg.items():
+                try:
+                    df[new_col] = df.eval(expr)
+                except Exception as e:
+                    logger.warning("PlotNineStep '%s': transform %s=%r failed: %s",
+                                   self.name, new_col, expr, e)
+            logger.info("PlotNineStep '%s': added %d derived columns", self.name, len(transform_cfg))
+
+        # ── Optional value renames ─────────────────────────────────────
+        rename_values_cfg: dict = config.get("rename_values", {})
+        for col, mapping in rename_values_cfg.items():
+            if col in df.columns:
+                df = df.copy()
+                df[col] = df[col].map(lambda v, m=mapping: m.get(v, v))
+
+        # ── Optional factor ordering (controls axis/facet order) ───────
+        factor_levels_cfg: dict = config.get("factor_levels", {})
+        if factor_levels_cfg:
+            import pandas as pd
+            df = df.copy()
+            for col, levels in factor_levels_cfg.items():
+                if col in df.columns:
+                    df[col] = pd.Categorical(df[col], categories=levels, ordered=True)
+
         # ── Output path ────────────────────────────────────────────────
         output_raw = config.get("output", "plot.png")
-        output_path = Path(output_raw)
+        output_path = Path(output_raw).expanduser()
         # When relative, anchor next to the data file if it's a real file;
         # otherwise anchor at the executor output_dir (available via ctx).
         if not output_path.is_absolute():
@@ -132,11 +178,24 @@ class PlotNineStep(PipelineStep):
         base_mapping = {k: v for k, v in mapping_cfg.items() if k not in ("ymin", "ymax")}
         error_mapping = {k: v for k, v in mapping_cfg.items() if k not in ("y",)}
 
+        # ── Drop rows where any mapped column is NaN/None ──────────────
+        mapped_cols = [v for v in mapping_cfg.values() if isinstance(v, str) and v in df.columns]
+        if mapped_cols:
+            before = len(df)
+            df = df.dropna(subset=mapped_cols)
+            if len(df) < before:
+                logger.warning("PlotNineStep '%s': dropped %d rows with NaN in mapped columns %s",
+                               self.name, before - len(df), mapped_cols)
+        if df.empty:
+            logger.warning("PlotNineStep '%s': no data after NaN drop — skipping plot", self.name)
+            return StepOutput(data={"output": None}, metadata={"warning": "empty dataframe"})
+
         p = ggplot(df, aes(**base_mapping))
 
         # ── Geometry ───────────────────────────────────────────────────
         geom_name: str = config.get("geom", "col")
-        use_stat_summary: bool = config.get("stat", "") == "summary"
+        stat_cfg: str = config.get("stat", "")
+        use_stat_summary: bool = stat_cfg in ("summary", "mean", "sum")
 
         _GEOMS = {
             "col": geom_col,
@@ -145,14 +204,20 @@ class PlotNineStep(PipelineStep):
             "boxplot": geom_boxplot,
             "jitter": geom_jitter,
             "line": geom_line,
+            "tile": geom_tile,
         }
 
         if use_stat_summary:
             import pandas as pd
-            p = p + stat_summary(fun_y=np.mean, geom="col", alpha=0.85, position="dodge")
+            fun_y = np.sum if stat_cfg == "sum" else np.mean
+            p = p + stat_summary(fun_y=fun_y, geom="col", alpha=0.85, position="dodge")
         else:
             geom_cls = _GEOMS.get(geom_name, geom_col)
-            p = p + geom_cls(alpha=0.85, stat="identity")
+            # geom_tile uses stat="identity" by default; don't pass stat= explicitly
+            if geom_name == "tile":
+                p = p + geom_cls()
+            else:
+                p = p + geom_cls(alpha=0.85, stat="identity")
 
         # Auto-add error bars when ymin/ymax are in the mapping
         if has_errorbars:
@@ -161,11 +226,16 @@ class PlotNineStep(PipelineStep):
         # ── Facet ──────────────────────────────────────────────────────
         facet_spec: str = config.get("facet", "")
         if facet_spec:
+            facet_ncol = config.get("ncol", None)
+            facet_scales: str = config.get("facet_scales", "free_y")
             if "~" in facet_spec and facet_spec.strip().split("~")[0].strip():
-                p = p + facet_grid(facet_spec, scales="free_y")
+                p = p + facet_grid(facet_spec, scales=facet_scales)
             else:
                 var = facet_spec.replace("~", "").strip()
-                p = p + facet_wrap(var, scales="free_y")
+                wrap_kwargs = {"scales": facet_scales}
+                if facet_ncol is not None:
+                    wrap_kwargs["ncol"] = int(facet_ncol)
+                p = p + facet_wrap(var, **wrap_kwargs)
 
         # ── Labels ─────────────────────────────────────────────────────
         labels_cfg: dict = config.get("labels", {})
@@ -173,14 +243,22 @@ class PlotNineStep(PipelineStep):
             p = p + labs(**labels_cfg)
 
         # ── Theme ──────────────────────────────────────────────────────
+        from plotnine import element_blank, guides
         p = p + theme_minimal()
+        hide_x = config.get("hide_x_labels", False)
+        hide_legend = config.get("hide_legend", False)
         p = p + theme(
             figure_size=(config.get("width", 8), config.get("height", 5)),
-            axis_text_x=element_text(rotation=30, ha="right"),
+            axis_text_x=element_blank() if hide_x else element_text(rotation=30, ha="right"),
+            legend_position="none" if hide_legend else "right",
         )
 
         scale_cfg: dict = config.get("scales", {})
-        if scale_cfg.get("fill") == "brewer":
+        palette_vals: list = config.get("palette", [])
+        if palette_vals:
+            from plotnine import scale_fill_manual
+            p = p + scale_fill_manual(values=palette_vals)
+        elif scale_cfg.get("fill") == "brewer":
             p = p + scale_fill_brewer(type="qual", palette="Set2")
 
         # ── Save ───────────────────────────────────────────────────────

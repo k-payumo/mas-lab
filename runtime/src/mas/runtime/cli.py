@@ -91,7 +91,7 @@ def _merge_cli_infra_refs(builder: Any, refs: list, manifest_path: Path) -> None
                 loaded.append(_resolve(ref, manifest_path))
                 logger.debug("CLI infra_ref loaded: %s", ref)
             except Exception as exc:
-                logger.warning("infra_ref '%s' failed: %s", ref, exc)
+                raise RuntimeError(f"infra_ref '{ref}' failed: {exc}") from exc
 
         if not loaded:
             return
@@ -120,8 +120,10 @@ def _merge_cli_infra_refs(builder: Any, refs: list, manifest_path: Path) -> None
             fm.tool_providers = merged_tp
 
         logger.info("CLI infra_refs merged: %s", refs)
+    except RuntimeError:
+        raise
     except Exception as exc:
-        logger.warning("CLI infra_refs merge failed: %s", exc)
+        raise RuntimeError(f"CLI infra_refs merge failed: {exc}") from exc
 
 
 async def run_agent_loop(

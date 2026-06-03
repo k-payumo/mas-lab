@@ -342,6 +342,12 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
         # Tools permanently blacklisted for this session
         self._tool_blacklist: Set[str] = set()
 
+        # Budget tracking — maintained internally so budget_threshold policies
+        # can evaluate cumulative spend without relying on the runtime to inject it.
+        self._cumul_tokens_in: int = 0
+        self._cumul_tokens_out: int = 0
+        self._cumul_cost_usd: float = 0.0
+
         if policies:
             self._load_policies(policies)
 
@@ -455,7 +461,7 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
             Raises PolicyViolation for block action.
             Raises PolicySkip for skip/blacklist action (circuit OPEN).
         """
-        tool_name = self._extract_tool_name(data)
+        tool_name = context.get("tool_name") or self._extract_tool_name(data)
 
         # --- circuit breaker check (tool_failure_streak) -----------------
         cb_state = self._circuit_state.get(tool_name, CircuitState.CLOSED)
@@ -506,7 +512,7 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
         Returns:
             Modified data or original. Raises PolicyViolation for block.
         """
-        tool_name = self._extract_tool_name(data)
+        tool_name = context.get("tool_name") or self._extract_tool_name(data)
 
         # --- update streak counter ----------------------------------------
         result = data.get("result") if isinstance(data, dict) else None
@@ -528,10 +534,29 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
     def on_post_llm_call(self, data: Any, **context: Any) -> Any:
         """Evaluate llm_output and budget_threshold policies.
 
+        Maintains internal cumulative token/cost counters so that
+        ``budget_threshold`` policies can evaluate ``cumulative.total_cost_usd``
+        without relying on the runtime to inject cost data.
+
         Args:
             data: Dict with keys: content, usage, model, ...
             context: Runtime context.
         """
+        # --- Accumulate token usage and estimated cost --------------------
+        if isinstance(data, dict):
+            usage = data.get("usage") or {}
+            if isinstance(usage, dict):
+                n_in = usage.get("prompt_tokens", 0) or 0
+                n_out = usage.get("completion_tokens", 0) or 0
+            else:
+                n_in = getattr(usage, "prompt_tokens", 0) or 0
+                n_out = getattr(usage, "completion_tokens", 0) or 0
+            model = data.get("model", "") or ""
+            p_in, p_out = self._price_for_model(model)
+            self._cumul_tokens_in += n_in
+            self._cumul_tokens_out += n_out
+            self._cumul_cost_usd += n_in * p_in + n_out * p_out
+
         # llm_output policies
         matching = self._get_matching_policies("llm_output", "*")
         for policy in matching:
@@ -546,9 +571,21 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
         matching = self._get_matching_policies("budget_threshold", "*")
         for policy in matching:
             eval_data = self._build_eval_data(data, "budget_threshold")
-            # Inject cumulative usage if available
+            # Build cumulative from internal state (authoritative) then overlay
+            # any runtime-provided data so callers can still extend the context.
+            cumulative: Dict[str, Any] = {
+                "total_cost_usd": self._cumul_cost_usd,
+                "tokens_in": self._cumul_tokens_in,
+                "tokens_out": self._cumul_tokens_out,
+                "total_tokens": self._cumul_tokens_in + self._cumul_tokens_out,
+            }
             if "cumulative_usage" in context:
-                eval_data["cumulative"] = context["cumulative_usage"]
+                # Runtime may supply prompt/completion token counts — merge without
+                # overwriting the authoritative cost figure we computed ourselves.
+                for k, v in context["cumulative_usage"].items():
+                    if k not in cumulative:
+                        cumulative[k] = v
+            eval_data["cumulative"] = cumulative
             fired = self._evaluate_condition(policy, eval_data)
             if fired:
                 result = self._dispatch_action(policy, eval_data, data, context)
@@ -594,6 +631,32 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
     # -------------------------------------------------------------------
     # Internal: policy matching
     # -------------------------------------------------------------------
+
+    # Minimal price table for cost estimation in budget_threshold policies.
+    # [input $/token, output $/token] — prefix-matched, longest prefix wins.
+    _PRICE_TABLE: List[tuple] = [
+        ("gpt-4o-mini",       0.00000015, 0.00000060),
+        ("gpt-4o",            0.000005,   0.000015),
+        ("gpt-4-turbo",       0.00001,    0.00003),
+        ("gpt-4",             0.00003,    0.00006),
+        ("gpt-3.5-turbo",     0.0000005,  0.0000015),
+        ("claude-3-5-haiku",  0.0000008,  0.000004),
+        ("claude-3-5-sonnet", 0.000003,   0.000015),
+        ("claude-3-opus",     0.000015,   0.000075),
+        ("gemini-1.5-flash",  0.000000075, 0.0000003),
+        ("gemini-1.5-pro",    0.00000125,  0.000005),
+        ("vertex_ai/",        0.00000125,  0.000005),
+        ("azure/",            0.000005,    0.000015),  # azure/* maps to gpt-4o by default
+        ("",                  0.000002,    0.000006),  # conservative fallback
+    ]
+
+    def _price_for_model(self, model: str) -> tuple:
+        """Return (price_in, price_out) per token for the given model name."""
+        m = (model or "").lower()
+        for prefix, p_in, p_out in self._PRICE_TABLE:
+            if not prefix or m.startswith(prefix):
+                return p_in, p_out
+        return (0.000002, 0.000006)
 
     def _get_matching_policies(
         self, trigger_point: str, tool_name: str
@@ -997,6 +1060,16 @@ class GovernancePolicyEngine(GovernanceContract, BasePlugin):
                     if current_state != CircuitState.OPEN:
                         self._circuit_state[tool_name] = CircuitState.OPEN
                         self._emit_circuit_event(tool_name, "opened", policy.name)
+                        # Emit governance_policy fired so n_governance_fired captures
+                        # the circuit-breaker activation in trace statistics.
+                        _cb_eval_data = {
+                            "tool_name": tool_name,
+                            "streak": current_streak,
+                            "_trigger_point": "tool_failure_streak",
+                        }
+                        self._emit_policy_event(
+                            policy, "fired", _cb_eval_data, action_taken="circuit_opened"
+                        )
                         logger.warning(
                             "[CB] %s: CLOSED → OPEN after %d consecutive failures",
                             tool_name, current_streak,

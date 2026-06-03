@@ -1,7 +1,9 @@
+kind: Overlay
+metadata:
+  id: sre-local-test
 # SRE Triage — local-test flavour (native + OTel SDK)
 spec:
   mas_ref: "../../cognitive-mas/sre-triage.lab/mas.yaml"
   observability:
     - native
     - otel_sdk: { service_name: sre-triage, output_path: traces/otel }
-  agent_comm: { protocol: a2a-slim, mode: local, emulation: true }

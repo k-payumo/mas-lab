@@ -1,7 +1,7 @@
 apiVersion: mas/v1
-kind: Patch
+kind: Overlay
 metadata:
-  name: topo-verifier
+  id: topo-verifier
   description: >
     Verifier topology — moderator orchestrates a propose-then-verify pattern:
     itinerary_agent drafts the plan (proposer), schedule_agent fact-checks all

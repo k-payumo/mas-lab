@@ -1,3 +1,6 @@
+kind: Overlay
+metadata:
+  id: baseline
 # Scenario: baseline (control — no memory extension)
 #
 # Tools only: lookup_schedule, query_graph_database, get_fares, calculator.

@@ -16,6 +16,7 @@ metadata:
 spec:
   items:
     - id: math-1
+      difficulty: Math
       category: multi-step-math
       prompt: >
         A train travels at 120 km/h for 2.5 hours, then slows to 80 km/h for
@@ -27,6 +28,7 @@ spec:
         Required speed: 440 / 3 ≈ 146.7 km/h.
 
     - id: math-2
+      difficulty: Math
       category: compound-reasoning
       prompt: >
         A store sells a jacket at 40% markup over cost. During a sale, it offers
@@ -38,6 +40,7 @@ spec:
         Profit = (90 - 85.71) / 85.71 ≈ 5%.
 
     - id: logic-1
+      difficulty: Logic
       category: logical-deduction
       prompt: >
         All mammals are warm-blooded. Some warm-blooded animals lay eggs.
@@ -55,6 +58,7 @@ spec:
         animals are mammals" — or simply "platypuses are mammals" directly.
 
     - id: logic-2
+      difficulty: Logic
       category: claim-verification
       prompt: >
         Evaluate the following claim: "If a number is divisible by 6, it must be
@@ -67,6 +71,7 @@ spec:
         holds because 2 and 3 are coprime.
 
     - id: synthesis-1
+      difficulty: Synthesis
       category: factual-synthesis
       prompt: >
         Compare the computational complexity of binary search and linear search.
@@ -81,6 +86,7 @@ spec:
         lower overhead.
 
     - id: synthesis-2
+      difficulty: Synthesis
       category: multi-source-reasoning
       prompt: >
         A company has 3 servers. Server A handles 50% of requests with a 2%
@@ -94,6 +100,7 @@ spec:
         P(B | error) = (0.3×0.05) / 0.027 = 0.015/0.027 ≈ 55.6%.
 
     - id: planning-1
+      difficulty: Planning
       category: sequential-planning
       prompt: >
         You need to bake a layered cake. The steps are: mix batter (20 min),
@@ -108,6 +115,7 @@ spec:
         45-min cooling window so it does not add to critical path.
 
     - id: analysis-1
+      difficulty: Analysis
       category: open-ended-analysis
       prompt: >
         Explain why quicksort has an average case of O(n log n) but a worst case

@@ -20,7 +20,18 @@ spec:
         Alice is in Celestia, Bob is in Verdantia, and Charlie is in Luminos. They want to meet in ONE city for a shared
         day trip. Find the meeting point that minimises the total combined transport cost for all three. Show the cost of each
         leg, the total, and recommend 2 activities everyone can enjoy together within a $30 per-person activity budget.
-      ground_truth: null
+      ground_truth:
+        # Computed from Arborian Network (arborian-network.yaml)
+        # Verdantia is the only city reachable by Standard train from all three origins.
+        # Celestia→Verdantia: $28 Standard, Verdantia stays put: $0, Luminos→Verdantia: $22 Standard.
+        optimal_meeting_city: Verdantia
+        alice_cost_usd: 28
+        bob_cost_usd: 0
+        charlie_cost_usd: 22
+        total_combined_cost_usd: 50
+        alice_route: [Celestia, Verdantia]
+        bob_route: [Verdantia]
+        charlie_route: [Luminos, Verdantia]
     - id: mn2
       group: mas-necessity
       complexity: parallel
@@ -31,7 +42,22 @@ spec:
         "Plan TWO completely independent trips at the same time and compare them: (A) Celestia → Verdantia → Luminos,
         and (B) Luminos → Fortuna → Pannonia. For each trip: total rail transport cost, estimated travel time, and one highlight
         attraction per city. Which trip is cheaper? Can either be done for under $60 in transport costs?"
-      ground_truth: null
+      ground_truth:
+        # Arborian Network Standard fares:
+        # Trip A: Celestia→Verdantia $28 (3h) + Verdantia→Luminos $22 (2h) = $50, 5h
+        # Trip B: Luminos→Fortuna $15 (1h30m) + Fortuna→Pannonia $12 (1h15m) = $27, 2h45m
+        trip_a_total_cost_usd: 50
+        trip_a_travel_time: "5h"
+        trip_b_total_cost_usd: 27
+        trip_b_travel_time: "2h 45m"
+        cheaper_trip: "B"
+        trip_a_under_60: true
+        trip_b_under_60: true
+        fare_breakdown:
+          celestia_verdantia_standard: 28
+          verdantia_luminos_standard: 22
+          luminos_fortuna_standard: 15
+          fortuna_pannonia_standard: 12
     - id: mn3
       group: mas-necessity
       complexity: verification
@@ -43,7 +69,25 @@ spec:
         $150 total transport, using morning departures only.' Verify this claim step by step: check each leg's schedule, fare,
         and timing. If the claim is wrong, identify exactly which constraint is violated and provide the corrected feasible
         itinerary."
-      ground_truth: null
+      ground_truth:
+        # Arborian Network verification:
+        # Celestia→Verdantia Standard departs 08:30 (morning ✓), arrives 11:30, fare $28
+        # Verdantia→Luminos Standard: earliest Standard departure from Verdantia must be AFTER 11:30
+        #   → cannot be a "morning departure" (before noon) → TIMING CONSTRAINT VIOLATED
+        # Luminos→Celestia by air (Economy $85, 55m) — route exists, fair
+        # Cost if timing were ignored: $28 + $22 + $85 = $135 (< $150 ✓)
+        claim_is_correct: false
+        violated_constraint: timing
+        violated_leg: "Verdantia → Luminos"
+        violation_reason: >
+          After departing Celestia at 08:30 and arriving Verdantia at 11:30,
+          no morning Standard departure (before noon) from Verdantia to Luminos is possible.
+        total_cost_if_timing_ignored_usd: 135
+        under_150: true
+        corrected_itinerary_note: >
+          Feasible same-day option: depart Celestia early (06:15 Express, $42),
+          arrive Verdantia 09:15, take morning Standard to Luminos (depart ~09:30, $22),
+          fly back Luminos→Celestia Economy ($85). Total: $149 — just under budget.
     - id: mn4
       group: mas-necessity
       complexity: multi-constraint
@@ -55,7 +99,24 @@ spec:
         (1) visits exactly 3 intermediate cities, (2) total transport cost under $120, (3) at least one city must be in the
         forest_belt region, (4) all train departures before noon, (5) return to Celestia within 3 days. List all feasible circuits
         you find, ranked by total cost. If none exist, explain which constraint eliminates each candidate."
-      ground_truth: null
+      ground_truth:
+        # Arborian Network enumeration — all-train circuits from Celestia:
+        # Circuit 1 (cheapest): Celestia→Harmonia($20)→Silvara($18)→Verdantia($24)→Celestia($28) = $90
+        #   forest_belt: Silvara ✓, 3 intermediate cities ✓, all train Standard ✓, under $120 ✓
+        # Circuit 2: Celestia→Verdantia($28)→Silvara($24)→Harmonia($18)→Celestia($20) = $90
+        #   (reverse of circuit 1, same cost)
+        # Circuit 3: Celestia→Harmonia($20)→Silvara($18)→Verdantia($24)→Luminos($22) — no return
+        #   (no direct Luminos→Celestia train) → eliminated by constraint 1
+        best_circuit: [Celestia, Harmonia, Silvara, Verdantia, Celestia]
+        best_circuit_total_cost_usd: 90
+        forest_belt_city: Silvara
+        fare_breakdown:
+          celestia_harmonia_standard: 20
+          harmonia_silvara_standard: 18
+          silvara_verdantia_standard: 24
+          verdantia_celestia_standard: 28
+        all_feasible_circuits_count: 2
+        under_120: true
     - id: mn5
       group: mas-necessity
       complexity: multi-stakeholder

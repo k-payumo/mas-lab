@@ -15,9 +15,9 @@ Public API::
     from mas.lab.plots.pipeline_diagram import plot_pipeline
     from mas.lab.plots.kg_adapter import FacetQuery, KGSource, KGView
 
-``plot_multilevel_trajectory`` — stable baseline (PR #11, no parallelism support).
-``plot_multilevel_trajectory_from_kg`` — KG-backed variant with FacetQuery filtering.
-``plot_multilevel_trajectory_parallel`` — parallel-aware version (dev branch).
+``plot_multilevel_trajectory`` — canonical trajectory plot (parallel agents, governance, memory, KG-free).
+``plot_multilevel_trajectory_from_kg`` — KG-backed variant with FacetQuery filtering (cisco-eti normalisation pipeline).
+``plot_multilevel_trajectory_parallel`` — backwards-compatible alias for ``plot_multilevel_trajectory``.
 ``build_trajectory_chart_data`` — data-prep stage only (returns chart dict, no HTML).
 ``build_trajectory_chart_data_from_kg`` — KG-backed data-prep stage (for live WS path).
 ``plot_pipeline`` — pipeline DAG diagram (SVG static / HTML interactive).

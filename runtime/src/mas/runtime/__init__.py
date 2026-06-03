@@ -44,6 +44,8 @@ from mas.runtime.contracts.cm_factory import CMFactory
 from mas.runtime.contracts.dp_factory import DPFactory
 from mas.runtime.logging_setup import log_progress, setup_logging
 from mas.runtime.progress import ProgressEvent
+from mas.runtime.run_artifact import RunArtifact, make_events_artifact, make_stats_artifact
+from mas.runtime.stats_registry import LLMAccessContract, StatsContract, StatsRegistry
 from mas.runtime.structured_logging import AsyncFields, Fields, LoggingFilter
 
 __all__ = [
@@ -54,5 +56,7 @@ __all__ = [
     "Fields", "AsyncFields", "LoggingFilter",
     "ProgressEvent",
     "DPFactory", "CMFactory",
+    "StatsRegistry", "StatsContract", "LLMAccessContract",
+    "RunArtifact", "make_events_artifact", "make_stats_artifact",
 ]
 

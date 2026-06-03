@@ -38,6 +38,7 @@ def register_observability_plugins(
     agent: Any,
     agent_id: str,
     entry_agent_id: str,
+    mas_id: str,
     recorder: Any,
     flavour: Any,
     run_output_dir: Optional[str],
@@ -49,6 +50,8 @@ def register_observability_plugins(
         agent: The agent instance to register plugins on.
         agent_id: This agent's identifier.
         entry_agent_id: The MAS entry-point agent ID.
+        mas_id: MAS canonical name from the manifest (``metadata.name``),
+            used as the OTel ``service.name`` resource attribute.
         recorder: The shared EventRecorder for native plugin.
         flavour: Loaded FlavourManifest (may be None).
         run_output_dir: Run-level output directory for trace files.
@@ -57,7 +60,13 @@ def register_observability_plugins(
     obs_spec = getattr(flavour, "observability", None) if flavour else None
     plugins: List[str] = getattr(obs_spec, "plugins", ["native"]) if obs_spec else ["native"]
 
-    service_name = getattr(obs_spec, "service_name", None) or agent_id
+    service_name: str = mas_id
+    _otel_plugins = {p.split(":", 1)[0] for p in plugins} & {"otel", "observe-sdk"}
+    if _otel_plugins and not service_name:
+        raise ValueError(
+            f"MAS manifest metadata.name is required when using {sorted(_otel_plugins)} plugins. "
+            f"Set 'metadata.name: <your-mas-name>' in your mas.yaml."
+        )
     otlp_endpoint = _resolve_endpoint(obs_spec)
 
     for plugin_name in plugins:

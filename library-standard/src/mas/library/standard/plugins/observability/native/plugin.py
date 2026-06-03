@@ -409,7 +409,15 @@ class NativeObservabilityPlugin(ObservabilityPluginBase, BasePlugin):
         if messages is None:
             messages = context.get("messages")
         call_id = str(uuid.uuid4())
-        parent_call_id = self._call_id_stack[-1] if self._call_id_stack else None
+        # Use the current execution call_id as parent for LLM calls.
+        # Using _call_id_stack[-1] is wrong when governance short-circuits a
+        # call (fires on_pre_llm_call but not on_post_llm_call), leaving a
+        # stale LLM call_id on _call_id_stack that the next React step inherits
+        # as a false parent, making subsequent LLM calls invisible in traces.
+        parent_call_id = (
+            self._exec_call_ids[-1] if self._exec_call_ids
+            else (self._call_id_stack[-1] if self._call_id_stack else None)
+        )
         self._call_id_stack.append(call_id)
         self._emit_event({
             "kind":        "llm_call_start",

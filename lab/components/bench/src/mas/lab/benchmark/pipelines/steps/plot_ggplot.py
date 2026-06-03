@@ -4,19 +4,23 @@ Returned by :meth:`MASPlot.to_step()`.  Can also be used directly via
 YAML configuration with the ``"ggplot"`` step type::
 
     pipeline:
-      - name: design-space
+      - name: my-figure
         type: ggplot
         depends_on: [analysis]
         config:
-          class: "mas.lab.plots.paper_figures:LabOneDesignSpacePlot"
+          class: "my.package.plots:MyCustomPlot"
           target: paper
           formats: [svg, pdf]
-          stem: fig_lab1_design_space
+          stem: fig_my_figure
 
 When ``class`` points to a :class:`~mas.lab.plots.mas_plot.MASPlot` subclass,
 the step instantiates it, injects upstream DataFrame data (if the plot has
 no ``data`` set), calls :meth:`~mas.lab.plots.mas_plot.MASPlot.save`, and
 returns the written file paths.
+
+.. note::
+    For new experiments prefer the declarative ``type: plotnine`` step which
+    expresses the full chart inline in YAML without a Python class.
 """
 from __future__ import annotations
 
@@ -62,7 +66,7 @@ class PlotPipelineStep(PipelineStep):
           type: ggplot
           depends_on: [analysis]
           config:
-            class: "mas.lab.plots.paper_figures:LabThreeContextSourcesPlot"
+            class: "my.package.plots:MyCustomPlot"
             target: paper
     """
 
@@ -140,7 +144,7 @@ class PlotPipelineStep(PipelineStep):
             raise ValueError(
                 f"PlotPipelineStep '{self.name}': requires either a 'plot' "
                 "instance (via to_step()) or a 'class' config key "
-                "(e.g. 'mas.lab.plots.paper_figures:LabOneDesignSpacePlot')."
+                "(e.g. 'my.package.plots:MyCustomPlot')."
             )
         module_path, _, class_name = class_path.rpartition(":")
         module = importlib.import_module(module_path)

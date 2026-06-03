@@ -75,6 +75,7 @@ class TreeOfThoughtsDP(TypeDPlugin, DPContract):
                 "search_tree": [],  # Stack of thought nodes
                 "best_path": None,
                 "current_depth": 0,
+                "last_content": "",  # Last non-empty LLM text response (fallback)
             },
             metadata={"trace_id": context.get("trace_id"), "task_id": context.get("task_id")}
         )
@@ -89,8 +90,26 @@ class TreeOfThoughtsDP(TypeDPlugin, DPContract):
         - EXPAND: Explore best thought
         - BACKTRACK: Pop from search tree
         """
+        # Track the last non-empty LLM text response as a fallback for
+        # BACKTRACK/FINALIZE paths where the current llm_response may be empty
+        # (e.g. LLM used tools but returned no prose summary).
+        if llm_response and llm_response.strip():
+            state.memory["last_content"] = llm_response
+
         if state.current_phase == DPPhase.PLAN:
-            # Generate thought candidates
+            # If the LLM already answered with content (e.g. used tools and
+            # produced prose), accept it as the final answer instead of
+            # launching the multi-step thought-generation loop. This matches the
+            # CoT prose-fallback and prevents "Generate thoughts" being returned
+            # as the final output when the LLM becomes silent afterwards.
+            if llm_response and llm_response.strip():
+                return DPAction(
+                    action_type="final",
+                    phase=DPPhase.FINALIZE,
+                    content=llm_response,
+                )
+            # Generate thought candidates — advance phase so next LLM response is parsed as thoughts
+            state.current_phase = DPPhase.EVALUATE
             return DPAction(
                 action_type="internal",
                 phase=DPPhase.EVALUATE,
@@ -111,6 +130,7 @@ class TreeOfThoughtsDP(TypeDPlugin, DPContract):
             if thoughts:
                 best_thought = max(thoughts, key=lambda t: t.get("score", 0.0))
                 if best_thought.get("score", 0.0) >= self.eval_threshold:
+                    state.current_phase = DPPhase.EXPAND
                     return DPAction(
                         action_type="internal",
                         phase=DPPhase.EXPAND,
@@ -119,6 +139,7 @@ class TreeOfThoughtsDP(TypeDPlugin, DPContract):
                     )
             
             # No good thoughts → backtrack
+            state.current_phase = DPPhase.BACKTRACK
             return DPAction(
                 action_type="internal",
                 phase=DPPhase.BACKTRACK,
@@ -128,13 +149,24 @@ class TreeOfThoughtsDP(TypeDPlugin, DPContract):
         elif state.current_phase == DPPhase.EXPAND:
             # Solution check
             if state.memory.get("solution_found"):
+                state.current_phase = DPPhase.FINALIZE
+                best = state.memory.get("best_path") or []
+                # Extract readable content from the best path
+                if isinstance(best, list) and best:
+                    last = best[-1]
+                    answer = last.get("content", llm_response) if isinstance(last, dict) else str(last)
+                else:
+                    answer = llm_response
+                # Fall back to last non-empty LLM response if answer is empty
+                answer = answer or state.memory.get("last_content", "")
                 return DPAction(
                     action_type="final",
                     phase=DPPhase.FINALIZE,
-                    content=f"Solution found: {state.memory.get('best_path')}"
+                    content=answer,
                 )
             
             # Continue search
+            state.current_phase = DPPhase.PLAN
             return DPAction(
                 action_type="internal",
                 phase=DPPhase.PLAN,
@@ -144,13 +176,18 @@ class TreeOfThoughtsDP(TypeDPlugin, DPContract):
         elif state.current_phase == DPPhase.BACKTRACK:
             # Check if tree exhausted
             if not state.memory["search_tree"]:
+                state.current_phase = DPPhase.FINALIZE
+                # Use last_content fallback when llm_response is empty (e.g. LLM
+                # answered via tool calls only and never returned prose).
+                content = llm_response or state.memory.get("last_content", "")
                 return DPAction(
                     action_type="final",
                     phase=DPPhase.FINALIZE,
-                    content="Search tree exhausted"
+                    content=content,
                 )
             
             # Pop and retry
+            state.current_phase = DPPhase.PLAN
             return DPAction(
                 action_type="internal",
                 phase=DPPhase.PLAN,
@@ -158,7 +195,8 @@ class TreeOfThoughtsDP(TypeDPlugin, DPContract):
             )
         
         # Fallback
-        return DPAction(action_type="final", phase=DPPhase.FINALIZE, content=llm_response)
+        content = llm_response or state.memory.get("last_content", "")
+        return DPAction(action_type="final", phase=DPPhase.FINALIZE, content=content)
     
     def on_action_result(self, state: DPState, action: DPAction, result: Any) -> DPState:
         """

@@ -126,6 +126,7 @@ class SemanticMemoryPlugin(MemoryProviderPlugin, ContextContract):
         retriever: Optional[Retriever] = None,
         citations_mode: str = "auto",
         citation_formatter: Optional[CitationFormatter] = None,
+        context_inject: bool = True,
     ) -> None:
         MemoryProviderPlugin.__init__(self)
         ContextContract.__init__(self)
@@ -143,6 +144,7 @@ class SemanticMemoryPlugin(MemoryProviderPlugin, ContextContract):
         self._cache_max = cache_max_entries
         self._section_header = section_header
         self._pinned = pinned
+        self._context_inject = context_inject
         self._citation_formatter = citation_formatter or create_citation_formatter(citations_mode)
 
         # Build retriever from params or use provided one
@@ -376,7 +378,16 @@ class SemanticMemoryPlugin(MemoryProviderPlugin, ContextContract):
             "status": "ok",
             "items": [
                 {
-                    "key": r["id"],
+                    # Return the document key (doc_id), not the chunk key.
+                    # Chunk IDs follow the pattern "{doc_id}:{chunk_index}" where
+                    # chunk_index is always a non-negative integer suffix.
+                    # Callers (MemorySearchTool, eval pipelines) need the doc_id
+                    # to match against ground-truth provenance keys.
+                    "key": (
+                        r["id"].rsplit(":", 1)[0]
+                        if ":" in r["id"] and r["id"].rsplit(":", 1)[-1].isdigit()
+                        else r["id"]
+                    ),
                     "content": r["text"],
                     "metadata": {
                         **r.get("metadata", {}),
@@ -409,6 +420,8 @@ class SemanticMemoryPlugin(MemoryProviderPlugin, ContextContract):
     # ------------------------------------------------------------------
 
     def on_pre_llm_call(self, hook_data: Dict[str, Any], **kwargs: Any) -> Dict[str, Any]:
+        if not self._context_inject:
+            return hook_data
         messages = hook_data.get("messages", [])
         user_msg = None
         for msg in reversed(messages):
@@ -445,6 +458,8 @@ class SemanticMemoryPlugin(MemoryProviderPlugin, ContextContract):
         return hook_data
 
     def collect_context(self, request: Any = None) -> List[ContextPart]:
+        if not self._context_inject:
+            return []
         query = (
             (request.query if request is not None and getattr(request, "query", None) else None)
             or self._pending_query

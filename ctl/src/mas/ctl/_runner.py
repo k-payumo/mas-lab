@@ -416,7 +416,7 @@ def _merge_infra_refs_into_flavour(
                 _loaded.append(_resolve(ref, manifest_path))
                 logger.debug("CLI/workspace infra_ref loaded: %s", ref)
             except Exception as exc:
-                logger.warning("infra_ref '%s' failed: %s", ref, exc)
+                raise RuntimeError(f"infra_ref '{ref}' failed: {exc}") from exc
 
         if not _loaded:
             return flavour_obj
@@ -444,9 +444,10 @@ def _merge_infra_refs_into_flavour(
 
         logger.info("CLI/workspace infra_refs merged: %s", refs)
         return flavour_obj
+    except RuntimeError:
+        raise
     except Exception as exc:
-        logger.warning("CLI/workspace infra_refs injection failed: %s", exc)
-        return flavour_obj
+        raise RuntimeError(f"CLI/workspace infra_refs injection failed: {exc}") from exc
 
 
 # ---------------------------------------------------------------------------

@@ -151,14 +151,6 @@ class MasOtelConverter:
         self._run_id: str = ""  # updated from first event that carries run_id
         # call_id → (span, context_token)
         self._open_spans: Dict[str, Tuple[Any, Any]] = {}
-        # Topology graph accumulated across the session
-        self._graph_agents: Dict[str, bool] = {}  # agent_id → seen
-        self._graph_edges: list = []  # list of {source, target, conditional}
-        self._mas_call_id: Optional[str] = None  # root task call_id
-        self._mas_call_ts: Optional[int] = None   # root task start timestamp
-        # Session-level query/response for WorkflowDataTransformer
-        self._session_query: str = ""
-        self._session_response: str = ""
 
     # ------------------------------------------------------------------
     # Public API
@@ -246,12 +238,6 @@ class MasOtelConverter:
                 except json.JSONDecodeError:
                     logger.warning("replay_file: skipping invalid JSON line")
 
-        # Close any spans still open after all events have been processed.
-        # This handles llm_call_start events that never received a matching
-        # llm_call_end (a known pattern in the native trace format).
-        for cid in list(converter._open_spans.keys()):
-            converter._close(cid, status="incomplete")
-
         provider.force_flush(timeout_millis=flush_timeout_ms)
         provider.shutdown()
         return count
@@ -300,9 +286,6 @@ class MasOtelConverter:
             attrs = {**attrs, "application_id": self._app_name}
             if self._run_id:
                 attrs = {**attrs, "session.id": f"{self._app_name}_{self._run_id}"}
-        if start_ns is not None:
-            # ioa_start_time: float seconds since epoch (string) — consumed by MCE timing
-            attrs = {**attrs, "ioa_start_time": str(start_ns / 1_000_000_000)}
         kwargs: Dict[str, Any] = {"context": ctx, "attributes": attrs}
         if start_ns is not None:
             kwargs["start_time"] = start_ns
@@ -354,13 +337,6 @@ class MasOtelConverter:
 
     def _h_mas_call_start(self, ev: Dict[str, Any]) -> None:
         call_id = ev.get("call_id") or str(uuid.uuid4())
-        self._mas_call_id = call_id
-        self._mas_call_ts = self._ts_ns(ev)
-        # Reset topology graph accumulators for each new session
-        self._graph_agents = {}
-        self._graph_edges = []
-        # Note: _session_query/_session_response are NOT reset here — user_input
-        # may arrive before mas_call_start (it does in the canonical event order)
         self._open(call_id, "TaskCall", {
             "mas.boundary": "TaskCall",
             "mas.agent.id": ev.get("agent_id", "unknown"),
@@ -369,105 +345,25 @@ class MasOtelConverter:
         }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
 
     def _h_mas_call_end(self, ev: Dict[str, Any]) -> None:
-        end_ns = self._ts_ns(ev)
         self._close(ev.get("call_id"), {
             "mas.output": str(ev.get("result", ""))[:2000],
-        }, status=ev.get("status", "success"), end_ns=end_ns)
-        if self._app_name:
-            # Emit topology graph span after closing the root task span
-            if self._graph_agents:
-                self._emit_graph_span(end_ns)
-            # Emit session-level workflow span for MCE WorkflowDataTransformer
-            self._emit_workflow_span(end_ns)
-
-    def _emit_graph_span(self, ts_ns: Optional[int] = None) -> None:
-        """Emit a session-level topology span with gen_ai.ioa.graph."""
-        nodes: Dict[str, Any] = {}
-        for agent_id in self._graph_agents:
-            nodes[agent_id] = {"id": agent_id, "name": agent_id, "data": None, "metadata": None}
-        # Deduplicate edges
-        seen_edges: set = set()
-        edges: list = []
-        for e in self._graph_edges:
-            key = (e["source"], e["target"])
-            if key not in seen_edges:
-                seen_edges.add(key)
-                edges.append(e)
-        graph = {"nodes": nodes, "edges": edges}
-        span_name = f"{self._app_name}.graph"
-        attrs: Dict[str, Any] = {
-            "application_id": self._app_name,
-            "gen_ai.ioa.graph": json.dumps(graph),
-            "gen_ai.ioa.graph_determinism_score": 0.0,
-            "gen_ai.ioa.graph_dynamism": 0.0,
-            # MCE graph entity name
-            "ioa_observe.workflow.name": self._app_name,
-        }
-        if self._run_id:
-            attrs["session.id"] = f"{self._app_name}_{self._run_id}"
-        cid = str(uuid.uuid4())
-        self._open(cid, span_name, attrs, start_ns=ts_ns)
-        self._close(cid, end_ns=ts_ns)
-
-    def _emit_workflow_span(self, ts_ns: Optional[int] = None) -> None:
-        """Emit a session-level .workflow span for MCE WorkflowDataTransformer.
-
-        Carries traceloop.entity.input/output in the format MCE expects:
-        input  → {"inputs":  {"chat_history": [{"message": "<query>"}]}}
-        output → {"outputs": {"messages": [{"kwargs": {"content": "<response>"}}]}}
-        """
-        span_name = f"{self._app_name}.workflow"
-        attrs: Dict[str, Any] = {
-            "application_id": self._app_name,
-            "ioa_observe.workflow.name": self._app_name,
-        }
-        if self._session_query:
-            attrs["traceloop.entity.input"] = json.dumps(
-                {"inputs": {"chat_history": [{"message": self._session_query}]}}
-            )
-        if self._session_response:
-            attrs["traceloop.entity.output"] = json.dumps(
-                {"outputs": {"messages": [{"kwargs": {"content": self._session_response}}]}}
-            )
-        if self._run_id:
-            attrs["session.id"] = f"{self._app_name}_{self._run_id}"
-        cid = str(uuid.uuid4())
-        self._open(cid, span_name, attrs, start_ns=ts_ns)
-        self._close(cid, end_ns=ts_ns)
+        }, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
 
     def _h_execution_start(self, ev: Dict[str, Any]) -> None:
         call_id = ev.get("call_id") or str(uuid.uuid4())
         agent_id = ev.get("agent_id") or "unknown"
-        # Track agent in topology graph
-        self._graph_agents[agent_id] = True
         span_name = f"{agent_id}.agent"
-        _agent_input = str(ev.get("input", ""))[:2000]
-        attrs: Dict[str, Any] = {
+        self._open(call_id, span_name, {
             "mas.boundary": "AgentCall",
             "agent_id": span_name,
             "mas.agent.id": agent_id,
             "mas.run.id": ev.get("run_id", ""),
-            "mas.input": _agent_input,
-            # MCE entity payload attributes
-            "ioa_observe.entity.name": agent_id,
-            "ioa_observe.entity.input": _agent_input,
-        }
-        if ev.get("dp_id"):
-            attrs["mas.dp.id"] = ev["dp_id"]
-        self._open(call_id, span_name, attrs, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
-        # OTel span event consumed by MCE AgentTransitionTransformer
-        # (stored in ClickHouse Events.Attributes column after OTLP push)
-        span_obj = self._open_spans.get(call_id)
-        if span_obj:
-            span_obj[0].add_event("agent_event", {"agent_name": agent_id})
+            "mas.input": str(ev.get("input", ""))[:2000],
+            **({} if not ev.get("dp_id") else {"mas.dp.id": ev["dp_id"]}),
+        }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
 
     def _h_execution_end(self, ev: Dict[str, Any]) -> None:
-        _agent_output = str(ev.get("output", ""))[:2000]
-        extra: Dict[str, Any] = {
-            "mas.output": _agent_output,
-            # MCE entity output payload
-            "ioa_observe.entity.output": _agent_output,
-        }
+        extra: Dict[str, Any] = {"mas.output": str(ev.get("output", ""))[:2000]}
         if ev.get("failure_reason"):
             extra["mas.failure.reason"] = str(ev["failure_reason"])[:500]
         if ev.get("failure_category"):
@@ -494,11 +390,10 @@ class MasOtelConverter:
             "mas.processing.type": ev.get("processing_type", ""),
             "mas.processing.segments": int(ev.get("segments") or 0) if isinstance(ev.get("segments"), int) else 0,
             "mas.processing.tokens": int(ev.get("tokens") or 0),
-            "mas.processing.input": ev.get("input") or ev.get("payload") or "",
         }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
 
     def _h_processing_call_end(self, ev: Dict[str, Any]) -> None:
-        self._close(ev.get("call_id"), {"mas.processing.output": ev.get("output") or ""}, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
+        self._close(ev.get("call_id"), status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
 
     def _h_llm_call_start(self, ev: Dict[str, Any]) -> None:
         call_id = ev.get("call_id") or str(uuid.uuid4())
@@ -511,33 +406,12 @@ class MasOtelConverter:
             "mas.agent.id": agent_id,
             "mas.llm.model": model,
             "gen_ai.request.model": model,
-            # MCE uses gen_ai.response.model as the LLM entity name
-            "gen_ai.response.model": model,
             "mas.llm.messages": self._enc(ev.get("messages"), limit=4000),
         }
         if ev.get("temperature") is not None:
             attrs["mas.llm.temperature"] = float(ev["temperature"])
-            attrs["gen_ai.request.temperature"] = float(ev["temperature"])
         if ev.get("max_tokens") is not None:
             attrs["mas.llm.max_tokens"] = int(ev["max_tokens"])
-        # Emit gen_ai.prompt.{i}.role/content for MCE conversation display
-        messages = ev.get("messages") or []
-        if isinstance(messages, str):
-            try:
-                messages = json.loads(messages)
-            except Exception:
-                messages = []
-        for i, msg in enumerate(messages if isinstance(messages, list) else []):
-            if isinstance(msg, dict):
-                role = str(msg.get("role", ""))
-                content = msg.get("content", "")
-                if isinstance(content, list):  # anthropic-style content blocks
-                    content = " ".join(
-                        str(c.get("text", c)) if isinstance(c, dict) else str(c)
-                        for c in content
-                    )
-                attrs[f"gen_ai.prompt.{i}.role"] = role
-                attrs[f"gen_ai.prompt.{i}.content"] = str(content)[:1000]
         self._open(call_id, span_name, attrs, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
 
     def _h_llm_call_end(self, ev: Dict[str, Any]) -> None:
@@ -545,30 +419,7 @@ class MasOtelConverter:
         # Extract response content (completion text)
         response = ev.get("response") or {}
         if isinstance(response, dict):
-            # Handle flat runtime dict: {content, tool_calls, usage, ...}
-            # Also handle OpenAI canonical: {choices: [{message: {content, tool_calls}}]}
-            choices = response.get("choices") or []
-            if choices and isinstance(choices, list):
-                msg = (choices[0].get("message") or {})
-                content = str(msg.get("content") or "")
-                tool_calls = msg.get("tool_calls") or []
-            else:
-                content = str(response.get("content") or "")
-                tool_calls = response.get("tool_calls") or []
-            if tool_calls:
-                tc_parts = []
-                for tc in tool_calls:
-                    fn = tc.get("function") or tc
-                    name = fn.get("name") or "tool"
-                    args = fn.get("arguments") or "{}"
-                    if not isinstance(args, str):
-                        import json as _json
-                        args = _json.dumps(args, ensure_ascii=False)
-                    tc_parts.append(f"→ {name}({args[:300]})")
-                tc_text = "\n".join(tc_parts)
-                completion = (content + "\n" + tc_text).strip() if content else tc_text
-            else:
-                completion = content
+            completion = response.get("content", "")
             usage = response.get("usage") or {}
             thinking = response.get("thinking", "")
             if not tokens and usage:
@@ -595,10 +446,6 @@ class MasOtelConverter:
                 extra["gen_ai.usage.completion_tokens"] = tokens["completion_tokens"]
         elif tokens:
             extra["metrics.token.total"] = tokens
-        # Emit gen_ai.completion.0.role/content for MCE conversation display
-        if completion:
-            extra["gen_ai.completion.0.role"] = "assistant"
-            extra["gen_ai.completion.0.content"] = str(completion)[:2000]
         self._close(ev.get("call_id"), extra, status="success", end_ns=self._ts_ns(ev))
 
     def _h_tool_call_start(self, ev: Dict[str, Any]) -> None:
@@ -606,18 +453,13 @@ class MasOtelConverter:
         agent_id = ev.get("agent_id") or "unknown"
         tool_name = ev.get("tool_name") or "tool"
         span_name = f"{tool_name}.tool"
-        _tool_input = self._enc(ev.get("arguments"), limit=1000)
         attrs: Dict[str, Any] = {
             "mas.boundary": "ToolCall",
             "agent_id": f"{agent_id}.agent",
             "mas.agent.id": agent_id,
             "mas.tool.name": tool_name,
-            "mas.tool.input": _tool_input,
+            "mas.tool.input": self._enc(ev.get("arguments"), limit=1000),
             "mas.tool.category": ev.get("tool_category", "data"),
-            # MCE tool entity attributes
-            "ioa_observe.entity.name": tool_name,
-            "traceloop.entity.name": tool_name,
-            "traceloop.entity.input": _tool_input,
         }
         if ev.get("barrier_id"):
             attrs["mas.tool.barrier_id"] = ev["barrier_id"]
@@ -632,8 +474,6 @@ class MasOtelConverter:
             output = self._enc(result, limit=1000)
         self._close(ev.get("call_id"), {
             "mas.tool.output": output,
-            # MCE tool output payload
-            "traceloop.entity.output": output,
         }, status=ev.get("status", "success"), end_ns=self._ts_ns(ev))
 
     def _h_workflow_transition_start(self, ev: Dict[str, Any]) -> None:
@@ -721,17 +561,12 @@ class MasOtelConverter:
 
     def _h_agent_communication_start(self, ev: Dict[str, Any]) -> None:
         call_id = ev.get("call_id") or str(uuid.uuid4())
-        src = ev.get("source_agent_id") or ""
-        tgt = ev.get("target_agent_id") or ""
-        # Track edge in topology graph
-        if src and tgt:
-            self._graph_edges.append({"source": src, "target": tgt, "data": None, "conditional": True})
         self._open(call_id, "AgentCommunication", {
             "mas.boundary": "AgentCommunication",
             "mas.agent.id": ev.get("agent_id", "unknown"),
             "mas.communication.type": ev.get("message_type") or "",
-            "mas.communication.source": src,
-            "mas.communication.target": tgt,
+            "mas.communication.source": ev.get("source_agent_id") or "",
+            "mas.communication.target": ev.get("target_agent_id") or "",
         }, ev.get("parent_call_id"), start_ns=self._ts_ns(ev))
 
     def _h_agent_communication_end(self, ev: Dict[str, Any]) -> None:
@@ -914,14 +749,9 @@ class MasOtelConverter:
     def _h_routing_result(self, ev: Dict[str, Any]) -> None:
         """routing_result → CallAnnotation point span."""
         ts = self._ts_ns(ev)
-        src = ev.get("agent_id", "")
-        tgt = ev.get("chosen_agent") or ev.get("selected_agent") or ev.get("target_agent_id", "")
-        # Track routing edge in topology graph
-        if src and tgt and src != "unknown":
-            self._graph_edges.append({"source": src, "target": tgt, "data": None, "conditional": True})
         self._point("CallAnnotation", {
             "mas.boundary": "CallAnnotation",
-            "mas.agent.id": src or "unknown",
+            "mas.agent.id": ev.get("agent_id", "unknown"),
             "mas.annotation.kind": "routing_result",
             "mas.annotation.content": json.dumps({
                 "selected_agent": ev.get("selected_agent", ""),
@@ -933,30 +763,21 @@ class MasOtelConverter:
     def _h_user_input(self, ev: Dict[str, Any]) -> None:
         """user_input → CallAnnotation point span (HumanInteraction annotation)."""
         ts = self._ts_ns(ev)
-        content = str(ev.get("content") or ev.get("input", ""))[:2000]
-        # Capture the first user input as session query for WorkflowDataTransformer
-        if not self._session_query:
-            self._session_query = content
         self._point("CallAnnotation", {
             "mas.boundary": "CallAnnotation",
             "mas.agent.id": ev.get("agent_id", "unknown"),
             "mas.annotation.kind": "user_input",
-            "mas.annotation.content": content,
+            "mas.annotation.content": str(ev.get("content") or ev.get("input", ""))[:2000],
         }, ev.get("parent_call_id"), ts_ns=ts)
 
     def _h_user_output(self, ev: Dict[str, Any]) -> None:
         """user_output → CallAnnotation point span (final response annotation)."""
         ts = self._ts_ns(ev)
-        content = str(ev.get("content") or ev.get("output", ""))[:2000]
-        # Always update so we keep the last user output as session response
-        if content:
-            self._session_response = content
         self._point("CallAnnotation", {
             "mas.boundary": "CallAnnotation",
             "mas.agent.id": ev.get("agent_id", "unknown"),
             "mas.annotation.kind": "user_output",
-            "mas.annotation.content": content,
-            "mas.annotation.message_type": ev.get("message_type", ""),
+            "mas.annotation.content": str(ev.get("content") or ev.get("output", ""))[:2000],
         }, ev.get("parent_call_id"), ts_ns=ts)
 
     def _h_compaction(self, ev: Dict[str, Any]) -> None:
@@ -1048,9 +869,7 @@ MasOtelConverter._HANDLERS = {
     "agent_communication_end":  MasOtelConverter._h_agent_communication_end,
     "skill_execution_start":    MasOtelConverter._h_skill_execution_start,
     "skill_execution_end":      MasOtelConverter._h_skill_execution_end,
-    # Note: "governance_event" is intentionally absent — the native normalizer
-    # ignores it and only processes "governance_checked".  Including both would
-    # double the GovernanceEvent count.
+    "governance_event":         MasOtelConverter._h_governance_event,
     "governance_checked":       MasOtelConverter._h_governance_checked,
     "governance_policy":        MasOtelConverter._h_governance_policy,
     "hitl_request":             MasOtelConverter._h_hitl_request,

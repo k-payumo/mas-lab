@@ -13,23 +13,30 @@ experiment:
     across 8 reasoning queries. Demonstrates that pattern selection is
     a declarative overlay change — no agent code is modified.
 
-  applications:
-    - app: qa-agent
+  mas:
+    manifest: "../../../library-samples/apps/qa-agent/mas.yaml"
+    configs_dir: "./overlays"
 
   scenarios:
+    # Baseline: single agent with no design pattern overlay
+    # - id: single-agent
+    #   overlays: []
     - id: pattern-cot
+      overlays: [pattern-cot]
     - id: pattern-react
+      overlays: [pattern-react]
     - id: pattern-plan-execute
+      overlays: [pattern-plan-execute]
     - id: pattern-reflection
+      overlays: [pattern-reflection]
     - id: pattern-tree-of-thoughts
+      overlays: [pattern-tree-of-thoughts]
 
   dataset:
     name: qa-reasoning-queries
 
   execution:
-    n_runs: 1
-
-  pipeline_bind: experiment/post
+    n_runs: 3
 
   pipeline:
     - name: eval-quality
@@ -39,25 +46,59 @@ experiment:
         fail_threshold: 0.5
         metrics:
           - goal_success_rate
-          - groundedness
-          - response_completeness
-          - workflow_cohesion_index
+          - answer_relevancy
+          # Domain-specific metrics — commented out for this experiment
+          # - groundedness
+          # - response_completeness
+          # - workflow_cohesion_index
 
     - name: collect-metrics
       type: collect_metrics
       depends_on: [eval-quality]
+      config:
+        scenarios:
+          [
+            # single-agent,
+            pattern-cot,
+            pattern-react,
+            pattern-plan-execute,
+            pattern-reflection,
+            pattern-tree-of-thoughts,
+          ]
+        dataset:
+          name: qa-reasoning-queries
+          columns: [difficulty]
 
-    - name: figure-patterns-quality
+    - name: figure-overhead-quality
       type: plotnine
       depends_on: [collect-metrics]
       config:
         data: "@collect-metrics"
-        mapping: { x: scenario, y: value, fill: scenario }
-        geom: col
-        stat: summary
+        filter:
+          metric: [answer_relevancy, goal_success_rate]
+        mapping: { x: latency_s, y: value, color: scenario }
+        geom: point
         facet: "~ metric"
+        ncol: 1
         labels:
-          title: "Design Pattern Quality Comparison — QA Agent"
-          x: ""
-          y: "Mean score"
-        output: "{output_dir}/results/figure-01-patterns-quality.png"
+          title: "Overhead / Quality Tradeoff — QA Agent"
+          x: "Latency (s)"
+          y: "Score"
+          color: "Pattern"
+        output: "{output_dir}/results/figure-01-overhead-quality.png"
+        width: 8
+        height: 7
+        factor_levels:
+          metric: ["Answer Relevancy", "Goal Success Rate"]
+        rename_values:
+          metric:
+            answer_relevancy: "Answer Relevancy"
+            goal_success_rate: "Goal Success Rate"
+          scenario:
+            pattern-cot: "CoT"
+            pattern-react: "ReAct"
+            pattern-plan-execute: "Plan-Execute"
+            pattern-reflection: "Reflection"
+            pattern-tree-of-thoughts: "ToT"
+
+

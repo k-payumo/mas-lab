@@ -1,0 +1,14 @@
+[project]
+name = "mas-lab-lifecycle-control"
+version = "0.1.0"
+description = "Lab 2 — Lifecycle Control (MAS-Stack paper §5.2)"
+requires-python = ">=3.10"
+dependencies = []
+
+# All runtime dependencies (plotnine, scipy, mas-lab-bench, MCE) are
+# provided by the workspace .venv (lab/components/bench).
+# No extra installs needed beyond the workspace uv sync.
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

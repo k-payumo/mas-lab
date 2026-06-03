@@ -35,85 +35,6 @@ except ImportError:
     from mas.lab.mas_validator import MASSpecValidator
     from mas.lab.mas_runner import MASTestRunner
 
-def _export_command(args) -> int:
-    """Handle ``mas-lab export`` — convert manifests to external schemas."""
-    from mas.runtime.converters import ConverterRegistry
-
-    # --list: show available schemas and exit.
-    if getattr(args, "list_schemas", False):
-        summary = ConverterRegistry.summary()
-        if not summary:
-            print("No converters registered.")
-            return 0
-        print("Available schemas:\n")
-        for sid, info in summary.items():
-            imp = " (import supported)" if info["supports_import"] else ""
-            print(f"  {sid:<14} v{info['schema_version']}  {info['description']}{imp}")
-        return 0
-
-    schema: str | None = getattr(args, "schema", None)
-    app_path: Path | None = getattr(args, "app", None)
-
-    if not schema:
-        print("❌  --schema is required. Use --list to see available schemas.")
-        return 1
-
-    converter_cls = ConverterRegistry.get(schema)
-    if converter_cls is None:
-        known = ", ".join(ConverterRegistry.list_schemas()) or "none registered"
-        print(f"❌  Unknown schema {schema!r}. Known: {known}")
-        return 1
-
-    if not app_path or not app_path.exists():
-        print(f"❌  App manifest not found: {app_path}")
-        return 1
-
-    if yaml is None:
-        print("❌  PyYAML is required: uv add pyyaml")
-        return 1
-
-    manifest: dict = yaml.safe_load(app_path.read_text())
-
-    # Load optional workflow file for richer output.
-    workflow_path: Path | None = getattr(args, "workflow", None)
-    workflows: list[dict] = []
-    if workflow_path and workflow_path.exists():
-        workflows.append(yaml.safe_load(workflow_path.read_text()))
-    elif manifest.get("kind") == "App":
-        # Auto-load baseline workflow if available.
-        base_wf = manifest.get("spec", {}).get("baseline_workflow")
-        if base_wf:
-            wf_path = app_path.parent / base_wf
-            if wf_path.exists():
-                workflows.append(yaml.safe_load(wf_path.read_text()))
-    elif manifest.get("kind") == "Workflow":
-        # Manifest itself is a workflow.
-        workflows.append(manifest)
-
-    converter = converter_cls()
-    result: dict = converter.export(
-        manifest,
-        url=getattr(args, "url", ""),
-        workflows=workflows,
-    )
-
-    # Serialise.
-    out_format: str = getattr(args, "format", "json")
-    if out_format == "json":
-        serialised = json.dumps(result, indent=2, ensure_ascii=False)
-    else:  # yaml
-        serialised = yaml.dump(result, allow_unicode=True, sort_keys=False)
-
-    output_path: Path | None = getattr(args, "output", None)
-    if output_path:
-        output_path.write_text(serialised)
-        print(f"✓ Exported {schema} to {output_path}")
-    else:
-        print(serialised)
-
-    return 0
-
-
 # ---------------------------------------------------------------------------
 # eval-ioc helpers
 # ---------------------------------------------------------------------------
@@ -707,57 +628,6 @@ def main():
         help="Output raw scores as JSON instead of the human-readable table",
     )
 
-    # EXPORT — convert manifests to external schemas
-    export_parser = subparsers.add_parser(
-        "export",
-        help="Convert mas-framework manifests to an external schema (oasf, agentcard, agentspec)",
-    )
-    export_parser.add_argument(
-        "app",
-        nargs="?",
-        type=Path,
-        default=None,
-        help="Path to the mas.yaml (kind: App) or a kind: Workflow YAML file",
-    )
-    export_parser.add_argument(
-        "--schema",
-        type=str,
-        default=None,
-        choices=None,   # validated at runtime after registry is loaded
-        help="Target external schema: oasf | agentcard | agentspec (default: list available)",
-    )
-    export_parser.add_argument(
-        "--format",
-        type=str,
-        default="json",
-        choices=["json", "yaml"],
-        help="Output file format: json (default) or yaml",
-    )
-    export_parser.add_argument(
-        "-o", "--output",
-        type=Path,
-        default=None,
-        help="Write output to file (default: stdout)",
-    )
-    export_parser.add_argument(
-        "--url",
-        type=str,
-        default="",
-        help="Deployed agent endpoint URL (required for agentcard, used by oasf)",
-    )
-    export_parser.add_argument(
-        "--workflow",
-        type=Path,
-        default=None,
-        help="Path to a kind: Workflow YAML (for oasf skill enrichment / agentcard / agentspec)",
-    )
-    export_parser.add_argument(
-        "--list",
-        dest="list_schemas",
-        action="store_true",
-        help="List all registered schemas and exit",
-    )
-
     args = parser.parse_args()
     
     if args.command == "demo":
@@ -962,9 +832,6 @@ def main():
             return _eval_ioc_plugin(args, log_path, source)
         else:
             return _eval_ioc_text(args, log_path)
-
-    elif args.command == "export":
-        return _export_command(args)
 
     else:
         parser.print_help()

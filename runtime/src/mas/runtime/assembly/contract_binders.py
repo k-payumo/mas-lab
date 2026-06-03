@@ -329,9 +329,9 @@ class LLMAccessBinder(ContractBinder):
             from mas.library.standard.plugins.llm.openai import OpenAIModelAccess
             api_key = os.getenv(prov.api_key_env, "") if prov.api_key_env else ""
             if not api_key:
-                logger.error(
-                    "API key env var %r is not set — LLM calls will fail.",
-                    prov.api_key_env or "(none)",
+                raise RuntimeError(
+                    f"API key env var {prov.api_key_env!r} is not set. "
+                    "Export the variable before running the benchmark."
                 )
             return [OpenAIModelAccess(api_base=prov.api_base, api_key=api_key)]
 
@@ -339,9 +339,9 @@ class LLMAccessBinder(ContractBinder):
             from mas.library.standard.plugins.llm.openai import OpenAIModelAccess
             api_key = os.getenv(fm.llm.api_key_env, "")
             if not api_key:
-                logger.error(
-                    "API key env var %r is not set — LLM calls will fail.",
-                    fm.llm.api_key_env,
+                raise RuntimeError(
+                    f"API key env var {fm.llm.api_key_env!r} is not set. "
+                    "Export the variable before running the benchmark."
                 )
             return [OpenAIModelAccess(api_base=fm.llm.api_base, api_key=api_key)]
 

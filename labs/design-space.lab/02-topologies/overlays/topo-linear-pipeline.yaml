@@ -1,7 +1,7 @@
 apiVersion: mas/v1
-kind: Patch
+kind: Overlay
 metadata:
-  name: topo-linear-pipeline
+  id: topo-linear-pipeline
   description: "Sequential pipeline: schedule_agent → itinerary_agent → concierge_agent"
   tags: [topology, exp-1.2]
 

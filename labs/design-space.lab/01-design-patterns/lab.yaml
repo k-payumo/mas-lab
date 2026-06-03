@@ -1,0 +1,5 @@
+lab:
+  name: design-space
+
+  libraries:
+    - ../../../library-samples

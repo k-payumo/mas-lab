@@ -1,0 +1,9 @@
+lab:
+  name: bit-exactness
+
+  libraries:
+    - ../../../library-samples
+    - ../../design-space.lab/lib
+
+  plugins:
+    - steps

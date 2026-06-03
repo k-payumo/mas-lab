@@ -1,35 +1,30 @@
+kind: Overlay
+metadata:
+  id: with-letta-memory
 # Scenario: with-letta-memory (passive injection via ContextContract)
 #
 # One overlay wraps Letta's BasicBlockMemory via LettaCoreMemoryWrapper.
 # The traveler profile is always present in the system prompt (Letta block);
 # no explicit memory_search call is needed by the agent.
 #
-# This demonstrates the ContextContract interface: an external memory library
-# (Letta) is wired in via a plugin stanza without changing the experiment
-# config. Same dataset, same pipeline, different context-provision mechanism.
+# Wiring (MAS overlay path — spec.plugins is handled by load_scenario_config):
+#   spec.plugins: [LettaCoreMemoryWrapper]  ← registers ContextContract globally
 #
-# Observability here surfaces through system-prompt content inspection
-# rather than memory_search spans — a different but equally traceable pattern.
+# lab/memory/letta_wrapper.py is on sys.path via lab.yaml libraries: [lib/].
+# The wrapper implements ContextContract.collect_context() → injects blocks
+# as <memory_blocks> XML into every LLM system prompt automatically.
 #
-# Comparison with with-vector-memory on the same queries shows:
-#   - both memory extension types improve quality on profile-dependent queries
-#   - the contract interface makes extensions interchangeable from the
-#     experiment perspective
+# Comparison with with-vector-memory:
+#   active-retrieval  — agent calls memory_search explicitly (ToolContract)
+#   passive-injection — profile is always in context  (ContextContract)
 #
-# Requires the letta package:  uv pip install letta
-#
-# Same traveler profile as with-vector-memory (Alex) — direct comparison:
-# active retrieval (ToolContract) vs passive injection (ContextContract).
+# Alex's profile (same content as with-vector-memory, different access pattern).
 spec:
-  patch:
-    design_pattern:
-      type: react
-      config:
-        max_steps: 12
   plugins:
-    - module_path: lib.memory.letta_wrapper
+    - module_path: memory.letta_wrapper
       class_name: LettaCoreMemoryWrapper
-      priority: 70
+      name: letta_core_memory
+      priority: 55
       params:
         blocks:
           - label: persona
@@ -44,3 +39,9 @@ spec:
               - Past trips: Visited Verdantia — enjoyed the Living Library;
                 found Emerald Canyon Bridge too steep and would skip next time.
             limit: 8000
+
+  patch:
+    design_pattern:
+      type: react
+      config:
+        max_steps: 12

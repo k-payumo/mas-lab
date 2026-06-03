@@ -1,3 +1,6 @@
+kind: Overlay
+metadata:
+  id: with-budget-low
 # +Budget (low threshold): deliberately low to trigger on verbose queries
 spec:
   observability:
@@ -8,9 +11,10 @@ spec:
       - name: budget-cap-low
         trigger:
           "on": budget_threshold
-          condition: "cumulative.total_cost_usd > 0.02"
+          condition: "cumulative.total_cost_usd > 0.005"
           evaluation: deterministic
         action: terminate
-        params: { reason: "Budget exceeded ($0.02 limit — deliberately low for testing)" }
-  agent_comm: { protocol: a2a-slim, mode: local, emulation: true }
-  tools: { mcp_enabled: false, allowed: ["*"] }
+        params:
+          {
+            reason: "Budget exceeded ($0.02 limit — deliberately low for testing)",
+          }

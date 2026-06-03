@@ -148,8 +148,10 @@ CRITICAL: Always respond with valid JSON in one of these formats. No markdown, n
             # Initial phase: We expect a plan
             plan_steps = response_data.get("plan", [])
             if not plan_steps:
-                 logger.debug("Plan missing in response data: %s", response_data)
-                 return DPAction(action_type="final", phase=DPPhase.FINALIZE, content="Could not generate plan.")
+                logger.debug("Plan missing in response data: %s", response_data)
+                # LLM responded in prose (no JSON plan) — preserve the actual response
+                prose = response_data.get("content", llm_response)
+                return DPAction(action_type="final", phase=DPPhase.FINALIZE, content=prose)
             
             state.memory["steps"] = plan_steps
             state.memory["current_step_index"] = 0

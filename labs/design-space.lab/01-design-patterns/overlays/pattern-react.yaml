@@ -1,7 +1,7 @@
 apiVersion: mas/v1
-kind: Patch
+kind: Overlay
 metadata:
-  name: pattern-react
+  id: pattern-react
   description: "ReAct — interleaved reasoning and acting (Yao et al. 2023)"
 
 spec:

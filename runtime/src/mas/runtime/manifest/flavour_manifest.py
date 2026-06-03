@@ -27,7 +27,7 @@ Format (``flavour/v1``)::
         backend: llamaindex
         embed_model: bedrock/amazon.titan-embed-text-v2:0
       agent_comm:
-        protocol: a2a-slim
+        protocol: local
         mode: local
         emulation: true
       tools:
@@ -196,13 +196,13 @@ class AgentSkillsSpec:
 
 @dataclass
 class AgentCommSpec:
-    """Agent-to-agent communication protocol.
+    """Agent communication transport configuration.
 
     ``protocol`` selects the transport implementation:
 
-    - ``a2a-slim`` — lightweight in-process message bus (default)
-    - ``grpc``     — full gRPC transport over Unix sockets or TCP
-    - ``hybrid``   — local in-process for embedded agents, gRPC for remotes
+    - ``local``  — in-process message bus (default, only option in outshift-open)
+    - ``grpc``   — full gRPC transport over Unix sockets or TCP
+    - ``hybrid`` — local in-process for embedded agents, gRPC for remotes
 
     ``agents`` maps agent ids to their socket/TCP addresses when ``protocol``
     is ``grpc`` or ``hybrid``.  Agents not listed here are treated as local.
@@ -217,7 +217,7 @@ class AgentCommSpec:
               risk:  unix:///tmp/mas/risk.sock
               comms: unix:///tmp/mas/comms.sock
     """
-    protocol: str = "a2a-slim"   # a2a-slim | grpc | hybrid
+    protocol: str = "local"   # local | grpc | hybrid
     mode: str = "local"          # local | remote
     emulation: bool = True
     # agent_id → address (unix:// or host:port) — used by grpc / hybrid modes
@@ -282,16 +282,17 @@ class ObservabilitySpec:
       - ``observe-sdk`` — ObserveSDKPlugin → traces/observe_sdk_spans.jsonl (agntcy)
 
     Additional settings:
-      ``service_name``       OTel service.name resource attribute.
       ``otlp_endpoint_env``  Env var name holding the OTLP HTTP endpoint.
       ``trace_content``      Capture input/output in OTel spans (default True).
+
+    The OTel ``service.name`` resource attribute is set automatically from the
+    MAS manifest ``metadata.name`` — it is not configurable in the flavour.
 
     Backward-compatible parsing:
       Old ``backend: observe_sdk`` and ``backends: [...]`` forms are
       normalized to the list form during load.
     """
     plugins: List[str] = field(default_factory=lambda: ["native"])
-    service_name: str = "agent"
     otlp_endpoint_env: Optional[str] = None
     trace_content: bool = True
 
@@ -509,12 +510,10 @@ class FlavourManifest:
                 obs_plugins = ["native", _normalize_obs_name(obs_raw["backend"])]
             else:
                 obs_plugins = ["native"]
-            obs_service = obs_raw.get("service_name", "agent")
             obs_otlp_env = obs_raw.get("otlp_endpoint_env")
             obs_trace_content = bool(obs_raw.get("trace_content", True))
         else:
             obs_plugins = ["native"]
-            obs_service = "agent"
             obs_otlp_env = None
             obs_trace_content = True
 
@@ -551,7 +550,7 @@ class FlavourManifest:
                 embed_api_key_env=skills_raw.get("embed_api_key_env"),
             ),
             agent_comm=AgentCommSpec(
-                protocol=comm_raw.get("protocol", "a2a-slim"),
+                protocol=comm_raw.get("protocol", "local"),
                 mode=comm_raw.get("mode", "local"),
                 emulation=comm_raw.get("emulation", True),
                 agents=comm_raw.get("agents") or {},
@@ -569,7 +568,6 @@ class FlavourManifest:
             ),
             observability=ObservabilitySpec(
                 plugins=obs_plugins,
-                service_name=obs_service,
                 otlp_endpoint_env=obs_otlp_env,
                 trace_content=obs_trace_content,
             ),

@@ -59,6 +59,27 @@ _LLM_FALLBACK_TEMPERATURE: float = 0.7
 _LLM_FALLBACK_MAX_TOKENS: int = 1500
 
 
+def _normalize_tool_params(raw: Any) -> Dict[str, Any]:
+    """Ensure parameters is a valid JSON Schema object.
+
+    Tool plugins may declare parameters either as a flat dict of
+    property descriptors (legacy shorthand) or as a proper JSON
+    Schema ``{"type": "object", "properties": {...}}``.  The
+    OpenAI / Azure function-calling API requires the latter.
+    """
+    if not isinstance(raw, dict):
+        return {"type": "object", "properties": {}}
+    if raw.get("type") == "object" and "properties" in raw:
+        return raw
+    props = {}
+    for k, v in raw.items():
+        if isinstance(v, dict):
+            props[k] = v
+        else:
+            props[k] = {"type": "string"}
+    return {"type": "object", "properties": props}
+
+
 class _RuntimeExecutor(AgentExecutor):
     """Private Level 2 executor wrapping an ``AgentRuntime`` instance.
 
@@ -240,11 +261,6 @@ class AgentRuntime(BaseAgent):
         """
         return _CompositeModelProvider(self.plugins, self._models)
 
-    # Backward compat alias
-    @property
-    def llm_provider(self):
-        return self.model_provider
-
     @property
     def tool_provider(self) -> _CompositeToolProvider:
         """Composite tool provider aggregating all ToolContract plugins."""
@@ -272,31 +288,8 @@ class AgentRuntime(BaseAgent):
         handle_task() calls (single-shot use case).  When present, conversation
         history is loaded at the start of each call and saved at the end,
         giving the LLM memory across turns within the same session_id.
-
-        Returns None when a hook-based session store (FileSessionStore) is
-        registered — its on_pre_llm_call hook handles history injection,
-        making the runtime's built-in path unnecessary.
         """
-        # Check if a hook-based session store handles conversation injection.
-        # FileSessionStore has on_pre_llm_call, making the legacy path redundant.
-        if self._has_hook_session_store():
-            return None
         return self.plugins.get_plugin_by_type(SessionContract)
-
-    def _has_hook_session_store(self) -> bool:
-        """Check if a hook-based session plugin (e.g. FileSessionStore) is active."""
-        try:
-            for entry in self.plugins.get_plugins():
-                plugin = entry.instance
-                cls_name = type(plugin).__name__
-                if cls_name == "FileSessionStore":
-                    return True
-                if hasattr(plugin, "implements") and "memory" in getattr(plugin, "implements", []):
-                    if hasattr(plugin, "on_pre_llm_call"):
-                        return True
-        except Exception:
-            logger.debug("_has_hook_session_store check failed", exc_info=True)
-        return False
 
     # -- Lifecycle -------------------------------------------------------
 
@@ -319,6 +312,12 @@ class AgentRuntime(BaseAgent):
         self.is_entry_agent = is_entry_agent
         # Design pattern set via register_plugin()
         self.pattern: DesignPatternContract | None = None
+        # Per-session stats registry — zero overhead when disabled
+        from mas.runtime.stats_registry import StatsRegistry
+        _stats_enabled = config.get("stats", {}).get("enabled", True)
+        self.stats: StatsRegistry = StatsRegistry(enabled=_stats_enabled)
+        # Output directory for observability artifacts (set by MasRuntime after construction)
+        self._run_output_dir: Optional[str] = None
         # Per-session Mealy layer state.  Keyed by session_id so that multiple
         # concurrent requests to the same agent do not cross-contaminate each
         # other's dp_state, step budget, or in-flight call tracking.
@@ -350,6 +349,13 @@ class AgentRuntime(BaseAgent):
         if isinstance(instance, DesignPatternContract):
             self.pattern = instance
             logger.debug("Registered design pattern: %s", type(instance).__name__)
+        # Wire stats registry into plugins that declare they want it.
+        from mas.runtime.stats_registry import StatsContract, LLMAccessContract
+        if isinstance(instance, StatsContract):
+            instance.attach_stats(self.stats)
+        if isinstance(instance, LLMAccessContract):
+            # attach_agent gives the plugin access to llm_call + stats
+            instance.attach_agent(self)
 
     # -- BaseAgent contract implementations (§16.1 §5) -------------------
     # Five atomic operations that L4 plugins call on the agent.
@@ -414,13 +420,39 @@ class AgentRuntime(BaseAgent):
             "model": (hook_data or {}).get("model", final_model),
         }
         self.plugins.execute_hooks("post_context_assembly", _ctx_asm_data, **hook_context)
-        response = self.model_provider.complete(
-            (hook_data or {}).get("model", final_model),
-            (hook_data or {}).get("messages", messages),
-            final_temperature,
-            final_max_tokens,
-            tools=tools,
-        )
+
+        # ResourceEmulationPlugin may have injected a cached response via pre_llm_call.
+        _cached_llm = (hook_data or {}).get("_cached_response")
+        if _cached_llm is not None:
+            logger.debug("[%s] LLM cache HIT (call_llm path)", self.agent_id)
+            response = _cached_llm
+        else:
+            import time as _time
+            _llm_start = _time.perf_counter()
+            _llm_error = False
+            try:
+                response = self.model_provider.complete(
+                    (hook_data or {}).get("model", final_model),
+                    (hook_data or {}).get("messages", messages),
+                    final_temperature,
+                    final_max_tokens,
+                    tools=tools,
+                )
+            except Exception:
+                _llm_error = True
+                raise
+            finally:
+                _llm_elapsed = (_time.perf_counter() - _llm_start) * 1000
+                _llm_model = (hook_data or {}).get("model", final_model)
+                _usage = {} if _llm_error else getattr(response, "usage", {}) or {}
+                self.stats.record_llm_call(
+                    _llm_model,
+                    _llm_elapsed,
+                    prompt_tokens=_usage.get("prompt_tokens", 0) if isinstance(_usage, dict) else getattr(_usage, "prompt_tokens", 0),
+                    completion_tokens=_usage.get("completion_tokens", 0) if isinstance(_usage, dict) else getattr(_usage, "completion_tokens", 0),
+                    originator="agent",
+                    error=_llm_error,
+                )
         # Record budget usage via typed contract (not hook bus).
         try:
             from mas.runtime.contracts.budget_contract import BudgetContract
@@ -437,6 +469,7 @@ class AgentRuntime(BaseAgent):
             "content": response.content,
             "usage": response.usage,
             "tool_calls": response.tool_calls,
+            "model": final_model,
         }
         if response.thinking:
             post_data["thinking"] = response.thinking
@@ -461,10 +494,23 @@ class AgentRuntime(BaseAgent):
         }
         hook_data = {"arguments": arguments}
         hook_data = self.plugins.execute_hooks("pre_tool_call", hook_data, **hook_context)
-        result = self.tool_provider.call_tool(
-            tool_name,
-            (hook_data or {}).get("arguments", arguments),
-        )
+        import time as _time
+        _tool_start = _time.perf_counter()
+        _tool_error = False
+        try:
+            result = self.tool_provider.call_tool(
+                tool_name,
+                (hook_data or {}).get("arguments", arguments),
+            )
+        except Exception:
+            _tool_error = True
+            raise
+        finally:
+            self.stats.record_tool_call(
+                tool_name,
+                (_time.perf_counter() - _tool_start) * 1000,
+                error=_tool_error,
+            )
         post_data = self.plugins.execute_hooks(
             "post_tool_call",
             {"result": result},
@@ -624,7 +670,6 @@ class AgentRuntime(BaseAgent):
         model_spec = self._models.get(model_id)
         if model_spec:
             return model_spec.model, model_spec.temperature, model_spec.max_tokens
-        # Backward-compat: flat config keys
         return (
             self.config.get("llm_model", "gpt-4"),
             self.config.get("llm_temperature", 0.7),
@@ -809,16 +854,14 @@ class AgentRuntime(BaseAgent):
         # without producing a "final" action (e.g. CoT plan runs out of max_steps).
         _last_content_fallback: str = ""
 
-        # --- Level 2 IoC: let the DP own the full loop when it wants to ------
-        # DesignPatternContract.run() returns NotImplemented by default, which
-        # means "use the standard Mealy loop below".  Override it in a DP
-        # subclass to gain full control of LLM + tool dispatch.
+        # Level 2 IoC: DesignPatternContract.run() returns NotImplemented by default
+        # ("use the standard Mealy loop below").  Override it in a DP subclass to
+        # gain full control of LLM + tool dispatch.
         if self.pattern is not None:
             _l2_executor = _RuntimeExecutor(self, messages, model, temperature, max_tokens)
             _l2_result = self.pattern.run({"user_message": user_prompt}, _l2_executor)
             if _l2_result is not NotImplemented and _l2_result is not None:
                 return (str(_l2_result), "", None, _l2_executor.tool_results, [], None)
-        # ----------------------------------------------------------------------
 
         try:
             for step in range(loop_start, steps):
@@ -836,8 +879,7 @@ class AgentRuntime(BaseAgent):
 
                 session.mealy_state = "reasoning"
 
-                # --- LLM call (via plugin) ---
-                # Expose live DPState so TypeE OBSERVABILITY plugins can read
+                # LLM call (via plugin) — expose live DPState so observability plugins can read
                 # current_phase / dp_id directly (Classe C — no inference).
                 # dp_state is session-scoped so concurrent sessions stay isolated.
                 state.dp_state = session.dp_state
@@ -899,28 +941,6 @@ class AgentRuntime(BaseAgent):
                     bool(_available_tools)
                     and self.model_provider.supports_tool_calling_for(final_model)
                 )
-                def _normalize_params(raw: Any) -> Dict[str, Any]:
-                    """Ensure parameters is a valid JSON Schema object.
-
-                    Tool plugins may declare parameters either as a flat dict of
-                    property descriptors (legacy shorthand) or as a proper JSON
-                    Schema ``{"type": "object", "properties": {...}}``.  The
-                    OpenAI / Azure function-calling API requires the latter.
-                    """
-                    if not isinstance(raw, dict):
-                        return {"type": "object", "properties": {}}
-                    # Already a proper JSON Schema object
-                    if raw.get("type") == "object" and "properties" in raw:
-                        return raw
-                    # Flat shorthand: every key is a property descriptor
-                    # (has at least a "type" or "description" field)
-                    props = {}
-                    for k, v in raw.items():
-                        if isinstance(v, dict):
-                            props[k] = v
-                        else:
-                            props[k] = {"type": "string"}
-                    return {"type": "object", "properties": props}
 
                 _native_tools = (
                     [
@@ -929,7 +949,7 @@ class AgentRuntime(BaseAgent):
                             "function": {
                                 "name": t["name"],
                                 "description": t.get("description", ""),
-                                "parameters": _normalize_params(
+                                "parameters": _normalize_tool_params(
                                     t.get(
                                         "parameters",
                                         t.get("input_schema", {}),
@@ -977,7 +997,7 @@ class AgentRuntime(BaseAgent):
                 # Full content visible at -vv (DEBUG).
                 logger.debug("[%s] LLM -> AGENT (full): %s", self.agent_id, content or "(empty)")
 
-                hook_data = {"content": content, "usage": step_usage, "tool_calls": response.tool_calls}
+                hook_data = {"content": content, "usage": step_usage, "tool_calls": response.tool_calls, "model": final_model}
                 if response.thinking:
                     hook_data["thinking"] = response.thinking
                 # Include cumulative_usage so budget_threshold policies can evaluate total spend
@@ -989,10 +1009,8 @@ class AgentRuntime(BaseAgent):
                 for k in session.token_usage:
                     session.token_usage[k] += step_usage.get(k, 0)
 
-                # --- Native tool calling (OpenAI function-calling) ---
-                # When the model returns structured tool_calls, execute them
-                # without text parsing and loop back to the model so it can
-                # synthesise a final answer with all results in context.
+                # Native tool calling (OpenAI function-calling): execute structured tool_calls
+                # without text parsing and loop back so the model synthesises a final answer.
                 if response.tool_calls:
                     # Append assistant turn with tool_calls in OpenAI wire format.
                     messages.append({
@@ -1054,7 +1072,27 @@ class AgentRuntime(BaseAgent):
                             call_id=_tc_id,
                         )
                         _hd = {"arguments": _tc_args}
-                        _hd = self.plugins.execute_hooks("pre_tool_call", _hd, **_tc_ctx)
+                        try:
+                            _hd = self.plugins.execute_hooks("pre_tool_call", _hd, **_tc_ctx)
+                        except Exception as _pre_exc:
+                            from mas.runtime.contracts.base import PolicySkip
+                            if isinstance(_pre_exc, PolicySkip):
+                                _skip_result = _pre_exc.synthetic_result
+                                _skip_str = str(_skip_result)
+                                logger.info(
+                                    "[%s] GOVERNANCE SKIP for '%s' (policy=%s) → injecting synthetic: %s",
+                                    self.agent_id, _tc_name, _pre_exc.policy_name, _skip_str[:200],
+                                )
+                                messages.append({
+                                    "role": "tool",
+                                    "tool_call_id": _tc_id,
+                                    "content": _skip_str,
+                                })
+                                session.resolve_call(_tc_pending.call_id, _skip_result)
+                                n_calls -= 1
+                                session.parallel_pending = max(0, session.parallel_pending - 1)
+                                continue
+                            raise
                         _exec_args = _hd.get("arguments", _tc_args) if _hd else _tc_args
                         _prepared.append({
                             "tc_data": _tc_data,
@@ -1216,7 +1254,7 @@ class AgentRuntime(BaseAgent):
                         )
                         break
 
-                    # --- Level 1 IoC: advance DP phase after native tool batch ------
+                    # Level 1 IoC: advance DP phase after native tool batch.
                     if self.pattern is not None and session.dp_state is not None:
                         if session.dp_state.current_phase == DPPhase.DECIDE:
                             session.dp_state.current_phase = DPPhase.ACT
@@ -1446,7 +1484,7 @@ class AgentRuntime(BaseAgent):
                 hook_data = self.plugins.execute_hooks("post_tool_call", hook_data, **tc)
                 tool_result = hook_data.get("result", tool_result) if hook_data else tool_result
 
-                # --- Level 1 IoC: notify DP of tool result (text path) ----------
+                # Level 1 IoC: notify DP of tool result (text path).
                 if self.pattern is not None and session.dp_state is not None:
                     _dp_act_text = DPAction(
                         action_type="tool",
@@ -1456,7 +1494,6 @@ class AgentRuntime(BaseAgent):
                     session.dp_state = self.pattern.on_action_result(
                         session.dp_state, _dp_act_text, tool_result
                     )
-                # ----------------------------------------------------------------
 
                 # send_to_caller is the single explicit termination signal (system tool).
                 # Break immediately — no further LLM turn needed, no ToolResult injected.
@@ -1791,6 +1828,26 @@ class AgentRuntime(BaseAgent):
             is_entry_agent=self.is_entry_agent,
         )
 
+        # Emit sys_stats trace event for extract_trace_stats pipeline step.
+        if self.stats._enabled:
+            _stats_snap = self.stats.snapshot()
+            self.recorder.emit({
+                "kind": "sys_stats",
+                "agent_id": self.agent_id,
+                "run_id": run_id,
+                "stats": _stats_snap,
+            })
+            # File sink: write stats-<agent_id>.json alongside events.jsonl
+            # so downstream pipeline steps can consume it as a typed artifact.
+            if self._run_output_dir:
+                import json as _json
+                _stats_path = Path(self._run_output_dir) / "traces" / f"stats-{self.agent_id}.json"
+                _stats_path.parent.mkdir(parents=True, exist_ok=True)
+                _stats_path.write_text(
+                    _json.dumps(_stats_snap, indent=2, ensure_ascii=False),
+                    encoding="utf-8",
+                )
+
         return response_payload
 
 
@@ -1815,7 +1872,9 @@ class MasRuntime:
         config_path: str,
         flavour: "Any | None" = None,
         run_output_dir: Optional[str] = None,
+        run_seed: int = 0,
     ) -> None:
+        self._run_seed = run_seed
         base_dir = Path(config_path).parent
 
         # Telemetry path resolution (from config, overridable via env)
@@ -1932,7 +1991,7 @@ class MasRuntime:
         """Construct the correct transport plugin from *flavour.agent_comm*.
 
         Protocol mapping:
-        - ``a2a-slim`` / ``local`` / unset → :class:`LocalTransportPlugin`
+        - ``local`` / unset → :class:`LocalTransportPlugin`
         - ``grpc``   → :class:`GRPCTransportPlugin` (requires grpcio)
         - ``hybrid`` → :class:`HybridTransportPlugin` (local + selective gRPC)
 
@@ -1944,7 +2003,7 @@ class MasRuntime:
             logger.debug("[transport] no flavour → LocalTransportPlugin")
             return PluginFactory.create("mas.plugin.transport.local")
 
-        protocol = (flavour.agent_comm.protocol or "a2a-slim").lower()
+        protocol = (flavour.agent_comm.protocol or "local").lower()
         addresses: Dict[str, str] = dict(flavour.agent_comm.agents or {})
 
         if protocol == "grpc":
@@ -2083,6 +2142,529 @@ class MasRuntime:
         agent.register_plugin(provider, name="manifest_prompt_provider", priority=100)
         return provider
 
+    # ------------------------------------------------------------------ helpers
+
+    def _resolve_agent_refs(self, agent_cfg: dict, base_dir: Path) -> None:
+        """Resolve file-reference fields in agent config to absolute paths."""
+        for key in ("skills_ref", "tools_ref", "prompt_ref"):
+            if agent_cfg.get(key):
+                agent_cfg[key] = str(resolve_ref(base_dir, agent_cfg[key]))
+        agent_cfg["skills_enabled"] = self.is_enabled("skills", True)
+
+    def _register_agent_llm(
+        self,
+        agent: AgentRuntime,
+        agent_id: str,
+        agent_cfg: dict,
+        flavour: "Any | None",
+    ) -> None:
+        """Register the LLM/model plugin for this agent (flavour-aware)."""
+        if flavour is not None and flavour.use_mock:
+            llm_plugin = PluginFactory.create("mas.plugin.model.mock")
+            agent.register_plugin(llm_plugin, name="mock_llm", priority=100)
+            logger.debug("[%s] LLM: mock (flavour=%s)", agent_id, flavour.name)
+            return
+
+        if flavour is not None and (prov := flavour.select_provider("llm")):
+            from mas.runtime.secrets import resolve_secret as _resolve_secret
+            api_key = _resolve_secret(prov.api_key_env) if prov.api_key_env else ""
+            if not api_key:
+                logger.warning(
+                    "[%s] API key %r not resolved — LLM calls may fail "
+                    "with 401 errors. Check env vars or secrets provider.",
+                    agent_id, prov.api_key_env or "(none)",
+                )
+            llm_plugin = PluginFactory.create("mas.plugin.model.openai", api_base=prov.api_base, api_key=api_key)
+            agent_cfg["llm_model"] = prov.llm_model
+            agent_cfg["llm_api_base"] = prov.api_base
+            agent_cfg["llm_temperature"] = flavour.llm.temperature
+            agent_cfg["llm_max_tokens"] = flavour.llm.max_tokens
+            agent.register_plugin(llm_plugin, name="openai_llm", priority=100)
+            logger.debug(
+                f"[{agent_id}] LLM: {prov.llm_model} @ {prov.api_base} "
+                f"(provider={prov.id} locality={prov.locality} flavour={flavour.name})"
+            )
+            return
+
+        if flavour is not None and flavour.has_llm:
+            from mas.runtime.secrets import resolve_secret as _resolve_secret
+            api_key = _resolve_secret(flavour.llm.api_key_env)
+            if not api_key:
+                logger.warning(
+                    "[%s] API key %r not resolved — LLM calls may fail "
+                    "with 401 errors. Check env vars or secrets provider.",
+                    agent_id, flavour.llm.api_key_env,
+                )
+            llm_plugin = PluginFactory.create(
+                "mas.plugin.model.openai",
+                api_base=flavour.llm.api_base,
+                api_key=api_key,
+            )
+            if flavour.llm.model:
+                agent_cfg["llm_model"] = flavour.llm.model
+            elif not agent_cfg.get("llm_model"):
+                agent_cfg["llm_model"] = flavour.llm.model
+            agent_cfg["llm_api_base"] = flavour.llm.api_base
+            agent_cfg["llm_temperature"] = flavour.llm.temperature
+            agent_cfg["llm_max_tokens"] = flavour.llm.max_tokens
+            agent.register_plugin(llm_plugin, name="openai_llm", priority=100)
+            _effective_model = agent_cfg.get("llm_model") or flavour.llm.model
+            logger.debug("[%s] LLM: %s @ %s (flavour=%s)", agent_id, _effective_model, flavour.llm.api_base, flavour.name)
+            return
+
+        # No flavour or flavour has no model — fall back to per-agent config.
+        _infra = getattr(flavour, "infra", None) if flavour else None
+        llm_model = agent_cfg.get("llm_model")
+        if llm_model and _infra:
+            llm_model = _infra.models.resolve(llm_model)
+            agent_cfg["llm_model"] = llm_model
+        if not llm_model:
+            raise RuntimeError(
+                f"[{agent_id}] No LLM model configured — neither the flavour "
+                f"nor the agent manifest provides a model. "
+                f"Set spec.providers[*].llm_model in your flavour YAML "
+                f"(e.g. labs/.../flavours/outshift.yaml) or add "
+                f"spec.models[*].model to the agent manifest.",
+            )
+        llm_plugin = PluginFactory.create(
+            "mas.plugin.model.openai",
+            api_base=agent_cfg.get("llm_api_base"),
+        )
+        agent.register_plugin(llm_plugin, name="openai_llm", priority=100)
+        logger.debug(
+            "[%s] LLM: %s @ %s (api_key_env=%s)",
+            agent_id, llm_model, agent_cfg.get("llm_api_base", "default"),
+            agent_cfg.get("api_key_env", "OPENAI_API_KEY"),
+        )
+
+    def _register_agent_dp(
+        self,
+        agent: AgentRuntime,
+        agent_id: str,
+        agent_cfg: dict,
+        base_dir: Path,
+    ) -> None:
+        """Register the design pattern plugin unless this is an orchestrator agent."""
+        pattern_framework = agent_cfg.get("pattern_framework", "react")
+        if pattern_framework == "orchestrator":
+            return
+        from mas.runtime.contracts.dp_factory import DPFactory
+        try:
+            _dp_plugin_path = agent_cfg.get("dp_plugin_path")
+            if _dp_plugin_path:
+                _agent_dir = Path(agent_cfg.get("_agent_dir", str(base_dir)))
+                _dp_resolved = Path(_dp_plugin_path)
+                if not _dp_resolved.is_absolute():
+                    _dp_resolved = (_agent_dir / _dp_resolved).resolve()
+                logger.warning(
+                    "[%s] Loading external design pattern plugin '%s' from %s",
+                    agent_id, pattern_framework, _dp_resolved,
+                )
+                DPFactory.register_from_path(str(_dp_resolved), pattern_framework)
+            _dp_params = agent_cfg.get("pattern_params", {})
+            pattern = DPFactory.create(pattern_framework, **(_dp_params or {}))
+            agent.register_plugin(pattern, name=f"pattern_{pattern_framework}", priority=50)
+        except Exception as dp_exc:
+            logger.error(
+                "[%s] could not load DP '%s': %s",
+                agent_id, pattern_framework, dp_exc, exc_info=True,
+            )
+
+    def _register_agent_tools(
+        self,
+        agent: AgentRuntime,
+        agent_id: str,
+        agent_cfg: dict,
+        base_dir: Path,
+    ) -> None:
+        """Register tool providers (legacy JSON manifest + OASF spec_tools)."""
+        tools_ref = agent_cfg.get("tools_ref", "")
+        if tools_ref:
+            tool_provider = PluginFactory.create(
+                "mas.plugin.tool.local_provider",
+                tools_ref=tools_ref,
+                tools_remove=list(agent_cfg.get("tools_remove") or []),
+                run_id=self._tool_run_id,
+            )
+            agent.register_plugin(tool_provider, name="local_tools", priority=60)
+
+        spec_tools = agent_cfg.get("spec_tools")
+        if spec_tools is None:
+            return
+        tools_remove: set = set(agent_cfg.get("tools_remove") or [])
+        if tools_remove and spec_tools:
+            spec_tools = [
+                t for t in spec_tools
+                if (
+                    (isinstance(t, dict) and t.get("name") not in tools_remove)
+                    or (isinstance(t, str) and t not in tools_remove)
+                )
+            ]
+            if tools_remove:
+                removed = tools_remove - {(t.get("name") if isinstance(t, dict) else t) for t in spec_tools}
+                if removed:
+                    logger.debug("[%s] tools_remove: dropped %s from spec_tools", agent_id, sorted(removed))
+        if not spec_tools:
+            return
+        agent_dir = agent_cfg.get("_agent_dir", str(base_dir))
+        from mas.runtime.assembly.builder import _build_manifest_tool_provider
+        try:
+            _string_tools = [t for t in spec_tools if isinstance(t, str)]
+            _dict_tools = [t for t in spec_tools if isinstance(t, dict)]
+            if _string_tools:
+                _fm = self.flavour
+                _providers = getattr(_fm, "tool_providers", {}) if _fm else {}
+                from mas.runtime.tools import resolve_standard_tool
+                for _tname in _string_tools:
+                    _tp = _providers.get(_tname)
+                    if not _tp:
+                        _tp = resolve_standard_tool(_tname)
+                    if _tp:
+                        _dict_tools.append({
+                            "module_path": _tp.get("module"),
+                            "class_name": _tp.get("class_name"),
+                            "params": _tp.get("params", {}),
+                        })
+                    else:
+                        logger.warning(
+                            "[%s] tool '%s' not in tool_providers or standard library — skipped",
+                            agent_id, _tname,
+                        )
+                spec_tools = _dict_tools
+            tool_provider = _build_manifest_tool_provider(spec_tools, Path(agent_dir))
+            agent.register_plugin(tool_provider, name="spec_tools", priority=60)
+        except Exception as te:
+            logger.warning("[%s] failed to load spec_tools: %s", agent_id, te)
+
+    def _register_agent_skills(
+        self,
+        agent: AgentRuntime,
+        agent_id: str,
+        agent_cfg: dict,
+    ) -> None:
+        """Register the skills plugin if a skills directory is configured."""
+        skills_dir = agent_cfg.get("skills_dir")
+        if not skills_dir:
+            return
+        try:
+            build_skill_plugin = PluginFactory.resolve_class("mas.plugin.skill.builder")
+            sk = self.flavour.skills if self.flavour else None
+            backend = sk.backend if sk else "auto"
+            embed_model = embed_api_base = embed_api_key = None
+            if sk and backend != "keyword":
+                _embed_prov = (
+                    self.flavour.select_provider("embed")
+                    if self.flavour and self.flavour.providers
+                    else None
+                )
+                if _embed_prov:
+                    embed_model   = _embed_prov.embed_model
+                    embed_api_base = _embed_prov.api_base
+                    embed_api_key  = (
+                        os.environ.get(_embed_prov.api_key_env, "")
+                        if _embed_prov.api_key_env
+                        else ""
+                    )
+                    logger.debug(
+                        f"[{agent_id}] embed: {embed_model} @ {embed_api_base} "
+                        f"(provider={_embed_prov.id} locality={_embed_prov.locality})"
+                    )
+                else:
+                    embed_model    = sk.embed_model
+                    embed_api_base = sk.embed_api_base or self.flavour.llm.api_base
+                    key_env        = sk.embed_api_key_env or self.flavour.llm.api_key_env
+                    embed_api_key  = os.environ.get(key_env)
+            include_patterns = agent_cfg.get("skills_include") or None
+            exclude_patterns = agent_cfg.get("skills_exclude") or None
+            skill_plugin = build_skill_plugin(
+                skills_dir=skills_dir,
+                backend=backend,
+                embed_model=embed_model,
+                embed_api_base=embed_api_base,
+                embed_api_key=embed_api_key,
+                include_patterns=include_patterns,
+                exclude_patterns=exclude_patterns,
+            )
+            filter_info = ""
+            if include_patterns:
+                filter_info += f" include={include_patterns}"
+            if exclude_patterns:
+                filter_info += f" exclude={exclude_patterns}"
+            logger.debug("[%s] skills loaded (backend=%r) from %s%s", agent_id, backend, skills_dir, filter_info)
+            agent.register_plugin(skill_plugin, name="skills", priority=70)
+        except Exception as se:
+            logger.warning("[%s] failed to load skills: %s", agent_id, se, exc_info=True)
+
+    def _register_agent_cache(self, agent: AgentRuntime, agent_id: str) -> None:
+        """Register the LLM cache plugin when the llm_cache capability is enabled."""
+        _cache_enabled = (
+            self.is_enabled("llm_cache", False)
+            or bool(os.getenv("MAS_LLM_CACHE_DIR", "").strip())
+        )
+        if not _cache_enabled:
+            return
+        cache_root_env = os.getenv("MAS_LLM_CACHE_DIR", "").strip()
+        try:
+            cache_plugin = PluginFactory.create(
+                "mas.plugin.resource.emulation",
+                cache_root=Path(cache_root_env) if cache_root_env else None,
+                seed=self._run_seed,
+            )
+            agent.register_plugin(cache_plugin, name="llm_cache", priority=1)
+            logger.debug("[%s] LLM cache plugin registered (seed=%d)", agent_id, self._run_seed)
+        except Exception as exc:
+            logger.warning("[%s] llm_cache enabled but plugin unavailable: %s", agent_id, exc)
+
+    def _register_agent_ontology(self, agent: AgentRuntime, agent_id: str) -> None:
+        """Register the ontology alignment plugin when enabled."""
+        if not self.is_enabled("ontology_alignment", False):
+            return
+        _module_path: str = (
+            self.config.get("capabilities", {})
+            .get("ontology_alignment_module", "")
+            .strip()
+        )
+        if not _module_path:
+            logger.warning(
+                "[%s] ontology_alignment enabled but 'capabilities.ontology_alignment_module' "
+                "is not set — skipping.  Set it to a fully-qualified class path such as "
+                "'my_project.plugins.OntologyInjectorPlugin'.",
+                agent_id,
+            )
+            return
+        try:
+            _parts = _module_path.rsplit(".", 1)
+            if len(_parts) != 2:
+                raise ImportError(
+                    f"'ontology_alignment_module' must be 'pkg.module.ClassName', got {_module_path!r}"
+                )
+            _mod = importlib.import_module(_parts[0])
+            _cls = getattr(_mod, _parts[1])
+            agent.register_plugin(_cls(), name="ontology_injector", priority=10)
+            logger.debug("[%s] ontology injector plugin registered (%s)", agent_id, _module_path)
+        except Exception as _oe:
+            logger.warning("[%s] failed to load ontology plugin %r: %s", agent_id, _module_path, _oe)
+
+    def _register_agent_faults(self, agent: AgentRuntime, agent_id: str) -> None:
+        """Register fault injection plugins when fault_* capabilities are declared."""
+        _fault_caps = {
+            k for k, v in self.config.get("capabilities", {}).items()
+            if (k.startswith("fault_") or k == "mitm") and v
+        }
+        if not _fault_caps:
+            return
+        try:
+            from cognitive_lib import load_fault_plugins  # noqa: PLC0415  # type: ignore[import]
+            for _i, _fp in enumerate(
+                load_fault_plugins(self.config.get("capabilities", {}))
+            ):
+                agent.register_plugin(_fp, name=f"fault_plugin_{_i}", priority=20)
+                logger.debug(
+                    "[%s] fault plugin registered: %s",
+                    agent_id, getattr(_fp, "plugin_id", type(_fp).__name__),
+                )
+        except ImportError as _e:
+            raise RuntimeError(
+                f"[{agent_id}] fault_* capabilities declared "
+                f"({sorted(_fault_caps)}) but cognitive_lib is not installed. "
+                f"Install it with: uv pip install -e cognitive-mas/libs"
+            ) from _e
+
+    def _register_agent_plugins(
+        self,
+        agent: AgentRuntime,
+        agent_id: str,
+        agent_cfg: dict,
+        base_dir: Path,
+    ) -> None:
+        """Instantiate and register declarative plugin definitions from the agent config."""
+        for _pdef in list(agent_cfg.get("plugins") or []):
+            if not _pdef.get("enabled", True):
+                continue
+            _p_mod = _pdef.get("module_path")
+            _p_cls = _pdef.get("class_name")
+            if not _p_mod and _pdef.get("type"):
+                _type_str = _pdef["type"]
+                if ":" in _type_str:
+                    _p_mod, _p_cls = _type_str.rsplit(":", 1)
+            if not _p_mod or not _p_cls:
+                logger.warning("[%s] plugins entry missing module_path/class_name — skipped: %s", agent_id, _pdef)
+                continue
+            _params = _pdef.get("params") or _pdef.get("config") or {}
+            _p_priority: int = _pdef.get("priority", 80)
+            try:
+                _is_file_path = (
+                    _p_mod.endswith(".py")
+                    or "/" in _p_mod
+                    or _p_mod.startswith(".")
+                )
+                if _is_file_path:
+                    _agent_dir = Path(agent_cfg.get("_agent_dir", str(base_dir)))
+                    _module_path = Path(_p_mod)
+                    if not _module_path.is_absolute():
+                        _module_path = (_agent_dir / _module_path).resolve()
+                    if not _module_path.exists():
+                        raise FileNotFoundError(f"Plugin module not found: {_module_path}")
+                    _unique = f"mas_runtime_dynamic_plugin_{agent_id}_{_p_cls}_{abs(hash(str(_module_path)))}"
+                    _spec = importlib.util.spec_from_file_location(_unique, str(_module_path))
+                    if _spec is None or _spec.loader is None:
+                        raise ImportError(f"Cannot load module spec from {_module_path}")
+                    _plug_mod = importlib.util.module_from_spec(_spec)
+                    _spec.loader.exec_module(_plug_mod)
+                else:
+                    _plug_mod = importlib.import_module(_p_mod)
+                _plug_cls = getattr(_plug_mod, _p_cls)
+                _plug_inst = _plug_cls(**_params)
+                _plug_name = _pdef.get("name") or _p_cls
+                agent.register_plugin(_plug_inst, name=_plug_name, priority=_p_priority)
+                logger.debug("[%s] declarative plugin registered: %s.%s", agent_id, _p_mod, _p_cls)
+            except Exception as _plug_err:
+                logger.error("[%s] failed to load declarative plugin %s.%s: %s", agent_id, _p_mod, _p_cls, _plug_err)
+
+    def _wire_agent_memory(self, agent: AgentRuntime, agent_id: str) -> None:
+        """Wire MemoryContract backend to all plugins that consume it."""
+        try:
+            from mas.runtime.contracts.memory_contract import MemoryContract as _MC
+            _all_plugin_instances = [e.instance for e in agent.plugins.get_plugins()]
+            _mem_backend = next((p for p in _all_plugin_instances if isinstance(p, _MC)), None)
+            if _mem_backend is None:
+                return
+            for _plg in _all_plugin_instances:
+                if hasattr(_plg, "_memory") and getattr(_plg, "_memory", None) is None:
+                    if not isinstance(_plg, _MC):
+                        _plg._memory = _mem_backend
+                        logger.debug("[%s] wired %s → %s", agent_id,
+                                     type(_plg).__name__, type(_mem_backend).__name__)
+                if hasattr(_plg, "_tool_instances"):
+                    for _tool_inst in _plg._tool_instances:
+                        if hasattr(_tool_inst, "_memory") and getattr(_tool_inst, "_memory", None) is None:
+                            _tool_inst._memory = _mem_backend
+                            logger.debug("[%s] wired tool %s → %s", agent_id,
+                                         type(_tool_inst).__name__, type(_mem_backend).__name__)
+        except Exception as _wire_err:
+            logger.warning("[%s] memory wiring failed: %s", agent_id, _wire_err)
+
+    def _seed_agent_memory(
+        self, agent: AgentRuntime, agent_id: str, agent_cfg: Dict[str, Any]
+    ) -> None:
+        """Seed the agent's memory backend from spec.memory_seed items.
+
+        Called after _wire_agent_memory so the MemoryContract backend is
+        already registered and wired.  Each item must have a ``content`` key;
+        ``source`` is optional metadata.  Silently no-ops when no memory
+        backend is present or no seeds are defined.
+        """
+        seed_items = agent_cfg.get("memory_seed")
+        if not seed_items:
+            return
+        try:
+            from mas.runtime.contracts.memory_contract import MemoryContract as _MC
+            _all_plugins = [e.instance for e in agent.plugins.get_plugins()]
+            _mem_backend = next((p for p in _all_plugins if isinstance(p, _MC)), None)
+            if _mem_backend is None:
+                logger.debug("[%s] memory_seed defined but no MemoryContract backend found", agent_id)
+                return
+            if not hasattr(_mem_backend, "index_document"):
+                logger.debug("[%s] memory backend has no index_document — skipping seed", agent_id)
+                return
+            _seeded = 0
+            for item in seed_items:
+                content = item.get("content", "")
+                if not content:
+                    continue
+                source = item.get("source", "seed")
+                doc_id = item.get("key") or None
+                _mem_backend.index_document(source, content, doc_id=doc_id)
+                _seeded += 1
+            logger.debug("[%s] seeded %d memory items", agent_id, _seeded)
+        except Exception as _se:
+            logger.warning("[%s] memory seed failed: %s", agent_id, _se)
+
+    def _wire_agent_context_assembler(self, agent: AgentRuntime, agent_id: str) -> None:
+        """Auto-register ContextAssemblerPlugin when ContextContract providers are present."""
+        try:
+            from mas.runtime.contracts.context_contract import ContextContract as _CC
+            _all_plugins = [e.instance for e in agent.plugins.get_plugins()]
+            _has_assembler = any(type(p).__name__ == "ContextAssemblerPlugin" for p in _all_plugins)
+            _has_ctx_providers = any(isinstance(p, _CC) for p in _all_plugins)
+            if _has_ctx_providers and not _has_assembler:
+                from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin as _CAP
+                agent.register_plugin(_CAP(), name="context_assembler", priority=90)
+                logger.debug("[%s] auto-registered ContextAssemblerPlugin", agent_id)
+        except Exception as _ctx_err:
+            logger.warning("[%s] context assembler auto-register failed: %s", agent_id, _ctx_err)
+
+    def _wire_delegation(
+        self,
+        agents: Dict[str, AgentRuntime],
+        config: Dict[str, Any],
+    ) -> None:
+        """Second pass: wire LocalAgentDelegate for broker/orchestrator agents."""
+        workflow_cfg = config.get("workflow", {})
+        if not workflow_cfg:
+            return
+        try:
+            from mas.runtime.manifest.workflow import WorkflowSpec
+            from mas.runtime.manifest.agent_manifest import AgentCard
+            from mas.runtime.contracts.delegation_contract import LocalAgentDelegate
+
+            workflow = WorkflowSpec.from_dict(workflow_cfg)
+            for node in workflow.nodes:
+                if not node.delegates_to:
+                    continue
+                broker = agents.get(node.agent_id)
+                if broker is None:
+                    continue
+
+                agent_infos = []
+                for delegate_id in node.delegates_to:
+                    delegate_cfg = next(
+                        (a for a in config.get("agents", []) if a["id"] == delegate_id), {}
+                    )
+                    agent_infos.append(AgentCard(
+                        agent_id=delegate_id,
+                        name=delegate_cfg.get("name", delegate_id),
+                        description=delegate_cfg.get(
+                            "description", f"Specialist agent: {delegate_id}"
+                        ),
+                    ))
+
+                def _make_factory(_agents: Dict[str, "AgentRuntime"]) -> Any:
+                    def factory(agent_id: str, _manifest: Any = None) -> "AgentRuntime":
+                        return _agents[agent_id]
+                    return factory
+
+                delegation = LocalAgentDelegate(
+                    orchestrator_agent_id=node.agent_id,
+                    agent_infos=agent_infos,
+                    agent_factory=_make_factory(agents),
+                )
+                broker.register_plugin(
+                    delegation, name="delegation", priority=55
+                )
+
+                try:
+                    WorkflowPromptInjector = PluginFactory.resolve_class(
+                        "mas.plugin.prompt.workflow_injector"
+                    )
+                except Exception:
+                    from mas.library.standard.plugins.workflow_prompt_injector import (  # noqa: PLC0415
+                        WorkflowPromptInjector,
+                    )
+                broker.register_plugin(
+                    WorkflowPromptInjector(agent_infos=agent_infos),
+                    name="delegation_context",
+                    priority=56,
+                )
+
+                logger.info(
+                    "[%s] delegation wired -> %s",
+                    node.agent_id,
+                    node.delegates_to,
+                )
+        except Exception as exc:
+            logger.warning("Could not wire delegation plugins: %s", exc)
+
     def _build_agents(
         self,
         config: Dict[str, Any],
@@ -2091,19 +2673,11 @@ class MasRuntime:
     ) -> Dict[str, AgentRuntime]:
         agents = {}
         entry_agent_id = config.get("mas", {}).get("entry_agent")
+        mas_id: str = config.get("mas", {}).get("id") or ""
 
         for agent_cfg in config.get("agents", []):
             agent_id = agent_cfg["id"]
-            # Resolve artifact refs (optional — absent in OASF-loaded configs
-            # where skills/tools are declared inline in the per-agent YAML).
-            if agent_cfg.get("skills_ref"):
-                agent_cfg["skills_ref"] = str(resolve_ref(base_dir, agent_cfg["skills_ref"]))
-            if agent_cfg.get("tools_ref"):
-                agent_cfg["tools_ref"] = str(resolve_ref(base_dir, agent_cfg["tools_ref"]))
-            if agent_cfg.get("prompt_ref"):
-                agent_cfg["prompt_ref"] = str(resolve_ref(base_dir, agent_cfg["prompt_ref"]))
-            agent_cfg["skills_enabled"] = self.is_enabled("skills", True)
-
+            self._resolve_agent_refs(agent_cfg, base_dir)
             agent = AgentRuntime(
                 agent_id=agent_id,
                 config=agent_cfg,
@@ -2112,542 +2686,40 @@ class MasRuntime:
                 control=self.control,
                 is_entry_agent=(agent_id == entry_agent_id),
             )
-
-            # Register essential plugins
-            # 1. Prompt / Context provider (mirrors builder.py step 5)
-            _spec_context = agent_cfg.get("spec_context")  # dict when spec.context was key-value
-            _role_instructions = agent_cfg.get("role_instructions", "")
-            _instructions_ref = agent_cfg.get("role_instructions_ref", "")
-            _system_prompt = agent_cfg.get("system_prompt", "")
-            _manifest_dir = agent_cfg.get("_agent_dir") or base_dir
-
             self._register_context_plugins(
                 agent, agent_id,
-                spec_context=_spec_context,
-                role_instructions=_role_instructions,
-                instructions_ref=_instructions_ref,
-                system_prompt=_system_prompt,
-                manifest_dir=_manifest_dir,
+                spec_context=agent_cfg.get("spec_context"),
+                role_instructions=agent_cfg.get("role_instructions", ""),
+                instructions_ref=agent_cfg.get("role_instructions_ref", ""),
+                system_prompt=agent_cfg.get("system_prompt", ""),
+                manifest_dir=agent_cfg.get("_agent_dir") or base_dir,
                 base_dir=base_dir,
             )
-
-            # 2. LLM/Model provider — resolution order:
-            #    a) flavour.mocking.enabled          → MockModelAccess (no network)
-            #    b) flavour.providers (non-empty)    → best available via select_provider()
-            #    c) flavour.has_llm (model or api_base) → OpenAIModelAccess with flavour params
-            #    d) agent_cfg["llm_model"]            → OpenAIModelAccess with per-agent params
-            #    e) no model anywhere                → MockModelAccess (offline fallback)
-            if flavour is not None and flavour.use_mock:
-                llm_plugin = PluginFactory.create("mas.plugin.model.mock")
-                agent.register_plugin(llm_plugin, name="mock_llm", priority=100)
-                logger.debug("[%s] LLM: mock (flavour=%s)", agent_id, flavour.name)
-            elif flavour is not None and (prov := flavour.select_provider("llm")):
-                # Multi-provider path: highest-priority available provider wins.
-                from mas.runtime.secrets import resolve_secret as _resolve_secret
-                api_key = _resolve_secret(prov.api_key_env) if prov.api_key_env else ""
-                if not api_key:
-                    logger.warning(
-                        "[%s] API key %r not resolved — LLM calls may fail "
-                        "with 401 errors. Check env vars or secrets provider.",
-                        agent_id, prov.api_key_env or "(none)",
-                    )
-                llm_plugin = PluginFactory.create("mas.plugin.model.openai", api_base=prov.api_base, api_key=api_key)
-                agent_cfg["llm_model"] = prov.llm_model
-                agent_cfg["llm_api_base"] = prov.api_base
-                agent_cfg["llm_temperature"] = flavour.llm.temperature
-                agent_cfg["llm_max_tokens"] = flavour.llm.max_tokens
-                agent.register_plugin(llm_plugin, name="openai_llm", priority=100)
-                logger.debug(
-                    f"[{agent_id}] LLM: {prov.llm_model} @ {prov.api_base} "
-                    f"(provider={prov.id} locality={prov.locality} flavour={flavour.name})"
-                )
-            elif flavour is not None and flavour.has_llm:
-                from mas.runtime.secrets import resolve_secret as _resolve_secret
-                api_key = _resolve_secret(flavour.llm.api_key_env)
-                if not api_key:
-                    logger.warning(
-                        "[%s] API key %r not resolved — LLM calls may fail "
-                        "with 401 errors. Check env vars or secrets provider.",
-                        agent_id, flavour.llm.api_key_env,
-                    )
-                llm_plugin = PluginFactory.create(
-                    "mas.plugin.model.openai",
-                    api_base=flavour.llm.api_base,
-                    api_key=api_key,
-                )
-                # Propagate flavour model into agent config for _resolve_model_params.
-                # Agent manifest model (spec.models) takes priority over flavour default —
-                # only set if no model is already declared in the manifest.
-                # This mirrors the AgentBuilder pattern and ensures that switching the
-                # flavour endpoint (e.g. ollama) without a model override does NOT silently
-                # clear the model declared in spec.models (which would break cache keys too).
-                if flavour.llm.model:
-                    agent_cfg["llm_model"] = flavour.llm.model
-                elif not agent_cfg.get("llm_model"):
-                    agent_cfg["llm_model"] = flavour.llm.model
-                agent_cfg["llm_api_base"] = flavour.llm.api_base
-                agent_cfg["llm_temperature"] = flavour.llm.temperature
-                agent_cfg["llm_max_tokens"] = flavour.llm.max_tokens
-                agent.register_plugin(llm_plugin, name="openai_llm", priority=100)
-                _effective_model = agent_cfg.get("llm_model") or flavour.llm.model
-                logger.debug("[%s] LLM: %s @ %s (flavour=%s)", agent_id, _effective_model, flavour.llm.api_base, flavour.name)
-            else:
-                # No flavour or flavour has no model — fall back to per-agent config.
-                # Apply infra model name mappings if available.
-                _infra = getattr(flavour, "infra", None) if flavour else None
-                llm_model = agent_cfg.get("llm_model")
-                if llm_model and _infra:
-                    llm_model = _infra.models.resolve(llm_model)
-                    agent_cfg["llm_model"] = llm_model
-                if llm_model:
-                    llm_plugin = PluginFactory.create(
-                        "mas.plugin.model.openai",
-                        api_base=agent_cfg.get("llm_api_base"),
-                    )
-                    agent.register_plugin(llm_plugin, name="openai_llm", priority=100)
-                    logger.debug(
-                        "[%s] LLM: %s @ %s (api_key_env=%s)",
-                        agent_id, llm_model, agent_cfg.get('llm_api_base', 'default'),
-                        agent_cfg.get('api_key_env', 'OPENAI_API_KEY'),
-                    )
-                else:
-                    raise RuntimeError(
-                        f"[{agent_id}] No LLM model configured — neither the flavour "
-                        f"nor the agent manifest provides a model. "
-                        f"Set spec.providers[*].llm_model in your flavour YAML "
-                        f"(e.g. labs/.../flavours/outshift.yaml) or add "
-                        f"spec.models[*].model to the agent manifest.",
-                    )
-            
-            # 3. Design Pattern
-            # For orchestrator agents (broker + delegation), no DP is applied —
-            # the model should respond single-shot and delegate freely.
-            # All other roles use DPFactory to match what AgentBuilder.from_manifest does.
-            pattern_framework = agent_cfg.get("pattern_framework", "react")
-            if pattern_framework != "orchestrator":
-                from mas.runtime.contracts.dp_factory import DPFactory
-                try:
-                    # External DP plugin: load from dp_plugin_path before creating.
-                    _dp_plugin_path = agent_cfg.get("dp_plugin_path")
-                    if _dp_plugin_path:
-                        _agent_dir = Path(agent_cfg.get("_agent_dir", str(base_dir)))
-                        _dp_resolved = Path(_dp_plugin_path)
-                        if not _dp_resolved.is_absolute():
-                            _dp_resolved = (_agent_dir / _dp_resolved).resolve()
-                        logger.warning(
-                            "[%s] Loading external design pattern plugin '%s' from %s",
-                            agent_id, pattern_framework, _dp_resolved,
-                        )
-                        DPFactory.register_from_path(str(_dp_resolved), pattern_framework)
-                    _dp_params = agent_cfg.get("pattern_params", {})
-                    pattern = DPFactory.create(pattern_framework, **(_dp_params or {}))
-                    agent.register_plugin(pattern, name=f"pattern_{pattern_framework}", priority=50)
-                except Exception as dp_exc:
-                    logger.error(
-                        "[%s] could not load DP '%s': %s",
-                        agent_id, pattern_framework, dp_exc, exc_info=True,
-                    )
-
-            # 4a. Legacy tool provider — reads {"tools": ["name", ...]} JSON manifest.
-            tools_ref = agent_cfg.get("tools_ref", "")
-            if tools_ref:
-                tool_provider = PluginFactory.create(
-                    "mas.plugin.tool.local_provider",
-                    tools_ref=tools_ref,
-                    tools_remove=list(agent_cfg.get("tools_remove") or []),
-                    run_id=self._tool_run_id,
-                )
-                agent.register_plugin(tool_provider, name="local_tools", priority=60)
-
-            # 4b. OASF spec_tools — list of {module_path, class_name?, params?} dicts.
-            #     module_path may be a filesystem path relative to the agent YAML dir.
-            #
-            #     tools_remove: list of tool names to strip from spec_tools before
-            #     building the provider.  Populated by overlay merge (tools_remove field)
-            #     or directly in the agent YAML for permanent exclusions.
-            #
-            #     spec_tools: [] (empty list, not absent) clears all manifest tools —
-            #     use this in an overlay to fully disable spec tools for an agent.
-            spec_tools = agent_cfg.get("spec_tools")
-            if spec_tools is not None:  # allow explicit empty list to remove all tools
-                # Apply tools_remove filter (from overlay or agent YAML)
-                tools_remove: set = set(agent_cfg.get("tools_remove") or [])
-                if tools_remove and spec_tools:
-                    spec_tools = [
-                        t for t in spec_tools
-                        if (
-                            (isinstance(t, dict) and t.get("name") not in tools_remove)
-                            or (isinstance(t, str) and t not in tools_remove)
-                        )
-                    ]
-                    if tools_remove:
-                        removed = tools_remove - {(t.get("name") if isinstance(t, dict) else t) for t in spec_tools}
-                        if removed:
-                            logger.debug("[%s] tools_remove: dropped %s from spec_tools", agent_id, sorted(removed))
-                if spec_tools:  # only register if non-empty after filtering
-                    agent_dir = agent_cfg.get("_agent_dir", str(base_dir))
-                    from mas.runtime.assembly.builder import _build_manifest_tool_provider
-                    try:
-                        # Resolve string tool names (e.g. "calculator") to dicts via
-                        # flavour tool_providers or the standard library — mirrors
-                        # AgentBuilder.from_manifest (lines 1211-1254 in builder.py).
-                        _string_tools = [t for t in spec_tools if isinstance(t, str)]
-                        _dict_tools = [t for t in spec_tools if isinstance(t, dict)]
-                        if _string_tools:
-                            _fm = self.flavour
-                            _providers = getattr(_fm, "tool_providers", {}) if _fm else {}
-                            from mas.runtime.tools import resolve_standard_tool
-                            for _tname in _string_tools:
-                                _tp = _providers.get(_tname)
-                                if not _tp:
-                                    _tp = resolve_standard_tool(_tname)
-                                if _tp:
-                                    _dict_tools.append({
-                                        "module_path": _tp.get("module"),
-                                        "class_name": _tp.get("class_name"),
-                                        "params": _tp.get("params", {}),
-                                    })
-                                else:
-                                    logger.warning(
-                                        "[%s] tool '%s' not in tool_providers or standard library — skipped",
-                                        agent_id, _tname,
-                                    )
-                            spec_tools = _dict_tools
-                        tool_provider = _build_manifest_tool_provider(spec_tools, Path(agent_dir))
-                        agent.register_plugin(tool_provider, name="spec_tools", priority=60)
-                    except Exception as te:
-                        logger.warning("[%s] failed to load spec_tools: %s", agent_id, te)
-
-            # 5. Skills — optional markdown skills directory.
-            #    Use LlamaIndexSkillPlugin (RAG) when embed config is present in the
-            #    flavour manifest; fall back to keyword-only SkillPlugin otherwise.
-            skills_dir = agent_cfg.get("skills_dir")
-            if skills_dir:  # None (overlay null) or missing → skip skills
-                try:
-                    build_skill_plugin = PluginFactory.resolve_class("mas.plugin.skill.builder")
-                    sk = self.flavour.skills if self.flavour else None
-                    backend = sk.backend if sk else "auto"
-                    # Embed credentials are secrets — resolved from env at runtime.
-                    # Only needed for llamaindex / auto backends.
-                    embed_model = embed_api_base = embed_api_key = None
-                    if sk and backend != "keyword":
-                        # providers list: pick best available embed endpoint first.
-                        _embed_prov = (
-                            self.flavour.select_provider("embed")
-                            if self.flavour and self.flavour.providers
-                            else None
-                        )
-                        if _embed_prov:
-                            embed_model   = _embed_prov.embed_model
-                            embed_api_base = _embed_prov.api_base
-                            embed_api_key  = (
-                                os.environ.get(_embed_prov.api_key_env, "")
-                                if _embed_prov.api_key_env
-                                else ""
-                            )
-                            logger.debug(
-                                f"[{agent_id}] embed: {embed_model} @ {embed_api_base} "
-                                f"(provider={_embed_prov.id} locality={_embed_prov.locality})"
-                            )
-                        else:
-                            embed_model    = sk.embed_model
-                            embed_api_base = sk.embed_api_base or self.flavour.llm.api_base
-                            key_env        = sk.embed_api_key_env or self.flavour.llm.api_key_env
-                            embed_api_key  = os.environ.get(key_env)
-                    # Skill filtering — from agent YAML or overlay merge.
-                    # skills_include: whitelist patterns (fnmatch on stem).
-                    # skills_exclude: blacklist patterns (fnmatch on stem).
-                    # Empty list for skills_include means "no skills" (whitelist nothing).
-                    include_patterns = agent_cfg.get("skills_include") or None
-                    exclude_patterns = agent_cfg.get("skills_exclude") or None
-                    skill_plugin = build_skill_plugin(
-                        skills_dir=skills_dir,
-                        backend=backend,
-                        embed_model=embed_model,
-                        embed_api_base=embed_api_base,
-                        embed_api_key=embed_api_key,
-                        include_patterns=include_patterns,
-                        exclude_patterns=exclude_patterns,
-                    )
-                    filter_info = ""
-                    if include_patterns:
-                        filter_info += f" include={include_patterns}"
-                    if exclude_patterns:
-                        filter_info += f" exclude={exclude_patterns}"
-                    logger.debug("[%s] skills loaded (backend=%r) from %s%s", agent_id, backend, skills_dir, filter_info)
-                    agent.register_plugin(skill_plugin, name="skills", priority=70)
-                except Exception as se:
-                    logger.warning("[%s] failed to load skills: %s", agent_id, se, exc_info=True)
-
-            # 6. Observability — register all observability contract plugins.
-            #    See mas.runtime.observability_setup for the full logic.
+            self._register_agent_llm(agent, agent_id, agent_cfg, flavour)
+            self._register_agent_dp(agent, agent_id, agent_cfg, base_dir)
+            self._register_agent_tools(agent, agent_id, agent_cfg, base_dir)
+            self._register_agent_skills(agent, agent_id, agent_cfg)
             from mas.runtime.observability_setup import register_observability_plugins
             register_observability_plugins(
                 agent=agent,
                 agent_id=agent_id,
                 entry_agent_id=entry_agent_id,
+                mas_id=mas_id,
                 recorder=self.recorder,
                 flavour=flavour,
                 run_output_dir=self._run_output_dir,
                 plugin_factory=PluginFactory,
             )
-
-            # 7. LLM cache — intercept LLM calls and serve from disk cache when
-            #    the ``llm_cache`` capability is enabled or MAS_LLM_CACHE_DIR is set.
-            #    Priority 1 = fires after observability but before all other plugins.
-            #    Handled by ResourceEmulationPlugin (cache_root) which subsumes
-            #    the old LLMCachePlugin.
-            _cache_enabled = (
-                self.is_enabled("llm_cache", False)
-                or bool(os.getenv("MAS_LLM_CACHE_DIR", "").strip())
-            )
-            if _cache_enabled:
-                cache_root_env = os.getenv("MAS_LLM_CACHE_DIR", "").strip()
-                try:
-                    cache_plugin = PluginFactory.create(
-                        "mas.plugin.resource.emulation",
-                        cache_root=Path(cache_root_env) if cache_root_env else None,
-                    )
-                    agent.register_plugin(cache_plugin, name="llm_cache", priority=1)
-                    logger.debug("[%s] LLM cache plugin registered", agent_id)
-                except Exception as exc:
-                    logger.warning("[%s] llm_cache enabled but plugin unavailable: %s", agent_id, exc)
-
-            # 7b. Ontology alignment — inject shared mas-ontology vocabulary into
-            #     every system message before the LLM call.  Resolves C2 (field-name
-            #     mismatch across agents) and partially C1/C5.
-            #
-            #     The plugin is specified as a dotted Python module path in the MAS
-            #     config:  capabilities.ontology_alignment_module: "my_pkg.plugins.OntologyInjectorPlugin"
-            #     The module must be installed in the current Python environment.
-            #     This avoids exec_module() loading of arbitrary .py files from disk,
-            #     which would allow code-execution by any writer of that path.
-            #
-            #     Priority 10 = after observability (0) and cache (1), before live-eval.
-            if self.is_enabled("ontology_alignment", False):
-                _module_path: str = (
-                    self.config.get("capabilities", {})
-                    .get("ontology_alignment_module", "")
-                    .strip()
-                )
-                if not _module_path:
-                    logger.warning(
-                        "[%s] ontology_alignment enabled but 'capabilities.ontology_alignment_module' "
-                        "is not set — skipping.  Set it to a fully-qualified class path such as "
-                        "'my_project.plugins.OntologyInjectorPlugin'.",
-                        agent_id,
-                    )
-                else:
-                    try:
-                        _parts = _module_path.rsplit(".", 1)
-                        if len(_parts) != 2:
-                            raise ImportError(
-                                f"'ontology_alignment_module' must be 'pkg.module.ClassName', got {_module_path!r}"
-                            )
-                        _mod = importlib.import_module(_parts[0])
-                        _cls = getattr(_mod, _parts[1])
-                        agent.register_plugin(_cls(), name="ontology_injector", priority=10)
-                        logger.debug("[%s] ontology injector plugin registered (%s)", agent_id, _module_path)
-                    except Exception as _oe:
-                        logger.warning("[%s] failed to load ontology plugin %r: %s", agent_id, _module_path, _oe)
-
-            # 8. Fault injection plugins — load from cognitive_lib when any
-            #    ``fault_*`` or ``mitm`` capability is enabled in the overlay.
-            #    Priority 20 = fires after observability (0/2), cache (1),
-            #    and ontology injector (10) but before live-eval (-1).
-            _fault_caps = {
-                k for k, v in self.config.get("capabilities", {}).items()
-                if (k.startswith("fault_") or k == "mitm") and v
-            }
-            if _fault_caps:
-                try:
-                    from cognitive_lib import load_fault_plugins  # noqa: PLC0415  # type: ignore[import]
-                    for _i, _fp in enumerate(
-                        load_fault_plugins(self.config.get("capabilities", {}))
-                    ):
-                        agent.register_plugin(_fp, name=f"fault_plugin_{_i}", priority=20)
-                        logger.debug(
-                            "[%s] fault plugin registered: %s",
-                            agent_id, getattr(_fp, "plugin_id", type(_fp).__name__),
-                        )
-                except ImportError as _e:
-                    raise RuntimeError(
-                        f"[{agent_id}] fault_* capabilities declared "
-                        f"({sorted(_fault_caps)}) but cognitive_lib is not installed. "
-                        f"Install it with: uv pip install -e cognitive-mas/libs"
-                    ) from _e
-
-            # 9. Declarative plugins.
-            #    Reads from two keys for backward compatibility:
-            #      "plugins"     — new format: {type: "module:Class", params: {...}}
-            #                      or          {module_path: "...", class_name: "...", config: {...}}
-            #      "spec_plugins" — legacy ctl/runtime.py format: {module_path, class_name, config}
-            #    Both lists are merged and processed with the same resolution logic.
-            _agent_plugins = list(agent_cfg.get("plugins") or []) + list(agent_cfg.get("spec_plugins") or [])
-            for _pdef in _agent_plugins:
-                if not _pdef.get("enabled", True):
-                    continue
-                _p_mod = _pdef.get("module_path")
-                _p_cls = _pdef.get("class_name")
-                if not _p_mod and _pdef.get("type"):
-                    _type_str = _pdef["type"]
-                    if ":" in _type_str:
-                        _p_mod, _p_cls = _type_str.rsplit(":", 1)
-                if not _p_mod or not _p_cls:
-                    logger.warning("[%s] plugins entry missing module_path/class_name — skipped: %s", agent_id, _pdef)
-                    continue
-                _params = _pdef.get("params") or _pdef.get("config") or {}
-                _p_priority: int = _pdef.get("priority", 80)
-                try:
-                    # Support two forms for module_path:
-                    #   1) Python import path: "pkg.module"
-                    #   2) Filesystem path:    "../plugins/my_plugin.py"
-                    # For filesystem paths we resolve relative to the agent YAML directory
-                    # so lab-local plugins work without packaging/installing extra modules.
-                    _is_file_path = (
-                        _p_mod.endswith(".py")
-                        or "/" in _p_mod
-                        or _p_mod.startswith(".")
-                    )
-                    if _is_file_path:
-                        _agent_dir = Path(agent_cfg.get("_agent_dir", str(base_dir)))
-                        _module_path = Path(_p_mod)
-                        if not _module_path.is_absolute():
-                            _module_path = (_agent_dir / _module_path).resolve()
-                        if not _module_path.exists():
-                            raise FileNotFoundError(f"Plugin module not found: {_module_path}")
-
-                        _unique = f"mas_runtime_dynamic_plugin_{agent_id}_{_p_cls}_{abs(hash(str(_module_path)))}"
-                        _spec = importlib.util.spec_from_file_location(_unique, str(_module_path))
-                        if _spec is None or _spec.loader is None:
-                            raise ImportError(f"Cannot load module spec from {_module_path}")
-                        _plug_mod = importlib.util.module_from_spec(_spec)
-                        _spec.loader.exec_module(_plug_mod)
-                    else:
-                        _plug_mod = importlib.import_module(_p_mod)
-
-                    _plug_cls = getattr(_plug_mod, _p_cls)
-                    _plug_inst = _plug_cls(**_params)
-                    _plug_name = _pdef.get("name") or _p_cls
-                    agent.register_plugin(_plug_inst, name=_plug_name, priority=_p_priority)
-                    logger.debug("[%s] declarative plugin registered: %s.%s", agent_id, _p_mod, _p_cls)
-                except Exception as _plug_err:
-                    logger.error("[%s] failed to load declarative plugin %s.%s: %s", agent_id, _p_mod, _p_cls, _plug_err)
-
-            # 9b. Wire MemoryContract → MemoryContextPlugin (and other consumers).
-            # Mirrors _wire_memory_backend() in AgentBuilder so that the MAS path
-            # (where plugins are loaded declaratively from config dicts) also wires
-            # the memory backend into any plugin that has ._memory = None.
-            try:
-                from mas.runtime.contracts.memory_contract import MemoryContract as _MC
-                _all_plugin_instances = [e.instance for e in agent.plugins.get_plugins()]
-                _mem_backend = next((p for p in _all_plugin_instances if isinstance(p, _MC)), None)
-                if _mem_backend is not None:
-                    for _plg in _all_plugin_instances:
-                        if hasattr(_plg, "_memory") and getattr(_plg, "_memory", None) is None:
-                            if not isinstance(_plg, _MC):
-                                _plg._memory = _mem_backend
-                                logger.debug("[%s] wired %s → %s", agent_id,
-                                             type(_plg).__name__, type(_mem_backend).__name__)
-            except Exception as _wire_err:
-                logger.warning("[%s] memory wiring failed: %s", agent_id, _wire_err)
-
-            # 9c. Auto-register ContextAssemblerPlugin when ContextContract plugins exist.
-            # Mirrors step S4 in AgentBuilder.build() so that the MAS path also
-            # gets the assembler that collects context parts and injects them into
-            # the prompt before each LLM call.  Without it, MemoryContextPlugin,
-            # DesignPatternPlugin, and other ContextContract implementors are
-            # registered but never invoked for context assembly.
-            try:
-                from mas.runtime.contracts.context_contract import ContextContract as _CC
-                _all_plugin_instances_9c = [e.instance for e in agent.plugins.get_plugins()]
-                _has_assembler = any(
-                    type(p).__name__ == "ContextAssemblerPlugin"
-                    for p in _all_plugin_instances_9c
-                )
-                _has_ctx_providers = any(
-                    isinstance(p, _CC) for p in _all_plugin_instances_9c
-                )
-                if _has_ctx_providers and not _has_assembler:
-                    from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin as _CAP
-                    agent.register_plugin(_CAP(), name="context_assembler", priority=90)
-                    logger.debug("[%s] 9c: auto-registered ContextAssemblerPlugin", agent_id)
-            except Exception as _ctx_err:
-                logger.warning("[%s] context assembler auto-register failed: %s", agent_id, _ctx_err)
-
+            self._register_agent_cache(agent, agent_id)
+            self._register_agent_ontology(agent, agent_id)
+            self._register_agent_faults(agent, agent_id)
+            self._register_agent_plugins(agent, agent_id, agent_cfg, base_dir)
+            self._wire_agent_memory(agent, agent_id)
+            self._seed_agent_memory(agent, agent_id, agent_cfg)
+            self._wire_agent_context_assembler(agent, agent_id)
             agents[agent_id] = agent
 
-        # --- Second pass: wire delegation for broker / orchestrator agents ---
-        # For each workflow node that has delegates_to, register a LocalAgentDelegate
-        # plugin so the LLM can call delegate_to_<id> tools in-process.
-        workflow_cfg = config.get("workflow", {})
-        if workflow_cfg:
-            try:
-                from mas.runtime.manifest.workflow import WorkflowSpec
-                from mas.runtime.manifest.agent_manifest import AgentCard
-                from mas.runtime.contracts.delegation_contract import LocalAgentDelegate
-
-                workflow = WorkflowSpec.from_dict(workflow_cfg)
-                for node in workflow.nodes:
-                    if not node.delegates_to:
-                        continue
-                    broker = agents.get(node.agent_id)
-                    if broker is None:
-                        continue
-
-                    agent_infos = []
-                    for delegate_id in node.delegates_to:
-                        delegate_cfg = next(
-                            (a for a in config.get("agents", []) if a["id"] == delegate_id), {}
-                        )
-                        agent_infos.append(AgentCard(
-                            agent_id=delegate_id,
-                            name=delegate_cfg.get("name", delegate_id),
-                            description=delegate_cfg.get(
-                                "description", f"Specialist agent: {delegate_id}"
-                            ),
-                        ))
-
-                    def _make_factory(_agents: Dict[str, "AgentRuntime"]) -> Any:
-                        def factory(agent_id: str, _manifest: Any = None) -> "AgentRuntime":
-                            return _agents[agent_id]
-                        return factory
-
-                    delegation = LocalAgentDelegate(
-                        orchestrator_agent_id=node.agent_id,
-                        agent_infos=agent_infos,
-                        agent_factory=_make_factory(agents),
-                    )
-                    broker.register_plugin(
-                        delegation, name="delegation", priority=55
-                    )
-
-                    # Register WorkflowPromptInjector as separate context
-                    # provider for the "Available Agents" directory.
-                    try:
-                        WorkflowPromptInjector = PluginFactory.resolve_class(
-                            "mas.plugin.prompt.workflow_injector"
-                        )
-                    except Exception:
-                        # Fallback: import concrete class directly so MAS can still
-                        # wire delegation context even if the URN registry is stale.
-                        from mas.library.standard.plugins.workflow_prompt_injector import (  # noqa: PLC0415
-                            WorkflowPromptInjector,
-                        )
-                    broker.register_plugin(
-                        WorkflowPromptInjector(agent_infos=agent_infos),
-                        name="delegation_context",
-                        priority=56,
-                    )
-
-                    logger.info(
-                        "[%s] delegation wired -> %s",
-                        node.agent_id,
-                        node.delegates_to,
-                    )
-            except Exception as exc:
-                logger.warning("Could not wire delegation plugins: %s", exc)
-
+        self._wire_delegation(agents, config)
         return agents
 
     def _build_workflow(
@@ -2707,12 +2779,7 @@ class MasRuntime:
                 else:
                     logger.warning("[workflow] plugin file not found: %s", plugin_path)
 
-        # Workflow name: prefer workflow.type (YAML manifest), fall back to
-        # mas.workflow (legacy JSON config) for backward-compat.
-        name = (
-            (workflow_spec.get("type") if isinstance(workflow_spec, dict) else None)
-            or config.get("mas", {}).get("workflow", "dynamic")
-        )
+        name = (workflow_spec.get("type") if isinstance(workflow_spec, dict) else None) or "dynamic"
         kwargs = config.get("mas", {}).get("workflow_config") or {}
         return WorkflowContract.build(name, **kwargs)
 
@@ -2737,15 +2804,6 @@ class MasRuntime:
             task["session_id"] = session_id
         return self.workflow.run(self, task)
 
-    def run_once(
-        self,
-        prompt: str | None = None,
-        prompt_ref_id: str | None = None,
-        session_id: str | None = None,
-    ) -> Dict[str, Any]:
-        """Backward-compatible alias for ``run()``."""
-        return self.run(prompt=prompt, prompt_ref_id=prompt_ref_id, session_id=session_id)
-
     def run_autonomous(self, initial_prompt: str | None = None) -> None:
         """Run in autonomous mode — process an optional initial prompt then
         poll the inbox directory for subsequent JSON messages.
@@ -2757,7 +2815,7 @@ class MasRuntime:
 
         if initial_prompt:
             logger.info("[MAS] Processing initial prompt: %s", initial_prompt)
-            self.run_once(initial_prompt)
+            self.run(initial_prompt)
 
         run_output = self._run_output_dir or os.getenv("RUN_OUTPUT_DIR")
         if not run_output:
@@ -2779,7 +2837,7 @@ class MasRuntime:
                             prompt = data.get("prompt")
                             if prompt:
                                 logger.info("[MAS] Processing message: %s", prompt)
-                                self.run_once(prompt)
+                                self.run(prompt)
                         except KeyboardInterrupt:
                             # Re-raise so the outer handler terminates the loop.
                             # Swallowing it here would make Ctrl-C during a task

@@ -72,6 +72,7 @@ class ServiceDef:
     description: str = ""
     backend: str = "docker-compose"
     compose_file: str = ""           # relative to services.yaml
+    command: list[str] = field(default_factory=list)  # backend=process only
     auto_start: bool = True
     env: dict[str, str] = field(default_factory=dict)
     health_check: HealthCheckSpec = field(default_factory=HealthCheckSpec)
@@ -115,6 +116,7 @@ class ServiceManager:
         self._started: set[str] = set()
         self._auto_start_names: set[str] = set()  # populated by for_benchmark
         self._catalogue: "Any | None" = None  # lazy CatalogueRegistry
+        self._pids: dict[str, int] = {}  # backend=process: service_name → PID
 
         if services_yaml.exists():
             self._load(services_yaml)
@@ -186,6 +188,8 @@ class ServiceManager:
             return self._start_catalogue_fallback(name)
         if svc.backend == "catalogue":
             return self._catalogue_start(svc)
+        if svc.backend == "process":
+            return self._process_start(svc)
         if self._is_running(svc):
             logger.info("Service %r already running — skipping start", name)
             self._apply_env(svc)   # still set env vars
@@ -201,6 +205,8 @@ class ServiceManager:
             return False
         if svc.backend == "catalogue":
             return self._catalogue_stop(svc)
+        if svc.backend == "process":
+            return self._process_stop(svc)
         return self._compose_down(svc)
 
     def start_all(self) -> list[str]:
@@ -280,6 +286,10 @@ class ServiceManager:
 
             backend = spec.get("backend", "docker-compose")
             compose_file = spec.get("compose_file", "")
+            command_raw = spec.get("command", [])
+            if isinstance(command_raw, str):
+                import shlex
+                command_raw = shlex.split(command_raw)
 
             # Auto-promote to catalogue backend: when no compose_file is given
             # and the service name exists in the built-in catalogue.
@@ -296,6 +306,7 @@ class ServiceManager:
                 description=spec.get("description", ""),
                 backend=backend,
                 compose_file=compose_file,
+                command=command_raw,
                 auto_start=spec.get("auto_start", True),
                 env=env_raw,
                 health_check=HealthCheckSpec(
@@ -428,12 +439,14 @@ class ServiceManager:
         return True
 
     def _is_running(self, svc: ServiceDef) -> bool:
-        """Return True if the compose stack has at least one running container."""
+        """Return True if the service is running."""
         if svc.backend == "catalogue":
             cat = self._get_catalogue()
             if cat is None:
                 return False
             return cat.status(svc.name).get("running", False)
+        if svc.backend == "process":
+            return self._process_is_running(svc)
         if not svc.compose_file_abs.exists():
             return False
         result = subprocess.run(
@@ -461,6 +474,89 @@ class ServiceManager:
             return 200 <= resp.status < 300
         except (URLError, OSError):
             return False
+
+    # ------------------------------------------------------------------
+    # Internal: process backend (kubectl port-forward, arbitrary commands)
+    # ------------------------------------------------------------------
+
+    def _process_start(self, svc: ServiceDef) -> bool:
+        """Start *svc* as a background subprocess.
+
+        The command is taken from ``svc.command``.  The child PID is stored in
+        ``self._pids[svc.name]`` so it can be terminated on stop.
+        If the service is already running (PID still alive), env vars are
+        re-applied and the call returns True immediately.
+        """
+        if not svc.command:
+            logger.warning(
+                "Service %r: backend=process but no 'command' defined — skipping", svc.name
+            )
+            return False
+
+        if self._process_is_running(svc):
+            logger.info("Service %r already running (pid=%d) — skipping start",
+                        svc.name, self._pids.get(svc.name, -1))
+            self._apply_env(svc)
+            self._started.add(svc.name)
+            return True
+
+        resolved_env = self._resolve_env(svc)
+        proc_env = {**os.environ, **resolved_env}
+
+        logger.info("Starting process service %r: %s", svc.name, " ".join(svc.command))
+        try:
+            proc = subprocess.Popen(
+                svc.command,
+                env=proc_env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except FileNotFoundError as exc:
+            logger.warning(
+                "Service %r: command not found (%s) — is %r installed?",
+                svc.name, exc, svc.command[0],
+            )
+            return False
+
+        self._pids[svc.name] = proc.pid
+        self._apply_env(svc)
+        self._started.add(svc.name)
+        logger.info("Service %r started as PID %d", svc.name, proc.pid)
+        return True
+
+    def _process_stop(self, svc: ServiceDef) -> bool:
+        """Terminate the background process for *svc*."""
+        import signal
+
+        pid = self._pids.pop(svc.name, None)
+        self._restore_env(svc)
+        self._started.discard(svc.name)
+        if pid is None:
+            logger.debug("Service %r: no PID recorded — nothing to stop", svc.name)
+            return True
+        try:
+            os.kill(pid, signal.SIGTERM)
+            logger.info("Service %r (PID %d) sent SIGTERM", svc.name, pid)
+        except ProcessLookupError:
+            logger.debug("Service %r PID %d already gone", svc.name, pid)
+        except PermissionError as exc:
+            logger.warning("Service %r: cannot terminate PID %d: %s", svc.name, pid, exc)
+            return False
+        return True
+
+    def _process_is_running(self, svc: ServiceDef) -> bool:
+        """Return True if the recorded PID for *svc* is still alive."""
+        pid = self._pids.get(svc.name)
+        if pid is None:
+            return False
+        try:
+            os.kill(pid, 0)  # signal 0 = existence check, no actual signal
+            return True
+        except ProcessLookupError:
+            self._pids.pop(svc.name, None)
+            return False
+        except PermissionError:
+            return True  # process exists but we can't signal it
 
     # ------------------------------------------------------------------
     # Internal: catalogue delegation

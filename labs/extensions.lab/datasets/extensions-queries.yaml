@@ -34,7 +34,6 @@ metadata:
 
 spec:
   items:
-
     # ------------------------------------------------------------------
     # Group: recall  (single seeded fact required)
     # baseline           → generic answer (no profile available)

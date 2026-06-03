@@ -47,9 +47,10 @@ import json
 import logging
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from mas.lab.benchmark.pipeline.pipeline import PipelineStep, StepOutput
+from mas.lab.benchmark.pipeline.resources import Artifact, Scope
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +94,19 @@ class ToDataFrameStep(PipelineStep):
     """Convert JSON artifacts into a tidy CSV dataframe."""
 
     type = "to_dataframe"
+
+    @property
+    def output_artifacts(self) -> List[Tuple[str, Artifact]]:
+        input_dir = Path(self.config.get("input_dir", ""))
+        output_raw = self.config.get("output", "data.csv")
+        output_path = Path(output_raw)
+        artifact = Artifact(name=output_path.stem, format="csv", scope=Scope.EXPERIMENT)
+        base = input_dir if input_dir else None
+        if base is not None and not output_path.is_absolute():
+            artifact._resolved_path = base / output_path  # type: ignore[attr-defined]
+        elif output_path.is_absolute():
+            artifact._resolved_path = output_path  # type: ignore[attr-defined]
+        return [("csv_path", artifact)]
 
     async def execute(self, ctx: "ExecutionContext") -> StepOutput:
         config = self.config

@@ -11,11 +11,17 @@ An experiment defines:
 
 from __future__ import annotations
 
+import logging
 import os
 import yaml
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, TYPE_CHECKING
 from dataclasses import dataclass, field
+
+if TYPE_CHECKING:
+    from mas.lab.lab.config import OverlayEntry
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -182,8 +188,19 @@ def _resolve_dataset_by_name(
             candidate = search_dir / f"{name}.yaml"
             if candidate.exists():
                 return candidate
+        # ── Library fallback: scan sys.path entries injected by inject_lab_libraries
+        # Each entry is a library root; look for <root>/datasets/
+        import sys as _sys
+        for sys_entry in _sys.path:
+            datasets_dir = Path(sys_entry) / "datasets"
+            result = _scan_dir_for_dataset_name(datasets_dir, name)
+            if result:
+                return result
         raise FileNotFoundError(
-            f"No Dataset named {name!r} found locally in {base_dir}"
+            f"No Dataset named {name!r} found locally in {base_dir} or in "
+            f"any lab library (sys.path entries).  "
+            f"Add a 'libraries:' entry in lab.yaml pointing to the library "
+            f"that contains this dataset."
         )
 
     # ── Package / library locator ─────────────────────────────────────────
@@ -258,6 +275,15 @@ class ExperimentConfig:
     output_dir: Path = Path("./output")
     """Output directory."""
     
+    overlays_dir: Optional[Path] = None
+    """Directory containing overlay files (for registry-based lookup)."""
+    
+    overlay_registry: Dict[str, "OverlayEntry"] = field(default_factory=dict)
+    """Overlay registry: id → OverlayEntry. Built from overlays_dir."""
+    
+    base_dir: Path = field(default_factory=lambda: Path("."))
+    """Base directory of the experiment (where experiment.yaml lives)."""
+    
     @property
     def is_multi_scenario(self) -> bool:
         """Check if experiment uses multiple scenarios."""
@@ -317,8 +343,13 @@ class ExperimentConfig:
         
         exp_data = data.get("experiment", data)
         base_dir = path.parent
+        
+        # Discover and inject lab context (libraries for plugin imports)
+        from mas.lab.lab.config import discover_lab_context, inject_lab_libraries
+        lab_context = discover_lab_context(path)
+        inject_lab_libraries(lab_context)
 
-        # Parse dataset — v2: name reference; v1: path reference (deprecated)
+        # Parse dataset — resolved by name (optionally scoped with locator:)
         dataset_config = exp_data["dataset"]
         if "name" in dataset_config:
             dataset_path = _resolve_dataset_by_name(
@@ -326,22 +357,49 @@ class ExperimentConfig:
                 dataset_config["name"],
                 locator=dataset_config.get("locator"),
             )
-        elif "path" in dataset_config:
-            dataset_path = base_dir / dataset_config["path"]
         else:
-            raise ValueError("dataset must have either 'name' or 'path'")
+            raise ValueError(
+                "dataset must have a 'name' key.  "
+                "Use 'name: <dataset-name>' and declare the library in lab.yaml "
+                "if the dataset lives outside the lab's own datasets/ folder."
+            )
         
         # Parse agent(s) - support both single and multi-scenario formats
         agent = None
         scenarios = {}
         
         if "scenarios" in exp_data:
-            # Multi-scenario format
-            for scenario_name, scenario_data in exp_data["scenarios"].items():
-                scenarios[scenario_name] = AgentSpec.from_dict(
-                    scenario_data["agent"],
-                    base_dir
-                )
+            scenarios_data = exp_data["scenarios"]
+            if isinstance(scenarios_data, list):
+                # New format: applications + [{id, overlays, ...}, ...]
+                # Resolve app manifest: mas.manifest > applications[0].app > agent.yaml
+                mas_config = exp_data.get("mas", {})
+                apps = exp_data.get("applications", [])
+                app_name = apps[0].get("app") if apps else None
+                
+                if mas_config.get("manifest"):
+                    # Explicit manifest path in mas.manifest
+                    app_manifest = base_dir / mas_config["manifest"]
+                elif app_name:
+                    try:
+                        from mas.apps import get_app as _get_app
+                        app_manifest = _get_app(app_name) / "mas.yaml"
+                    except Exception:
+                        app_manifest = base_dir / "agent.yaml"
+                else:
+                    app_manifest = base_dir / "agent.yaml"
+                sub_scenarios = {
+                    item["id"]: {k: v for k, v in item.items() if k != "id"}
+                    for item in scenarios_data
+                }
+                agent = AgentSpec(base_manifest=app_manifest, scenarios=sub_scenarios)
+            else:
+                # Old dict format: {scenario_name: {agent: ...}}
+                for scenario_name, scenario_data in scenarios_data.items():
+                    scenarios[scenario_name] = AgentSpec.from_dict(
+                        scenario_data["agent"],
+                        base_dir
+                    )
         elif "agent" in exp_data:
             # Single-scenario format (backward compatible)
             agent = AgentSpec.from_dict(exp_data["agent"], base_dir)
@@ -379,6 +437,28 @@ class ExperimentConfig:
             from mas.lab import paths as _paths
             output_dir = _paths.benchmark_root() / exp_data["name"]
         
+        # Load overlay registry from overlays directory
+        # Priority: mas.configs_dir > ./overlays
+        mas_config = exp_data.get("mas", {})
+        if mas_config.get("configs_dir"):
+            overlays_dir = base_dir / mas_config["configs_dir"]
+        else:
+            overlays_dir = base_dir / "overlays"
+        
+        overlay_registry: Dict[str, "OverlayEntry"] = {}
+        if overlays_dir.exists():
+            try:
+                from mas.lab.lab.config import load_overlay_registry
+                overlay_registry = load_overlay_registry(overlays_dir)
+                if overlay_registry:
+                    logger.debug(
+                        "Loaded %d overlays from %s",
+                        len(overlay_registry),
+                        overlays_dir,
+                    )
+            except Exception as e:
+                logger.warning("Failed to load overlay registry from %s: %s", overlays_dir, e)
+        
         return cls(
             name=exp_data["name"],
             description=exp_data.get("description", ""),
@@ -390,6 +470,9 @@ class ExperimentConfig:
             evaluation=evaluation,
             plots=plots,
             output_dir=output_dir,
+            overlays_dir=overlays_dir if overlays_dir.exists() else None,
+            overlay_registry=overlay_registry,
+            base_dir=base_dir,
         )
     
     def generate_scenarios(
@@ -444,6 +527,34 @@ class ExperimentConfig:
                     for item in dataset.items:
                         for run_id in range(1, n_runs + 1):
                             scenario_config = agent_spec.scenarios[scen_name]
+                            
+                            # Resolve overlay references:
+                            # - Bare string: registry lookup by id
+                            # - {"id": "xxx"}: explicit registry lookup
+                            # - {"ref": "path/to/file.yaml"}: path relative to overlays_dir
+                            overlay_refs = scenario_config.get("overlays", [])
+                            overlay_paths: List[str] = []
+                            if overlay_refs:
+                                try:
+                                    from mas.lab.lab.config import resolve_overlay_refs
+                                    # manifest_dir for ref resolution: overlays_dir or experiment base
+                                    manifest_dir = self.overlays_dir or self.base_dir
+                                    entries = resolve_overlay_refs(
+                                        overlay_refs,
+                                        self.overlay_registry,
+                                        manifest_dir=manifest_dir,
+                                        scenario_id=scen_name,
+                                    )
+                                    overlay_paths = [str(e.path) for e in entries]
+                                except Exception as e:
+                                    logger.warning(
+                                        "Failed to resolve overlays %s for scenario %s: %s",
+                                        overlay_refs, scen_name, e,
+                                    )
+                            
+                            # Backward compatibility: manifest_path takes precedence
+                            legacy_manifest = scenario_config.get("manifest_path")
+                            
                             scenarios.append({
                                 "scenario_name": scenario_name,
                                 "scenario": scen_name,
@@ -453,7 +564,10 @@ class ExperimentConfig:
                                 "scenario_config": scenario_config,
                                 "flavour_config": flavour.config,
                                 "base_manifest": str(agent_spec.base_manifest),
-                                "overlay_manifest": scenario_config.get("manifest_path"),
+                                # New: list of overlay paths (can be multiple)
+                                "overlay_paths": overlay_paths,
+                                # Legacy: single overlay manifest (deprecated)
+                                "overlay_manifest": legacy_manifest,
                             })
         
         # Apply sampling if requested

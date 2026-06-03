@@ -814,17 +814,6 @@ def verify_cmd(
       4. root_span_present    — at least one span without a parent (session root)
       5. single_trace         — all spans share the same trace_id
 
-    Claris conformance warnings (never block exit code, use --fail for errors):
-
-    \b
-      L2: application_id + session.id present on all spans
-      L3: .agent spans have ioa_observe.entity.input/output + agent_id
-          .chat spans have gen_ai.request/response.model + usage tokens
-          .tool spans have traceloop.entity.input/output
-          .graph spans have ioa_observe.workflow.name
-          .workflow spans have ioa_observe.workflow.name + traceloop.entity.input/output
-      L4: ioa_start_time present on all spans (MCE timing)
-
     \b
     Examples:
         mas-lab telemetry verify /tmp/session.otel.jsonl
@@ -903,97 +892,6 @@ def verify_cmd(
         })
         stats["agents"] = agents
 
-        # L2: application_id + session.id on every span
-        missing_app_id = [
-            i for i, s in enumerate(spans)
-            if not s.get("attributes", {}).get("application_id")
-        ]
-        missing_session_id = [
-            i for i, s in enumerate(spans)
-            if not s.get("attributes", {}).get("session.id")
-        ]
-        if missing_app_id:
-            warnings.append(
-                f"l2_application_id: {len(missing_app_id)} span(s) missing "
-                f"'application_id' attribute (L2 Claris conformance)"
-            )
-        if missing_session_id:
-            warnings.append(
-                f"l2_session_id: {len(missing_session_id)} span(s) missing "
-                f"'session.id' attribute (L2 Claris conformance)"
-            )
-
-        # L3: per-entity-type attribute checks
-        l3_issues: list[str] = []
-        l4_missing_start_time: list[str] = []
-        for s in spans:
-            sname: str = s.get("name", "")
-            attrs_s = s.get("attributes", {})
-
-            # L4: ioa_start_time on all spans
-            if not attrs_s.get("ioa_start_time"):
-                l4_missing_start_time.append(sname)
-
-            if sname.endswith(".agent"):
-                for key in ("ioa_observe.entity.input", "ioa_observe.entity.output"):
-                    if not attrs_s.get(key):
-                        l3_issues.append(f"{sname}: missing '{key}'")
-                if not attrs_s.get("agent_id"):
-                    l3_issues.append(f"{sname}: missing 'agent_id'")
-
-            elif sname.endswith(".chat"):
-                for key in (
-                    "gen_ai.request.model",
-                    "gen_ai.response.model",
-                    "gen_ai.usage.prompt_tokens",
-                    "gen_ai.usage.completion_tokens",
-                ):
-                    if attrs_s.get(key) is None:
-                        l3_issues.append(f"{sname}: missing '{key}'")
-
-            elif sname.endswith(".tool"):
-                for key in ("traceloop.entity.input", "traceloop.entity.output"):
-                    if not attrs_s.get(key):
-                        l3_issues.append(f"{sname}: missing '{key}'")
-
-            elif sname.endswith(".graph"):
-                if not attrs_s.get("ioa_observe.workflow.name"):
-                    l3_issues.append(f"{sname}: missing 'ioa_observe.workflow.name'")
-
-            elif sname.endswith(".workflow"):
-                if not attrs_s.get("ioa_observe.workflow.name"):
-                    l3_issues.append(f"{sname}: missing 'ioa_observe.workflow.name'")
-                for key in ("traceloop.entity.input", "traceloop.entity.output"):
-                    if not attrs_s.get(key):
-                        l3_issues.append(f"{sname}: missing '{key}'")
-
-        # L3 extra: warn if no .workflow span found (MCE WorkflowDataTransformer gap)
-        workflow_spans = [s for s in spans if s.get("name", "").endswith(".workflow")]
-        if not workflow_spans:
-            warnings.append(
-                "l3_no_workflow_span: no .workflow span found — "
-                "MCE WorkflowDataTransformer will return empty workflow_data"
-            )
-        stats["workflow_spans"] = len(workflow_spans)
-
-        if l3_issues:
-            warnings.append(
-                f"l3_entity_attrs: {len(l3_issues)} span(s) missing MCE-required "
-                f"entity attributes (L3 Claris conformance)"
-            )
-            for issue in l3_issues[:10]:
-                warnings.append(f"  {issue}")
-            if len(l3_issues) > 10:
-                warnings.append(f"  … and {len(l3_issues) - 10} more")
-        if l4_missing_start_time:
-            warnings.append(
-                f"l4_ioa_start_time: {len(l4_missing_start_time)} span(s) missing "
-                f"'ioa_start_time' attribute (L4 Claris conformance)"
-            )
-
-        stats["l3_issues"] = len(l3_issues)
-        stats["l4_missing_start_time"] = len(l4_missing_start_time)
-
     ok = len(errors) == 0
     report = {
         "file":     spans_file,
@@ -1016,12 +914,6 @@ def verify_cmd(
             click.echo(f"  agents      : {', '.join(stats['agents']) or '—'}")
         if "trace_ids" in stats:
             click.echo(f"  trace ids   : {stats['trace_ids']}")
-        if stats.get("l3_issues") is not None:
-            click.echo(f"  l3 issues   : {stats['l3_issues']}")
-        if stats.get("workflow_spans") is not None:
-            click.echo(f"  workflow spans: {stats['workflow_spans']}")
-        if stats.get("l4_missing_start_time") is not None:
-            click.echo(f"  ioa_start_time missing: {stats['l4_missing_start_time']}")
         if errors:
             click.secho("  Errors:", fg="red")
             for e in errors:

@@ -1,7 +1,7 @@
 apiVersion: mas/v1
-kind: Patch
+kind: Overlay
 metadata:
-  name: pattern-tree-of-thoughts
+  id: pattern-tree-of-thoughts
   description: "Tree-of-Thoughts — branching reasoning with evaluation and pruning (Yao et al. 2023)"
 
 spec:

@@ -2,6 +2,35 @@
 Dataset management for benchmarks.
 
 Provides simple, declarative dataset loading from YAML.
+
+Unified dataset manifest — all input types in one place:
+
+    items:
+      - id: "001"
+        prompt: "Single-turn question"
+        category: arithmetic
+        expected_answer: "42"
+        memory_seeds:                   # inline list  OR  path string
+          - source: "user_history"
+            content: "User prefers window seats."
+            target_agent: "concierge"   # optional; absent = all agents
+        metadata: {group: baseline}
+
+      - id: "002"
+        prompt: "Start of a multi-turn conversation"
+        turns:
+          - role: user
+            content: "Follow-up question"
+          - role: hitl
+            content: "Operator correction"
+        memory_seeds: "./seeds/user_bob.yaml"   # path reference
+
+      - id: "003"
+        prompt: "Conversation with fixed session"
+        session_id: "abc-123"
+        turns:
+          - role: user
+            content: "Continue here"
 """
 
 from pathlib import Path
@@ -9,30 +38,97 @@ from typing import List, Dict, Any, Optional, Iterator
 from dataclasses import dataclass, field
 
 
+def _resolve_seeds(
+    seeds_val: "Optional[str | list]",
+    base_path: Optional[Path] = None,
+) -> Optional[List[Dict[str, Any]]]:
+    """Resolve ``memory_seeds`` from either an inline list or a file-path reference.
+
+    - ``None``  → ``None``
+    - ``list``  → returned as-is (already inline)
+    - ``str``   → loaded from *seeds_val* relative to *base_path* (or cwd).
+                  The seed file may be a bare list, or a dict with a
+                  ``seeds`` / ``items`` / ``memory_seeds`` key.
+    """
+    if seeds_val is None:
+        return None
+    if isinstance(seeds_val, list):
+        return seeds_val or None
+    if isinstance(seeds_val, str):
+        import yaml as _yaml
+        seed_path = Path(seeds_val)
+        if base_path and not seed_path.is_absolute():
+            seed_path = base_path / seed_path
+        with open(seed_path) as _f:
+            data = _yaml.safe_load(_f)
+        if isinstance(data, list):
+            return data or None
+        for key in ("seeds", "items", "memory_seeds"):
+            if key in data:
+                return data[key] or None
+        return None
+    return None
+
+
 @dataclass
 class DatasetItem:
-    """Single evaluation item."""
+    """Single evaluation item — unified input tuple ``(prompt, turns, memory_state)``.
+
+    Fields
+    ------
+    ``prompt``
+        Initial (or only) user message.
+    ``turns``
+        Optional additional turns for multi-turn / HITL scenarios.
+        Each turn: ``{role: user|hitl, content: str}``.
+        ``role: hitl`` simulates human-operator input.
+    ``session_id``
+        Optional fixed conversation-id (useful for session-aware memory replay).
+    ``memory_seeds``
+        Second element of the ``(prompt, memory_state)`` input tuple.
+        Either an inline list of seed dicts or a path string pointing to a
+        seed file.  Each seed: ``{source, content, target_agent?, metadata?}``.
+        - ``target_agent`` set   → seed that specific agent's memory backend.
+        - ``target_agent`` absent → seed ALL agents (global / shared-memory).
+    """
     id: str
     prompt: str
     category: Optional[str] = None
     expected_answer: Optional[str] = None
+    turns: Optional[List[Dict[str, Any]]] = None
+    session_id: Optional[str] = None
+    memory_seeds: Optional[List[Dict[str, Any]]] = None
     metadata: Dict[str, Any] = field(default_factory=dict)
-    
+
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "DatasetItem":
-        """Create from dictionary."""
+    def from_dict(
+        cls,
+        data: Dict[str, Any],
+        base_path: Optional[Path] = None,
+    ) -> "DatasetItem":
+        """Create from dictionary.
+
+        *base_path* is the directory of the dataset file, used to resolve
+        ``memory_seeds`` path references.
+        """
+        _reserved = {
+            "id", "prompt", "category", "expected_answer",
+            "turns", "session_id", "memory_seeds",
+        }
         return cls(
             id=str(data["id"]),
             prompt=data["prompt"],
             category=data.get("category"),
             expected_answer=data.get("expected_answer"),
-            metadata={k: v for k, v in data.items() 
-                     if k not in ["id", "prompt", "category", "expected_answer"]}
+            turns=data.get("turns"),
+            session_id=data.get("session_id"),
+            memory_seeds=_resolve_seeds(data.get("memory_seeds"), base_path),
+            metadata={k: v for k, v in data.items() if k not in _reserved},
         )
-    
+
     def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary."""
-        result = {
+        """Convert to dictionary (seeds always serialised as inline list)."""
+        result: Dict[str, Any] = {
             "id": self.id,
             "prompt": self.prompt,
         }
@@ -40,6 +136,12 @@ class DatasetItem:
             result["category"] = self.category
         if self.expected_answer:
             result["expected_answer"] = self.expected_answer
+        if self.turns:
+            result["turns"] = self.turns
+        if self.session_id:
+            result["session_id"] = self.session_id
+        if self.memory_seeds:
+            result["memory_seeds"] = self.memory_seeds
         result.update(self.metadata)
         return result
 
@@ -87,7 +189,8 @@ class Dataset:
             or data.get("items")
             or []
         )
-        items = [DatasetItem.from_dict(item) for item in raw_items]
+        base_path = Path(path).parent
+        items = [DatasetItem.from_dict(item, base_path=base_path) for item in raw_items]
 
         meta = data.get("metadata") or {}
         spec = data.get("spec") or {}

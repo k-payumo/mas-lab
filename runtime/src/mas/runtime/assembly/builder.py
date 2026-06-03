@@ -4,7 +4,7 @@ import inspect as _inspect
 import logging
 import sys as _sys
 from pathlib import Path
-from typing import Any, Dict, List, Type
+from typing import Any, Dict, List, Optional, Type
 
 from mas.runtime.contracts.plugin_factory import PluginFactory
 from mas.runtime.contracts.prompt_contract import PromptContract
@@ -277,16 +277,39 @@ _MEMORY_BUNDLES: Dict[str, List[Dict[str, Any]]] = {
             },
         },
     ],
+    # Letta block-memory — passive injection via ContextContract.
+    # Blocks (persona, human, etc.) are passed via spec.memory_params.blocks.
+    "letta-core": [
+        {
+            "module": "mas.library.standard.plugins.memory.memory_letta",
+            "class": "LettaCoreMemoryPlugin",
+            "name": "letta_core_memory",
+            "priority": 70,
+            # Default: empty blocks (caller must supply via memory_params).
+        },
+    ],
 }
 
 
-def _resolve_memory_plugins(builder: "AgentBuilder", names: List[str]) -> None:
+def _resolve_memory_plugins(
+    builder: "AgentBuilder",
+    names: List[str],
+    extra_params: Optional[Dict[str, Any]] = None,
+) -> None:
     """Resolve declarative memory names to concrete plugin instances.
 
     Instantiates the plugin bundle for each name.  The actual cross-wiring
     of the memory backend into consumers (context plugins, tool instances)
     is deferred to ``_wire_memory_backend()`` which must run after *all*
     plugins and tools have been registered.
+
+    Parameters
+    ----------
+    extra_params:
+        Per-invocation parameters from ``spec.memory_params`` in the overlay.
+        Merged on top of each bundle entry's own ``params`` dict so that
+        scenario-specific values (e.g. Letta ``blocks``) can be passed
+        without repeating them in the shared bundle definition.
     """
     import importlib as _imp
 
@@ -300,7 +323,8 @@ def _resolve_memory_plugins(builder: "AgentBuilder", names: List[str]) -> None:
             try:
                 mod = _imp.import_module(entry["module"])
                 cls = getattr(mod, entry["class"])
-                inst = cls(**(entry.get("params") or {}))
+                params = {**(entry.get("params") or {}), **(extra_params or {})}
+                inst = cls(**params)
                 builder._plugins.append(inst)
                 logger.debug("Loaded memory plugin '%s' (%s)", entry["name"], entry["class"])
             except Exception as exc:
@@ -1081,9 +1105,10 @@ class AgentBuilder:
         # 2. Memory (declarative)
         # spec.memory: "semantic" | ["semantic"] — resolved to plugin bundle.
         _memory_spec = spec.get("memory")
+        _memory_params = spec.get("memory_params") or {}
         if _memory_spec:
             _memory_names = [_memory_spec] if isinstance(_memory_spec, str) else list(_memory_spec)
-            _resolve_memory_plugins(builder, _memory_names)
+            _resolve_memory_plugins(builder, _memory_names, _memory_params)
 
         # 3. Agent Card (Metadata/Governance)
         card_path = Path(config.get("agent_card_path") or path.parent / "metadata/card.yaml")
@@ -1513,9 +1538,9 @@ class AgentBuilder:
             from mas.library.standard.plugins.llm.openai import OpenAIModelAccess
             api_key = _os.getenv(prov.api_key_env, "") if prov.api_key_env else ""
             if not api_key:
-                logger.error(
-                    "API key env var %r is not set — LLM calls will fail.",
-                    prov.api_key_env or "(none)",
+                raise RuntimeError(
+                    f"API key env var {prov.api_key_env!r} is not set. "
+                    "Export the variable before running the benchmark."
                 )
             agent.register_plugin(
                 OpenAIModelAccess(api_base=prov.api_base, api_key=api_key),
@@ -1533,9 +1558,9 @@ class AgentBuilder:
             from mas.library.standard.plugins.llm.openai import OpenAIModelAccess
             api_key = _os.getenv(flavour.llm.api_key_env, "")
             if not api_key:
-                logger.error(
-                    "API key env var %r is not set — LLM calls will fail.",
-                    flavour.llm.api_key_env,
+                raise RuntimeError(
+                    f"API key env var {flavour.llm.api_key_env!r} is not set. "
+                    "Export the variable before running the benchmark."
                 )
             agent.register_plugin(
                 OpenAIModelAccess(api_base=flavour.llm.api_base, api_key=api_key),

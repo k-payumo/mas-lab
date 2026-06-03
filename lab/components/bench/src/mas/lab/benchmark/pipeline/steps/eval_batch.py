@@ -185,6 +185,17 @@ class EvalBatchStep(PipelineStep):
                     )
                     return len(metrics_to_eval), 0
                 except Exception as exc:
+                    # Authentication errors (bad/missing API key) are fatal — re-raise
+                    # so the pipeline step fails instead of silently recording zeros.
+                    _err = str(exc)
+                    if (
+                        "AuthenticationError" in type(exc).__name__
+                        or "Incorrect API key" in _err
+                        or "invalid_api_key" in _err
+                        or "is not set" in _err
+                        or ("401" in _err and "api" in _err.lower())
+                    ):
+                        raise
                     logger.error("EvalBatchStep: failed on %s — %s", kg_path, exc)
                     return 0, 1
 

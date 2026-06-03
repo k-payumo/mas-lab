@@ -26,11 +26,6 @@ spec:
   skills:
     backend: auto # RAG when embed_model is provided, keyword otherwise
 
-  agent_comm:
-    protocol: a2a-slim
-    mode: local
-    emulation: true
-
   tools:
     mcp_enabled: false
     allowed: ["*"]

@@ -11,7 +11,7 @@ import inspect
 import sys
 import yaml
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Union
+from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 from dataclasses import dataclass, field
 from abc import ABC, abstractmethod
 
@@ -111,6 +111,28 @@ class PipelineStep(ABC):
         Override in subclasses for specific output verification.
         """
         return True  # Default: assume outputs exist
+
+    @property
+    def output_artifacts(self) -> "List[Tuple[str, Any]]":
+        """Declare the artifacts this step produces, as ``(data_key, Artifact)`` pairs.
+
+        ``data_key`` is the key under which the loaded value will appear in
+        :attr:`StepOutput.data` when the step is restored from cache.
+
+        Steps that persist results to disk SHOULD override this property so
+        that the executor can restore their :class:`StepOutput` without
+        re-running the step.  The default is an empty list (non-resumable).
+
+        Example::
+
+            from mas.lab.benchmark.pipeline.resources import Artifact, Scope
+
+            @property
+            def output_artifacts(self):
+                path = self.config.get("output", "results.csv")
+                return [("csv_path", Artifact(name=Path(path).stem, format="csv"))]
+        """
+        return []
     
     @classmethod
     def from_dict(cls, data: Dict[str, Any], base_dir: Optional[Path] = None) -> PipelineStep:
@@ -196,13 +218,17 @@ def _builtin_step_registry() -> Dict[str, type]:
         NormalizeOtelStep,
         NormalizeObserveStep,
         Neo4jPushStep,
+        GatherLevelStep,
         ProcessorStep,
         MetricsComparisonPlotStep,
         CollectMetricsStep,
+        CollectDataFrameStep,
+        GatherLevelStep,
         PlotNineStep,
         EvalBatchStep,
         EvalAdversarialStep,
         EvalAdversarialKGStep,
+        EvalTripPlannerGTStep,
         ToDataFrameStep,
         JoinDataFrameStep,
         LoCoMoCsvEvalStep,
@@ -211,6 +237,8 @@ def _builtin_step_registry() -> Dict[str, type]:
         CIPlotStep,
         ComputeCIStep,
         PipelineDiagramStep,
+        ExtractTraceStatsStep,
+        PlotPipelineStep,
     )
 
     registry: Dict[str, type] = {
@@ -233,18 +261,23 @@ def _builtin_step_registry() -> Dict[str, type]:
         "processor": ProcessorStep,
         "metrics_comparison_plot": MetricsComparisonPlotStep,
         "collect_metrics": CollectMetricsStep,
+        "collect_dataframe": CollectDataFrameStep,
+        "gather_level": GatherLevelStep,
         "plotnine": PlotNineStep,
+        "ggplot": PlotPipelineStep,
         "ci_plot": CIPlotStep,
         "compute_ci": ComputeCIStep,
         "eval_batch": EvalBatchStep,
         "eval_adversarial": EvalAdversarialStep,
         "eval_adversarial_kg": EvalAdversarialKGStep,
+        "eval_trip_planner_gt": EvalTripPlannerGTStep,
         "to_dataframe": ToDataFrameStep,
         "join_dataframe": JoinDataFrameStep,
         "pipeline_diagram": PipelineDiagramStep,
         "locomo_csv_eval": LoCoMoCsvEvalStep,
         "locomo_ingest": LoCoMoIngestStep,
         "locomo_memory_build": LoCoMoMemoryBuildStep,
+        "extract_trace_stats": ExtractTraceStatsStep,
     }
 
     # Graph steps are optional (mas-lab-graph extra)
@@ -325,6 +358,28 @@ def _builtin_step_registry() -> Dict[str, type]:
     return registry
 
 
+# ---------------------------------------------------------------------------
+# Custom step type registry (extensible at runtime)
+# ---------------------------------------------------------------------------
+
+_CUSTOM_STEP_TYPES: Dict[str, type] = {}
+"""Custom step types registered by labs/libraries via :func:`register_step_type`."""
+
+
+def register_step_type(step_type: str, step_class: type) -> None:
+    """Register a custom pipeline step type.
+
+    Called by labs to wire in lab-local steps (declared in ``lab.yaml``
+    via ``plugins:``)::
+
+        from mas.lab.benchmark.pipeline.pipeline import register_step_type
+        from my_lab.steps import MyStep
+
+        register_step_type("my_step", MyStep)
+    """
+    _CUSTOM_STEP_TYPES[step_type] = step_class
+
+
 def _import_class(spec: str, base_dir: Optional[Path] = None) -> type:
     """Import a class from a ``module.path:ClassName`` or ``file.py:ClassName`` spec.
 
@@ -382,6 +437,11 @@ def _resolve_step_class(step_type: str, base_dir: Optional[Path] = None) -> type
     step_class = registry.get(step_type)
     if step_class is not None:
         return step_class
+
+    # 1b. Custom registered types (labs / plugins)
+    custom = _CUSTOM_STEP_TYPES.get(step_type)
+    if custom is not None:
+        return custom
 
     # 2. Dynamic import
     try:

@@ -1,10 +1,12 @@
 # LAYER: L2 — Hook Bus + Phase Scheduler  (OS analogue: Syscall Dispatch + VFS)
 # The plugin registry is L2's dispatch engine: it holds the ordered plugin
-# chain and routes hook invocations to the right set of plugins in phase order.
+# chain and routes hook invocations to the right set of plugins in role order.
 """
 Plugin Registry System.
 
 Replaces inheritance-based MRO hooks with dynamic plugin registration.
+Dispatch order is determined by ContractBinding.role declarations on each
+plugin, falling back to priority integers for un-migrated plugins.
 """
 
 from __future__ import annotations
@@ -12,9 +14,10 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+import time
 from dataclasses import dataclass
 from importlib.metadata import entry_points
-from typing import Any, Callable, Dict, List, Optional, TypeVar
+from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar
 
 logger = logging.getLogger(__name__)
 
@@ -22,13 +25,47 @@ from .hooks import STANDARD_HOOKS, HookPoint
 
 T = TypeVar('T')
 
+# Role ordering within a single hook dispatch (ascending = earlier execution)
+_ROLE_ORDER = {
+    "witness":    0,   # point 1: pre-call, pre-governance
+    "transform":  1,   # point ~1.5: modifies data before governance sees it
+    "governance": 2,   # point 2: blocking policy evaluation
+    # witness runs AGAIN after governance (point 3) — handled in execute_hooks
+    "":           3,   # legacy fallback: runs after all role-bound plugins
+}
+
+
+def _binding_matches_hook(binding: Any, hook_point: HookPoint) -> bool:
+    """Return True if *binding* covers the contract and event of *hook_point*."""
+    # Contract match: "*" matches everything
+    if binding.contract != "*" and binding.contract != hook_point.contract:
+        return False
+    # Event match
+    if binding.event == "both":
+        return True
+    return binding.event == hook_point.event
+
+
+def _role_for_plugin(instance: Any, hook_point: HookPoint) -> str:
+    """Return the role a plugin plays at *hook_point*, or '' for legacy plugins.
+
+    Checks ``contract_bindings`` on the plugin instance.  The first matching
+    binding wins.  Returns empty string for plugins with no bindings (legacy
+    priority-based dispatch).
+    """
+    bindings = getattr(instance, "contract_bindings", None) or []
+    for b in bindings:
+        if _binding_matches_hook(b, hook_point):
+            return b.role
+    return ""
+
 
 @dataclass
 class PluginEntry:
     """Registered plugin instance and metadata."""
     name: str
     instance: Any
-    priority: int = 100  # Lower number = earlier execution (like z-index)
+    priority: int = 100  # Used for ordering within the same role (lower = earlier)
     enabled: bool = True
 
 
@@ -38,14 +75,22 @@ class PluginRegistry:
     
     Features:
     - Dynamic registration/deregistration
-    - Priority-based execution order
+    - ContractBinding-based role-grouped dispatch (witness → transform → governance → witness)
+    - Legacy priority-sorted fallback for un-migrated plugins
     - Access to agent state via inversion of control
     """
     
     def __init__(self, agent_instance: Any | None = None):
         self.agent = agent_instance
         self._plugins: List[PluginEntry] = []
+        # Primary dispatch caches
         self._hook_cache: Dict[str, List[Callable]] = {}
+        # role-grouped cache: hook_name → {role → [(callable, plugin_name)]}
+        # "witness"    — fires at points 1 & 3 (pre- and post-governance)
+        # "transform"  — fires at point ~1.5
+        # "governance" — fires at point 2 (blocking)
+        # ""           — legacy (priority-sorted, fires after all role-bound plugins)
+        self._role_cache: Dict[str, Dict[str, List[Tuple[Callable, str]]]] = {}
         self._cache_dirty = True
         
     def register_plugin(self, instance: Any, name: str = "", priority: int = 100):
@@ -106,26 +151,42 @@ class PluginRegistry:
                 logger.warning("Failed to load plugin %s: %s", ep.name, e)
 
     def _rebuild_cache(self) -> None:
-        """Rebuild hook dispatch table sorted by plugin priority.
+        """Rebuild hook dispatch tables.
 
-        The sort operates on a **copy** of ``_plugins`` so that the original
-        insertion order is preserved across cache invalidation cycles (stable
-        priority tie-breaking: first-registered wins).
+        Produces two caches:
+
+        ``_hook_cache``
+            Flat list of callables in full dispatch order (witness → transform
+            → governance → legacy) for backward-compatible callers that don't
+            need role information.
+
+        ``_role_cache``
+            ``{hook_name: {"witness": [(fn, name), ...], "transform": [...],
+            "governance": [...], "": [...]}}``
+            Used by the 7-point interception dispatch in ``execute_hooks``.
         """
         ordered = sorted(self._plugins, key=lambda p: p.priority)
-        new_cache: Dict[str, List[Callable]] = {}
-        for hook_name in STANDARD_HOOKS:
-            hook_point_def = STANDARD_HOOKS[hook_name]
-            method_name = hook_point_def.method_name or f"on_{hook_name}"
-            hooks: List[Callable] = []
+        new_hook_cache: Dict[str, List[Callable]] = {}
+        new_role_cache: Dict[str, Dict[str, List[Tuple[Callable, str]]]] = {}
+        roles_order = ["witness", "transform", "governance", ""]
+        for hook_name, hook_point in STANDARD_HOOKS.items():
+            method_name = hook_point.method_name or f"on_{hook_name}"
+            by_role: Dict[str, List[Tuple[Callable, str]]] = {r: [] for r in roles_order}
             for plugin in ordered:
                 if not plugin.enabled:
                     continue
                 method = getattr(plugin.instance, method_name, None)
-                if callable(method):
-                    hooks.append(method)
-            new_cache[hook_name] = hooks
-        self._hook_cache = new_cache
+                if not callable(method):
+                    continue
+                role = _role_for_plugin(plugin.instance, hook_point)
+                by_role.setdefault(role, []).append((method, plugin.name))
+            flat: List[Callable] = []
+            for r in roles_order:
+                flat.extend(fn for fn, _ in by_role.get(r, []))
+            new_hook_cache[hook_name] = flat
+            new_role_cache[hook_name] = by_role
+        self._hook_cache = new_hook_cache
+        self._role_cache = new_role_cache
         self._cache_dirty = False
         
     def get_plugins(self) -> List[PluginEntry]:
@@ -212,23 +273,43 @@ class PluginRegistry:
     async def execute_hooks_async(
         self, hook_name: str, data: Optional[Any] = None, **context
     ) -> Any:
-        """Async transform chain — each hook may modify *data* in sequence.
+        """Async 7-point interception dispatch.
 
-        Mirrors ``execute_hooks`` for async contexts.  For hooks that
-        ``allows_modification``, each handler receives the result of the
-        previous one (pipeline semantics).  Blocking hooks propagate exceptions;
-        non-blocking hooks log and continue.
+        Roles are run in order: witness → transform → governance → legacy.
+        Witnesses fire before governance so they can observe the raw call;
+        governance_event is fired afterwards so witnesses see the outcome.
         """
         if self._cache_dirty:
             self._rebuild_cache()
-        hooks = self._hook_cache.get(hook_name, [])
-        if not hooks:
-            return data
         hook_point = STANDARD_HOOKS.get(hook_name)
         if not hook_point:
             return data
+        by_role = self._role_cache.get(hook_name, {})
+        all_entries = [
+            (fn, name, role)
+            for role in ("witness", "transform", "governance", "")
+            for fn, name in by_role.get(role, [])
+        ]
+        if not all_entries:
+            return data
+
         current_data = data
-        for hook in hooks:
+        _recorder = getattr(getattr(self, "agent", None), "recorder", None)
+        _stats = getattr(getattr(self, "agent", None), "stats", None)
+        governance_checks = 0
+
+        async def _invoke(hook: Callable, plugin_name: str, role: str) -> None:
+            nonlocal current_data
+            ts = time.time()
+            if _recorder is not None:
+                _recorder.emit({
+                    "kind": "plugin_call_start",
+                    "hook": hook_name,
+                    "plugin": plugin_name,
+                    "role": role,
+                    "timestamp": ts,
+                })
+            _outcome = "passed"
             try:
                 if hook_point.allows_modification:
                     res = await self._execute_hook_async(hook, current_data, **context)
@@ -237,12 +318,59 @@ class PluginRegistry:
                 else:
                     await self._execute_hook_async(hook, current_data, **context)
             except Exception as e:
+                exc_name = type(e).__name__
+                _outcome = (
+                    "denied"
+                    if any(c.__name__ == "PolicyViolation" for c in type(e).__mro__)
+                    else "skipped"
+                    if any(c.__name__ == "PolicySkip" for c in type(e).__mro__)
+                    else "error"
+                )
+                _dur_ms = (time.time() - ts) * 1000
+                if _recorder is not None:
+                    _recorder.emit({
+                        "kind": "plugin_call_end",
+                        "hook": hook_name,
+                        "plugin": plugin_name,
+                        "role": role,
+                        "duration_ms": _dur_ms,
+                        "outcome": _outcome,
+                        "error": exc_name,
+                        "timestamp": time.time(),
+                    })
+                if _stats is not None:
+                    _stats.record_plugin_call(
+                        plugin_name, hook_name, _dur_ms, _outcome,
+                        contract=hook_point.contract, role=role,
+                    )
                 self._emit_hook_error(hook_name, hook, e)
                 if hook_point.is_blocking:
                     raise
-        # L6: emit governance_checked when blocking hooks pass without denial
+                return
+            _dur_ms = (time.time() - ts) * 1000
+            if _recorder is not None:
+                _recorder.emit({
+                    "kind": "plugin_call_end",
+                    "hook": hook_name,
+                    "plugin": plugin_name,
+                    "role": role,
+                    "duration_ms": _dur_ms,
+                    "outcome": _outcome,
+                    "timestamp": time.time(),
+                })
+            if _stats is not None:
+                _stats.record_plugin_call(
+                    plugin_name, hook_name, _dur_ms, _outcome,
+                    contract=hook_point.contract, role=role,
+                )
+
+        for fn, name, role in all_entries:
+            if role == "governance":
+                governance_checks += 1
+            await _invoke(fn, name, role)
+
         if hook_point.is_blocking:
-            self._emit_governance_checked(hook_name, len(hooks))
+            self._emit_governance_checked(hook_name, governance_checks)
         return current_data
 
     async def collect_results_async(self, hook_name: str, **context) -> List[Any]:
@@ -268,22 +396,44 @@ class PluginRegistry:
         return results
 
     def execute_hooks(self, hook_name: str, data: Optional[Any] = None, **context) -> Any:
-        """Sync transform chain — each hook may modify *data* in sequence.
+        """Sync 7-point interception dispatch.
 
-        For hooks that ``allows_modification``, each handler receives the output
-        of the previous one (pipeline semantics).  Blocking hooks propagate
-        exceptions; non-blocking hooks log and continue.
+        Roles are run in order: witness → transform → governance → legacy.
+        Witnesses fire before governance so they can observe the raw call;
+        governance_event is fired afterwards so witnesses see the outcome.
         """
         if self._cache_dirty:
             self._rebuild_cache()
-        hooks = self._hook_cache.get(hook_name, [])
-        if not hooks:
-            return data
         hook_point = STANDARD_HOOKS.get(hook_name)
         if not hook_point:
             return data
+        by_role = self._role_cache.get(hook_name, {})
+        all_entries = [
+            (fn, name, role)
+            for role in ("witness", "transform", "governance", "")
+            for fn, name in by_role.get(role, [])
+        ]
+        if not all_entries:
+            return data
+
         current_data = data
-        for hook in hooks:
+        _recorder = getattr(getattr(self, "agent", None), "recorder", None)
+        _stats = getattr(getattr(self, "agent", None), "stats", None)
+        governance_checks = 0
+
+        for hook, plugin_name, role in all_entries:
+            if role == "governance":
+                governance_checks += 1
+            ts = time.time()
+            if _recorder is not None:
+                _recorder.emit({
+                    "kind": "plugin_call_start",
+                    "hook": hook_name,
+                    "plugin": plugin_name,
+                    "role": role,
+                    "timestamp": ts,
+                })
+            _outcome = "passed"
             try:
                 if hook_point.allows_modification:
                     res = hook(current_data, **context)
@@ -292,12 +442,54 @@ class PluginRegistry:
                 else:
                     hook(current_data, **context)
             except Exception as e:
+                exc_name = type(e).__name__
+                _outcome = (
+                    "denied"
+                    if any(c.__name__ == "PolicyViolation" for c in type(e).__mro__)
+                    else "skipped"
+                    if any(c.__name__ == "PolicySkip" for c in type(e).__mro__)
+                    else "error"
+                )
+                _dur_ms = (time.time() - ts) * 1000
+                if _recorder is not None:
+                    _recorder.emit({
+                        "kind": "plugin_call_end",
+                        "hook": hook_name,
+                        "plugin": plugin_name,
+                        "role": role,
+                        "duration_ms": _dur_ms,
+                        "outcome": _outcome,
+                        "error": exc_name,
+                        "timestamp": time.time(),
+                    })
+                if _stats is not None:
+                    _stats.record_plugin_call(
+                        plugin_name, hook_name, _dur_ms, _outcome,
+                        contract=hook_point.contract, role=role,
+                    )
                 self._emit_hook_error(hook_name, hook, e)
                 if hook_point.is_blocking:
                     raise
-        # L6: emit governance_checked when blocking hooks pass without denial
+                continue
+            _dur_ms = (time.time() - ts) * 1000
+            if _recorder is not None:
+                _recorder.emit({
+                    "kind": "plugin_call_end",
+                    "hook": hook_name,
+                    "plugin": plugin_name,
+                    "role": role,
+                    "duration_ms": _dur_ms,
+                    "outcome": _outcome,
+                    "timestamp": time.time(),
+                })
+            if _stats is not None:
+                _stats.record_plugin_call(
+                    plugin_name, hook_name, _dur_ms, _outcome,
+                    contract=hook_point.contract, role=role,
+                )
+
         if hook_point.is_blocking:
-            self._emit_governance_checked(hook_name, len(hooks))
+            self._emit_governance_checked(hook_name, governance_checks)
         return current_data
 
     async def execute_first_result_async(self, hook_name: str, **context) -> Any:

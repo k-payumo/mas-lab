@@ -1,7 +1,8 @@
 """GenerateDatasetStep — pre-phase pipeline step that generates a benchmark
 dataset from the MAS agent's stated intent by calling an LLM.
 
-Execution phase: ``pre`` (must be set in pipeline YAML with ``phase: pre``).
+Execution note: this step runs before any runs start (its output feeds
+subsequent steps via ``depends_on``).
 The generated dataset is written **before** the benchmark loop runs so that
 the CLI can use it as the experiment dataset.
 
@@ -161,7 +162,8 @@ def _parse_questions(raw: str, n_items: int) -> list[str]:
 class GenerateDatasetStep(PipelineStep):
     """Generate a benchmark dataset from the MAS agent's stated intent.
 
-    This is a **pre-phase** step: set ``phase: pre`` in your pipeline YAML.
+    This step should run before any run-producing steps.
+    Chain it with ``depends_on`` from the downstream step.
     The CLI will execute it before the benchmark loop and feed the generated
     dataset to the runner.
     """

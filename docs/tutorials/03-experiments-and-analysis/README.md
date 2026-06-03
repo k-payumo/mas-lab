@@ -251,16 +251,19 @@ The output directory mirrors this structure:
 ### What lives at each level
 
 **Scenarios** define the **independent variable** — the configuration change
-you're testing. The baseline scenario has no overlay (or a neutral one);
-other scenarios add plugins, parameter tweaks, topology changes, or faults:
+you're testing. Each scenario explicitly declares its **overlays** — configuration
+patches applied on top of the base MAS manifest:
 
 ```yaml
 scenarios:
-  - id: baseline                # ← control: no overlay
+  - id: baseline                # ← scenario id (used for output dirs)
+    overlays: []                # ← no overlays (control)
     tags: [reference]
-  - id: cot                     # ← overlays/cot.yaml applied
+  - id: cot                     # ← scenario id
+    overlays: [cot]             # ← overlays/cot.yaml via metadata.id
     tags: [cot]
-  - id: biased-confirmation     # ← overlays/biased-confirmation.yaml (MITM fault)
+  - id: biased-confirmation
+    overlays: [biased-confirmation]  # ← MITM fault overlay
     tags: [mitm, bias]
 ```
 

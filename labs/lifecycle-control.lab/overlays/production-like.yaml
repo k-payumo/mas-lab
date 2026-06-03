@@ -1,3 +1,6 @@
+kind: Overlay
+metadata:
+  id: production-like
 # Production-like: full governance stack
 spec:
   observability:
@@ -31,5 +34,3 @@ spec:
           evaluation: deterministic
         action: terminate
         params: { reason: "Budget exceeded" }
-  agent_comm: { protocol: a2a-slim, mode: local, emulation: true }
-  tools: { mcp_enabled: false, allowed: ["*"] }
