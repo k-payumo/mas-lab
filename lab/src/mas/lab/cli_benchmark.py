@@ -3225,6 +3225,230 @@ def show_command(args) -> int:
     return 0
 
 
+# ---------------------------------------------------------------------------
+# show_lab_tree_command — recursive lab/experiment tree view
+# ---------------------------------------------------------------------------
+
+def show_lab_tree_command(args) -> int:
+    """Show a lab or experiment directory as a hierarchical tree.
+
+    Verbosity levels:
+      0 (default) — structure only: scenarios + item/run counts
+      1 (-v)       — + final output artifacts (results.csv, figures)
+      2 (-vv)      — + intermediate artifacts (.cache fingerprints, metrics.json)
+    """
+    target = Path(args.target).resolve()
+    verbose: int = getattr(args, "verbose", 0)
+    scenario_filter: "str | None" = getattr(args, "scenario", None)
+    item_filter: "str | None" = getattr(args, "item", None)
+    run_filter: "int | None" = getattr(args, "run_idx", None)
+
+    # Collect experiment YAML files under target
+    exp_yamls: list = []
+    if target.is_dir():
+        direct = target / "experiment.yaml"
+        if direct.exists():
+            exp_yamls = [direct]
+        else:
+            exp_yamls = sorted(target.glob("*/experiment.yaml"))
+    elif target.suffix == ".yaml" and target.exists():
+        exp_yamls = [target]
+
+    if not exp_yamls:
+        logger.error(f"No experiment.yaml found under {target}")
+        return 1
+
+    # Display root label
+    _cwd = Path.cwd()
+    try:
+        display_root = str(target.relative_to(_cwd))
+    except ValueError:
+        display_root = str(target)
+
+    multi = len(exp_yamls) > 1
+    if multi:
+        print(f"{display_root}/")
+
+    for i, exp_yaml in enumerate(exp_yamls):
+        is_last = i == len(exp_yamls) - 1
+        _render_exp_tree(
+            exp_yaml=exp_yaml,
+            verbose=verbose,
+            scenario_filter=scenario_filter,
+            item_filter=item_filter,
+            run_filter=run_filter,
+            prefix="└── " if (multi and is_last) else ("├── " if multi else ""),
+            child_prefix="    " if (multi and is_last) else ("│   " if multi else ""),
+        )
+
+    return 0
+
+
+def _render_exp_tree(
+    exp_yaml: "Path",
+    verbose: int,
+    scenario_filter: "str | None",
+    item_filter: "str | None",
+    run_filter: "int | None",
+    prefix: str,
+    child_prefix: str,
+) -> None:
+    """Render one experiment subtree."""
+    import json as _json
+
+    from mas.lab.lab.config import MASExperimentConfig
+
+    # Load experiment config
+    try:
+        exp = MASExperimentConfig.from_yaml(exp_yaml)
+    except Exception as e:
+        print(f"{prefix}{exp_yaml.parent.name}/  [config error: {e}]")
+        return
+
+    exp_dir_name = exp_yaml.parent.name
+    data_dir: "Path | None" = getattr(exp, "output_dir", None)
+
+    # Resolve status / row count
+    if data_dir and data_dir.exists():
+        results_csv = data_dir / "results.csv"
+        if results_csv.exists():
+            try:
+                import pandas as _pd
+                n_rows = len(_pd.read_csv(results_csv))
+                status_str = f"✓  {n_rows} rows"
+            except Exception:
+                status_str = "✓  (results.csv present)"
+        else:
+            status_str = "⚑  no results.csv"
+    else:
+        status_str = "○  not run"
+
+    print(f"{prefix}{exp_dir_name}/  [{exp.name}]  {status_str}")
+
+    if data_dir is None or not data_dir.exists():
+        return
+
+    # Reserved top-level dir names that are not scenarios
+    _NON_SCENARIO_DIRS = {"results", "plots", "runs", "otel", "traces"}
+
+    # Collect scenario directories (skip hidden + reserved names)
+    scenarios = sorted(
+        d for d in data_dir.iterdir()
+        if d.is_dir() and not d.name.startswith(".") and d.name not in _NON_SCENARIO_DIRS
+    )
+    if scenario_filter:
+        scenarios = [s for s in scenarios if scenario_filter in s.name]
+
+    # Sections to render: scenarios + optional artifacts
+    n_sections = len(scenarios) + (1 if verbose >= 1 else 0)
+
+    for j, sc_dir in enumerate(scenarios):
+        is_last_sc = (j == len(scenarios) - 1) and (verbose < 1)
+        sc_prefix = child_prefix + ("└── " if is_last_sc else "├── ")
+        sc_child = child_prefix + ("    " if is_last_sc else "│   ")
+
+        # Collect item directories
+        items = sorted(
+            d for d in sc_dir.iterdir()
+            if d.is_dir() and not d.name.startswith(".")
+        )
+        if item_filter:
+            items = [it for it in items if item_filter in it.name]
+
+        # Summarise runs for compact display
+        item_summaries = []
+        for it_dir in items:
+            runs = sorted(
+                d for d in it_dir.iterdir()
+                if d.is_dir() and d.name.startswith("r")
+            )
+            if run_filter is not None:
+                runs = [r for r in runs if r.name == f"r{run_filter}"]
+
+            statuses = []
+            for r in runs:
+                metrics_path = r / "metrics.json"
+                if metrics_path.exists():
+                    try:
+                        info = _json.loads(metrics_path.read_text())
+                        rq = info.get("run_quality", {})
+                        s = rq.get("status", "?")
+                        statuses.append("✓" if s == "ok" else "✗")
+                    except Exception:
+                        statuses.append("?")
+                elif (r / "run_info.json").exists() or (r / ".run_ref").exists():
+                    statuses.append("✓")
+                else:
+                    statuses.append("○")
+
+            # Strip "item" prefix for display
+            name = it_dir.name
+            if name.startswith("item"):
+                name = name[4:]
+            item_summaries.append((name, statuses))
+
+        n_items = len(item_summaries)
+        n_runs = max((len(s) for _, s in item_summaries), default=0)
+        print(f"{sc_prefix}{sc_dir.name}/  ({n_items} items × {n_runs} runs)")
+
+        # Expand items when filtering or at -vv level
+        if item_filter or run_filter is not None or verbose >= 2:
+            for k, (it_name, run_statuses) in enumerate(item_summaries):
+                is_last_it = k == len(item_summaries) - 1
+                it_prefix = sc_child + ("└── " if is_last_it else "├── ")
+                runs_str = "  ".join(
+                    f"r{ri + 1}{s}" for ri, s in enumerate(run_statuses)
+                )
+                print(f"{it_prefix}{it_name}  {runs_str}")
+
+    # Artifacts section
+    if verbose >= 1:
+        arts_prefix = child_prefix + "└── "
+        arts_child = child_prefix + "    "
+
+        artifacts: list = []
+
+        # Final artifacts: results.csv
+        results_csv = data_dir / "results.csv"
+        if results_csv.exists():
+            size_kb = results_csv.stat().st_size / 1024
+            try:
+                import pandas as _pd2
+                n_rows = len(_pd2.read_csv(results_csv))
+                artifacts.append(("results.csv", f"{n_rows} rows, {size_kb:.1f} KB"))
+            except Exception:
+                artifacts.append(("results.csv", f"{size_kb:.1f} KB"))
+
+        # Final artifacts: results/ directory
+        results_dir = data_dir / "results"
+        if results_dir.exists():
+            for f in sorted(results_dir.iterdir()):
+                if f.is_file() and not f.name.startswith("."):
+                    size_kb = f.stat().st_size / 1024
+                    artifacts.append((f"results/{f.name}", f"{size_kb:.1f} KB"))
+
+        # Intermediate artifacts (verbose >= 2)
+        if verbose >= 2:
+            cache_dir = data_dir / ".cache"
+            if cache_dir.exists():
+                for f in sorted(cache_dir.iterdir()):
+                    if f.is_file():
+                        artifacts.append((f".cache/{f.name}", ""))
+
+            n_metrics = sum(1 for _ in data_dir.rglob("metrics.json"))
+            if n_metrics:
+                artifacts.append(
+                    ("<scenario>/item*/r*/metrics.json", f"×{n_metrics}")
+                )
+
+        print(f"{arts_prefix}[artifacts]")
+        for k, (art_name, art_info) in enumerate(artifacts):
+            is_last_art = k == len(artifacts) - 1
+            art_prefix = arts_child + ("└── " if is_last_art else "├── ")
+            suffix = f"  ({art_info})" if art_info else ""
+            print(f"{art_prefix}{art_name}{suffix}")
+
+
 def update_command(args) -> int:
     """Update benchmark metadata (name, tags)."""
     run_manager = BenchmarkRunManager(
