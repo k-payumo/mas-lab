@@ -6,9 +6,9 @@ These tests validate:
 3. ControlContract file-based operations (DefaultControlPlugin)
 4. SharedContextContract TTL, watchers, locks (LocalSharedContext)
 
-Note: MessageContract tests use a mock implementation because A2APlugin's send_message()
-      uses SLIM signature (recipient, content, msg_type, priority) which conflicts with
-      MessageContract signature (target_agent_id, message, correlation_id).
+Note: MessageContract tests use a mock implementation because the transport
+      plugin's send_message() signature differs from MessageContract's
+      generic (target_agent_id, message, correlation_id) interface.
 """
 
 import asyncio
@@ -71,8 +71,8 @@ class MockMessagePlugin(MessageContract):
 class TestMessageContract:
     """Test MessageContract interface (mock implementation).
     
-    Note: We use a mock instead of A2APlugin because A2APlugin.send_message()
-          has a different signature (SLIM protocol) that conflicts with
+    Note: We use a mock because the transport plugin's send_message()
+          has a protocol-specific signature that differs from
           MessageContract.send_message().
     """
     

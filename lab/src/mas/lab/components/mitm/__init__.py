@@ -1,1 +1,1 @@
-"""MITM proxies for MCP/A2A/OTEL traffic."""
+"""MITM proxies for LLM/OTel traffic interception and instrumentation."""

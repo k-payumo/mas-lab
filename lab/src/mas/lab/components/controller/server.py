@@ -588,7 +588,7 @@ def _build_topology_from_config(config: Dict[str, Any]) -> Dict[str, Any]:
     - One LLM node per unique model; agents connect to their LLM.
     - One tool node per unique tool name (from spec_tools refs); agents
       connect to any tool they declare.
-    - A2A edges: user→entry_agent and orchestrator↔specialists.
+    - Delegation edges: user→entry_agent and orchestrator↔specialists.
     """
     mas = config.get("mas", {})
     agents = config.get("agents", [])

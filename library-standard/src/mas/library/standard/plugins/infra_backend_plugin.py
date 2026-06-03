@@ -28,9 +28,9 @@ Usage::
     )
 
     backend = create_backend("docker", registry="ghcr.io/myorg")
-    backend.start(ServiceSpec(name="mcp_server", image="mcp:latest", port=9090))
-    backend.health("mcp_server")
-    backend.stop("mcp_server")
+    backend.start(ServiceSpec(name="llm_mock", image="llm-mock:latest", port=12000))
+    backend.health("llm_mock")
+    backend.stop("llm_mock")
 """
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ class ServiceSpec:
     """
 
     name: str
-    """Unique service identifier (e.g. ``mcp_server``, ``llm_mock``)."""
+    """Unique service identifier (e.g. ``llm_mock``, ``metrics``)."""
 
     command: Optional[List[str]] = None
     """Command to run for process backends (e.g. ``["python", "-m", "mcp"]``)."""
