@@ -18,13 +18,13 @@ from mas.lab.benchmark import (
 )
 
 try:
-    from mas.runtime.builder import AgentBuilder
+    from mas.runtime.assembly.builder import AgentBuilder
 except ImportError:
     AgentBuilder = None  # type: ignore[assignment,misc]
 
 @pytest.fixture
 def mock_agent_builder(mocker):
-    mock = mocker.patch("mas.runtime.builder.AgentBuilder.from_manifest")
+    mock = mocker.patch("mas.runtime.assembly.builder.AgentBuilder.from_manifest")
     mock_agent = MagicMock()
     mock_agent.agent_id = "test-agent"
     builder_instance = MagicMock()

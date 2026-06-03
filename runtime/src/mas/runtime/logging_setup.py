@@ -72,7 +72,6 @@ def setup_logging(log_level: str | None = None, verbosity: int = 0) -> None:
     if verbosity < 3:
         logging.getLogger("sqlalchemy").setLevel(logging.ERROR)
         logging.getLogger("httpx").setLevel(logging.ERROR)
-        logging.getLogger("slimrpc.server").setLevel(logging.WARNING)
         logging.getLogger("openai").setLevel(logging.WARNING)
         logging.getLogger("httpcore").setLevel(logging.WARNING)
 
@@ -94,7 +93,6 @@ def _apply_root_logging(level: int) -> None:
 
     logging.getLogger("sqlalchemy").setLevel(logging.ERROR)
     logging.getLogger("httpx").setLevel(logging.ERROR)
-    logging.getLogger("slimrpc.server").setLevel(logging.WARNING)
     logging.getLogger("openai").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
 

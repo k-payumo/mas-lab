@@ -3,29 +3,27 @@
 Separates *transport* concerns from *messaging protocol* concerns:
 
     TransportContract: HOW messages are physically delivered
-                       (SLIM, HTTP, gRPC, in-memory event queue)
+                       (HTTP, gRPC, in-memory event queue, or custom)
 
     MessageContract:   WHAT messages mean
                        (intent, payload, correlation ID, schema version)
 
 Composability
 -------------
-``A2APlugin`` accepts a ``TransportContract`` for dependency injection::
+Any plugin that needs to delegate work to another agent accepts a
+``TransportContract`` via dependency injection, without coupling to a
+specific wire protocol::
 
-    slim = SlimPlugin(config=slim_config)   # implements TransportContract
-    a2a  = A2APlugin(agent_id="sre", transport=slim)
-
-Built-in implementations:
-
-    - ``SlimPlugin``         — real SLIM/A2A transport (aether-agents)
-    - ``InMemoryTransport``  — single-process (tests, local MAS)
+    transport = InMemoryTransport()           # local / test
+    await transport.start()
+    await transport.send("agent-B", payload, msg_type=MessageType.REQUEST)
+    await transport.stop()
 
 Type definitions
 ----------------
 ``MessageType`` and ``MessagePriority`` live here (not in a plugin) so
 they can be imported by any plugin without creating a plugin→plugin
-dependency.  Both ``a2a_plugin.py`` and ``a2a_message_adapter.py`` import
-them from this module.
+dependency.
 """
 
 from __future__ import annotations
@@ -40,7 +38,7 @@ from typing import Any, Optional
 
 
 class MessageType(Enum):
-    """SLIM message types."""
+    """Inter-agent message types."""
     REQUEST = "request"        # Task delegation request
     RESPONSE = "response"      # Response to a request
     INFORM = "inform"          # Information broadcast

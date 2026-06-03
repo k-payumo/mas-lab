@@ -36,7 +36,7 @@ class AgentIdentity:
         Convention: ``urn:mas:agent:<mas_id>/<agent_id>@<version>``
         e.g. ``urn:mas:agent:incident-triage/telemetry@0.1.0``
     url:
-        A2A HTTP endpoint for the agent (production deployments).
+        HTTP endpoint for the agent (remote deployments).
         e.g. ``https://mas.example.com/agents/telemetry``
         None for in-process / local agents.
     auth_token:
@@ -136,19 +136,18 @@ class AgentCard:
     identity: Optional[AgentIdentity] = None
     """Transport identity (URN, URL, auth token, public key).
 
-    None  → local/in-process agent (no A2A endpoint yet).
-    Set   → agent reachable over HTTP/A2A; ``A2AAgentDelegate`` will use
-            ``identity.url`` and ``identity.auth_token``.
+    None → local/in-process agent.
+    Set  → agent reachable over HTTP; a remote delegate will use
+           ``identity.url`` and ``identity.auth_token``.
     """
 
     # ------------------------------------------------------------------
 
-    def as_a2a_agent_card(self) -> Dict[str, Any]:
-        """Return an A2A-compatible Agent Card JSON object.
+    def as_agent_card(self) -> Dict[str, Any]:
+        """Return a standard Agent Card JSON object for agent discovery.
 
-        This is the format described in the A2A specification for agent
-        discovery (served from ``.well-known/agent.json``).  It extends
-        the tool spec with identity, capabilities, and endpoint information.
+        Suitable for serving from ``.well-known/agent.json`` and for use
+        by orchestrators that discover agents via HTTP.
         """
         card: Dict[str, Any] = {
             "name": self.name,

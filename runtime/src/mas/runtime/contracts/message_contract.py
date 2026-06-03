@@ -1,35 +1,25 @@
-"""Message Contract - Inter-agent communication interface.
+"""Message Contract — inter-agent communication interface.
 
-Paper Reference: Section 4.1 - "Message Contract (Intent + Schema)"
+The Message Contract enables simple, protocol-agnostic inter-agent messaging:
 
-The Message Contract enables SIMPLE inter-agent messaging with:
 - Intent types (task, query, response, error)
-- Schema versioning (safe protocol evolution)
-- Correlation IDs (distributed tracing)
+- Schema versioning for safe protocol evolution
+- Correlation IDs for distributed tracing
 - Structured payloads
 
-Design Philosophy: TWO LEVELS OF ABSTRACTION
+Design: Two levels of abstraction
+----------------------------------
+``MessageContract`` covers the common case: send a structured message, get a
+confirmation.  Plugins that need richer delivery semantics (queues,
+priorities, pub/sub) implement ``MessageContract`` AND expose additional
+protocol-specific methods.
 
-    Level 1: MessageContract (SIMPLE, universal)
-    - Basic messaging for 90% of use cases
-    - Protocol-agnostic (HTTP, WebSocket, gRPC, in-memory)
-    - Minimal fields: intent, payload, correlation_id
-    
-    Level 2: Rich Protocols (ADVANCED, protocol-specific)
-    - A2A/SLIM: Queues, priorities, 7 message types, pub/sub, async handlers
-    - Protocol-specific features when needed
-    
-    Plugins can implement BOTH:
-    - A2APlugin implements MessageContract (simple send_message)
-    - PLUS exposes rich SLIM methods (send_slim_message with queues/priorities)
+    MessageContract = the minimal universal interface
+    Transport-specific plugin = opt-in rich features
 
-Analogy:
-    MessageContract = HTTP (simple, universal)
-    A2A/SLIM = GraphQL (rich, specific, but can expose HTTP endpoint too)
-
-Hook Usage:
-    - pre_agent_communication: Validate BEFORE sending message
-    - post_agent_communication: Log/trace AFTER message sent
+Hook usage:
+    - ``pre_agent_communication``:  validate before sending
+    - ``post_agent_communication``: log/trace after sending
 """
 
 from typing import Any, Dict, Optional
@@ -40,260 +30,88 @@ from mas.runtime.contracts.base import BasePlugin  # L3->L3
 
 class MessageContract(BasePlugin):
     """Base interface for inter-agent messaging.
-    
-    This is a SIMPLE messaging contract for basic agent communication.
-    For rich protocols (A2A/SLIM with queues, priorities, pub/sub), plugins
-    can implement MessageContract AND expose protocol-specific methods.
-    
-    Implementations:
-    - A2APlugin: Implements MessageContract + rich SLIM features
-    - HTTPMessagePlugin: Simple HTTP-based messaging
-    - WebSocketMessagePlugin: Real-time bidirectional messaging
-    - InMemoryMessagePlugin: Testing/single-process
-    
-    Design:
-        Plugins that implement MessageContract provide SIMPLE send_message().
-        Advanced plugins (A2A/SLIM) ALSO expose rich protocol methods.
-        Code using simple messaging uses MessageContract.
-        Code needing queues/priorities uses protocol-specific methods.
+
+    Provides a minimal, protocol-agnostic contract for sending structured
+    messages between agents.  Transport-specific plugins (HTTP, gRPC, custom)
+    implement this interface and may add protocol-specific methods on top.
     """
-    
+
     async def send_message(
-        self, 
-        target_agent_id: str, 
+        self,
+        target_agent_id: str,
         message: Dict[str, Any],
-        correlation_id: Optional[str] = None
+        correlation_id: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Send simple message to another agent (ASYNC).
-        
-        This is the SIMPLE interface. Advanced plugins (A2A/SLIM) also expose
-        rich protocol methods (send_slim_message with priorities/queues).
-        
+        """Send a message to another agent.
+
         Args:
-            target_agent_id: Target agent identifier (e.g., "agent_L2")
-            message: Message payload with fields:
+            target_agent_id: Recipient agent identifier.
+            message: Payload dict.  Minimum required fields::
+
                 {
                     "intent_type": "task" | "query" | "response" | "error",
-                    "schema_version": "v1.0" (optional, defaults to v1.0),
-                    "payload": <actual data>
+                    "payload": <any>
                 }
-            correlation_id: Optional correlation ID (auto-generated if not provided)
-        
+
+            correlation_id: Distributed trace ID.  Auto-generated if omitted.
+
         Returns:
-            Send confirmation:
-            {
-                "status": "sent" | "error",
-                "message_id": <uuid>,
-                "correlation_id": <uuid>,
-                "target_agent_id": <str>,
-                "timestamp": <float>
-            }
-        
+            Delivery confirmation::
+
+                {
+                    "status": "sent" | "error",
+                    "message_id": <uuid>,
+                    "correlation_id": <uuid>,
+                    "target_agent_id": <str>,
+                    "timestamp": <float>
+                }
+
         Raises:
-            NotImplementedError: Must be implemented by subclass
-            ValueError: If message missing required fields
+            NotImplementedError: Subclass must implement.
+            ValueError: If required message fields are missing.
         """
         raise NotImplementedError(
-            f"{self.__class__.__name__} must implement send_message(). "
-            "This is the SIMPLE messaging interface (intent + payload + correlation_id)."
+            f"{self.__class__.__name__} must implement send_message()."
         )
-    
+
     def receive_message(self, message: Dict[str, Any]) -> Dict[str, Any]:
-        """Receive message from another agent (optional).
-        
+        """Handle an incoming message.  Override to process received messages.
+
         Args:
-            message: Incoming message with contract fields
-        
+            message: Incoming message dict.
+
         Returns:
-            Processed message or acknowledgment
-        
-        Raises:
-            NotImplementedError: Optional - implement if agent receives messages
+            Processed message or acknowledgment dict.
         """
         raise NotImplementedError(
-            f"{self.__class__.__name__} does not implement receive_message(). "
-            "Override this if agent receives inter-agent messages."
+            f"{self.__class__.__name__} does not implement receive_message()."
         )
-    
-    # Hook methods (with default validation)
-    
+
+    # --- Hooks ---------------------------------------------------------------
+
     def pre_agent_communication(self, context: Dict[str, Any]) -> Dict[str, Any]:
-        """Hook called BEFORE sending message to another agent.
-        
-        Default implementation validates required fields and injects defaults.
-        Override to add authorization, rate limiting, etc.
-        
-        Args:
-            context: {
-                "target_agent_id": str,
-                "message": dict,
-                "source_agent_id": str,
-                "correlation_id": str (optional),
-            }
-        
-        Returns:
-            Modified context (or raise exception to block)
-        
-        Raises:
-            ValueError: If message validation fails
+        """Called before sending a message.  Validates fields and injects defaults.
+
+        Default implementation:
+        - Asserts ``intent_type`` and ``payload`` are present.
+        - Injects ``schema_version = "v1.0"`` if absent.
+        - Injects a ``correlation_id`` UUID if absent.
+
+        Override to add authorization, rate limiting, or custom telemetry.
         """
         message = context.get("message", {})
-        required_fields = ["intent_type", "payload"]
-        
-        for field in required_fields:
+        for field in ("intent_type", "payload"):
             if field not in message:
-                raise ValueError(
-                    f"Message missing required field '{field}'. "
-                    f"Required: {required_fields}"
-                )
-        
-        # Inject schema version if not present
-        if "schema_version" not in message:
-            message["schema_version"] = "v1.0"
-        
-        # Inject correlation ID if not present
-        if "correlation_id" not in context:
-            context["correlation_id"] = str(uuid4())
-        
+                raise ValueError(f"Message missing required field '{field}'.")
+
+        message.setdefault("schema_version", "v1.0")
+        context.setdefault("correlation_id", str(uuid4()))
         return context
-    
+
     def post_agent_communication(self, context: Dict[str, Any]) -> Dict[str, Any]:
-        """Hook called AFTER sending message to another agent.
-        
-        Default: No-op. Override for audit logging, performance tracking, etc.
-        
-        Args:
-            context: {
-                "target_agent_id": str,
-                "message": dict,
-                "result": dict,
-                "source_agent_id": str,
-                "correlation_id": str,
-                "send_time_ms": float,
-            }
-        
-        Returns:
-            Modified context
+        """Called after a message is sent.  No-op by default.
+
+        Override for audit logging, latency tracking, etc.
         """
         return context
-    
-    # Extended hooks for A2A with sender/receiver/group tracking
-    
-    def pre_message_send(
-        self, 
-        sender: str, 
-        receiver: str, 
-        message: Dict[str, Any],
-        group: Optional[str] = None,
-        task_id: Optional[str] = None
-    ) -> None:
-        """Hook called BEFORE message sent (A2A-specific).
-        
-        More explicit than pre_agent_communication with:
-        - sender/receiver as separate args (not buried in context dict)
-        - group concept (for broadcast/multicast)
-        - task_id for TBAC governance
-        
-        Override to:
-        - Validate sender/receiver authorization (TBAC)
-        - Check group membership
-        - Emit telemetry event with sender/receiver/group
-        - Apply rate limiting per sender
-        
-        Args:
-            sender: Sending agent ID
-            receiver: Receiving agent ID (or "*" for broadcast, "group:name" for multicast)
-            message: Message payload
-            group: Optional group context (e.g., "sre-team", "data-analysts")
-            task_id: Optional task context for TBAC enforcement
-        
-        Example:
-            def pre_message_send(self, sender, receiver, message, group, task_id):
-                # TBAC: Check if sender can message receiver in this task
-                if task_id and hasattr(self, 'tbac'):
-                    context = self.tbac.get_task_context(task_id)
-                    if not self.tbac.check_agent_communication(sender, receiver, context):
-                        raise TBACViolation(f\"{sender} cannot message {receiver} in task {task_id}\")
-                
-                # Emit telemetry (now we have sender/receiver/group)
-                if hasattr(self, 'recorder'):
-                    self.recorder.emit({
-                        \"kind\": \"message_send\",
-                        \"sender\": sender,
-                        \"receiver\": receiver,
-                        \"group\": group,
-                        \"task_id\": task_id,
-                        \"message_id\": message.get(\"msg_id\")
-                    })
-        """
-        pass
-    
-    def post_message_send(
-        self, 
-        sender: str, 
-        receiver: str, 
-        message_id: str,
-        success: bool,
-        group: Optional[str] = None,
-        task_id: Optional[str] = None
-    ) -> None:
-        """Hook called AFTER message sent (A2A-specific).
-        
-        Override to:
-        - Audit successful sends
-        - Log failures with sender/receiver
-        - Update delivery metrics (latency, success rate)
-        
-        Args:
-            sender: Sending agent ID
-            receiver: Receiving agent ID
-            message_id: Unique message identifier
-            success: Whether send succeeded
-            group: Optional group context
-            task_id: Optional task context
-        """
-        pass
-    
-    def post_message_receive(
-        self, 
-        sender: str, 
-        receiver: str, 
-        message_id: str,
-        group: Optional[str] = None,
-        task_id: Optional[str] = None
-    ) -> None:
-        """Hook called AFTER message received (A2A-specific).
-        
-        CRITICAL: This tracks ACTUAL reception, not just logical send.
-        Without this hook, we only know message was sent, not who received it.
-        
-        For A2A logical addressing (\"group:sre-team\"), this tells us which
-        specific agent instance actually processed the message.
-        
-        Override to:
-        - Track end-to-end message flow (send → receive confirmed)
-        - Emit reception event with actual receiver
-        - Calculate end-to-end latency
-        - Audit message delivery for compliance
-        
-        Args:
-            sender: Sending agent ID
-            receiver: Receiving agent ID (ACTUAL recipient, not logical address)
-            message_id: Unique message identifier
-            group: Optional group context
-            task_id: Optional task context
-        
-        Example:
-            def post_message_receive(self, sender, receiver, message_id, group, task_id):
-                # Now we know WHO actually received it
-                if hasattr(self, 'recorder'):
-                    self.recorder.emit({
-                        \"kind\": \"message_receive\",
-                        \"sender\": sender,
-                        \"receiver\": receiver,  # Actual receiver, not \"*\" or \"group:name\"
-                        \"message_id\": message_id,
-                        \"group\": group,
-                        \"task_id\": task_id
-                    })
-        """
-        pass
+

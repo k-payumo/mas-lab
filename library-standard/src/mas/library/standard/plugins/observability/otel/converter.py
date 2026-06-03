@@ -230,6 +230,7 @@ class MasOtelConverter:
 
         converter = cls(tracer, app_name=effective_app_name)
         converter._session_uuid = str(uuid.uuid4())
+        first_event: Dict[str, Any] | None = None
         count = 0
         with open(input_path, encoding="utf-8") as fh:
             for line in fh:
@@ -238,6 +239,8 @@ class MasOtelConverter:
                     continue
                 try:
                     event = json.loads(line)
+                    if first_event is None:
+                        first_event = event
                     converter.process_event(event)
                     count += 1
                 except json.JSONDecodeError:
@@ -245,6 +248,21 @@ class MasOtelConverter:
 
         provider.force_flush(timeout_millis=flush_timeout_ms)
         provider.shutdown()
+
+        # Delegate to the canonical lib converter for mapping persistence so
+        # session_mappings.jsonl is written in one place only.
+        from mas.library.standard.lib.observability.otel.converter import (
+            MasOtelConverter as _CanonicalConverter,
+        )
+        _CanonicalConverter._write_replay_mapping(
+            input_path=input_path,
+            output_path=Path(output_path),
+            app_name=effective_app_name,
+            service_name=service_name,
+            session_uuid=converter._session_uuid,
+            run_id=converter._run_id,
+            first_event=first_event or {},
+        )
         return count
 
     # ------------------------------------------------------------------

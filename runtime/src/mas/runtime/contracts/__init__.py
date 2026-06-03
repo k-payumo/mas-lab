@@ -27,7 +27,7 @@ CAPABILITY CONTRACTS  (contracts/capability/)
   "sensor"        SensorContract        World → agent inbound signals
   "session"       SessionContract       Durable per-contact session state
   "execution"     ExecutionSessionContract  Mealy execution state checkpoint (resilience)
-  "transport"     TransportContract     Inter-agent messaging (SLIM)
+  "transport"     TransportContract     Inter-agent messaging (abstract)
   "message"       MessageContract       Simple message send
   "recorder"      RecorderContract      Observability / telemetry
   "control"       ControlContract       Pause / resume / abort / steer
@@ -219,7 +219,6 @@ from .context_contract import (
 from .delegation_contract import (
     DelegationContract,
     LocalAgentDelegate,
-    A2AAgentDelegate,
 )
 from .surface_contract import SurfaceAdapter, SurfaceEnvelope
 from .observability_contract import ObservabilityPluginBase, OBSERVABILITY_HOOKS
@@ -313,7 +312,6 @@ __all__ = [
     "InMemoryTransport",
     "DelegationContract",
     "LocalAgentDelegate",
-    "A2AAgentDelegate",
 
     # ── Surface adapters (multi-surface) ──────────────────────────────────
     "SurfaceAdapter",

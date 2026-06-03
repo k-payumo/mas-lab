@@ -2,29 +2,26 @@
 
 Design
 ------
-Agents can be exposed as tools in TWO flavors, as described by the user:
+Agents can be exposed as tools in two flavors:
 
-1. **Local** (aether-style)
-   - Pure Python callbacks within the same process.
-   - ``LocalAgentDelegate`` builds sub-agents from manifests and calls
-     ``handle_task()`` directly.
-   - Suitable for development, testing, and single-process MAS.
+1. **Local** — pure Python callbacks within the same process.
+   ``LocalAgentDelegate`` builds sub-agents from manifests and calls
+   ``handle_task()`` directly.  Suitable for development, testing, and
+   single-process MAS.
 
-2. **A2A / Remote** (Wayflow-style, production)
-   - HTTP/WebSocket calls to a remote AgentCard endpoint.
-   - ``A2AAgentDelegate`` sends a Task to the target agent's A2A URL,
-     waiting for a streaming or batch response.
-   - Suitable for distributed MAS, cross-team agents, and federated setups.
+2. **Remote** — any network transport (HTTP, gRPC, custom).
+   Implement ``DelegationContract`` and provide ``delegate()`` to send tasks
+   over the wire.  The orchestrator sees the same ``delegate_to_{id}`` tool
+   regardless of transport.
 
 Both flavors implement the same ``DelegationContract`` interface so that:
 - The orchestrator LLM sees the same ``delegate_to_{id}`` tool in both cases.
 - ``AgentToolProvider`` works unchanged regardless of transport.
-- Switching from local to A2A is a *one-line config change* in the manifest.
+- Switching from local to remote is a one-line config change in the manifest.
 
-For the "Available Agents" context section in the system prompt, register
-a separate ``WorkflowPromptInjector`` or ``ContextFacetProvider`` with
-agent facets.  This follows the plugin composition pattern — tool access
-and context injection are independent plugins.
+For the "Available Agents" context section in the system prompt, register a
+separate ``WorkflowPromptInjector`` or ``ContextFacetProvider`` with agent
+facets.  Tool access and context injection are independent plugins.
 
 Hook interplay
 --------------
@@ -37,7 +34,7 @@ Hook interplay
         → DelegationContract.on_execute_tool(...)
             → delegate(target_id, task, context)
                 ↳ LocalAgentDelegate  → in-process handle_task()
-                ↳ A2AAgentDelegate    → HTTP POST /tasks/send
+                ↳ <custom>            → network transport
 """
 
 from __future__ import annotations
@@ -336,189 +333,4 @@ class LocalAgentDelegate(DelegationContract):
             orchestrator_agent_id=agent_id,
             agent_infos=delegates,
             agent_factory=agent_factory,
-        )
-
-
-# ---------------------------------------------------------------------------
-# A2AAgentDelegate stub — production HTTP/A2A delegation
-# ---------------------------------------------------------------------------
-
-
-class A2AAgentDelegate(DelegationContract):
-    """Delegates to remote agents over HTTP using the A2A protocol.
-
-    This is the "Wayflow-style" that calls remote AgentCard endpoints.
-    Suitable for distributed, multi-team, or federated MAS deployments.
-
-    Parameters
-    ----------
-    orchestrator_agent_id:
-        The id of the orchestrating agent.
-    agent_cards:
-        List of ``AgentCard`` objects.  Each card's ``identity.url`` is the
-        A2A endpoint to POST tasks to.
-    auth_token:
-        Bearer token added to Authorization header when calling remote agents.
-        Can be overridden per-card via ``card.identity.auth_token``.
-    timeout:
-        HTTP request timeout in seconds.
-
-    Notes
-    -----
-    Full A2A streaming (SSE) and push notification support would be added
-    in a dedicated implementation file (``a2a_agent_delegate.py``).
-    This class provides the contract shape and a synchronous ``requests``-based
-    implementation as a starting point.
-    """
-
-    def __init__(
-        self,
-        orchestrator_agent_id: str,
-        agent_infos: List[Any],
-        auth_token: Optional[str] = None,
-        timeout: int = 30,
-    ) -> None:
-        super().__init__()
-        self._orchestrator_id = orchestrator_agent_id
-        self._delegates = agent_infos
-        self._auth_token = auth_token
-        self._timeout = timeout
-
-    def _resolve_delegates(self) -> List[Any]:
-        return self._delegates
-
-    def delegate(
-        self,
-        target_agent_id: str,
-        task: str,
-        context: Optional[Dict[str, Any]] = None,
-        correlation_id: Optional[str] = None,
-        parent_exec_call_id: Optional[str] = None,
-    ) -> Dict[str, Any]:
-        """Send an A2A task to the remote agent's endpoint."""
-        import json
-        try:
-            import requests  # type: ignore
-        except ImportError:
-            return {
-                "status": "error",
-                "result": "requests library not installed — required for A2AAgentDelegate",
-                "agent_id": target_agent_id,
-                "correlation_id": correlation_id or str(uuid.uuid4()),
-            }
-
-        cid = correlation_id or str(uuid.uuid4())
-        context = context or {}
-
-        info = next((d for d in self._delegates if d.agent_id == target_agent_id), None)
-        if info is None:
-            return {
-                "status": "error",
-                "result": f"No delegate found with id={target_agent_id!r}",
-                "agent_id": target_agent_id,
-                "correlation_id": cid,
-            }
-
-        identity = getattr(info, "identity", None)
-        url = getattr(identity, "url", None) if identity else None
-        if not url:
-            return {
-                "status": "error",
-                "result": f"Delegate {target_agent_id!r} has no identity.url",
-                "agent_id": target_agent_id,
-                "correlation_id": cid,
-            }
-
-        token = (getattr(identity, "auth_token", None) if identity else None) or self._auth_token
-        headers: Dict[str, str] = {"Content-Type": "application/json"}
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-
-        # ── W3C trace context propagation ──────────────────────────────
-        # Inject the current OTel span context (traceparent / tracestate) so
-        # the remote agent can continue the same trace.  This is a no-op when
-        # OTel is not initialised.
-        #
-        # NOTE: the receiving agent must call
-        #   opentelemetry.propagate.extract(request.headers)
-        # and pass the resulting context to its tracer to re-attach the trace.
-        # Without this, A2A spans appear as disconnected root spans in the
-        # trace backend — a silent observability gap in distributed deployments.
-        #
-        # See: docs/normalization.md §4 for the full topology comparison.
-        try:
-            from opentelemetry.propagate import inject as _otel_inject  # type: ignore
-            _otel_inject(headers)
-        except ImportError:
-            pass  # opentelemetry not installed — skip propagation
-
-        # A2A task envelope (JSON-RPC 2.0 / A2A spec)
-        payload = {
-            "jsonrpc": "2.0",
-            "id": cid,
-            "method": "tasks/send",
-            "params": {
-                "id": cid,
-                "message": {
-                    "role": "user",
-                    "parts": [{"type": "text", "text": task}],
-                },
-                "metadata": {
-                    "from_agent": self._orchestrator_id,
-                    "context": context,
-                    # Propagate tracing context so the remote agent's
-                    # ObservabilityPlugin.on_pre_execution can emit the
-                    # correct parent_call_id without temporal containment.
-                    "_tracing": {"parent_exec_call_id": parent_exec_call_id},
-                },
-            },
-        }
-
-        try:
-            resp = requests.post(url, json=payload, headers=headers, timeout=self._timeout)
-            resp.raise_for_status()
-            data = resp.json()
-            result_text = (
-                data.get("result", {})
-                .get("status", {})
-                .get("message", {})
-                .get("parts", [{}])[0]
-                .get("text", str(data))
-            )
-            return {
-                "status": "ok",
-                "result": result_text,
-                "agent_id": target_agent_id,
-                "correlation_id": cid,
-                "metadata": data.get("result", {}).get("metadata", {}),
-            }
-        except Exception as exc:
-            logger.exception("A2A delegation to %s failed", target_agent_id)
-            return {
-                "status": "error",
-                "result": str(exc),
-                "agent_id": target_agent_id,
-                "correlation_id": cid,
-            }
-
-    @classmethod
-    def from_mas_manifest(
-        cls,
-        agent_id: str,
-        mas: Any,  # MASManifest
-        auth_token: Optional[str] = None,
-        timeout: int = 30,
-    ) -> "A2AAgentDelegate":
-        """Build from a MASManifest for the given orchestrator agent."""
-        workflow = mas.ensure_workflow()
-        delegates: List[Any] = []
-        for node in workflow.delegates_of(agent_id):
-            manifest = mas.get_agent(node.agent_id)
-            if manifest:
-                delegates.append(manifest.get_card())
-        return cls(
-            orchestrator_agent_id=agent_id,
-            agent_infos=delegates,
-            auth_token=auth_token,
-            timeout=timeout,
         )

@@ -36,7 +36,6 @@ from mas.runtime.contracts.context_contract import (
 from mas.runtime.contracts.context_manager_contract import ContextManagerContract
 from mas.runtime.contracts.control_contract import ControlContract
 from mas.runtime.contracts.delegation_contract import (
-    A2AAgentDelegate,
     DelegationContract,
     LocalAgentDelegate,
 )
@@ -103,7 +102,6 @@ __all__ = [
     "LocalSharedContext",
     "DelegationContract",
     "LocalAgentDelegate",
-    "A2AAgentDelegate",
     "ModelContract",
     "ModelSpec",
     "LLMResponse",
