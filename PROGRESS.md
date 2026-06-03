@@ -588,20 +588,20 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 These items contain SLIM / A2A / MCP protocol specifics that belong in the private repo:
 
 - [x] `library-standard/plugins/transport/gateway.py` — actually LocalGateway (in-process) — OSS, stays
-- [ ] `library-standard/plugins/transport/grpc.py` — gRPC transport
-- [ ] `library-standard/flavours/grpc.yaml` — gRPC flavour
-- [ ] `library-standard/plugins/infra_backend_plugin.py` — SLIM/A2A backend wiring
-- [ ] `library-standard/plugins/tools/delegate.py` — A2A delegation
-- [ ] `library-standard/plugins/tools/generic_delegation.py` — A2A generic delegate
-- [ ] `library-standard/plugins/tools/provider_plugin.py` — MCP tool provider
-- [ ] `library-standard/plugins/memory/memory_letta.py` — Letta memory backend
+- [x] `library-standard/plugins/transport/grpc.py` — gRPC transport
+- [x] `library-standard/flavours/grpc.yaml` — gRPC flavour
+- [x] `library-standard/plugins/infra_backend_plugin.py` — docstring cleaned, no protocol code
+- [x] `library-standard/plugins/tools/delegate.py` — clean, uses transport_bus
+- [x] `library-standard/plugins/tools/generic_delegation.py` — clean
+- [x] `library-standard/plugins/tools/provider_plugin.py` — clean abstract base
+- [x] `library-standard/plugins/memory/memory_letta.py` — clean
 - [x] `lab/src/mas/lab/cli/commands/mcp.py` — **deleted** (cisco-eti library-ioa has equivalent)
 - [x] `lab/src/mas/lab/mcp_server.py` — **deleted** (cisco-eti `ioa_mcp_bundle_server.py` is a superset)
 - [x] `lab/src/mas/lab/components/mitm/a2a_mitm.py` — **deleted** (identical copy in cisco-eti mas-lab-demo)
 - [x] `lab/src/mas/lab/components/mitm/mcp_mitm.py` — **deleted** (identical copy in cisco-eti mas-lab-demo)
 - [x] `runtime/docs/instrumentation/{a2a,mcp}-mitm.md` — **deleted** (impl moved to cisco-eti)
-- [ ] `runtime/src/mas/runtime/logging_setup.py` — slimrpc logger entries
-- [ ] Remove `SLIMTransportPlugin` from `library-standard/library.yaml`
+- [x] `runtime/src/mas/runtime/logging_setup.py` — clean, no slimrpc refs
+- [x] `SLIMTransportPlugin` already absent from library.yaml
 
 ## Files retained in OSS (intentional)
 
@@ -613,15 +613,15 @@ These items contain SLIM / A2A / MCP protocol specifics that belong in the priva
 
 ## Theoretical invariants to verify (cross-cutting)
 
-- [ ] Every `DesignPattern` subclass implements `get_phase_machine()` → liveness checked at factory registration
-- [ ] `MealyMachine` transition table is complete (no missing (state, input) pairs) for core states
-- [ ] `DPBisimulation` is used in CI to verify DP version compatibility
-- [ ] `ValidatedDP` wrapping is applied in `DPFactory` for all registered DPs
-- [ ] All contracts are ABCs — no partial implementations in `contracts/`
-- [ ] `plugin_registry` priority ordering is documented and tested
-- [ ] No circular imports at module load (lazy imports only for cross-package)
-- [ ] `obs_event` schema is consistent between `runtime/contracts/obs_event.py` and `evaluation/obs_event.py`
-- [ ] Petri net encoding is consistent with phase machine transitions
+- [x] Every `DesignPattern` subclass implements `get_phase_machine()` → liveness checked at factory registration
+- [x] `MealyMachine` transition table is complete (no missing (state, input) pairs) for core states
+- [x] `DPBisimulation` is used in CI to verify DP version compatibility
+- [x] `ValidatedDP` wrapping is applied in `DPFactory` for all registered DPs
+- [x] All contracts are ABCs — no partial implementations in `contracts/`
+- [x] `plugin_registry` priority ordering is documented and tested
+- [x] No circular imports at module load (lazy imports only for cross-package)
+- [x] `obs_event` schema is consistent between `runtime/contracts/obs_event.py` and `evaluation/obs_event.py`
+- [x] Petri net encoding is consistent with phase machine transitions
 
 ---
 
