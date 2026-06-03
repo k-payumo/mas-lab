@@ -142,10 +142,13 @@ def list_cmd(status: str | None, experiment: Path | None, limit: int, fmt: str, 
 # ---------------------------------------------------------------------------
 
 @group.command("show")
-@click.argument("benchmark_id")
+@click.argument("target")
 @click.argument("what", default="info",
                 type=click.Choice(["info", "plots", "events-trace", "otel-traces"]),
                 required=False)
+@click.option("-r", "--recursive", is_flag=True, default=False,
+              help="Show a lab or experiment directory as a hierarchical tree. "
+                   "TARGET must be a path to a lab directory or experiment YAML.")
 @click.option("-o", "--output-dir", type=Path, default=None)
 @click.option("--trace-cache", "trace_cache_dir", type=Path, default=None,
               help="Override trace-cache directory used for cache coverage display "
@@ -153,21 +156,58 @@ def list_cmd(status: str | None, experiment: Path | None, limit: int, fmt: str, 
 @click.option("--format", "fmt",
               type=click.Choice(["text","json","yaml"]),
               default="text", show_default=True)
-@click.option("-v", "--verbose", is_flag=True, default=False)
-def show_cmd(benchmark_id: str, what: str, output_dir: Path | None,
-             trace_cache_dir: Path | None, fmt: str, verbose: bool) -> None:
-    """Show benchmark run details.
+@click.option("-v", "--verbose", count=True,
+              help="-v: show output artifacts (results.csv, figures)  "
+                   "-vv: also show intermediate artifacts (.cache, metrics.json)")
+@click.option("--scenario", default=None, metavar="SCENARIO",
+              help="Filter tree to a specific scenario ID (requires --recursive).")
+@click.option("--item", default=None, metavar="ITEM",
+              help="Filter tree to a specific dataset item ID (requires --recursive).")
+@click.option("--run", "run_idx", type=int, default=None, metavar="N",
+              help="Filter tree to a specific run index (requires --recursive).")
+def show_cmd(target: str, what: str, recursive: bool, output_dir: "Path | None",
+             trace_cache_dir: "Path | None", fmt: str, verbose: int,
+             scenario: "str | None", item: "str | None", run_idx: "int | None") -> None:
+    """Show benchmark run details, or display a lab/experiment tree.
 
-    BENCHMARK_ID can be a full/short UUID or the special alias "last" to show
-    the most recent run.
+    TARGET is a benchmark ID (full/short UUID or 'last'), or a path to a lab
+    directory / experiment YAML when used with --recursive (-r).
 
     WHAT can be one of: info (default), plots, events-trace, otel-traces.
+
+    \b
+    Tree mode (--recursive / -r):
+      mas-lab benchmark show labs/design-space.lab/ -r
+      mas-lab benchmark show labs/design-space.lab/ -r -v    # + output artifacts
+      mas-lab benchmark show labs/design-space.lab/ -r -vv   # + intermediate artifacts
+      mas-lab benchmark show labs/design-space.lab/01-design-patterns/ -r
+      mas-lab benchmark show labs/design-space.lab/ -r --scenario pattern-cot
+      mas-lab benchmark show labs/design-space.lab/ -r --item analysis-1 --run 2
     """
+    # Tree mode: -r + path target
+    if recursive:
+        _target_path = Path(target)
+        if not _target_path.exists():
+            raise click.ClickException(
+                f"Path not found: {_target_path}  (--recursive requires a lab or experiment path)"
+            )
+        from mas.lab.cli_benchmark import show_lab_tree_command
+        args = SimpleNamespace(
+            target=_target_path,
+            verbose=verbose,
+            scenario=scenario,
+            item=item,
+            run_idx=run_idx,
+            output_dir=output_dir,
+        )
+        raise SystemExit(show_lab_tree_command(args))
+
+    # Standard mode: target is a benchmark ID or alias
     from mas.lab.cli_benchmark import show_command
 
-    args = SimpleNamespace(benchmark_id=benchmark_id, what=what,
+    args = SimpleNamespace(benchmark_id=target, what=what,
                            output_dir=output_dir, trace_cache_dir=trace_cache_dir,
-                           format=fmt, verbose=verbose)
+                           format=fmt, verbose=bool(verbose))
     raise SystemExit(show_command(args))
 
 
