@@ -231,6 +231,56 @@ class ContextManagerSpec:
 
 
 @dataclass
+class CollaborationSpec:
+    """``spec.collaboration`` block — how this agent decides where to delegate.
+
+    The topology (who this agent can route to) is declared in the MAS manifest
+    via ``workflow.nodes[].delegates_to``.  ``collaboration`` declares the
+    *decision engine* that operates on that topology at runtime.
+
+    Builtin types
+    -------------
+    ``llm-delegator``
+        The agent's LLM decides which neighbor(s) to delegate to via tool
+        calling.  This is the canonical implementation of the *moderator*
+        pattern.  When absent from a node that has ``delegates_to`` entries,
+        the runtime defaults to ``none``.
+
+    ``none`` (default)
+        No active delegation.  The agent executes its own task and returns;
+        any ``delegates_to`` edges are available but not automatically
+        traversed.  Appropriate for leaf / specialist agents and for
+        sequential pipeline nodes where the runtime handles pass-through.
+
+    Custom types follow the same unified locator syntax as ``design_pattern``:
+        ``module://my.package.MyCollaborationEngine``
+    """
+
+    type: Optional[str] = None
+    """Builtin shorthand.  ``llm-delegator`` | ``none``.
+    Equivalent to a bare-name ``ref``."""
+
+    ref: Optional[str] = None
+    """Unified plugin locator (same forms as ``DesignPatternSpec.ref``).
+    Mutually exclusive with ``type``."""
+
+    params: Dict[str, Any] = field(default_factory=dict)
+    """Engine-specific constructor kwargs."""
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "CollaborationSpec":
+        return cls(
+            type=data.get("type"),
+            ref=data.get("ref"),
+            params=data.get("params", {}),
+        )
+
+    def resolved_ref(self) -> str:
+        """Return the effective ref string.  Priority: ref > type > 'none'."""
+        return self.ref or self.type or "none"
+
+
+@dataclass
 class ExampleEntry:
     """One few-shot example — inline, by local file ref, or by PromptBundle ref.
 
@@ -373,6 +423,16 @@ class AgentSpec:
               path: artifacts/tools/sre-tools.json
     """
 
+    collaboration: Optional[CollaborationSpec] = None
+    """Collaboration / decision engine for this agent.
+
+    Declares *how* this agent decides to route work to neighbors declared in
+    ``workflow.nodes[].delegates_to``.
+
+    ``llm-delegator`` — moderator pattern: LLM picks which neighbor to call.
+    ``none`` (default) — leaf agent; no active delegation.
+    """
+
     plugins: List[Dict[str, Any]] = field(default_factory=list)
     """Declarative plugin list to load into this agent's plugin registry.
 
@@ -417,12 +477,14 @@ class AgentSpec:
         dp_raw = data.get("design_pattern")
         role_raw = data.get("role")
         cm_raw = data.get("context_manager")
+        collab_raw = data.get("collaboration")
         return cls(
             intent=data.get("intent", ""),
             role=RoleSpec.from_dict(role_raw) if isinstance(role_raw, dict) else None,
             models=[ModelEntry.from_dict(m) for m in models_raw if isinstance(m, dict)],
             design_pattern=DesignPatternSpec.from_dict(dp_raw) if isinstance(dp_raw, dict) else None,
             context_manager=ContextManagerSpec.from_dict(cm_raw) if isinstance(cm_raw, dict) else None,
+            collaboration=CollaborationSpec.from_dict(collab_raw) if isinstance(collab_raw, dict) else None,
             skills=data.get("skills", []),
             tools=data.get("tools", []) or [],
             tools_ref=data.get("tools_ref"),

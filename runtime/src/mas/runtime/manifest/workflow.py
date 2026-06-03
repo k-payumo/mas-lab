@@ -1,28 +1,12 @@
 """Workflow specification — the declarative execution graph of a MAS.
 
-Flow types:
-- DYNAMIC: the broker's LLM decides dynamically who to delegate to.
-- SEQUENTIAL: a fixed DAG where every transition is explicitly defined.
-- HYBRID: combines dynamic reasoning with human-in-the-loop approval nodes.
-- SINGLE: one agent, no delegation — used as a control baseline in experiments.
-
-The workflow is attached to a MASManifest and drives:
+The workflow defines:
 1. Which agents an orchestrator can delegate to (WorkflowNode.delegates_to).
-2. Explicit edges for sequential paths (WorkflowEdge.condition).
+2. Explicit edges for deterministic paths (WorkflowEdge.condition).
 3. Context propagation between nodes (WorkflowContext).
 
-Relationship to Wayflow concepts
----------------------------------
-| Wayflow              | Our model                                             |
-|----------------------|-------------------------------------------------------|
-| nodes[]              | WorkflowNode (agent / tool / human approval)          |
-| edges[]              | WorkflowEdge (from → to, optional condition)          |
-| {{nodes.id.output}}  | WorkflowContext.get(node_id) / .set(node_id, value)   |
-| Global Context       | WorkflowContext (shared dict, threadsafe)              |
-| Agent Card / tool    | DelegationContract._delegate_to_tool_spec(delegate)           |
-| Sequential flow      | FlowType.SEQUENTIAL                                   |
-| Dynamic flow         | FlowType.DYNAMIC                                      |
-| Human-in-the-loop    | FlowType.HYBRID + NodeType.HUMAN                      |
+Routing behaviour (how an agent decides *which* neighbor to call) is declared
+per-agent via ``spec.collaboration`` in the agent manifest — not here.
 """
 
 from __future__ import annotations
@@ -38,38 +22,22 @@ from typing import Any, Dict, List, Optional
 # ---------------------------------------------------------------------------
 
 class FlowType(str, Enum):
-    """The execution model for the workflow."""
+    """Internal execution model — derived from per-agent ``collaboration`` declarations.
 
-    DYNAMIC = "dynamic"
-    """The broker's LLM decides dynamically who to delegate to.
-    This is the default for cognitive MAS where tasks are open-ended."""
-
-    SEQUENTIAL = "sequential"
-    """Explicit DAG — every transition is defined via WorkflowEdge.
-    Used for predictable business processes (order status, approval chains)."""
+    Not exposed in the YAML schema.  Used by runtime workflow plugins to
+    determine their dispatch strategy.
+    """
 
     GRAPH = "graph"
-    """Heterogeneous graph — each node declares its own dispatch mode
-    (sequential, parallel, llm, supervised).  Subsumes all other flow types."""
-
-    HYBRID = "hybrid"
-    """Mix of dynamic reasoning and explicit human-approval nodes.
-    The flow pauses at HUMAN nodes until external approval is received."""
-
-    SINGLE = "single"
-    """One agent, no delegation.  Used as a control baseline in experiments."""
+    """Unified graph execution — each node's dispatch is driven by its
+    ``collaboration`` setting.  This is the canonical runtime mode."""
 
     CUSTOM = "custom"
-    """Lab-local workflow plugin — execution model is defined entirely by
+    """Lab-local workflow plugin — execution model defined entirely by
     a Python module referenced via ``workflow.plugin`` in the MAS manifest."""
 
     @classmethod
     def _missing_(cls, value: object) -> "FlowType":
-        """Map unrecognised workflow type strings to CUSTOM.
-
-        This allows lab-local plugins to register any workflow name
-        (e.g. ``physics_research``) without extending the enum.
-        """
         obj = cls.CUSTOM
         obj._value_ = value  # type: ignore[attr-defined]
         return obj
@@ -186,47 +154,31 @@ class WorkflowContext:
 class WorkflowNode:
     """A single node in the execution graph.
 
-    A node maps to one of:
-    - An **agent** (identified by its ID in ``agents[]``)
-    - A **tool** (deterministic function, identified by tool name)
-    - A **human approval gate** (HYBRID flows)
-
-    The ``delegates_to`` list defines which sub-nodes an orchestrator can
-    invoke — these become the ``delegate_to_<agent_id>`` tools injected into
-    the orchestrator's tool list.
+    A node maps to one agent (identified by its ID in ``agents[]``).
+    The ``delegates_to`` list defines which neighbors this node can route to —
+    the actual routing decision is made by the agent's ``collaboration`` engine.
     """
 
     id: str
     """Node ID — must match the ``id`` in ``agents[]`` for agent nodes."""
 
     agent_id: str
-    """Agent ID this node wraps (same as ``id`` for agent nodes; empty for tool/human nodes)."""
-
-    role: NodeRole = NodeRole.SPECIALIST
-    """Semantic role."""
+    """Agent ID this node wraps (same as ``id`` for agent nodes)."""
 
     dispatch: DispatchMode = DispatchMode.SEQUENTIAL
-    """How this node dispatches to its children (outgoing edges).
+    """How the runtime dispatches to this node's children.
 
-    - ``sequential``: execute children one by one in topological order (default).
+    - ``sequential``: execute children one by one (default).
     - ``parallel``:   fan-out all eligible children concurrently.
     - ``llm``:        the node's LLM picks which child(ren) to invoke.
     - ``supervised``: external loop — re-invoke this node after each child.
-
-    Only used when ``flow_type == GRAPH``.  Ignored for legacy flow types
-    (DYNAMIC, SEQUENTIAL, etc.) which apply a uniform strategy.
     """
 
     delegates_to: List[str] = field(default_factory=list)
-    """IDs of agent nodes this node can delegate to.
-
-    For BROKER nodes: list of specialist / verifier IDs.
-    For SPECIALIST nodes: usually empty (leaf nodes).
-    In DETERMINISTIC flows this is derived from the edges instead.
-    """
+    """IDs of agent nodes this node can delegate to."""
 
     config: Dict[str, Any] = field(default_factory=dict)
-    """Node-specific config (timeouts, retry policy, approval metadata, etc.)."""
+    """Node-specific config (timeouts, retry policy, etc.)."""
 
 
 @dataclass
@@ -262,39 +214,40 @@ class WorkflowEdge:
 class WorkflowSpec:
     """Complete workflow specification for a MAS.
 
-    Attached to MASManifest.workflow.  Determines:
-    - How the orchestrator decides what to do next (``flow_type``)
-    - Which agents exist as nodes and how they can interoperate (``nodes``)
-    - Explicit routing rules for sequential flows (``edges``)
+    Defines:
+    - The topology: which agents exist as nodes and how they can interoperate (``nodes``)
+    - Explicit routing rules for deterministic flows (``edges``)
     - The shared context schema (``context_schema``)
+    - The entry-point agent (``entry``)
 
-    Minimal dynamic example (inline in ``baseline.json``)::
+    Routing behaviour is agent-local — declared via ``spec.collaboration`` in each
+    agent manifest.  The workflow spec is topology only.
 
-        "workflow": {
-          "type": "dynamic",
+    Example::
+
+        WorkflowSpec.from_dict({
           "entry": "sre",
           "nodes": [
-            {"id": "sre",       "agent": "sre",       "role": "broker",
-             "delegates_to": ["telemetry", "db", "comms", "verifier"]},
-            {"id": "telemetry", "agent": "telemetry", "role": "specialist"},
-            {"id": "db",        "agent": "db",        "role": "specialist"},
-            {"id": "comms",     "agent": "comms",     "role": "specialist"},
-            {"id": "verifier",  "agent": "verifier",  "role": "verifier"}
+            {"id": "sre",       "delegates_to": ["telemetry", "db", "comms", "verifier"]},
+            {"id": "telemetry"},
+            {"id": "db"},
+            {"id": "comms"},
+            {"id": "verifier"}
           ]
-        }
+        })
     """
 
-    flow_type: FlowType = FlowType.DYNAMIC
-    """Execution model."""
+    flow_type: FlowType = FlowType.GRAPH
+    """Internal runtime dispatch mode.  Always GRAPH; set here for plugin compatibility."""
 
     entry: str = ""
-    """ID of the entry / orchestrator node (matches an item in nodes[])."""
+    """ID of the entry agent node (matches an item in nodes[])."""
 
     nodes: List[WorkflowNode] = field(default_factory=list)
     """All workflow nodes."""
 
     edges: List[WorkflowEdge] = field(default_factory=list)
-    """Explicit routing edges (SEQUENTIAL flows)."""
+    """Explicit routing edges (deterministic flows)."""
 
     context_schema: Dict[str, Any] = field(default_factory=dict)
     """Optional JSON-Schema describing expected initial context variables."""
@@ -333,7 +286,6 @@ class WorkflowSpec:
             nodes.append(WorkflowNode(
                 id=nd["id"],
                 agent_id=nd.get("agent", nd["id"]),
-                role=NodeRole(nd.get("role", "specialist")),
                 dispatch=DispatchMode(nd.get("dispatch", "sequential")),
                 delegates_to=nd.get("delegates_to", []),
                 config=nd.get("config", {}),
@@ -349,7 +301,7 @@ class WorkflowSpec:
             ))
 
         return cls(
-            flow_type=FlowType(data.get("type", "dynamic")),
+            flow_type=FlowType.GRAPH,
             entry=data.get("entry", ""),
             nodes=nodes,
             edges=edges,

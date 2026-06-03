@@ -1,0 +1,15 @@
+apiVersion: mas/v1
+kind: Patch
+metadata:
+  name: cot
+  description: "Chain-of-Thought pattern — structured multi-step reasoning"
+
+spec:
+  target:
+    kind: Agent
+    name: qa-agent-t3
+  patch:
+    design_pattern:
+      type: cot
+      config:
+        max_steps: 4

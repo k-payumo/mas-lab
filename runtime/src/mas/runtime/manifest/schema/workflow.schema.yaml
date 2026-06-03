@@ -36,16 +36,9 @@ properties:
     type: object
     additionalProperties: false
     properties:
-      type:
-        type: string
-        description: "Execution model: dynamic, sequential, hybrid, or single."
-        enum: [ dynamic, sequential, hybrid, single ]
-        default: "dynamic"
-
       entry:
         type: string
-        description: "ID of the broker node — the agent that receives the initial user
-          prompt."
+        description: "ID of the entry agent — receives the initial user prompt."
         default: ""
 
       nodes:
@@ -66,11 +59,6 @@ properties:
               type: string
               description: "Agent ID to bind to this node. Defaults to id when absent."
               default: ""
-            role:
-              type: string
-              description: "Semantic role."
-              enum: [ broker, specialist, verifier, human, tool ]
-              default: "specialist"
             delegates_to:
               type: array
               description: >

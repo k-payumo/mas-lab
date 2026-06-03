@@ -8,7 +8,6 @@ metadata:
 spec:
   patch:
     workflow:
-      type: dynamic
       entry: moderator
       nodes:
         - id: moderator

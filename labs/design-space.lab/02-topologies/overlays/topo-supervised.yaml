@@ -8,7 +8,6 @@ metadata:
 spec:
   patch:
     workflow:
-      type: supervised
       entry: moderator
       max_rounds: 20
       nodes:

@@ -30,7 +30,6 @@ spec:
 
     # Wire the single-node workflow.
     workflow:
-      type: dynamic
       entry: generalist
       nodes:
         - id: generalist

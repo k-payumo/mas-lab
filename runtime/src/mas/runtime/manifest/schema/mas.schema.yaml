@@ -133,15 +133,6 @@ properties:
         description: "Workflow topology — entry point and delegation graph."
         additionalProperties: false
         properties:
-          type:
-            type: string
-            description: >
-              Workflow strategy: - dynamic: broker agent decides delegation
-              order dynamically (default) - sequential: automaton walks edges in
-              declared order, accumulating context - single: one agent handles
-              everything (no delegation). Custom names are accepted when a
-              plugin field provides the implementation module.
-            default: "dynamic"
           plugin:
             type: string
             description: >
@@ -160,8 +151,6 @@ properties:
               additionalProperties: true
               properties:
                 id:
-                  type: string
-                role:
                   type: string
                 delegates_to:
                   type: array

@@ -8,7 +8,6 @@ metadata:
 spec:
   patch:
     workflow:
-      type: dynamic
       entry: schedule_agent
       nodes:
         - id: schedule_agent

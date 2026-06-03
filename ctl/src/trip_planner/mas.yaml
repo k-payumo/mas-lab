@@ -38,7 +38,6 @@ spec:
       ref: agents/concierge-agent/agent.yaml
 
   workflow:
-    type: dynamic
     entry: moderator
     nodes:
       - id: moderator

@@ -422,8 +422,7 @@ class PluginRegistry:
         governance_checks = 0
 
         for hook, plugin_name, role in all_entries:
-            if role == "governance":
-                governance_checks += 1
+            governance_checks += 1  # every plugin on a blocking hook acts as a governance check
             ts = time.time()
             if _recorder is not None:
                 _recorder.emit({

@@ -14,7 +14,7 @@ import logging
 import click
 from dotenv import find_dotenv, load_dotenv
 
-from mas.lab.cli.commands import serve, check, benchmark, eval_ioc, eval_output, export, plot, telemetry, run, config as _config_mod, validate as _validate_mod, pipe as _pipe_mod, mcp as _mcp_mod, oxp as _oxp_mod
+from mas.lab.cli.commands import serve, check, benchmark, eval_ioc, eval_output, plot, telemetry, run, config as _config_mod, validate as _validate_mod, pipe as _pipe_mod, mcp as _mcp_mod, oxp as _oxp_mod
 from mas.lab.cli.extensions import register_extension_components
 
 
@@ -41,7 +41,6 @@ def app(ctx: click.Context, verbose: int) -> None:
       check         Validate a MAS configuration
       check-run     Execute a MAS and validate the output (smoke test)
       config        Show resolved paths and environment configuration
-      export        Export run data
       mcp           MCP server operations
       serve         Start the benchmark UI server
       telemetry     Push traces to OTel collector
@@ -86,7 +85,6 @@ app.add_command(check.check_config_cmd, name="check-config")
 app.add_command(benchmark.group,        name="benchmark")
 app.add_command(eval_ioc.eval_ioc_cmd,       name="eval-ioc")
 app.add_command(eval_output.eval_output_cmd, name="eval-output")
-app.add_command(export.export_cmd,           name="export")
 app.add_command(plot.plot_group,             name="plot")
 app.add_command(telemetry.telemetry_group,   name="telemetry")
 app.add_command(run.run_group,               name="run")

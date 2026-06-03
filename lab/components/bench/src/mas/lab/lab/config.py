@@ -1676,6 +1676,11 @@ class MASRunBase:
         mas: Optional[MASSpec] = None
         if "mas" in data:
             mas = MASSpec.from_dict(data["mas"], base_dir)
+        elif "applications" in data:
+            # applications: [{app: trip-planner}]  →  mas: {app: trip-planner}
+            apps_list = data["applications"]
+            if isinstance(apps_list, list) and apps_list:
+                mas = MASSpec.from_dict(apps_list[0], base_dir)
 
         scenarios = [
             MASScenarioSpec.from_dict(s, base_dir)
@@ -1692,6 +1697,9 @@ class MASRunBase:
                 from mas.apps import get_app
                 _dataset_name = ds.get("name", "benchmark")
                 dataset = (get_app(ds["app"]) / "datasets" / f"{_dataset_name}.yaml").resolve()
+            elif "name" in ds:
+                # name: foo  →  <experiment_dir>/datasets/foo.yaml
+                dataset = resolve_path_ref(f"datasets/{ds['name']}.yaml", base_dir)
             else:
                 dataset = resolve_path_ref(ds["path"], base_dir)
             # Filtering: group shorthand or explicit filter dict
@@ -1902,9 +1910,10 @@ class MASExperimentConfig(MASRunBase):
         exp_data = data.get("experiment", data)
         base_dir = path.parent
 
-        if "mas" not in exp_data:
+        if "mas" not in exp_data and "applications" not in exp_data:
             raise ValueError(
-                f"{path}: not a MAS experiment (missing 'experiment.mas' key). "
+                f"{path}: not a MAS experiment (missing 'experiment.mas' or "
+                "'experiment.applications' key). "
                 "Use ExperimentConfig for single-agent experiments."
             )
 

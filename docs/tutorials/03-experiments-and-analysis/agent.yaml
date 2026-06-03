@@ -1,0 +1,19 @@
+apiVersion: mas/v1
+kind: Agent
+
+metadata:
+  name: qa-agent-t3
+
+spec:
+  models:
+    - model: gpt-4o-mini
+
+  context:
+    intent: "Answer general knowledge questions with step-by-step reasoning."
+    role: |
+      You are a knowledgeable assistant. Use the available tools to verify
+      facts and perform calculations when needed.
+
+  tools:
+    - calculator
+    - verify_fact

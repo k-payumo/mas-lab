@@ -58,13 +58,9 @@ class WorkflowNodeSpec:
     agent: str = ""
     """Agent ID to bind to this node.  Defaults to ``id`` when absent."""
 
-    role: str = "specialist"
-    """Semantic role.  One of: ``broker``, ``specialist``, ``verifier``, ``human``, ``tool``."""
-
     delegates_to: List[str] = field(default_factory=list)
     """IDs of nodes this node can delegate sub-tasks to.
-    Empty list → leaf node (no delegation).
-    Only populated for ``broker`` / ``orchestrator`` nodes."""
+    Empty list → leaf node (no outgoing delegation)."""
 
     config: Dict[str, Any] = field(default_factory=dict)
     """Optional node-level config passed to the agent at startup."""
@@ -74,7 +70,6 @@ class WorkflowNodeSpec:
         return cls(
             id=data["id"],
             agent=data.get("agent", data["id"]),
-            role=data.get("role", "specialist"),
             delegates_to=data.get("delegates_to", []),
             config=data.get("config", {}),
         )
@@ -144,11 +139,6 @@ class WorkflowSpec:
     context_schema: Dict[str, Any] = field(default_factory=dict)
     """Optional JSON-Schema fragment describing shared context keys."""
 
-    type: str = ""
-    """Legacy field — accepted for backward compatibility but not consumed.
-    Canonical values: ``llm-routed | sequential | hybrid | single``.
-    Deprecated aliases ``autonomous`` and ``deterministic`` still accepted."""
-
     @classmethod
     def known_fields(cls) -> frozenset:
         return frozenset(f.name for f in dataclasses.fields(cls))
@@ -160,7 +150,6 @@ class WorkflowSpec:
             nodes=[WorkflowNodeSpec.from_dict(n) for n in data.get("nodes", [])],
             edges=[WorkflowEdgeSpec.from_dict(e) for e in data.get("edges", [])],
             context_schema=data.get("context_schema", {}),
-            type=data.get("type", ""),
         )
 
 

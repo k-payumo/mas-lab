@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from mas.runtime.manifest.agent_manifest import AgentManifest
-from mas.runtime.manifest.workflow import FlowType, NodeRole, WorkflowNode, WorkflowSpec
+from mas.runtime.manifest.workflow import FlowType, WorkflowNode, WorkflowSpec
 
 # ---------------------------------------------------------------------------
 # MASManifest
@@ -140,21 +140,17 @@ class MASManifest:
             nodes.append(WorkflowNode(
                 id=self.entry_agent,
                 agent_id=self.entry_agent,
-                role=NodeRole.BROKER,
                 delegates_to=other_ids,
             ))
         for aid in other_ids:
-            agent = self.get_agent(aid)
-            role = NodeRole.VERIFIER if agent and agent.pattern_framework in ("critic", "verifier") else NodeRole.SPECIALIST
             nodes.append(WorkflowNode(
                 id=aid,
                 agent_id=aid,
-                role=role,
                 delegates_to=[],
             ))
 
         self.workflow = WorkflowSpec(
-            flow_type=FlowType.DYNAMIC,
+            flow_type=FlowType.GRAPH,
             entry=self.entry_agent,
             nodes=nodes,
         )

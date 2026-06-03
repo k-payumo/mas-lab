@@ -1,0 +1,28 @@
+experiment:
+  name: "t3-observability-patterns"
+  description: >
+    Tutorial 03 experiment: compare CoT, ReAct, and Reflection design patterns
+    on a fixed set of QA queries and observe the generated OTel traces.
+
+  mas:
+    manifest: "./agent.yaml"
+    configs_dir: "./overlays"
+
+  scenarios:
+    - id: cot
+      description: "Chain-of-Thought reasoning"
+      overlays: [cot]
+
+    - id: react
+      description: "ReAct — interleaved reasoning and tool calls"
+      overlays: [react]
+
+    - id: reflection
+      description: "Reflection — self-critique loop"
+      overlays: [reflection]
+
+  dataset:
+    path: ./datasets/qa-queries.yaml
+
+  execution:
+    n_runs: 1

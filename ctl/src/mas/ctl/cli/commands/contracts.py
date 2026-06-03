@@ -37,13 +37,11 @@ def _emit(data: dict[str, Any], output_format: str) -> None:
 
 def _serialize_workflow(workflow: Any) -> dict[str, Any]:
     return {
-        "type": getattr(getattr(workflow, "flow_type", None), "value", getattr(workflow, "flow_type", None)),
         "entry": getattr(workflow, "entry", ""),
         "nodes": [
             {
                 "id": node.id,
                 "agent_id": node.agent_id,
-                "role": getattr(node.role, "value", node.role),
                 "delegates_to": list(node.delegates_to),
                 "config": dict(node.config or {}),
             }

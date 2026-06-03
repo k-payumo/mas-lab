@@ -5,7 +5,7 @@ Public API::
     from mas.runtime.manifest import AgentManifest, AgentCard
     from mas.runtime.manifest import MASManifest
     from mas.runtime.manifest import WorkflowSpec, WorkflowNode, WorkflowEdge
-    from mas.runtime.manifest import FlowType, NodeRole
+    from mas.runtime.manifest import FlowType
     from mas.runtime.manifest import WorkflowContext
     from mas.runtime.manifest.contract import get_mas_loader, get_agent_loader
     from mas.runtime.manifest import ManifestValidationError, validate_separation
@@ -18,7 +18,7 @@ Quickstart::
     from mas.runtime.manifest.contract import get_mas_loader
     mas = get_mas_loader("json").load_mas("configs/baseline.json")
     wf = mas.ensure_workflow()
-    entry = wf.entry_node()   # WorkflowNode(id='sre', role=<NodeRole.BROKER>)
+    entry = wf.entry_node()   # WorkflowNode(id='sre', delegates_to=[...])
 
     # Load an OASF agent manifest (validates model/access separation by default)
     from mas.runtime.manifest.contract import get_agent_loader
@@ -65,7 +65,6 @@ from mas.runtime.manifest.validator import (
 )
 from mas.runtime.manifest.workflow import (
     FlowType,
-    NodeRole,
     WorkflowContext,
     WorkflowEdge,
     WorkflowNode,
@@ -82,7 +81,6 @@ __all__ = [
     "WorkflowEdge",
     "WorkflowContext",
     "FlowType",
-    "NodeRole",
     "InfraManifest",
     "MCPServerSpec",
     "EndpointSpec",
