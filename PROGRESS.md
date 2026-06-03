@@ -60,11 +60,11 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 |------|--------|-------|
 | `base_agent.py` | [ ] | [T] agent lifecycle, hooks |
 | `hook_plane.py` | [ ] | [T][C] core hook dispatch — L2 kernel |
-| `hooks.py` | [ ] | [T][C] hook type definitions — audit a2a/mcp hook refs |
+| `hooks.py` | [x] | a2a ref in AgentCommunicationEvent.message_type cleaned |
 | `input_format.py` | [ ] | [C] normalize input formats |
-| `main_loop.py` | [ ] | [T] main agent loop — formal correspondence to Mealy δ |
-| `mealy_composition.py` | [ ] | [T] product composition of Mealy machines |
-| `mealy_machine.py` | [ ] | [T] **core formal model** — M=(S,I,O,δ,λ,s₀) |
+| `main_loop.py` | [x] | A2A deployment mode comment cleaned; core logic sound |
+| `mealy_composition.py` | [x] | ParallelMealyComposer + ProductMealyComposer — clean and correct |
+| `mealy_machine.py` | [x] | [T] Complete formal model — transitions, traces, policy proofs, DOT export; no issues |
 | `plugin_registry.py` | [ ] | [C] plugin discovery and priority ordering |
 | `state_machine.py` | [ ] | [T] state machine mixin |
 
@@ -79,7 +79,7 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 | `chat_contract.py` | [ ] | [C] |
 | `cm_factory.py` | [ ] | context manager factory |
 | `content_types.py` | [ ] | [C] |
-| `context_contract.py` | [ ] | [C] large — audit for duplication |
+| `context_contract.py` | [x] | 'Design alignment with A2A' heading removed; structured part model cleaned |
 | `context_facet.py` | [ ] | [C][T] |
 | `context_manager_contract.py` | [ ] | [C] |
 | `context_source_contract.py` | [ ] | [C] |
@@ -94,23 +94,23 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 | `execution_session.py` | [ ] | [C] |
 | `execution_session_contract.py` | [ ] | [C] |
 | `gateway_contract.py` | [ ] | [C] |
-| `memory_contract.py` | [ ] | [C] |
+| `memory_contract.py` | [x] | MCPPlugin impl example replaced with InMemoryProvider |
 | `message_contract.py` | [x] | Rewritten as minimal abstract contract — A2A hooks removed |
 | `mixins.py` | [ ] | |
 | `model_contract.py` | [ ] | [C] |
 | `obs_event.py` | [ ] | [C] observability event contract |
 | `observability_contract.py` | [ ] | [C] |
 | `plugin_factory.py` | [ ] | [C] |
-| `prompt_contract.py` | [ ] | [C] |
+| `prompt_contract.py` | [x] | MCPPlugin impl example removed |
 | `recorder_contract.py` | [ ] | [C] |
 | `routing_contract.py` | [ ] | [C] |
 | `sandbox_contract.py` | [ ] | [C] |
 | `sensor_contract.py` | [ ] | [C] |
 | `session_contract.py` | [ ] | [C] |
 | `shared_context_contract.py` | [ ] | [C] |
-| `surface_contract.py` | [ ] | [C] audit mcp refs |
+| `surface_contract.py` | [x] | A2A surface type removed; generalized to HTTP/WebSocket |
 | `tbac_contract.py` | [ ] | [C] tool-based access control |
-| `tool_contract.py` | [ ] | [C] audit mcp tool provider refs |
+| `tool_contract.py` | [x] | MCP-specific docstring examples removed; to_tool_spec generalized |
 | `transport_contract.py` | [x] | Module docstring cleaned; MessageType enum renamed; InMemoryTransport kept |
 | `workflow_contract.py` | [ ] | [C] |
 
@@ -587,7 +587,7 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 These items contain SLIM / A2A / MCP protocol specifics that belong in the private repo:
 
-- [~] `library-standard/plugins/transport/gateway.py` — SLIM gateway (pending move to cisco-eti)
+- [x] `library-standard/plugins/transport/gateway.py` — actually LocalGateway (in-process) — OSS, stays
 - [ ] `library-standard/plugins/transport/grpc.py` — gRPC transport
 - [ ] `library-standard/flavours/grpc.yaml` — gRPC flavour
 - [ ] `library-standard/plugins/infra_backend_plugin.py` — SLIM/A2A backend wiring
