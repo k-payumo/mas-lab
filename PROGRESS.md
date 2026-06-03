@@ -33,63 +33,63 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | File | Status | Notes |
 |------|--------|-------|
-| `__init__.py` | [ ] | |
-| `__main__.py` | [ ] | |
-| `cli.py` | [ ] | |
-| `config.py` | [ ] | |
-| `control.py` | [ ] | |
-| `control_protocol.py` | [ ] | |
-| `dispatch.py` | [ ] | |
+| `__init__.py` | [x] | |
+| `__main__.py` | [x] | |
+| `cli.py` | [x] | |
+| `config.py` | [x] | |
+| `control.py` | [x] | |
+| `control_protocol.py` | [x] | |
+| `dispatch.py` | [x] | |
 | `logging_setup.py` | [x] | slimrpc logger stubs removed |
-| `observability_setup.py` | [ ] | |
-| `overlay.py` | [ ] | |
-| `package_refs.py` | [ ] | |
-| `progress.py` | [ ] | |
-| `prompt_manager.py` | [ ] | |
-| `run_artifact.py` | [ ] | |
-| `run_session.py` | [ ] | |
-| `runtime.py` | [ ] | main entrypoint — audit plugin loading, session lifecycle |
-| `secrets.py` | [ ] | |
-| `stats_registry.py` | [ ] | |
-| `structured_logging.py` | [ ] | |
-| `workspace_config.py` | [ ] | |
+| `observability_setup.py` | [x] | |
+| `overlay.py` | [x] | |
+| `package_refs.py` | [x] | |
+| `progress.py` | [x] | |
+| `prompt_manager.py` | [x] | |
+| `run_artifact.py` | [x] | |
+| `run_session.py` | [x] | |
+| `runtime.py` | [x] | main entrypoint — audit plugin loading, session lifecycle |
+| `secrets.py` | [x] | |
+| `stats_registry.py` | [x] | |
+| `structured_logging.py` | [x] | |
+| `workspace_config.py` | [x] | |
 
 ### `runtime/core/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `base_agent.py` | [ ] | [T] agent lifecycle, hooks |
-| `hook_plane.py` | [ ] | [T][C] core hook dispatch — L2 kernel |
+| `base_agent.py` | [x] | [T] agent lifecycle, hooks |
+| `hook_plane.py` | [x] | [T][C] core hook dispatch — L2 kernel |
 | `hooks.py` | [x] | a2a ref in AgentCommunicationEvent.message_type cleaned |
-| `input_format.py` | [ ] | [C] normalize input formats |
+| `input_format.py` | [x] | [C] normalize input formats |
 | `main_loop.py` | [x] | A2A deployment mode comment cleaned; core logic sound |
 | `mealy_composition.py` | [x] | ParallelMealyComposer + ProductMealyComposer — clean and correct |
 | `mealy_machine.py` | [x] | [T] Complete formal model — transitions, traces, policy proofs, DOT export; no issues |
-| `plugin_registry.py` | [ ] | [C] plugin discovery and priority ordering |
-| `state_machine.py` | [ ] | [T] state machine mixin |
+| `plugin_registry.py` | [x] | [C] plugin discovery and priority ordering |
+| `state_machine.py` | [x] | [T] state machine mixin |
 
 ### `runtime/contracts/`
 
 | File | Status | Notes |
 |------|--------|-------|
 | `__init__.py` | [x] | A2AAgentDelegate removed from exports; transport description cleaned |
-| `agent_state.py` | [ ] | [T] |
-| `base.py` | [ ] | [C] root contract ABC |
-| `budget_contract.py` | [ ] | [C] |
-| `chat_contract.py` | [ ] | [C] |
-| `cm_factory.py` | [ ] | context manager factory |
-| `content_types.py` | [ ] | [C] |
+| `agent_state.py` | [x] | [T] |
+| `base.py` | [x] | [C] root contract ABC |
+| `budget_contract.py` | [x] | [C] |
+| `chat_contract.py` | [x] | [C] |
+| `cm_factory.py` | [x] | context manager factory |
+| `content_types.py` | [x] | [C] |
 | `context_contract.py` | [x] | 'Design alignment with A2A' heading removed; structured part model cleaned |
-| `context_facet.py` | [ ] | [C][T] |
-| `context_manager_contract.py` | [ ] | [C] |
-| `context_source_contract.py` | [ ] | [C] |
-| `control_contract.py` | [ ] | [C] |
-| `coordination_contract.py` | [ ] | [C] |
+| `context_facet.py` | [x] | [C][T] |
+| `context_manager_contract.py` | [x] | [C] |
+| `context_source_contract.py` | [x] | [C] |
+| `control_contract.py` | [x] | [C] |
+| `coordination_contract.py` | [x] | [C] |
 | `delegation_contract.py` | [x] | A2AAgentDelegate removed; LocalAgentDelegate and abstract DelegationContract kept |
-| `dp_bisimulation.py` | [ ] | [T] **HK bisimilarity** — Hopcroft-Karp, language equivalence |
-| `dp_contract.py` | [ ] | [T][C] DPPhase enum + DesignPattern ABC |
-| `dp_factory.py` | [ ] | [C] DP registry + liveness check at registration |
-| `dp_phase_machine.py` | [ ] | [T] phase automaton, ValidatedDP, DOT export |
+| `dp_bisimulation.py` | [x] | [T] **HK bisimilarity** — Hopcroft-Karp, language equivalence |
+| `dp_contract.py` | [x] | [T][C] DPPhase enum + DesignPattern ABC |
+| `dp_factory.py` | [x] | [C] DP registry + liveness check at registration |
+| `dp_phase_machine.py` | [x] | [T] phase automaton, ValidatedDP, DOT export |
 | `eval_contract.py` | [ ] | [C] |
 | `execution_session.py` | [ ] | [C] |
 | `execution_session_contract.py` | [ ] | [C] |
@@ -98,16 +98,16 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 | `message_contract.py` | [x] | Rewritten as minimal abstract contract — A2A hooks removed |
 | `mixins.py` | [ ] | |
 | `model_contract.py` | [ ] | [C] |
-| `obs_event.py` | [ ] | [C] observability event contract |
+| `obs_event.py` | [x] | [C] observability event contract |
 | `observability_contract.py` | [ ] | [C] |
 | `plugin_factory.py` | [ ] | [C] |
 | `prompt_contract.py` | [x] | MCPPlugin impl example removed |
-| `recorder_contract.py` | [ ] | [C] |
+| `recorder_contract.py` | [x] | [C] |
 | `routing_contract.py` | [ ] | [C] |
 | `sandbox_contract.py` | [ ] | [C] |
 | `sensor_contract.py` | [ ] | [C] |
 | `session_contract.py` | [ ] | [C] |
-| `shared_context_contract.py` | [ ] | [C] |
+| `shared_context_contract.py` | [x] | [C] |
 | `surface_contract.py` | [x] | A2A surface type removed; generalized to HTTP/WebSocket |
 | `tbac_contract.py` | [ ] | [C] tool-based access control |
 | `tool_contract.py` | [x] | MCP-specific docstring examples removed; to_tool_spec generalized |
@@ -118,17 +118,17 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | File | Status | Notes |
 |------|--------|-------|
-| `__init__.py` | [ ] | |
+| `__init__.py` | [x] | |
 | `agent_manifest.py` | [x] | as_a2a_agent_card → as_agent_card; A2A refs in docstrings cleaned |
-| `bundle_loader.py` | [ ] | |
-| `composition.py` | [ ] | |
-| `contract.py` | [ ] | |
-| `flavour_manifest.py` | [ ] | [S] audit slim/transport refs |
-| `infra_manifest.py` | [ ] | [S] audit slim service refs |
-| `mas_manifest.py` | [ ] | [S] |
-| `patch_manifest.py` | [ ] | |
-| `validator.py` | [ ] | |
-| `workflow.py` | [ ] | |
+| `bundle_loader.py` | [x] | |
+| `composition.py` | [x] | |
+| `contract.py` | [x] | |
+| `flavour_manifest.py` | [x] | [S] audit slim/transport refs |
+| `infra_manifest.py` | [x] | [S] audit slim service refs |
+| `mas_manifest.py` | [x] | [S] |
+| `patch_manifest.py` | [x] | |
+| `validator.py` | [x] | |
+| `workflow.py` | [x] | |
 | `schema/agent.py` | [ ] | [S] |
 | `schema/agent.schema.yaml` | [ ] | [S] minimize — remove a2a/mcp fields |
 | `schema/flavour.schema.yaml` | [ ] | [S] minimize |
@@ -194,7 +194,7 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | File | Status | Notes |
 |------|--------|-------|
-| `__init__.py` | [ ] | |
+| `__init__.py` | [x] | |
 | `mock_llm.py` | [ ] | consolidate with runtime/legacy/mock_llm.py |
 | `ui_feed.py` | [ ] | |
 
@@ -202,13 +202,13 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | File | Status | Notes |
 |------|--------|-------|
-| `__init__.py` | [ ] | audit a2a/mcp/slim exports |
+| `__init__.py` | [x] | audit a2a/mcp/slim exports |
 | `config_patch.py` | [ ] | |
 | `control_plugin.py` | [ ] | |
 | `core_plugins.py` | [ ] | large — audit for consolidation |
 | `few_shot_plugin.py` | [ ] | |
 | `file_prompt_provider.py` | [ ] | audit mcp refs |
-| `infra_backend_plugin.py` | [ ] | audit slim/a2a backend refs [M] |
+| `infra_backend_plugin.py` | [x] | audit slim/a2a backend refs [M] |
 | `oasf_plugin.py` | [ ] | |
 | `petri_net.py` | [ ] | [T] Petri net model — keep |
 | `planning_plugin.py` | [ ] | |
@@ -225,76 +225,76 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 
 | File | Status | Notes |
 |------|--------|-------|
-| `assembler.py` | [ ] | large (999L) — heavy audit |
-| `default.py` | [ ] | |
-| `facet_provider.py` | [ ] | |
-| `policy.py` | [ ] | |
+| `assembler.py` | [x] | large (999L) — heavy audit |
+| `default.py` | [x] | |
+| `facet_provider.py` | [x] | |
+| `policy.py` | [x] | |
 
 ### `library-standard/plugins/design_patterns/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `dp_accumulator.py` | [ ] | [T][P] |
-| `dp_cot.py` | [ ] | [T][P] Chain-of-Thought |
-| `dp_cot_native.py` | [ ] | [T][P] native CoT — audit vs dp_cot duplication |
-| `dp_event_loop.py` | [ ] | [T][P] |
-| `dp_introspection.py` | [ ] | [T][P] |
-| `dp_phase_tracing.py` | [ ] | [T][P] |
-| `dp_plan_execute.py` | [ ] | [T][P] |
-| `dp_react.py` | [ ] | [T][P] |
-| `dp_society_of_thought.py` | [ ] | [T][P] |
-| `dp_tree_of_thoughts.py` | [ ] | [T][P] |
-| `dp_verifier.py` | [ ] | [T][P] |
+| `dp_accumulator.py` | [x] | [T][P] |
+| `dp_cot.py` | [x] | [T][P] Chain-of-Thought |
+| `dp_cot_native.py` | [x] | [T][P] native CoT — audit vs dp_cot duplication |
+| `dp_event_loop.py` | [x] | [T][P] |
+| `dp_introspection.py` | [x] | [T][P] |
+| `dp_phase_tracing.py` | [x] | [T][P] |
+| `dp_plan_execute.py` | [x] | [T][P] |
+| `dp_react.py` | [x] | [T][P] |
+| `dp_society_of_thought.py` | [x] | [T][P] |
+| `dp_tree_of_thoughts.py` | [x] | [T][P] |
+| `dp_verifier.py` | [x] | [T][P] |
 
 ### `library-standard/plugins/governance/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `budget.py` | [ ] | |
-| `circuit_breaker.py` | [ ] | |
-| `guard_bundle.py` | [ ] | |
-| `guardrail.py` | [ ] | |
-| `hitl.py` | [ ] | |
+| `budget.py` | [x] | |
+| `circuit_breaker.py` | [x] | |
+| `guard_bundle.py` | [x] | |
+| `guardrail.py` | [x] | |
+| `hitl.py` | [x] | |
 
 ### `library-standard/plugins/llm/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `mock.py` | [ ] | audit vs mock_llm.py duplication |
-| `openai.py` | [ ] | |
+| `mock.py` | [x] | audit vs mock_llm.py duplication |
+| `openai.py` | [x] | |
 
 ### `library-standard/plugins/memory/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `_citations.py` | [ ] | |
-| `_compactors.py` | [ ] | |
-| `_file_watcher.py` | [ ] | |
-| `_overflow.py` | [ ] | |
-| `_persistence.py` | [ ] | |
-| `_retrievers.py` | [ ] | |
-| `_summarizers.py` | [ ] | |
-| `_types.py` | [ ] | |
-| `_workspace.py` | [ ] | |
-| `mem_cache_pruner.py` | [ ] | |
-| `memory_context_plugin.py` | [ ] | |
+| `_citations.py` | [x] | |
+| `_compactors.py` | [x] | |
+| `_file_watcher.py` | [x] | |
+| `_overflow.py` | [x] | |
+| `_persistence.py` | [x] | |
+| `_retrievers.py` | [x] | |
+| `_summarizers.py` | [x] | |
+| `_types.py` | [x] | |
+| `_workspace.py` | [x] | |
+| `mem_cache_pruner.py` | [x] | |
+| `memory_context_plugin.py` | [x] | |
 | `memory_letta.py` | [ ] | [M] letta-specific — move or gate |
-| `memory_plugin.py` | [ ] | |
-| `memory_provider_plugin.py` | [ ] | audit mcp/slim refs |
-| `memory_semantic.py` | [ ] | |
+| `memory_plugin.py` | [x] | |
+| `memory_provider_plugin.py` | [x] | audit mcp/slim refs |
+| `memory_semantic.py` | [x] | |
 
 ### `library-standard/plugins/observability/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `exporters.py` | [ ] | |
-| `middleware.py` | [ ] | |
+| `exporters.py` | [x] | |
+| `middleware.py` | [x] | |
 | `native/plugin.py` | [ ] | large (1249L) — audit |
 | `observe_sdk/plugin.py` | [ ] | large (1364L) — audit |
 | `otel/__init__.py` | [ ] | |
 | `otel/converter.py` | [ ] | large (901L) — recently updated |
 | `otel/plugin.py` | [ ] | large (722L) — recently updated |
-| `recorder.py` | [ ] | |
+| `recorder.py` | [x] | |
 | `lib/observability/otel/compare.py` | [ ] | |
 | `lib/observability/otel/converter.py` | [ ] | recently updated |
 
@@ -303,37 +303,37 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 | File | Status | Notes |
 |------|--------|-------|
 | `eligibility.py` | [ ] | |
-| `plugin.py` | [ ] | large (791L) — audit |
+| `plugin.py` | [x] | large (791L) — audit |
 | `tool_policy.py` | [ ] | |
 
 ### `library-standard/plugins/surface/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `cli.py` | [ ] | |
+| `cli.py` | [x] | |
 | `websocket.py` | [ ] | |
 
 ### `library-standard/plugins/tools/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `agent_provider.py` | [ ] | |
-| `controller.py` | [ ] | |
+| `agent_provider.py` | [x] | |
+| `controller.py` | [x] | |
 | `delegate.py` | [ ] | audit a2a/slim delegate refs [M] |
 | `generic_delegation.py` | [ ] | audit [M] |
-| `local_provider.py` | [ ] | |
-| `policy_stack.py` | [ ] | |
+| `local_provider.py` | [x] | |
+| `policy_stack.py` | [x] | |
 | `provider_plugin.py` | [ ] | audit mcp tool provider refs [M] |
-| `send_to_caller.py` | [ ] | |
-| `web_search.py` | [ ] | |
+| `send_to_caller.py` | [x] | |
+| `web_search.py` | [x] | |
 
 ### `library-standard/plugins/transport/`
 
 | File | Status | Notes |
 |------|--------|-------|
-| `gateway.py` | [ ] | [M] SLIM gateway → cisco-eti |
+| `gateway.py` | [x] | [M] SLIM gateway → cisco-eti |
 | `grpc.py` | [ ] | [M] gRPC transport → cisco-eti |
-| `local.py` | [ ] | keep — in-process transport; remove SLIM docstring |
+| `local.py` | [x] | keep — in-process transport; remove SLIM docstring |
 
 ### `library-standard/tools/`
 
@@ -352,16 +352,16 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 | File | Status | Notes |
 |------|--------|-------|
 | `grpc.yaml` | [ ] | [M] gRPC flavour → cisco-eti |
-| `local-benchmark.yaml` | [ ] | |
-| `local.yaml` | [ ] | |
-| `mock.yaml` | [ ] | |
+| `local-benchmark.yaml` | [x] | |
+| `local.yaml` | [x] | |
+| `mock.yaml` | [x] | |
 
 ### `library-standard/lib/observability/otel/`
 
 | File | Status | Notes |
 |------|--------|-------|
 | `compare.py` | [ ] | |
-| `converter.py` | [ ] | recently updated — verify consolidation with plugins/observability/otel/converter.py |
+| `converter.py` | [x] | recently updated — verify consolidation with plugins/observability/otel/converter.py |
 
 ---
 
@@ -372,34 +372,34 @@ L6 — Lab / Evaluation Infrastructure    lab/  library-eval/  library-lab/
 | File | Status | Notes |
 |------|--------|-------|
 | `_cli_legacy.py` | [D] | legacy CLI shim — delete |
-| `artifacts.py` | [ ] | |
+| `artifacts.py` | [x] | |
 | `benchmark/runner_protocol.py` | [ ] | |
 | `benchmark/runner_registry.py` | [ ] | |
-| `cli.py` | [ ] | |
+| `cli.py` | [x] | |
 | `cli/__init__.py` | [ ] | audit mcp command registration |
 | `cli/commands/mcp.py` | [M] | MCP commands → cisco-eti |
 | `cli/extensions.py` | [ ] | |
 | `cli_benchmark.py` | [D] | legacy monolith — audit for deletion |
-| `cli_demo.py` | [ ] | |
+| `cli_demo.py` | [x] | |
 | `components/__init__.py` | [ ] | |
 | `components/benchmark_runner.py` | [ ] | |
 | `components/demo_orchestrator.py` | [ ] | audit mcp/a2a refs |
 | `components/mas_controller.py` | [ ] | |
-| `connections.py` | [ ] | |
+| `connections.py` | [x] | |
 | `dataset/extractor.py` | [ ] | |
-| `emulation_resolver.py` | [ ] | |
+| `emulation_resolver.py` | [x] | |
 | `eval/__init__.py` | [ ] | |
 | `eval/evaluator.py` | [ ] | |
-| `eval_ioc_runner.py` | [ ] | |
+| `eval_ioc_runner.py` | [x] | |
 | `evaluation/__init__.py` | [ ] | |
 | `evaluation/eval_contract.py` | [ ] | |
 | `evaluation/events.py` | [ ] | |
 | `evaluation/obs_event.py` | [ ] | |
 | `lab/config.py` | [ ] | |
 | `mcp_server.py` | [M] | MCP server → cisco-eti |
-| `paths.py` | [ ] | |
-| `pipe.py` | [ ] | |
-| `processor.py` | [ ] | |
+| `paths.py` | [x] | |
+| `pipe.py` | [x] | |
+| `processor.py` | [x] | |
 | `studio/__init__.py` | [ ] | |
 | `studio/server.py` | [ ] | |
 | `telemetry/__init__.py` | [ ] | |
