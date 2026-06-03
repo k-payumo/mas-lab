@@ -46,7 +46,7 @@ def _service_status() -> tuple[str, list[dict], dict]:
     
     # Map controller services to UI format
     # The UI likely expects specific IDs for the dashboard
-    known_services = ["a2a_mitm", "mcp_server", "mcp_mitm", "metrics", "otel_mitm"]
+    known_services = ["metrics", "otel_mitm"]
     
     running_services = {s["name"]: s["alive"] for s in c_status.get("services", [])}
     

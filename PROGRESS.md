@@ -595,12 +595,19 @@ These items contain SLIM / A2A / MCP protocol specifics that belong in the priva
 - [ ] `library-standard/plugins/tools/generic_delegation.py` — A2A generic delegate
 - [ ] `library-standard/plugins/tools/provider_plugin.py` — MCP tool provider
 - [ ] `library-standard/plugins/memory/memory_letta.py` — Letta memory backend
-- [ ] `lab/src/mas/lab/cli/commands/mcp.py` — MCP CLI commands
-- [ ] `lab/src/mas/lab/mcp_server.py` — MCP server
-- [ ] `lab/src/mas/lab/components/mitm/a2a_mitm.py` — A2A MITM proxy
-- [ ] `lab/src/mas/lab/components/mitm/mcp_mitm.py` — MCP MITM proxy
+- [x] `lab/src/mas/lab/cli/commands/mcp.py` — **deleted** (cisco-eti library-ioa has equivalent)
+- [x] `lab/src/mas/lab/mcp_server.py` — **deleted** (cisco-eti `ioa_mcp_bundle_server.py` is a superset)
+- [x] `lab/src/mas/lab/components/mitm/a2a_mitm.py` — **deleted** (identical copy in cisco-eti mas-lab-demo)
+- [x] `lab/src/mas/lab/components/mitm/mcp_mitm.py` — **deleted** (identical copy in cisco-eti mas-lab-demo)
+- [x] `runtime/docs/instrumentation/{a2a,mcp}-mitm.md` — **deleted** (impl moved to cisco-eti)
 - [ ] `runtime/src/mas/runtime/logging_setup.py` — slimrpc logger entries
 - [ ] Remove `SLIMTransportPlugin` from `library-standard/library.yaml`
+
+## Files retained in OSS (intentional)
+
+- `runtime/src/mas/runtime/contracts/dp_bisimulation.py` — L3 architecture, re-exported from `contracts/__init__.py`, consumed by `dp_factory`, `dp_contract`, `dp_accumulator`, and tests. NOT experimental — it is the bisimulation kernel for DP equivalence.
+- `runtime/src/mas/runtime/contracts/dp_phase_machine.py` — L3 architecture (ValidatedDP, GenericMealyMachine, builtin phase machines for accumulator/react/event_loop). Same rationale.
+- `runtime/manifest/infra_manifest.py` `MCPServerSpec` / `mcp_servers` schema fields — these describe **external** MCP servers users may deploy; they are deployment-spec, not protocol code.
 
 ---
 

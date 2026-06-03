@@ -23,7 +23,7 @@ UI_ROOT = PACKAGE_ROOT / "components" / "ui"
 if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
 
-from mas.lab.components.controller.backends import InfraManager, services_for_config
+from mas.lab.components.controller.backends import InfraManager
 from urllib import request as _urllib_request
 from urllib.parse import urlparse as _urlparse, parse_qs as _parse_qs
 from mas.runtime.config import load_config_from_dir
@@ -240,17 +240,6 @@ def _service_status(
     services: List[Dict[str, Any]] = [
         _service_entry("controller", "controller", "ok", "online"),
     ]
-    # mcp_server only shown when config requires it
-    try:
-        cfg_dir = Path(env.get("MAS_CONFIG_DIR", ""))
-        scen = env.get("MAS_SCENARIO", "baseline")
-        if cfg_dir.is_dir():
-            from mas.lab.lab.config import load_scenario_config
-            _cfg, _ = load_scenario_config(cfg_dir, scen)
-            if "mcp_server" in services_for_config(_cfg):
-                services.append(svc_status("mcp_server", "mcp"))
-    except Exception:
-        pass
 
     recovery = {
         "attempted": False,
@@ -271,7 +260,7 @@ def _service_status(
         services.append(_service_entry("llm_provider", "llm_provider", "ok", "configured"))
 
     # overall = "error" only if critical services are down, "warn" if optional issues
-    critical_down = any(s["status"] == "warn" and s["id"] == "mcp_server" for s in services)
+    critical_down = False
     if critical_down:
         overall = "error"
     elif all(s["status"] == "ok" for s in services):

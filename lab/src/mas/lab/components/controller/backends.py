@@ -7,13 +7,11 @@ Local flavour service policy
 ----------------------------
 Started as daemon threads only when required:
 
-- mcp_server  : when an agent tools_ref contains mcp:// endpoints
 - llm_mock    : opt-in via MAS_LLM_SERVER_ENABLED=true
 
 NOT started (handled in-process):
 - metrics     : computed directly from the JSONL feed via compute_metrics()
 - otlp_local  : agents emit telemetry via in-process callbacks
-- *_mitm      : agent-runtime handles LLM calls, A2A transport and OTel natively
 
 Infrastructure backends (process/docker/k8s) are provided by
 ``mas.runtime.plugins.infra_backend_plugin``.  This module uses
@@ -24,7 +22,6 @@ thin ``InfraManager`` facade that ``server.py`` depends on.
 from __future__ import annotations
 
 import importlib
-import json
 import os
 from pathlib import Path
 from threading import Lock, Thread
@@ -51,13 +48,11 @@ from mas.library.standard.plugins.infra_backend_plugin import (  # noqa: F401
 
 _SERVICE: Dict[str, str] = {
     "metrics":    "mas.lab.components.metrics.server:main",
-    "mcp_server": "mas.runtime.mcp_server:main",
     "llm_mock":   "mas.lab.components.llm.mock_server:main",
 }
 
 _SERVICE_PORT: Dict[str, int] = {
     "metrics":    8090,
-    "mcp_server": 9090,
     "llm_mock":   12000,
 }
 
@@ -78,44 +73,6 @@ def _clear_ui_feed(feed_path_str: str) -> None:
         path.write_text("", encoding="utf-8")
 
 
-def _needs_local_mcp(config: Dict[str, Any], config_dir: Optional[Path]) -> bool:
-    """Return True if any agent tool uses a local mcp:// endpoint.
-
-    Tools with an http(s):// URL use an external MCP server — no local server needed.
-    Tools loaded from Python modules or OpenAPI specs also don't need it.
-    Only mcp:// scheme (or empty endpoint on a named MCP server) requires the
-    local mcp_server to be started.
-    """
-    # Explicit external endpoint in config overrides everything
-    explicit = config.get("mcp", {}).get("endpoint", "").strip()
-    if explicit:
-        return False
-
-    if config_dir is None:
-        # No path to resolve tools_ref — fall back to capability flag
-        caps = config.get("capabilities", {})
-        return bool(caps.get("mcp_tools"))
-
-    for agent in config.get("agents", []):
-        tools_ref = agent.get("tools_ref", "")
-        if not tools_ref:
-            continue
-        tools_path = (config_dir / tools_ref).resolve()
-        if not tools_path.exists():
-            continue
-        try:
-            tools_data = json.loads(tools_path.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        for mcp_srv in tools_data.get("mcp_servers", []):
-            url = mcp_srv.get("url", "")
-            # mcp:// scheme = local registry; missing or empty = also local
-            if not url or url.startswith("mcp://"):
-                return True
-            # http(s) = external server, doesn't need local mcp_server
-    return False
-
-
 def services_for_config(
     config: Dict[str, Any],
     config_dir: Optional[Path] = None,
@@ -124,20 +81,13 @@ def services_for_config(
 
     Local flavour rules
     -------------------
-    - metrics     : always — serves the UI metrics panel
-    - mcp_server  : only when an agent's tools_ref contains mcp:// endpoints
-                    (local registry); external http MCP servers are used directly
     - llm_mock    : opt-in via MAS_LLM_SERVER_ENABLED=true
 
     NOT started in local flavour:
     - metrics     : computed in-process from the JSONL feed, no HTTP server needed
-    - otlp_local / *_mitm : agent-runtime uses in-process callbacks and
-                            handles LLM/A2A/OTel natively — no proxies needed.
+    - otlp_local  : agent-runtime emits telemetry via in-process callbacks
     """
     required: list[str] = []
-
-    if _needs_local_mcp(config, config_dir):
-        required.append("mcp_server")
 
     if os.getenv("MAS_LLM_SERVER_ENABLED", "false").lower() in ("true", "1", "yes"):
         required.append("llm_mock")

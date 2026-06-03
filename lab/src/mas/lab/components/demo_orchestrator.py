@@ -37,20 +37,8 @@ def start() -> None:
 
     pids = {
         "ui": _run_bg(["uv", "run", "python", "components/ui/server.py"], env),
-        "mcp_mitm": _run_bg(["uv", "run", "python", "components/mitm/mcp_mitm.py"], env),
         "otel_mitm": _run_bg(["uv", "run", "python", "components/mitm/otel_mitm.py"], env),
         "metrics": _run_bg(["uv", "run", "python", "components/metrics/server.py"], env),
-        "a2a_mitm": _run_bg(["uv", "run", "python", "components/mitm/a2a_mitm.py"], env),
-        "mcp_server": _run_bg(
-            [
-                "uv",
-                "run",
-                "python",
-                "-m",
-                "mas.runtime.mcp_server",
-            ],
-            env,
-        ),
     }
 
     if not use_docker:
