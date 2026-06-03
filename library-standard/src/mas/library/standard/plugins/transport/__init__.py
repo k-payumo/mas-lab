@@ -3,7 +3,6 @@
 from mas.library.standard.plugins.transport.local import (
     TransportPlugin,
     LocalTransportPlugin,
-    SLIMTransportPlugin,
     HTTPTransportPlugin,
     MailboxTransportPlugin,
 )
@@ -13,7 +12,6 @@ from mas.library.standard.plugins.transport.grpc import GRPCTransportPlugin, Hyb
 __all__ = [
     "TransportPlugin",
     "LocalTransportPlugin",
-    "SLIMTransportPlugin",
     "HTTPTransportPlugin",
     "MailboxTransportPlugin",
     "LocalGateway",

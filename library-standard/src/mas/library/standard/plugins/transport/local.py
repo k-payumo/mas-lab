@@ -6,8 +6,8 @@ This demonstrates the correct architecture:
 - Transport selection happens via plugin composition, not constructor params
   
 Available Plugins:
+Available Plugins:
 - LocalTransportPlugin: In-process communication (dev/testing)
-- SLIMTransportPlugin: Semantic Layer for Inter-agent Messaging
 - HTTPTransportPlugin: HTTP/REST communication (distributed)
 - GRPCTransportPlugin: gRPC communication (high-performance)
 - MailboxTransportPlugin: Async message queuing
@@ -129,65 +129,6 @@ class LocalTransportPlugin(TransportPlugin):
         """
         return self.send(destination, payload)
 
-
-class SLIMTransportPlugin(TransportPlugin):
-    """SLIM (Semantic Layer for Inter-agent Messaging) transport.
-    
-    Adds semantic metadata layer on top of A2A communication.
-    """
-    
-    transport_protocol: str = "slim"
-    
-    def __init__(
-        self,
-        a2a_plugin: Optional[Any] = None,
-        ontologies: Optional[list] = None,
-    ):
-        """Initialize SLIM transport.
-        
-        Args:
-            a2a_plugin: Underlying A2A plugin
-            ontologies: List of ontology URIs
-        """
-        self.a2a_plugin = a2a_plugin
-        self.ontologies = ontologies or []
-    
-    async def send_via_transport(
-        self,
-        destination: str,
-        payload: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        """Send via SLIM protocol.
-        
-        Args:
-            destination: Agent ID
-            payload: Message payload
-        
-        Returns:
-            Response from agent
-        """
-        if not self.a2a_plugin:
-            raise RuntimeError(
-                "SLIM requires A2A plugin. "
-                "Initialize with a2a_plugin parameter."
-            )
-        
-        # Enrich payload with SLIM metadata
-        slim_payload = {
-            "protocol": "slim",
-            "version": "1.0",
-            "semantic_type": payload.get("type", "message"),
-            "ontology": self.ontologies,
-            "content": payload,
-        }
-        
-        # Use A2A as underlying transport
-        response = await self.a2a_plugin.send_message(
-            recipient=destination,
-            content=slim_payload,
-        )
-        
-        return response
 
 
 # GRPCTransportPlugin, HybridTransportPlugin, and GRPCAgentServer are

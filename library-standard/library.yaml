@@ -139,7 +139,6 @@ plugins:
     - module: tp_local
       classes:
         - LocalTransportPlugin
-        - SLIMTransportPlugin
         - HTTPTransportPlugin
         - MailboxTransportPlugin
     - module: tp_grpc
