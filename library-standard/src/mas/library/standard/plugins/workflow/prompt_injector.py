@@ -11,7 +11,7 @@ is responsible for inserting this section into the final system message.
 
 Relationship to DelegationContract
 -----------------------------------
-``DelegationContract`` (``LocalAgentDelegate``, ``A2AAgentDelegate``) is a
+``DelegationContract`` (``LocalAgentDelegate``, or a remote transport delegate) is a
 pure ``ToolContract`` — it provides ``delegate_to_{id}`` tools but does NOT
 inject context.  Register a ``WorkflowPromptInjector`` alongside it to add
 the "Available Agents" section to the system prompt.

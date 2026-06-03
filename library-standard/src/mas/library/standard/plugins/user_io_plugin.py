@@ -115,7 +115,7 @@ class CLIUserIOPlugin(UserIOPlugin):
 
         Args:
             **kwargs: Configuration arguments (ignored in CLI mode,
-                     but allows compatibility when overriding other plugins like A2APlugin)
+                     but allows compatibility when overriding other plugins)
         """
         super().__init__()
         self.config = kwargs

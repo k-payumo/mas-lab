@@ -28,7 +28,6 @@ The ``ContextContract`` solves this by separating two responsibilities:
        orders them by ``placement + priority``, trims to the token budget,
        and writes the final ``messages[]`` list once.
 
-Design alignment with A2A
 Structured part model
 ----------------------
 ``ContextPart`` mirrors common multi-agent message part types
@@ -83,7 +82,6 @@ from mas.runtime.contracts.memory_contract import (  # noqa: F401
 # ---------------------------------------------------------------------------
 
 
-@dataclass
 class CollectContextRequest:
     """Structured request passed to :meth:`ContextContract.collect_context`.
 
@@ -109,10 +107,11 @@ class CollectContextRequest:
         The current Mealy step index within this turn.  0 on the first call.
     messages:
         Full ``messages[]`` list as it was before context assembly.  Plugins
-        that need more than the last user turn (e.g. multi-turn context
-        summarisers) can inspect this.  Treat as read-only.
-    metadata:
-        Arbitrary call-site metadata passed through from the assembler
+Structured part model
+----------------------
+``ContextPart`` mirrors common multi-agent message part types
+(text, data, file).  A context section that crosses an agent boundary
+maps directly to a typed part without loss of information.
         (e.g. ``agent_id``, ``run_id``, security annotations from TypeC hooks).
     """
 
@@ -314,7 +313,6 @@ class ContextResolver:
             Maximum number of results.
 
         Returns
-        -------
         List of memory items (dicts with at least ``"content"`` key).
         """
         from mas.runtime.contracts.memory_contract import MemoryContract

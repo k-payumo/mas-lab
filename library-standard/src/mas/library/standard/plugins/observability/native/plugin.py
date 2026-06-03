@@ -473,8 +473,8 @@ class NativeObservabilityPlugin(ObservabilityPluginBase, BasePlugin):
 
         tool_category semantics:
           - ``"delegation"``          : dynamic delegate_to_<agent_id> tools from the
-                                        manifest — suppressed, already covered by A2A
-                                        execution_start/end events.
+                                        manifest — suppressed, already covered by
+                                        delegation execution_start/end events.
           - ``"workflow_transition"``  : built-in workflow tools (send_to_caller,
                                         delegate_task). Emit a distinct
                                         ``workflow_transition_start`` event so

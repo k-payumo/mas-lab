@@ -1229,7 +1229,7 @@ class AgentRuntime(BaseAgent):
                     # explicit termination signal for all agents.  The agent does not need to
                     # know whether it is an entry agent or a sub-agent; the runtime routes
                     # the result to the correct endpoint via allow_user_output (is_entry_agent).
-                    # Transport-agnostic: works with Local, A2A, gRPC.
+                    # Transport-agnostic: works with Local, gRPC, HTTP.
                     _terminal_sent = None
                     for _ti in _prepared:
                         if _ti["tc_name"] == "send_to_caller":
@@ -1499,7 +1499,7 @@ class AgentRuntime(BaseAgent):
                 # Break immediately — no further LLM turn needed, no ToolResult injected.
                 # allow_user_output = is_entry_agent: entry agents automatically fire the
                 # user_output hook so callers receive the response via their transport
-                # (WebSocket, A2A HTTP, CLI). The agent does not need to know its role.
+                # (WebSocket, HTTP, CLI). The agent does not need to know its role.
                 _TERMINAL_TOOLS = {"send_to_caller"}
                 if effective_tool in _TERMINAL_TOOLS and isinstance(tool_result, dict):
                     sent = ""

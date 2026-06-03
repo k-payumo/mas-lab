@@ -17,8 +17,8 @@ call sites.
 Delegation flavors
 ------------------
 ``AgentToolProvider`` is the **local** flavor — sub-agents are built and called
-in the same Python process via callbacks.  For the **A2A/remote** flavor, use
-``A2AAgentDelegate`` from the same module.
+in the same Python process via callbacks.  For the **remote** flavor, use
+``RemoteAgentDelegate`` from a transport-specific library.
 
 How it works
 ------------

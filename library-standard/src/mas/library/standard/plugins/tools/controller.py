@@ -46,7 +46,7 @@ class SessionsSpawnTool(ToolContract):
 
     The LLM calls this tool to create a child agent that executes a task
     and returns a result.  The child runs in the same process (local mode)
-    or via A2A (production mode).
+    or via transport bus (production mode).
     """
 
     class Input(BaseModel):

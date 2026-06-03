@@ -216,7 +216,7 @@ class LocalToolProvider(ToolContract):
     # ToolContract interface
 
     def attach_agent(self, agent: Any) -> None:
-        """Propagate agent reference to all child tools (enables A2A delegation)."""
+        """Propagate agent reference to all child tools (enables delegation)."""
         super().attach_agent(agent)
         for tool in self._tools:
             if hasattr(tool, "attach_agent"):

@@ -6,7 +6,7 @@ The agent does not need to know its position in the topology.
 When called, the runtime loop breaks immediately — no further LLM turn is triggered.
 The runtime routes the result via ``allow_user_output`` (= ``is_entry_agent``):
 
-- Entry agent  → ``user_output`` hook fires so the ingress caller (HTTP/A2A, CLI,
+- Entry agent  → ``user_output`` hook fires so the ingress caller (HTTP, CLI,
   WebSocket, gRPC) receives the response.  The agent is the signal — no separate
   tool is needed.
 - Sub-agent    → result propagates as the return value of ``handle_task()`` and
@@ -15,9 +15,9 @@ The runtime routes the result via ``allow_user_output`` (= ``is_entry_agent``):
 
 Transport-agnostic by design:
 
-  - Local in-process (Python call-stack, ``LocalAgentDelegate``)
-  - A2A/HTTP (``A2AAgentDelegate`` — the HTTP response carries the result)
-  - gRPC or any other async transport
+    - Local in-process (Python call-stack, ``LocalAgentDelegate``)
+    - Remote/HTTP (the HTTP response carries the result)
+    - gRPC or any other async transport
 
 The ``content`` field is the agent’s response string.
 
