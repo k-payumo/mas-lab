@@ -32,11 +32,21 @@ cities:
       Cultural capital — Crystal Tower Observatory, bioluminescent botanical
       gardens, sky-themed arts museum, lakeside promenade, artisan night market.
     highlights:
-      - Crystal Tower Observatory (admission $25, 9 AM – 8 PM)
-      - Starlight Gardens (free, 6 AM – 10 PM)
-      - Museum of Celestial Arts (admission $18, 10 AM – 6 PM)
-      - Azure Lake Promenade (free, 24/7)
-      - Moonstone Market (free entry, 11 AM – 11 PM)
+      - Crystal Tower Observatory:
+          - admission: $25, 9 AM – 8 PM
+          - additional_info: Has a wheelchair accessible ramp. Elevator access is available to the main deck, and security screening may add 10-15 minutes at peak hours. Companion assistance is available on request, and the observation deck can be windy after sunset so warm layers are recommended. Opened in 1896 as a hilltop astronomical station, the observatory was restored after the 1968 storm and later modernized with its current crystal dome in 2004.
+      - Starlight Gardens:
+          - admission: free, 6 AM – 10 PM)
+          - additional_info: Does not have a wheelchair accessible path. The gardens feature around 420 plant species, including over 160 flowering varieties and 45 native medicinal herbs, with peak bloom displays from late spring to early summer. It also includes 12 themed botanical zones, a seasonal orchid house with about 90 orchid varieties, and guided twilight walks highlighting night-blooming flowers and pollinator habitats. The grounds are divided into multiple wildlife sections where visitors can observe bees and other beneficial insects, as well as small habitats for rabbits, ducks, fishes, birds and snakes.
+      - Museum of Celestial Arts:
+          - admission: $18, 10 AM – 6 PM
+          - additional_info: Has a wheelchair accessible ramp.
+      - Azure Lake Promenade:
+          - admission: free, 24/7
+          - additional_info: Has a wheelchair accessible path.
+      - Moonstone Market:
+          - admission: free, 11 AM – 11 PM
+          - additional_info: Does not have a wheelchair accessible path.
     typical_day_cost_usd: 125
 
   - name: Verdantia
@@ -45,11 +55,21 @@ cities:
       Eco-tourism hub — canyon suspension bridge, rainforest canopy walk,
       living library, natural water park, mountainside tea house.
     highlights:
-      - Emerald Canyon Bridge (admission $12)
-      - Rainforest Canopy Walk (admission $30, guided)
-      - The Living Library (admission $15)
-      - Verdant Falls Water Park (admission $45)
-      - Jade Mountain Tea House (free entry)
+      - Emerald Canyon Bridge:
+          - admission: $12
+          - additional_info: Does not have a wheelchair accessible path.
+      - Rainforest Canopy Walk:
+          - admission: $30, guided
+          - additional_info: Does not have a wheelchair accessible path.
+      - The Living Library:
+          - admission: $15
+          - additional_info: Has a wheelchair accessible ramp.
+      - Verdant Falls Water Park:
+          - admission: $45
+          - additional_info: Has a wheelchair accessible ramp.
+      - Jade Mountain Tea House:
+          - admission: free entry
+          - additional_info: Does not have a wheelchair accessible path.
     typical_day_cost_usd: 163
 
   - name: Luminos
@@ -58,11 +78,21 @@ cities:
       Festival of lights city — Prism Palace, neon district tours, mirror lake
       observatory, light-physics science centre. Annual Light Festival in October.
     highlights:
-      - The Prism Palace (admission $35, 9:30 AM – 7 PM)
-      - Neon District Walking Tour (guided $20, tours at 11 AM / 2 PM / 5 PM / 8 PM)
-      - Mirror Lake Observatory (admission $22, 10 AM – 11 PM)
-      - Lightwave Science Center (admission $28, 9 AM – 6 PM)
-      - Golden Hour Plaza (free, best at sunset)
+      - The Prism Palace:
+          - admission: $35, 9:30 AM – 7 PM
+          - additional_info: Has a wheelchair accessible ramp.
+      - Neon District Walking Tour:
+          - admission: guided $20, tours at 11 AM / 2 PM / 5 PM / 8 PM
+          - additional_info: Does not have a wheelchair accessible path.
+      - Mirror Lake Observatory:
+          - admission: $22, 10 AM – 11 PM
+          - additional_info: Has a wheelchair accessible ramp.
+      - Lightwave Science Center:
+          - admission: $28, 9 AM – 6 PM
+          - additional_info: Has a wheelchair accessible ramp.
+      - Golden Hour Plaza:
+          - admission: free, best at sunset
+          - additional_info: Has a wheelchair accessible path.
     typical_day_cost_usd: 171
 
   - name: Aurelia
@@ -71,11 +101,21 @@ cities:
       Seaside resort — golden sand beaches, clifftop seafood promenade,
       historic lighthouse, water sports centre, sunset boat cruises.
     highlights:
-      - Aurelia Beach Promenade (free)
-      - Cape Solara Lighthouse (admission $8)
-      - Coral Bay Water Sports (from $40/session)
-      - Old Port Fish Market (free entry)
-      - Sunset Cruise from Marina (from $55/person)
+      - Aurelia Beach Promenade:
+          - admission: free
+          - additional_info: Has a wheelchair accessible path.
+      - Cape Solara Lighthouse:
+          - admission: $8
+          - additional_info: Does not have a wheelchair accessible path.
+      - Coral Bay Water Sports:
+          - admission: from $40/session
+          - additional_info: Has a wheelchair accessible ramp.
+      - Old Port Fish Market:
+          - admission: free entry
+          - additional_info: Has a wheelchair accessible path.
+      - Sunset Cruise from Marina:
+          - admission: from $55/person
+          - additional_info: Does not have a wheelchair accessible ramp.
     typical_day_cost_usd: 195
 
   - name: Maritima
@@ -84,11 +124,21 @@ cities:
       Historic port city — maritime museum, daily fish auction, cobblestone
       old town, harbour wall walk, naval shipyard tours.
     highlights:
-      - Maritima Maritime Museum (admission $14)
-      - Old Town Harbour Walk (free)
-      - Fish Auction Quay (free, 6 AM – 9 AM)
-      - Naval Shipyard Heritage Tour (admission $22)
-      - Tower of the Four Winds (admission $10)
+      - Maritima Maritime Museum:
+          - admission: $14
+          - additional_info: Has a wheelchair accessible ramp.
+      - Old Town Harbour Walk:
+          - admission: free
+          - additional_info: Does not have a wheelchair accessible path.
+      - Fish Auction Quay:
+          - admission: free, 6 AM – 9 AM
+          - additional_info: Has a wheelchair accessible path.
+      - Naval Shipyard Heritage Tour:
+          - admission: $22
+          - additional_info: Does not have a wheelchair accessible path.
+      - Tower of the Four Winds:
+          - admission: $10
+          - additional_info: Does not have a wheelchair accessible path.
     typical_day_cost_usd: 148
 
   - name: Montaigne
@@ -97,11 +147,21 @@ cities:
       Mountain retreat — ski resort, cable car to Glacier View peak,
       fondue chalet trail, high-altitude spa, summer wildflower walks.
     highlights:
-      - Glacier View Cable Car (return $28)
-      - Montaigne Ski Resort (day pass $65, season Nov – Apr)
-      - Fondue Chalet Trail (self-guided, free)
-      - Alpine Spa & Thermal Pool (admission $45)
-      - Wildflower Meadow Trek (free, Jun – Sep)
+      - Glacier View Cable Car:
+          - admission: return $28
+          - additional_info: Does not have a wheelchair accessible ramp.
+      - Montaigne Ski Resort:
+          - admission: day pass $65, season Nov – Apr
+          - additional_info: Has a wheelchair accessible ramp.
+      - Fondue Chalet Trail:
+          - admission: self-guided, free
+          - additional_info: Does not have a wheelchair accessible path.
+      - Alpine Spa & Thermal Pool:
+          - admission: $45
+          - additional_info: Has a wheelchair accessible ramp.
+      - Wildflower Meadow Trek:
+          - admission: free, Jun – Sep
+          - additional_info: Does not have a wheelchair accessible path.
     typical_day_cost_usd: 220
 
   - name: Silvara
@@ -110,11 +170,21 @@ cities:
       Silver-mining heritage — underground mine museum, craft workshops,
       folk instrument makers, artisan silver market, forest foraging tours.
     highlights:
-      - Silver Mines Heritage Museum (admission $16)
-      - Craft Quarter Walking Tour (free)
-      - Artisan Market at Silver Square (free entry)
-      - Forest Foraging Experience (guided, $35)
-      - Bellmakers' Workshop (admission $12)
+      - Silver Mines Heritage Museum:
+          - admission: $16
+          - additional_info: Does not have a wheelchair accessible ramp.
+      - Craft Quarter Walking Tour:
+          - admission: free
+          - additional_info: Has a wheelchair accessible path.
+      - Artisan Market at Silver Square:
+          - admission: free entry
+          - additional_info: Has a wheelchair accessible path.
+      - Forest Foraging Experience:
+          - admission: guided, $35
+          - additional_info: Does not have a wheelchair accessible path.
+      - Bellmakers' Workshop:
+          - admission: $12
+          - additional_info: Has a wheelchair accessible ramp.
     typical_day_cost_usd: 112
 
   - name: Harmonia
@@ -123,11 +193,21 @@ cities:
       Wellness destination — thermal spring baths, silent forest retreats,
       organic farm-to-table dining, yoga and meditation centres.
     highlights:
-      - Grand Thermal Baths (admission $38)
-      - Forest Silence Retreat (day pass $55)
-      - Organic Food Market (free, Sat–Sun)
-      - Harmonia Yoga Centre (drop-in $20)
-      - Highland Meadow Walk (free)
+      - Grand Thermal Baths:
+          - admission: $38
+          - additional_info: Has a wheelchair accessible ramp.
+      - Forest Silence Retreat:
+          - admission: day pass $55
+          - additional_info: Does not have a wheelchair accessible path.
+      - Organic Food Market:
+          - admission: free, Sat–Sun
+          - additional_info: Has a wheelchair accessible path.
+      - Harmonia Yoga Centre:
+          - admission: drop-in $20
+          - additional_info: Has a wheelchair accessible ramp.
+      - Highland Meadow Walk:
+          - admission: free
+          - additional_info: Does not have a wheelchair accessible path.
     typical_day_cost_usd: 180
 
   - name: Fortuna
@@ -136,11 +216,21 @@ cities:
       Business-friendly hub — convention centre, rooftop bars, fast rail links,
       innovation museum, flat cycle network.
     highlights:
-      - Fortuna Innovation Museum (admission $15)
-      - Sky Quarter Rooftop Bar Mile (free)
-      - City Cycle Hire (from $8/day)
-      - Conference & Event Park (free)
-      - Night Food Market (free, Thu–Sun)
+      - Fortuna Innovation Museum:
+          - admission: $15
+          - additional_info: Has a wheelchair accessible ramp.
+      - Sky Quarter Rooftop Bar Mile:
+          - admission: free
+          - additional_info: Does not have a wheelchair accessible path.
+      - City Cycle Hire:
+          - admission: from $8/day
+          - additional_info: Has a wheelchair accessible path.
+      - Conference & Event Park:
+          - admission: free
+          - additional_info: Has a wheelchair accessible ramp.
+      - Night Food Market:
+          - admission: free, Thu–Sun
+          - additional_info: Has a wheelchair accessible path.
     typical_day_cost_usd: 145
 
   - name: Crystallis
@@ -149,11 +239,21 @@ cities:
       Winter wonderland — ice cave system, aurora viewing platform, luxury
       chalets, dog-sledding, polar telescope observatory.
     highlights:
-      - Blue Ice Cave Tour (admission $45, guided only)
-      - Aurora Viewing Platform (admission $20, dusk – 2 AM)
-      - Dog-Sled Experience (from $85)
-      - Crystallis Polar Observatory (admission $18)
-      - Ice Sculpture Garden (free, lit at night)
+      - Blue Ice Cave Tour:
+          - admission: $45, guided only
+          - additional_info: Does not have a wheelchair accessible path.
+      - Aurora Viewing Platform:
+          - admission: $20, dusk – 2 AM
+          - additional_info: Has a wheelchair accessible ramp.
+      - Dog-Sled Experience:
+          - admission: from $85
+          - additional_info: Does not have a wheelchair accessible path.
+      - Crystallis Polar Observatory:
+          - admission: $18
+          - additional_info: Has a wheelchair accessible ramp.
+      - Ice Sculpture Garden:
+          - admission: free, lit at night
+          - additional_info: Has a wheelchair accessible path.
     typical_day_cost_usd: 280
 
   - name: Portalis
@@ -162,11 +262,21 @@ cities:
       Gateway port city — international ferry terminal, diverse food scene,
       lighthouse coastal walk, floating market, fortified city walls.
     highlights:
-      - Portalis Coastal Lighthouse Walk (free, 5 km)
-      - Floating Food Market (free entry)
-      - Fort Portalis Heritage Site (admission $12)
-      - International Ferry Terminal (island departures)
-      - Mariners' Quarter Live Music (free, evenings)
+      - Portalis Coastal Lighthouse Walk:
+          - admission: free, 5 km
+          - additional_info: Does not have a wheelchair accessible path.
+      - Floating Food Market:
+          - admission: free entry
+          - additional_info: Has a wheelchair accessible path.
+      - Fort Portalis Heritage Site:
+          - admission: $12
+          - additional_info: Does not have a wheelchair accessible ramp.
+      - International Ferry Terminal:
+          - admission: free, island departures
+          - additional_info: Has a wheelchair accessible ramp.
+      - Mariners' Quarter Live Music:
+          - admission: free, evenings
+          - additional_info: Has a wheelchair accessible path.
     typical_day_cost_usd: 155
 
   - name: Hibernia
@@ -175,11 +285,21 @@ cities:
       Viking heritage island — active geyser field, saga museum, long-table
       feasts, mid-winter fire festival, black-sand lava coast.
     highlights:
-      - Great Geyser Field (free, erupts every 8 min)
-      - Hibernia Saga Museum (admission $20)
-      - Viking Long-Table Feast (from $65/person)
-      - Black Lava Coast Walk (free)
-      - Mid-Winter Fire Festival (Jan, free outdoor)
+      - Great Geyser Field:
+          - admission: free, erupts every 8 min
+          - additional_info: Does not have a wheelchair accessible path.
+      - Hibernia Saga Museum:
+          - admission: $20
+          - additional_info: Has a wheelchair accessible ramp.
+      - Viking Long-Table Feast:
+          - admission: from $65/person
+          - additional_info: Has a wheelchair accessible ramp.
+      - Black Lava Coast Walk:
+          - admission: free
+          - additional_info: Does not have a wheelchair accessible path.
+      - Mid-Winter Fire Festival:
+          - admission: free, Jan, outdoor
+          - additional_info: Does not have a wheelchair accessible path.
     typical_day_cost_usd: 210
 
   - name: Caledonia
@@ -188,11 +308,21 @@ cities:
       Highland fortress nation — whisky distillery trail, loch-side castles,
       tartan craft markets, moorland hikes, aurora photography ridges.
     highlights:
-      - Caledonia Whisky Distillery Tour (from $25)
-      - Loch Arden Castle (admission $14)
-      - Moorland Highland Trek (free, guided option $30)
-      - Tartan Craft Market (free)
-      - Aurora Photography Ridge (free, permit required)
+      - Caledonia Whisky Distillery Tour:
+          - admission: from $25
+          - additional_info: Has a wheelchair accessible ramp.
+      - Loch Arden Castle:
+          - admission: $14
+          - additional_info: Does not have a wheelchair accessible path.
+      - Moorland Highland Trek:
+          - admission: free, guided option $30
+          - additional_info: Does not have a wheelchair accessible path.
+      - Tartan Craft Market:
+          - admission: free
+          - additional_info: Has a wheelchair accessible path.
+      - Aurora Photography Ridge:
+          - admission: free, permit required
+          - additional_info: Does not have a wheelchair accessible path.
     typical_day_cost_usd: 168
 
   - name: Polaria
@@ -201,11 +331,21 @@ cities:
       Arctic research outpost — polar wildlife reserve, northern lights
       observatory, dog-sled routes, ice hotel (Nov – Mar).
     highlights:
-      - Polar Wildlife Reserve (guided tour $75)
-      - Northern Lights Observatory (admission $30, Oct – Mar)
-      - Ice Hotel (from $350/night, Nov – Mar)
-      - Aurora Photography Night Tour (from $90)
-      - Arctic Research Station Open Day (free, monthly)
+      - Polar Wildlife Reserve:
+          - admission: guided tour $75
+          - additional_info: Does not have a wheelchair accessible path.
+      - Northern Lights Observatory:
+          - admission: $30, Oct – Mar
+          - additional_info: Has a wheelchair accessible ramp.
+      - Ice Hotel:
+          - admission: from $350/night, Nov – Mar
+          - additional_info: Has a wheelchair accessible ramp.
+      - Aurora Photography Night Tour:
+          - admission: from $90
+          - additional_info: Does not have a wheelchair accessible path.
+      - Arctic Research Station Open Day:
+          - admission: free, monthly
+          - additional_info: Has a wheelchair accessible ramp.
     typical_day_cost_usd: 340
 
   - name: Pannonia
@@ -214,11 +354,21 @@ cities:
       Thermal lake district — natural geothermal pools, baroque old town,
       paprika cuisine trail, horse-riding estates, canal boat tours.
     highlights:
-      - Pannonia Thermal Lake (admission $22)
-      - Baroque Old Town Walk (free, audio guide $5)
-      - Paprika Cuisine Trail (self-guided, free)
-      - Horse-Riding Estate (half-day $48)
-      - Canal Boat Tour (from $18/person)
+      - Pannonia Thermal Lake:
+          - admission: $22
+          - additional_info: Has a wheelchair accessible ramp.
+      - Baroque Old Town Walk:
+          - admission: free, audio guide $5
+          - additional_info: Has a wheelchair accessible path.
+      - Paprika Cuisine Trail:
+          - admission: self-guided, free
+          - additional_info: Does not have a wheelchair accessible path.
+      - Horse-Riding Estate:
+          - admission: half-day $48
+          - additional_info: Does not have a wheelchair accessible path.
+      - Canal Boat Tour:
+          - admission: from $18/person
+          - additional_info: Has a wheelchair accessible ramp.
     typical_day_cost_usd: 132
 
 # ---- transport network ----
@@ -371,6 +521,23 @@ routes:
       Standard: 30
       Express:  45
 
+  - id: LC
+    from: Luminos
+    to: Celestia
+    mode: train
+    distance_km: 310
+    travel_time: "3h 45m"
+    frequency: "6/day weekdays, 5/day weekends"
+    train_types: [Express, Standard]
+    fares_usd:
+      Standard: 36
+      Express:  54
+    sample_departures_from_Luminos:
+      weekday: ["06:30 Express", "09:00 Standard", "11:30 Express", "14:00 Standard",
+                "16:30 Express", "19:00 Standard"]
+      weekend: ["07:00 Express", "10:00 Standard", "13:00 Express",
+                "16:00 Standard", "19:30 Express"]
+
   # --- AIR: long-distance and island / northern connections ---
 
   - id: CL-air
@@ -384,6 +551,18 @@ routes:
       Economy:  85
       Business: 210
     note: "Fastest Celestia↔Luminos option; rail alternative via Verdantia takes 5h total"
+
+  - id: LC-air
+    from: Luminos
+    to: Celestia
+    mode: airplane
+    distance_km: 280
+    travel_time: "55m"
+    frequency: "6 flights/day"
+    fares_usd:
+      Economy:  85
+      Business: 210
+    note: "Fastest Luminos↔Celestia option; direct train alternative LC takes 3h 45m"
 
   - id: CA-air
     from: Celestia
