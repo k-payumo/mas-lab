@@ -1403,10 +1403,22 @@ class ArtifactSpec:
 
 @dataclass
 class LevelSpec:
-    """Artifacts and pipeline declared at one level of the experiment hierarchy.
+    """Artifacts and pre/post pipeline hooks at one level of the experiment hierarchy.
 
     Levels (innermost → outermost):
-        ``run`` → ``test`` → ``scenario`` → ``experiment``
+        ``run`` → ``test`` → ``scenario`` → ``experiment`` / ``application``
+
+    Each level can declare:
+    * ``pre: [pipeline_phase, ...]``  — list of pipelines executed *before* the level
+    * ``post: [pipeline_phase, ...]`` — list of pipelines executed *after* the level
+    * ``pipeline: [step, ...]``       — DEPRECATED: single implicit post pipeline
+
+    A ``pipeline_phase`` is one of:
+    * inline shorthand: a list of step dicts
+    * ``{steps: [...]}`` — long form inline
+    * ``{ref: "path"}``  — external file reference (resolved at execution time)
+    * ``{id: "name"}``   — library pipeline ID (resolved at execution time)
+    * string             — file path shorthand
 
     Variables available at each level:
 
@@ -1417,17 +1429,80 @@ class LevelSpec:
     test          {test_dir} {item_id} {scenario_id}
     scenario      {scenario_dir} {scenario_id}
     experiment    {output_dir} {experiment_name}
+    application   {output_dir} {experiment_name}
     ============  ============================================================
     """
 
     level: str
-    """Level name: ``run``, ``test``, ``scenario``, or ``experiment``."""
+    """Level name: ``run``, ``test``, ``scenario``, ``experiment``, or ``application``."""
 
     artifacts: List[ArtifactSpec] = field(default_factory=list)
     """Artifacts declared at this level."""
 
     pipeline: List[PipelineStepSpec] = field(default_factory=list)
-    """Pipeline steps executed at this level."""
+    """DEPRECATED. Flat list of steps as a single implicit post pipeline.
+
+    Use ``post`` instead: ``post: [{steps: [...]}]``.
+    Kept for backward compatibility with v1/v2 experiment YAML files.
+    """
+
+    pre: List[PipelineStepSpec] = field(default_factory=list)
+    """Steps from all ``pre:`` pipeline phases (phase attribute set to ``"pre"``)."""
+
+    post: List[PipelineStepSpec] = field(default_factory=list)
+    """Steps from all ``post:`` pipeline phases (phase attribute set to ``"post"``)."""
+
+    @staticmethod
+    def _parse_pipeline_list(
+        phases: List[Any],
+        level: str,
+        phase: str,
+    ) -> List["PipelineStepSpec"]:
+        """Expand a list of pipeline phases into a flat list of PipelineStepSpec.
+
+        Each phase can be an inline steps list, a ``{steps: [...]}`` dict,
+        a ``{ref: ...}`` / ``{id: ...}`` reference (not yet resolved), or a
+        string file path (not yet resolved).  Unresolvable phases emit a
+        warning and are skipped.
+        """
+        import warnings
+        steps: List[PipelineStepSpec] = []
+        for pp in phases:
+            if isinstance(pp, list):
+                # Inline shorthand — the phase IS the list of step dicts
+                for step_dict in pp:
+                    if isinstance(step_dict, dict) and "type" in step_dict:
+                        steps.append(
+                            PipelineStepSpec.from_dict({**step_dict, "scope": level, "phase": phase})
+                        )
+            elif isinstance(pp, dict):
+                if "steps" in pp:
+                    for step_dict in pp["steps"]:
+                        if isinstance(step_dict, dict) and "type" in step_dict:
+                            steps.append(
+                                PipelineStepSpec.from_dict({**step_dict, "scope": level, "phase": phase})
+                            )
+                elif "ref" in pp or "id" in pp:
+                    warnings.warn(
+                        f"Pipeline {phase!r}: ref/id reference {pp!r} at level {level!r} "
+                        "is not resolved at parse time — resolved at execution time.",
+                        UserWarning,
+                        stacklevel=4,
+                    )
+                else:
+                    warnings.warn(
+                        f"Pipeline {phase!r}: unrecognised pipeline phase format {pp!r} at level {level!r}.",
+                        UserWarning,
+                        stacklevel=4,
+                    )
+            elif isinstance(pp, str):
+                warnings.warn(
+                    f"Pipeline {phase!r}: file reference {pp!r} at level {level!r} "
+                    "is not resolved at parse time — resolved at execution time.",
+                    UserWarning,
+                    stacklevel=4,
+                )
+        return steps
 
     @classmethod
     def from_dict(cls, level: str, data: Dict[str, Any]) -> "LevelSpec":
@@ -1435,11 +1510,15 @@ class LevelSpec:
             ArtifactSpec.from_entry(name, value)
             for name, value in data.get("artifacts", {}).items()
         ]
+        # Deprecated: pipeline: — flat list of steps as one implicit post pipeline
         pipeline = [
-            PipelineStepSpec.from_dict({**step, "scope": level})
+            PipelineStepSpec.from_dict({**step, "scope": level, "phase": "post"})
             for step in data.get("pipeline", [])
         ]
-        return cls(level=level, artifacts=artifacts, pipeline=pipeline)
+        # New: pre/post as lists of pipeline phases
+        pre = cls._parse_pipeline_list(data.get("pre", []), level=level, phase="pre")
+        post = cls._parse_pipeline_list(data.get("post", []), level=level, phase="post")
+        return cls(level=level, artifacts=artifacts, pipeline=pipeline, pre=pre, post=post)
 
 
 # ---------------------------------------------------------------------------
@@ -1610,17 +1689,28 @@ class MASRunBase:
     def all_pipeline_steps(self) -> List["PipelineStepSpec"]:
         """Return all pipeline steps from all levels + experiment.
 
-        Steps from inner levels come first (run, test, scenario) then
-        experiment-level.  Each step has its ``scope`` set.
+        Steps are returned in order: pre-phase steps (innermost level first),
+        then post-phase steps (innermost level first).  Each step has its
+        ``scope`` and ``phase`` attributes set.
 
-        Both ``experiment: { pipeline: [...] }`` (v2 symmetric form) and
-        the legacy flat ``pipeline: [...]`` key are supported — they are
-        combined, with the level-section form taking precedence.
+        Supported level sections (innermost → outermost):
+        ``run``, ``test``, ``scenario``, ``experiment``, ``application``.
+
+        Within each level, the order is:
+        1. ``pre:`` steps (phase="pre")
+        2. deprecated ``pipeline:`` steps (phase="post")
+        3. ``post:`` steps (phase="post")
+
+        The legacy flat ``pipeline: [...]`` at the top level is appended last
+        for backward compatibility.
         """
         steps: List[PipelineStepSpec] = []
-        for level_name in ("run", "test", "scenario", "experiment"):
+        for level_name in ("run", "test", "scenario", "experiment", "application"):
             if level_name in self.levels:
-                steps.extend(self.levels[level_name].pipeline)
+                lv = self.levels[level_name]
+                steps.extend(lv.pre)       # pre-phase steps
+                steps.extend(lv.pipeline)  # deprecated: single implicit post pipeline
+                steps.extend(lv.post)      # post-phase steps
         # Backward-compat: flat top-level pipeline: [] (v1 / pre-v2)
         steps.extend(self.pipeline)
         return steps
@@ -1768,13 +1858,33 @@ class MASRunBase:
 
         pipeline_resources: List[Dict[str, Any]] = data.get("pipeline_resources", [])
 
-        # v2 level sections (run, test, scenario, experiment)
-        # 'experiment' is the symmetric counterpart to run/test/scenario —
-        # it replaces the legacy flat 'pipeline:' key at the top level.
+        # v2 level sections (run, test, scenario, experiment, application)
+        # 'experiment' and 'application' are symmetric counterparts to run/test/scenario —
+        # they replace the legacy flat 'pipeline:' key at the top level.
         levels: Dict[str, LevelSpec] = {}
-        for level_name in ("run", "test", "scenario", "experiment"):
+        for level_name in ("run", "test", "scenario", "experiment", "application"):
             if level_name in data:
                 levels[level_name] = LevelSpec.from_dict(level_name, data[level_name])
+
+        # Backward-compat: pipelines-pre: / pipelines: at experiment top level
+        # map to application.pre / application.post respectively.
+        _app_pre = data.get("pipelines-pre", [])
+        _app_post = data.get("pipelines", [])
+        if _app_pre or _app_post:
+            if "application" not in levels:
+                _app_data: Dict[str, Any] = {}
+                if _app_pre:
+                    _app_data["pre"] = _app_pre
+                if _app_post:
+                    _app_data["post"] = _app_post
+                levels["application"] = LevelSpec.from_dict("application", _app_data)
+            else:
+                # Merge into existing application level
+                _existing = levels["application"]
+                if _app_pre:
+                    _existing.pre.extend(LevelSpec._parse_pipeline_list(_app_pre, "application", "pre"))
+                if _app_post:
+                    _existing.post.extend(LevelSpec._parse_pipeline_list(_app_post, "application", "post"))
 
         # v2 experiment-level artifacts
         artifacts: List[ArtifactSpec] = [

@@ -8,6 +8,13 @@ Currently defined:
 - :class:`Artifact`       — abstract base
 - :class:`Trajectory`     — raw / annotated MAS execution trace
 - :class:`PlotFile`       — rendered visualisation (HTML / SVG / PNG …)
+- :class:`SessionMetrics` — per-run metric scores (metrics.json)
+
+File-level artifact type registry
+----------------------------------
+:data:`FILE_ARTIFACT_TYPES` maps file extensions / names to a
+``FileArtifactType`` descriptor.  Use :func:`classify_file` to look up
+a file by :class:`~pathlib.Path`.
 """
 from __future__ import annotations
 
@@ -15,6 +22,141 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+
+# ---------------------------------------------------------------------------
+# File-level artifact type registry
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class FileArtifactType:
+    """Descriptor for a file-based artifact type.
+
+    Attributes
+    ----------
+    abbrev      : Short tag shown in ``show -r`` brackets, e.g. ``CSV``.
+    label       : Human-readable full name, e.g. ``Tabular results (CSV)``.
+    description : One-sentence explanation of what this artifact contains.
+    extensions  : File extensions (without leading dot) that match this type.
+    exact_names : Exact filenames that take priority over extension matching.
+    produced_by : Step types that typically produce this artifact.
+    """
+
+    abbrev:      str
+    label:       str
+    description: str
+    extensions:  tuple[str, ...]  = ()
+    exact_names: tuple[str, ...]  = ()
+    produced_by: tuple[str, ...]  = ()
+
+
+# Ordered — first match wins when using classify_file()
+FILE_ARTIFACT_TYPES: list[FileArtifactType] = [
+    FileArtifactType(
+        abbrev      = "CSV",
+        label       = "Tabular results (CSV)",
+        description = "Comma-separated values table aggregating per-run metrics across all scenarios and items.",
+        exact_names = ("results.csv",),
+        produced_by = ("collect_metrics",),
+    ),
+    FileArtifactType(
+        abbrev      = "CSV",
+        label       = "Tabular data (CSV)",
+        description = "Comma-separated values table.",
+        extensions  = ("csv",),
+        produced_by = ("collect_metrics", "to_dataframe", "join_dataframe"),
+    ),
+    FileArtifactType(
+        abbrev      = "PNG",
+        label       = "Figure (PNG)",
+        description = "Raster plot image rendered by the pipeline figure step.",
+        extensions  = ("png",),
+        produced_by = ("plotnine", "metrics_comparison_plot"),
+    ),
+    FileArtifactType(
+        abbrev      = "SVG",
+        label       = "Figure (SVG)",
+        description = "Vector plot image rendered by the pipeline figure step.",
+        extensions  = ("svg",),
+        produced_by = ("plotnine",),
+    ),
+    FileArtifactType(
+        abbrev      = "HTML",
+        label       = "Interactive report (HTML)",
+        description = "Browser-viewable interactive visualisation or report.",
+        extensions  = ("html",),
+        produced_by = ("multilevel_trajectory_plotter",),
+    ),
+    FileArtifactType(
+        abbrev      = "Metrics",
+        label       = "Session metrics (JSON)",
+        description = "Per-run metric scores written by the eval step (metrics.json).",
+        exact_names = ("metrics.json",),
+        produced_by = ("eval_mce", "eval_mce_batch", "eval_batch"),
+    ),
+    FileArtifactType(
+        abbrev      = "RunInfo",
+        label       = "Run info (JSON)",
+        description = "Execution metadata for a single MAS run (scenario, item, overlays, run hash).",
+        exact_names = ("run_info.json",),
+        produced_by = ("mas_runtime",),
+    ),
+    FileArtifactType(
+        abbrev      = "JSON",
+        label       = "JSON data",
+        description = "Structured JSON data file.",
+        extensions  = ("json",),
+        produced_by = (),
+    ),
+    FileArtifactType(
+        abbrev      = "SpanSet",
+        label       = "Span set (JSONL)",
+        description = "Newline-delimited JSON event/span log from a MAS execution trace.",
+        extensions  = ("jsonl",),
+        produced_by = ("normalize_events", "normalize_otel", "normalize_observe"),
+    ),
+    FileArtifactType(
+        abbrev      = "FP",
+        label       = "Pipeline fingerprint",
+        description = "Content hash of a pipeline step's inputs/outputs used for incremental execution.",
+        extensions  = ("fingerprint",),
+        produced_by = (),
+    ),
+    FileArtifactType(
+        abbrev      = "Ref",
+        label       = "Run reference",
+        description = "Content-addressed pointer to the trace-cache entry for this run.",
+        exact_names = (".run_ref",),
+        produced_by = ("mas_runtime",),
+    ),
+]
+
+# Lookup helpers
+_BY_EXACT: dict[str, FileArtifactType] = {
+    nm: t for t in FILE_ARTIFACT_TYPES for nm in t.exact_names
+}
+_BY_EXT: dict[str, FileArtifactType] = {}
+for _t in FILE_ARTIFACT_TYPES:
+    for _ext in _t.extensions:
+        _BY_EXT.setdefault(_ext, _t)
+
+_UNKNOWN_TYPE = FileArtifactType(
+    abbrev      = "?",
+    label       = "Unknown",
+    description = "Unrecognised file type.",
+)
+
+
+def classify_file(path: Path) -> FileArtifactType:
+    """Return the :class:`FileArtifactType` for *path*.
+
+    Exact filename matches take priority over extension matches.
+    """
+    name = path.name
+    if name in _BY_EXACT:
+        return _BY_EXACT[name]
+    ext  = path.suffix.lstrip(".")
+    return _BY_EXT.get(ext, _UNKNOWN_TYPE)
 
 
 # ---------------------------------------------------------------------------

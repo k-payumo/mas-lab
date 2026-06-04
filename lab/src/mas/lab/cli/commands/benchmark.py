@@ -158,7 +158,22 @@ def list_cmd(status: str | None, experiment: Path | None, limit: int, fmt: str, 
               default="text", show_default=True)
 @click.option("-v", "--verbose", count=True,
               help="-v: show output artifacts (results.csv, figures)  "
-                   "-vv: also show intermediate artifacts (.cache, metrics.json)")
+                   "-vv: also show intermediate artifacts (.cache, metrics.json)  "
+                   "-vvv: also show pipeline DAG with artifact lineage and provenance")
+@click.option("-a", "--artifacts-only", is_flag=True, default=False,
+              help="Show only the [artifacts] section, skip the scenario/run tree. "
+                   "Implies -v. Useful with -t to filter by type.")
+@click.option("-t", "--type", "artifact_type", default=None, metavar="TYPE",
+              help="Filter artifacts by type abbreviation (e.g. CSV, PNG, Metrics). "
+                   "Case-insensitive. Use 'mas-lab benchmark artifact-types' to list all.")
+@click.option("-d", "--depth", "depth",
+              type=click.Choice(["exp", "scenario", "item", "run"], case_sensitive=False),
+              default=None, metavar="LEVEL",
+              help="Limit tree depth (requires -r).  "
+                   "exp: experiment headers only  "
+                   "scenario: + scenarios with counts (default)  "
+                   "item: + expanded item list  "
+                   "run: + per-run status")
 @click.option("--scenario", default=None, metavar="SCENARIO",
               help="Filter tree to a specific scenario ID (requires --recursive).")
 @click.option("--item", default=None, metavar="ITEM",
@@ -167,6 +182,7 @@ def list_cmd(status: str | None, experiment: Path | None, limit: int, fmt: str, 
               help="Filter tree to a specific run index (requires --recursive).")
 def show_cmd(target: str, what: str, recursive: bool, output_dir: "Path | None",
              trace_cache_dir: "Path | None", fmt: str, verbose: int,
+             artifacts_only: bool, artifact_type: "str | None", depth: "str | None",
              scenario: "str | None", item: "str | None", run_idx: "int | None") -> None:
     """Show benchmark run details, or display a lab/experiment tree.
 
@@ -180,6 +196,8 @@ def show_cmd(target: str, what: str, recursive: bool, output_dir: "Path | None",
       mas-lab benchmark show labs/design-space.lab/ -r
       mas-lab benchmark show labs/design-space.lab/ -r -v    # + output artifacts
       mas-lab benchmark show labs/design-space.lab/ -r -vv   # + intermediate artifacts
+      mas-lab benchmark show labs/design-space.lab/ -r -d exp         # experiments only
+      mas-lab benchmark show labs/design-space.lab/ -r -d item        # expand items
       mas-lab benchmark show labs/design-space.lab/01-design-patterns/ -r
       mas-lab benchmark show labs/design-space.lab/ -r --scenario pattern-cot
       mas-lab benchmark show labs/design-space.lab/ -r --item analysis-1 --run 2
@@ -199,6 +217,9 @@ def show_cmd(target: str, what: str, recursive: bool, output_dir: "Path | None",
             item=item,
             run_idx=run_idx,
             output_dir=output_dir,
+            artifacts_only=artifacts_only,
+            artifact_type=artifact_type,
+            depth=depth,
         )
         raise SystemExit(show_lab_tree_command(args))
 
@@ -213,6 +234,36 @@ def show_cmd(target: str, what: str, recursive: bool, output_dir: "Path | None",
                            output_dir=output_dir, trace_cache_dir=trace_cache_dir,
                            format=fmt, verbose=bool(verbose))
     raise SystemExit(show_command(args))
+
+
+# ---------------------------------------------------------------------------
+# benchmark artifact-types
+# ---------------------------------------------------------------------------
+
+@group.command("artifact-types")
+def artifact_types_cmd() -> None:
+    """List all registered file artifact types with their abbreviation and description.
+
+    The abbreviation shown in brackets (e.g. [CSV]) is what you pass to
+    ``mas-lab benchmark show -r -v -t CSV`` to filter by type.
+    """
+    from mas.lab.artifacts import FILE_ARTIFACT_TYPES
+    # Deduplicate by abbrev, preserving insertion order (first def wins)
+    seen: set = set()
+    rows: list = []
+    for t in FILE_ARTIFACT_TYPES:
+        if t.abbrev in seen:
+            continue
+        seen.add(t.abbrev)
+        rows.append(t)
+    width_abbrev = max(len(t.abbrev) for t in rows)
+    width_label  = max(len(t.label)  for t in rows)
+    header = f"  {'Abbrev':<{width_abbrev}}  {'Label':<{width_label}}  Description"
+    print(header)
+    print("  " + "-" * (len(header) - 2))
+    for t in rows:
+        prod = f"  (produced by: {', '.join(t.produced_by)})" if t.produced_by else ""
+        print(f"  {t.abbrev:<{width_abbrev}}  {t.label:<{width_label}}  {t.description}{prod}")
 
 
 # ---------------------------------------------------------------------------
