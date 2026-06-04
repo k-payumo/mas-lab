@@ -3308,13 +3308,44 @@ def _render_exp_tree(
     exp_dir_name = exp_yaml.parent.name
     data_dir: "Path | None" = getattr(exp, "output_dir", None)
 
+    def _has_results(d: "Path | None") -> bool:
+        if d is None or not d.exists():
+            return False
+        csv = d / "results.csv"
+        if not csv.exists():
+            return False
+        # A header-only CSV is ~100 bytes; require at least one data row.
+        if csv.stat().st_size < 150:
+            return False
+        try:
+            import pandas as _pd0
+            return len(_pd0.read_csv(csv)) > 0
+        except Exception:
+            return csv.stat().st_size > 150
+
+    # If the canonical output_dir has no results, fall back to legacy path:
+    # experiments run before the lab-name prefix was introduced land at
+    # labs_root/<experiment_name> instead of labs_root/<lab_name>/<experiment_name>.
+    if not _has_results(data_dir) and exp.name:
+        try:
+            from mas.lab import paths as _paths
+            _fallback = _paths.labs_root() / exp.name
+            if _fallback != data_dir and _has_results(_fallback):
+                data_dir = _fallback
+        except Exception:
+            pass
+
     # Resolve status / row count
+    legacy_note = ""
     if data_dir and data_dir.exists():
         results_csv = data_dir / "results.csv"
         if results_csv.exists():
             try:
                 import pandas as _pd
                 n_rows = len(_pd.read_csv(results_csv))
+                canonical = getattr(exp, "output_dir", None)
+                if canonical and data_dir != canonical:
+                    legacy_note = f"  ⚠ legacy path: {data_dir.name}"
                 status_str = f"✓  {n_rows} rows"
             except Exception:
                 status_str = "✓  (results.csv present)"
@@ -3323,7 +3354,7 @@ def _render_exp_tree(
     else:
         status_str = "○  not run"
 
-    print(f"{prefix}{exp_dir_name}/  [{exp.name}]  {status_str}")
+    print(f"{prefix}{exp_dir_name}/  [{exp.name}]  {status_str}{legacy_note}")
 
     if data_dir is None or not data_dir.exists():
         return

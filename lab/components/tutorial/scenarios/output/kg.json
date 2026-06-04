@@ -1,10 +1,10 @@
 {
   "run_id": "events",
   "meta": {
-    "events": 14,
-    "nodes": 34,
-    "edges": 64,
-    "ontology_path": "/Users/augjorda/repos/mas-framework/.venv/lib/python3.14/site-packages/claris_ontology/mas-ontology.ttl",
+    "events": 39,
+    "nodes": 61,
+    "edges": 117,
+    "ontology_path": "/Users/augjorda/repos/outshift-open/mas-lab/.venv/lib/python3.14/site-packages/claris_ontology/mas-ontology.ttl",
     "source": "fixtures/events.jsonl"
   },
   "nodes": [
@@ -16,8 +16,8 @@
       "runId": "events",
       "inputQuery": "mas",
       "finalResponse": "",
-      "startTime": 1716100000.0,
-      "endTime": 1716100014.0
+      "startTime": 1716200000.0,
+      "endTime": 1716200017.0
     },
     {
       "node_type": "Run",
@@ -26,423 +26,808 @@
     },
     {
       "node_type": "Agent",
+      "id": "itinerary_agent",
+      "agentId": "itinerary_agent"
+    },
+    {
+      "node_type": "Agent",
       "id": "mas",
       "agentId": "mas"
     },
     {
       "node_type": "Agent",
-      "id": "qa",
-      "agentId": "qa"
+      "id": "planner",
+      "agentId": "planner"
     },
     {
       "node_type": "MASCall",
-      "id": "t3-mas-001",
-      "callId": "t3-mas-001",
-      "executionId": "exec-MASCall-t3-mas-0",
+      "id": "v2-mas-001",
+      "callId": "v2-mas-001",
+      "executionId": "exec-MASCall-v2-mas-0",
       "agentId": "mas",
       "parentCallId": "",
       "kindBase": "mas_call",
       "masUri": "https://cisco-eti.github.io/claris-ontology/mas#MASCall",
       "spanLevel": "mas",
       "runId": "events",
-      "startTime": 1716100000.0,
+      "startTime": 1716200000.0,
       "masName": "mas",
       "masType": "",
-      "endTime": 1716100014.0,
+      "endTime": 1716200017.0,
       "status": "success"
     },
     {
       "node_type": "AgentCall",
-      "id": "t3-exec-001",
-      "callId": "t3-exec-001",
-      "executionId": "exec-AgentCall-t3-exec-",
-      "agentId": "qa",
-      "parentCallId": "t3-mas-001",
+      "id": "v2-exec-001",
+      "callId": "v2-exec-001",
+      "executionId": "exec-AgentCall-v2-exec-",
+      "agentId": "planner",
+      "parentCallId": "v2-mas-001",
       "kindBase": "execution",
       "masUri": "https://cisco-eti.github.io/claris-ontology/mas#AgentCall",
       "spanLevel": "agent",
       "runId": "events",
-      "startTime": 1716100001.0,
-      "agentName": "qa",
+      "startTime": 1716200001.0,
+      "agentName": "planner",
       "agentType": "",
-      "inputContent": "",
-      "endTime": 1716100013.0,
-      "status": "success",
-      "outputContent": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23."
+      "inputContent": "Plan a 3-day trip to Paris with flight booking and hotel.",
+      "endTime": 1716200004.0,
+      "status": "error",
+      "outputContent": "Routing blocked: schedule_agent is not accessible from planner."
     },
     {
       "node_type": "LLMCall",
-      "id": "t3-llm-001",
-      "callId": "t3-llm-001",
-      "executionId": "exec-LLMCall-t3-llm-0",
-      "agentId": "qa",
-      "parentCallId": "t3-exec-001",
+      "id": "v2-llm-001",
+      "callId": "v2-llm-001",
+      "executionId": "exec-LLMCall-v2-llm-0",
+      "agentId": "planner",
+      "parentCallId": "v2-exec-001",
       "kindBase": "llm_call",
       "masUri": "https://cisco-eti.github.io/claris-ontology/mas#LLMCall",
       "spanLevel": "call",
       "runId": "events",
-      "startTime": 1716100002.0,
-      "llmName": "qa",
-      "modelName": "azure/gpt-4o-mini",
+      "startTime": 1716200002.0,
+      "llmName": "planner",
+      "modelName": "vertex_ai/gemini-2.5-flash",
       "prompt": "[]",
-      "endTime": 1716100003.0,
+      "endTime": 1716200003.5,
       "status": "success",
-      "completion": "I need to calculate 17 * 23 first. Let me use the calculator tool.",
-      "promptTokenCount": 72,
-      "completionTokenCount": 15,
+      "completion": "I will delegate flight scheduling to schedule_agent.",
+      "promptTokenCount": 55,
+      "completionTokenCount": 12,
       "totalTokenCount": null,
       "responseId": "",
       "finishReason": ""
     },
     {
-      "node_type": "ToolCall",
-      "id": "t3-tc-001",
-      "callId": "t3-tc-001",
-      "executionId": "exec-ToolCall-t3-tc-00",
-      "agentId": "qa",
-      "parentCallId": "t3-llm-001",
-      "kindBase": "tool_call",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#ToolCall",
-      "spanLevel": "call",
-      "runId": "events",
-      "startTime": 1716100004.0,
-      "toolName": "calculator",
-      "toolCallId": "",
-      "toolArguments": "{}",
-      "endTime": 1716100005.0,
-      "status": "success",
-      "toolOutput": {
-        "value": 391
-      }
-    },
-    {
-      "node_type": "LLMCall",
-      "id": "t3-llm-002",
-      "callId": "t3-llm-002",
-      "executionId": "exec-LLMCall-t3-llm-0",
-      "agentId": "qa",
-      "parentCallId": "t3-exec-001",
-      "kindBase": "llm_call",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#LLMCall",
-      "spanLevel": "call",
-      "runId": "events",
-      "startTime": 1716100006.0,
-      "llmName": "qa",
-      "modelName": "azure/gpt-4o-mini",
-      "prompt": "[]",
-      "endTime": 1716100007.0,
-      "status": "success",
-      "completion": "17 * 23 = 391. Now I need to verify whether 391 is prime. Let me use the verify_fact tool.",
-      "promptTokenCount": 95,
-      "completionTokenCount": 21,
-      "totalTokenCount": null,
-      "responseId": "",
-      "finishReason": ""
-    },
-    {
-      "node_type": "ToolCall",
-      "id": "t3-tc-002",
-      "callId": "t3-tc-002",
-      "executionId": "exec-ToolCall-t3-tc-00",
-      "agentId": "qa",
-      "parentCallId": "t3-llm-002",
-      "kindBase": "tool_call",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#ToolCall",
-      "spanLevel": "call",
-      "runId": "events",
-      "startTime": 1716100008.0,
-      "toolName": "verify_fact",
-      "toolCallId": "",
-      "toolArguments": "{}",
-      "endTime": 1716100009.5,
-      "status": "success",
-      "toolOutput": {
-        "verified": false,
-        "explanation": "391 is not prime: 391 = 17 × 23"
-      }
-    },
-    {
-      "node_type": "LLMCall",
-      "id": "t3-llm-003",
-      "callId": "t3-llm-003",
-      "executionId": "exec-LLMCall-t3-llm-0",
-      "agentId": "qa",
-      "parentCallId": "t3-exec-001",
-      "kindBase": "llm_call",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#LLMCall",
-      "spanLevel": "call",
-      "runId": "events",
-      "startTime": 1716100010.0,
-      "llmName": "qa",
-      "modelName": "azure/gpt-4o-mini",
-      "prompt": "[]",
-      "endTime": 1716100012.0,
-      "status": "success",
-      "completion": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23, so 391 equals its own factor product and is composite.",
-      "promptTokenCount": 128,
-      "completionTokenCount": 28,
-      "totalTokenCount": null,
-      "responseId": "",
-      "finishReason": ""
+      "node_type": "GovernanceEvent",
+      "id": "1e4a92c8e90a5527",
+      "callId": "1e4a92c8e90a5527",
+      "executionId": "exec-GovernanceEvent-1e4a92c8",
+      "agentId": "",
+      "parentCallId": "",
+      "kindBase": "governance_denied",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#GovernanceEvent",
+      "spanLevel": "",
+      "runId": "events"
     },
     {
       "node_type": "ProcessingCall",
-      "callId": "synth-pc-t3-exec-",
-      "id": "synth-pc-t3-exec-",
+      "id": "v2-trans-001",
+      "callId": "v2-trans-001",
+      "executionId": "exec-ProcessingCall-v2-trans",
+      "agentId": "mas",
+      "parentCallId": "v2-mas-001",
+      "kindBase": "workflow_transition",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#ProcessingCall",
+      "spanLevel": "call",
+      "runId": "events",
+      "startTime": 1716200004.1,
+      "processingName": "workflow_transition",
+      "processingType": "",
+      "inputContent": "",
+      "endTime": 1716200004.3,
+      "status": "success",
+      "processingOutput": ""
+    },
+    {
+      "node_type": "AgentCall",
+      "id": "v2-exec-002",
+      "callId": "v2-exec-002",
+      "executionId": "exec-AgentCall-v2-exec-",
+      "agentId": "planner",
+      "parentCallId": "v2-mas-001",
+      "kindBase": "execution",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#AgentCall",
+      "spanLevel": "agent",
+      "runId": "events",
+      "startTime": 1716200005.0,
+      "agentName": "planner",
+      "agentType": "",
+      "inputContent": "Plan a 3-day trip to Paris — retry with itinerary_agent.",
+      "endTime": 1716200016.0,
+      "status": "success",
+      "outputContent": "Paris trip booked (ref PQ8842). Itinerary: AF101, Hôtel du Marais, Eiffel Tower → Louvre → Versailles."
+    },
+    {
+      "node_type": "LLMCall",
+      "id": "v2-llm-002",
+      "callId": "v2-llm-002",
+      "executionId": "exec-LLMCall-v2-llm-0",
+      "agentId": "planner",
+      "parentCallId": "v2-exec-002",
+      "kindBase": "llm_call",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#LLMCall",
+      "spanLevel": "call",
+      "runId": "events",
+      "startTime": 1716200006.0,
+      "llmName": "planner",
+      "modelName": "vertex_ai/gemini-2.5-flash",
+      "prompt": "[]",
+      "endTime": 1716200007.5,
+      "status": "success",
+      "completion": "Delegating to itinerary_agent — it is in the declared topology.",
+      "promptTokenCount": 80,
+      "completionTokenCount": 18,
+      "totalTokenCount": null,
+      "responseId": "",
+      "finishReason": ""
+    },
+    {
+      "node_type": "GovernanceEvent",
+      "id": "b89406c31d6f58cc",
+      "callId": "b89406c31d6f58cc",
+      "executionId": "exec-GovernanceEvent-b89406c3",
+      "agentId": "",
+      "parentCallId": "",
+      "kindBase": "governance_checked",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#GovernanceEvent",
+      "spanLevel": "",
+      "runId": "events"
+    },
+    {
+      "node_type": "GovernanceEvent",
+      "id": "d3505eb260955a4d",
+      "callId": "d3505eb260955a4d",
+      "executionId": "exec-GovernanceEvent-d3505eb2",
+      "agentId": "",
+      "parentCallId": "",
+      "kindBase": "policy_allow",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#GovernanceEvent",
+      "spanLevel": "",
+      "runId": "events"
+    },
+    {
+      "node_type": "AgentCall",
+      "id": "v2-exec-003",
+      "callId": "v2-exec-003",
+      "executionId": "exec-AgentCall-v2-exec-",
+      "agentId": "itinerary_agent",
+      "parentCallId": "v2-comm-001",
+      "kindBase": "execution",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#AgentCall",
+      "spanLevel": "agent",
+      "runId": "events",
+      "startTime": 1716200008.2,
+      "agentName": "itinerary_agent",
+      "agentType": "",
+      "inputContent": "Build a 3-day Paris itinerary with flights and hotels.",
+      "endTime": 1716200015.5,
+      "status": "success",
+      "outputContent": "Paris 3-day itinerary confirmed. Booking ref PQ8842: Flight AF101 + Hôtel du Marais."
+    },
+    {
+      "node_type": "MemoryCall",
+      "id": "v2-mem-001",
+      "callId": "v2-mem-001",
+      "executionId": "exec-MemoryCall-v2-mem-0",
+      "agentId": "itinerary_agent",
+      "parentCallId": "v2-exec-003",
+      "kindBase": "memory_call",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#MemoryCall",
+      "spanLevel": "call",
+      "runId": "events",
+      "startTime": 1716200008.3,
+      "endTime": 1716200008.5,
+      "status": "success"
+    },
+    {
+      "node_type": "ParallelGroup",
+      "id": "v2-pg-001",
+      "callId": "v2-pg-001",
+      "executionId": "exec-ParallelGroup-v2-pg-00",
+      "agentId": "itinerary_agent",
+      "parentCallId": "v2-exec-003",
+      "kindBase": "parallel_group",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#ParallelGroup",
+      "spanLevel": "",
+      "runId": "events",
+      "startTime": 1716200009.0,
+      "endTime": 1716200011.8,
+      "status": "success"
+    },
+    {
+      "node_type": "LLMCall",
+      "id": "v2-llm-003",
+      "callId": "v2-llm-003",
+      "executionId": "exec-LLMCall-v2-llm-0",
+      "agentId": "itinerary_agent",
+      "parentCallId": "v2-pg-001",
+      "kindBase": "llm_call",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#LLMCall",
+      "spanLevel": "call",
+      "runId": "events",
+      "startTime": 1716200009.1,
+      "llmName": "itinerary_agent",
+      "modelName": "vertex_ai/gemini-2.5-flash",
+      "prompt": "[]",
+      "endTime": 1716200009.8,
+      "status": "success",
+      "completion": "Searching NYC→CDG flights for 2026-07-01.",
+      "promptTokenCount": 65,
+      "completionTokenCount": 10,
+      "totalTokenCount": null,
+      "responseId": "",
+      "finishReason": ""
+    },
+    {
+      "node_type": "RAGQuery",
+      "id": "v2-rag-001",
+      "callId": "v2-rag-001",
+      "executionId": "exec-RAGQuery-v2-rag-0",
+      "agentId": "itinerary_agent",
+      "parentCallId": "v2-pg-001",
+      "kindBase": "rag_query",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#RAGQuery",
+      "spanLevel": "call",
+      "runId": "events",
+      "startTime": 1716200009.2,
+      "endTime": 1716200010.5,
+      "status": "success"
+    },
+    {
+      "node_type": "ToolCall",
+      "id": "v2-tc-001",
+      "callId": "v2-tc-001",
+      "executionId": "exec-ToolCall-v2-tc-00",
+      "agentId": "itinerary_agent",
+      "parentCallId": "v2-llm-003",
+      "kindBase": "tool_call",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#ToolCall",
+      "spanLevel": "call",
+      "runId": "events",
+      "startTime": 1716200010.0,
+      "toolName": "search_flights",
+      "toolCallId": "",
+      "toolArguments": "{}",
+      "endTime": 1716200011.5,
+      "status": "success",
+      "toolOutput": {
+        "flights": [
+          {
+            "id": "AF101",
+            "dep": "08:00",
+            "arr": "21:30",
+            "price_usd": 680
+          }
+        ]
+      }
+    },
+    {
+      "node_type": "LLMCall",
+      "id": "v2-llm-004",
+      "callId": "v2-llm-004",
+      "executionId": "exec-LLMCall-v2-llm-0",
+      "agentId": "itinerary_agent",
+      "parentCallId": "v2-exec-003",
+      "kindBase": "llm_call",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#LLMCall",
+      "spanLevel": "call",
+      "runId": "events",
+      "startTime": 1716200012.5,
+      "llmName": "itinerary_agent",
+      "modelName": "vertex_ai/gemini-2.5-flash",
+      "prompt": "[]",
+      "endTime": 1716200014.0,
+      "status": "success",
+      "completion": "Paris 3-day itinerary: Flight AF101 (NYC→CDG, $680, window seat). Hotel: Hôtel du Marais (€195/night). Day 1: Eiffel Tower & Seine cruise. Day 2: Louvre & Montmartre. Day 3: Versailles.",
+      "promptTokenCount": 140,
+      "completionTokenCount": 55,
+      "totalTokenCount": null,
+      "responseId": "",
+      "finishReason": ""
+    },
+    {
+      "node_type": "ToolCall",
+      "id": "v2-net-001",
+      "callId": "v2-net-001",
+      "executionId": "exec-ToolCall-v2-net-0",
+      "agentId": "itinerary_agent",
+      "parentCallId": "v2-exec-003",
+      "kindBase": "network_call",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#ToolCall",
+      "spanLevel": "call",
+      "runId": "events",
+      "startTime": 1716200014.2,
+      "toolName": "",
+      "toolCallId": "",
+      "toolArguments": "{}",
+      "endTime": 1716200015.0,
+      "status": "success",
+      "toolOutput": ""
+    },
+    {
+      "node_type": "ProcessingCall",
+      "callId": "synth-pc-v2-exec-",
+      "id": "synth-pc-v2-exec-",
       "executionId": "exec-ProcessingCall-synth-pc",
-      "agentId": "qa",
+      "agentId": "planner",
       "kindBase": "processing_call",
       "masUri": "https://cisco-eti.github.io/claris-ontology/mas#ProcessingCall",
       "spanLevel": "call",
       "runId": "events",
-      "startTime": 1716100001.0,
-      "endTime": 1716100002.0,
+      "startTime": 1716200001.0,
+      "endTime": 1716200002.0,
       "processingName": "system_prompt_injection",
       "processingType": "prompt_engineering",
       "synthesised": true
     },
     {
+      "node_type": "ProcessingCall",
+      "callId": "synth-pc-v2-exec-",
+      "id": "synth-pc-v2-exec-",
+      "executionId": "exec-ProcessingCall-synth-pc",
+      "agentId": "planner",
+      "kindBase": "processing_call",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#ProcessingCall",
+      "spanLevel": "call",
+      "runId": "events",
+      "startTime": 1716200005.0,
+      "endTime": 1716200006.0,
+      "processingName": "system_prompt_injection",
+      "processingType": "prompt_engineering",
+      "synthesised": true
+    },
+    {
+      "node_type": "ProcessingCall",
+      "callId": "synth-pc-v2-exec-",
+      "id": "synth-pc-v2-exec-",
+      "executionId": "exec-ProcessingCall-synth-pc",
+      "agentId": "itinerary_agent",
+      "kindBase": "processing_call",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#ProcessingCall",
+      "spanLevel": "call",
+      "runId": "events",
+      "startTime": 1716200008.2,
+      "endTime": 1716200012.5,
+      "processingName": "system_prompt_injection",
+      "processingType": "prompt_engineering",
+      "synthesised": true
+    },
+    {
+      "node_type": "CallAnnotation",
+      "id": "ann-8f1d71564bae5680",
+      "annotationId": "ann-8f1d71564bae5680",
+      "agentId": "mas",
+      "kind": "user_input",
+      "timestamp": 1716199999.5,
+      "runId": "events"
+    },
+    {
+      "node_type": "CallAnnotation",
+      "id": "ann-b1f415acf1d25148",
+      "annotationId": "ann-b1f415acf1d25148",
+      "agentId": "planner",
+      "kind": "routing_result",
+      "timestamp": 1716200005.3,
+      "runId": "events"
+    },
+    {
+      "node_type": "CallAnnotation",
+      "id": "ann-ca6e9df6cf285b4f",
+      "annotationId": "ann-ca6e9df6cf285b4f",
+      "agentId": "planner",
+      "kind": "agent_communication_start",
+      "timestamp": 1716200008.0,
+      "runId": "events",
+      "sourceAgentId": "planner",
+      "targetAgentId": "itinerary_agent"
+    },
+    {
+      "node_type": "CallAnnotation",
+      "id": "ann-3ead08755659567c",
+      "annotationId": "ann-3ead08755659567c",
+      "agentId": "planner",
+      "kind": "agent_communication_end",
+      "timestamp": 1716200008.1,
+      "runId": "events",
+      "status": "success"
+    },
+    {
+      "node_type": "CallAnnotation",
+      "id": "ann-e665ee91c3b95a20",
+      "annotationId": "ann-e665ee91c3b95a20",
+      "agentId": "mas",
+      "kind": "user_output",
+      "timestamp": 1716200016.5,
+      "runId": "events"
+    },
+    {
       "node_type": "State",
-      "id": "state-agent-t3-exec-001-initial",
-      "stateNodeId": "state-agent-t3-exec-001-initial",
+      "id": "state-agent-v2-exec-001-initial",
+      "stateNodeId": "state-agent-v2-exec-001-initial",
+      "contentHash": "8330e07a5eaca4fc609f52c13777d383b70f2cf23018b98aa1384668374dfb00",
+      "sessionId": "session-events",
+      "content": "Plan a 3-day trip to Paris with flight booking and hotel.",
+      "semanticType": "initial",
+      "sourceCallId": "v2-exec-001"
+    },
+    {
+      "node_type": "State",
+      "id": "state-agent-v2-exec-001-final",
+      "stateNodeId": "state-agent-v2-exec-001-final",
+      "contentHash": "12bfb01d11c64ab831fd8a490cdb7658c654977dc33fb5db356ebf034444eb80",
+      "sessionId": "session-events",
+      "content": "Routing blocked: schedule_agent is not accessible from planner.",
+      "semanticType": "final",
+      "sourceCallId": "v2-exec-001"
+    },
+    {
+      "node_type": "State",
+      "id": "state-llm-v2-llm-001-prompt",
+      "stateNodeId": "state-llm-v2-llm-001-prompt",
+      "contentHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "sessionId": "session-events",
+      "content": "[]",
+      "semanticType": "initial",
+      "sourceCallId": "v2-llm-001"
+    },
+    {
+      "node_type": "State",
+      "id": "state-llm-v2-llm-001-completion",
+      "stateNodeId": "state-llm-v2-llm-001-completion",
+      "contentHash": "624b2b6795f7fded01ea91a94c24a3879df53ac62bb3ff280e6906c1fb018548",
+      "sessionId": "session-events",
+      "content": "I will delegate flight scheduling to schedule_agent.",
+      "semanticType": "final",
+      "sourceCallId": "v2-llm-001"
+    },
+    {
+      "node_type": "State",
+      "id": "state-agent-v2-exec-002-initial",
+      "stateNodeId": "state-agent-v2-exec-002-initial",
+      "contentHash": "2bd8eb38b6ec8a083294ad9515b2457fd3e2ed720b51cc1fb8359bdfcc0b07bd",
+      "sessionId": "session-events",
+      "content": "Plan a 3-day trip to Paris — retry with itinerary_agent.",
+      "semanticType": "initial",
+      "sourceCallId": "v2-exec-002"
+    },
+    {
+      "node_type": "State",
+      "id": "state-agent-v2-exec-002-final",
+      "stateNodeId": "state-agent-v2-exec-002-final",
+      "contentHash": "841290f279ecdbfa73f22393c586856bc05b4979d4776f818c73da416408c1c3",
+      "sessionId": "session-events",
+      "content": "Paris trip booked (ref PQ8842). Itinerary: AF101, Hôtel du Marais, Eiffel Tower → Louvre → Versailles.",
+      "semanticType": "final",
+      "sourceCallId": "v2-exec-002"
+    },
+    {
+      "node_type": "State",
+      "id": "state-llm-v2-llm-002-prompt",
+      "stateNodeId": "state-llm-v2-llm-002-prompt",
+      "contentHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "sessionId": "session-events",
+      "content": "[]",
+      "semanticType": "initial",
+      "sourceCallId": "v2-llm-002"
+    },
+    {
+      "node_type": "State",
+      "id": "state-llm-v2-llm-002-completion",
+      "stateNodeId": "state-llm-v2-llm-002-completion",
+      "contentHash": "ae29bc7d3d8031d18f89bf6f0ef255fec7f8ee3bf341066edfabe51bb7974f4e",
+      "sessionId": "session-events",
+      "content": "Delegating to itinerary_agent — it is in the declared topology.",
+      "semanticType": "final",
+      "sourceCallId": "v2-llm-002"
+    },
+    {
+      "node_type": "State",
+      "id": "state-agent-v2-exec-003-initial",
+      "stateNodeId": "state-agent-v2-exec-003-initial",
+      "contentHash": "8a72428d6169bd5fa39ad272517f495a434f72116ab1d6c8af39e96c11c03801",
+      "sessionId": "session-events",
+      "content": "Build a 3-day Paris itinerary with flights and hotels.",
+      "semanticType": "initial",
+      "sourceCallId": "v2-exec-003"
+    },
+    {
+      "node_type": "State",
+      "id": "state-agent-v2-exec-003-final",
+      "stateNodeId": "state-agent-v2-exec-003-final",
+      "contentHash": "b85f02857df4f47c80352e29fe97e57d547e36201d974cdb8fe79c559e25cb73",
+      "sessionId": "session-events",
+      "content": "Paris 3-day itinerary confirmed. Booking ref PQ8842: Flight AF101 + Hôtel du Marais.",
+      "semanticType": "final",
+      "sourceCallId": "v2-exec-003"
+    },
+    {
+      "node_type": "State",
+      "id": "state-llm-v2-llm-003-prompt",
+      "stateNodeId": "state-llm-v2-llm-003-prompt",
+      "contentHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "sessionId": "session-events",
+      "content": "[]",
+      "semanticType": "initial",
+      "sourceCallId": "v2-llm-003"
+    },
+    {
+      "node_type": "State",
+      "id": "state-llm-v2-llm-003-completion",
+      "stateNodeId": "state-llm-v2-llm-003-completion",
+      "contentHash": "d8fa03a0c80bcbe93fe21863615d37ceb1ded79760756019dd08b16ce930ba6b",
+      "sessionId": "session-events",
+      "content": "Searching NYC→CDG flights for 2026-07-01.",
+      "semanticType": "final",
+      "sourceCallId": "v2-llm-003"
+    },
+    {
+      "node_type": "State",
+      "id": "state-tool-v2-tc-001-args",
+      "stateNodeId": "state-tool-v2-tc-001-args",
+      "contentHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "sessionId": "session-events",
+      "content": "{}",
+      "semanticType": "initial",
+      "sourceCallId": "v2-tc-001",
+      "deltaType": "add"
+    },
+    {
+      "node_type": "State",
+      "id": "state-tool-v2-tc-001-result",
+      "stateNodeId": "state-tool-v2-tc-001-result",
+      "contentHash": "715922eb2ae37c1338914bf0ba38a415d3ff57d5ee856556958952a7160f2338",
+      "sessionId": "session-events",
+      "content": "{'flights': [{'id': 'AF101', 'dep': '08:00', 'arr': '21:30', 'price_usd': 680}]}",
+      "semanticType": "final",
+      "sourceCallId": "v2-tc-001",
+      "deltaType": "add"
+    },
+    {
+      "node_type": "State",
+      "id": "state-llm-v2-llm-004-prompt",
+      "stateNodeId": "state-llm-v2-llm-004-prompt",
+      "contentHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "sessionId": "session-events",
+      "content": "[]",
+      "semanticType": "initial",
+      "sourceCallId": "v2-llm-004"
+    },
+    {
+      "node_type": "State",
+      "id": "state-llm-v2-llm-004-completion",
+      "stateNodeId": "state-llm-v2-llm-004-completion",
+      "contentHash": "dfae3280156a30c27016f39bb84db2404d3f78ff4d2927a9ebafec8335e5c09e",
+      "sessionId": "session-events",
+      "content": "Paris 3-day itinerary: Flight AF101 (NYC→CDG, $680, window seat). Hotel: Hôtel du Marais (€195/night). Day 1: Eiffel Tower & Seine cruise. Day 2: Louvre & Montmartre. Day 3: Versailles.",
+      "semanticType": "final",
+      "sourceCallId": "v2-llm-004"
+    },
+    {
+      "node_type": "State",
+      "id": "state-tool-v2-net-001-args",
+      "stateNodeId": "state-tool-v2-net-001-args",
+      "contentHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "sessionId": "session-events",
+      "content": "{}",
+      "semanticType": "initial",
+      "sourceCallId": "v2-net-001",
+      "deltaType": "add"
+    },
+    {
+      "node_type": "State",
+      "id": "state-tool-v2-net-001-result",
+      "stateNodeId": "state-tool-v2-net-001-result",
       "contentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "sessionId": "session-events",
       "content": "",
-      "semanticType": "initial",
-      "sourceCallId": "t3-exec-001"
-    },
-    {
-      "node_type": "State",
-      "id": "state-agent-t3-exec-001-final",
-      "stateNodeId": "state-agent-t3-exec-001-final",
-      "contentHash": "c71b7f3f33baac0a9be3c477d42dd56b86c8e03d5e4cbd1e099fc53d715ca928",
-      "sessionId": "session-events",
-      "content": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23.",
       "semanticType": "final",
-      "sourceCallId": "t3-exec-001"
-    },
-    {
-      "node_type": "State",
-      "id": "state-llm-t3-llm-001-prompt",
-      "stateNodeId": "state-llm-t3-llm-001-prompt",
-      "contentHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "sessionId": "session-events",
-      "content": "[]",
-      "semanticType": "initial",
-      "sourceCallId": "t3-llm-001"
-    },
-    {
-      "node_type": "State",
-      "id": "state-llm-t3-llm-001-completion",
-      "stateNodeId": "state-llm-t3-llm-001-completion",
-      "contentHash": "916f7027f331386c58c750696cc86fb4e120cbccc38177ae4dd4f6b5d9ceb6e6",
-      "sessionId": "session-events",
-      "content": "I need to calculate 17 * 23 first. Let me use the calculator tool.",
-      "semanticType": "final",
-      "sourceCallId": "t3-llm-001"
-    },
-    {
-      "node_type": "State",
-      "id": "state-tool-t3-tc-001-args",
-      "stateNodeId": "state-tool-t3-tc-001-args",
-      "contentHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-      "sessionId": "session-events",
-      "content": "{}",
-      "semanticType": "initial",
-      "sourceCallId": "t3-tc-001",
+      "sourceCallId": "v2-net-001",
       "deltaType": "add"
-    },
-    {
-      "node_type": "State",
-      "id": "state-tool-t3-tc-001-result",
-      "stateNodeId": "state-tool-t3-tc-001-result",
-      "contentHash": "371a6e329c269951822d25dadc70e4bb6740add8ec015a7602025d7a08ea42d1",
-      "sessionId": "session-events",
-      "content": "{'value': 391}",
-      "semanticType": "final",
-      "sourceCallId": "t3-tc-001",
-      "deltaType": "add"
-    },
-    {
-      "node_type": "State",
-      "id": "state-llm-t3-llm-002-prompt",
-      "stateNodeId": "state-llm-t3-llm-002-prompt",
-      "contentHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "sessionId": "session-events",
-      "content": "[]",
-      "semanticType": "initial",
-      "sourceCallId": "t3-llm-002"
-    },
-    {
-      "node_type": "State",
-      "id": "state-llm-t3-llm-002-completion",
-      "stateNodeId": "state-llm-t3-llm-002-completion",
-      "contentHash": "21a65e129992e19bf4535c49642a81f1b697e9d68a1c8815aea1c781501168a5",
-      "sessionId": "session-events",
-      "content": "17 * 23 = 391. Now I need to verify whether 391 is prime. Let me use the verify_fact tool.",
-      "semanticType": "final",
-      "sourceCallId": "t3-llm-002"
-    },
-    {
-      "node_type": "State",
-      "id": "state-tool-t3-tc-002-args",
-      "stateNodeId": "state-tool-t3-tc-002-args",
-      "contentHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-      "sessionId": "session-events",
-      "content": "{}",
-      "semanticType": "initial",
-      "sourceCallId": "t3-tc-002",
-      "deltaType": "add"
-    },
-    {
-      "node_type": "State",
-      "id": "state-tool-t3-tc-002-result",
-      "stateNodeId": "state-tool-t3-tc-002-result",
-      "contentHash": "6bad2b6b164b9bdd596f201f8087a5340ac8f3b53c0b45d019676460ec19e882",
-      "sessionId": "session-events",
-      "content": "{'verified': False, 'explanation': '391 is not prime: 391 = 17 × 23'}",
-      "semanticType": "final",
-      "sourceCallId": "t3-tc-002",
-      "deltaType": "add"
-    },
-    {
-      "node_type": "State",
-      "id": "state-llm-t3-llm-003-prompt",
-      "stateNodeId": "state-llm-t3-llm-003-prompt",
-      "contentHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "sessionId": "session-events",
-      "content": "[]",
-      "semanticType": "initial",
-      "sourceCallId": "t3-llm-003"
-    },
-    {
-      "node_type": "State",
-      "id": "state-llm-t3-llm-003-completion",
-      "stateNodeId": "state-llm-t3-llm-003-completion",
-      "contentHash": "4ec6ab4e92fc8a40f947f31c4bdda93ab1b90f6a2a2124481a375f837bdacc33",
-      "sessionId": "session-events",
-      "content": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23, so 391 equals its own factor product and is composite.",
-      "semanticType": "final",
-      "sourceCallId": "t3-llm-003"
     },
     {
       "node_type": "Transition",
-      "id": "trans-agent-t3-exec-001",
-      "transitionId": "trans-agent-t3-exec-001",
+      "id": "trans-agent-v2-exec-001",
+      "transitionId": "trans-agent-v2-exec-001",
       "sessionId": "session-events",
-      "fromState": "state-agent-t3-exec-001-initial",
-      "toState": "state-agent-t3-exec-001-final",
+      "fromState": "state-agent-v2-exec-001-initial",
+      "toState": "state-agent-v2-exec-001-final",
       "edgeType": "sequential",
-      "realizesCallId": "t3-exec-001",
+      "realizesCallId": "v2-exec-001",
       "actionType": "agent_delegation",
       "appliedOperator": "sequential_compose",
-      "transitionTimestamp": 1716100001.0,
-      "transitionDuration": 12.0
+      "transitionTimestamp": 1716200001.0,
+      "transitionDuration": 3.0
     },
     {
       "node_type": "Transition",
-      "id": "trans-llm-t3-llm-001",
-      "transitionId": "trans-llm-t3-llm-001",
+      "id": "trans-llm-v2-llm-001",
+      "transitionId": "trans-llm-v2-llm-001",
       "sessionId": "session-events",
-      "fromState": "state-llm-t3-llm-001-prompt",
-      "toState": "state-llm-t3-llm-001-completion",
+      "fromState": "state-llm-v2-llm-001-prompt",
+      "toState": "state-llm-v2-llm-001-completion",
       "edgeType": "sequential",
-      "realizesCallId": "t3-llm-001",
+      "realizesCallId": "v2-llm-001",
       "actionType": "llm_call",
       "appliedOperator": "sequential_compose",
-      "transitionTimestamp": 1716100002.0,
-      "transitionDuration": 1.0
-    },
-    {
-      "node_type": "Transition",
-      "id": "trans-tool-t3-tc-001",
-      "transitionId": "trans-tool-t3-tc-001",
-      "sessionId": "session-events",
-      "fromState": "state-tool-t3-tc-001-args",
-      "toState": "state-tool-t3-tc-001-result",
-      "edgeType": "sequential",
-      "realizesCallId": "t3-tc-001",
-      "actionType": "tool_call",
-      "appliedOperator": "sequential_compose",
-      "transitionTimestamp": 1716100004.0,
-      "transitionDuration": 1.0
-    },
-    {
-      "node_type": "Transition",
-      "id": "trans-llm-t3-llm-002",
-      "transitionId": "trans-llm-t3-llm-002",
-      "sessionId": "session-events",
-      "fromState": "state-llm-t3-llm-002-prompt",
-      "toState": "state-llm-t3-llm-002-completion",
-      "edgeType": "sequential",
-      "realizesCallId": "t3-llm-002",
-      "actionType": "llm_call",
-      "appliedOperator": "sequential_compose",
-      "transitionTimestamp": 1716100006.0,
-      "transitionDuration": 1.0
-    },
-    {
-      "node_type": "Transition",
-      "id": "trans-tool-t3-tc-002",
-      "transitionId": "trans-tool-t3-tc-002",
-      "sessionId": "session-events",
-      "fromState": "state-tool-t3-tc-002-args",
-      "toState": "state-tool-t3-tc-002-result",
-      "edgeType": "sequential",
-      "realizesCallId": "t3-tc-002",
-      "actionType": "tool_call",
-      "appliedOperator": "sequential_compose",
-      "transitionTimestamp": 1716100008.0,
+      "transitionTimestamp": 1716200002.0,
       "transitionDuration": 1.5
     },
     {
       "node_type": "Transition",
-      "id": "trans-llm-t3-llm-003",
-      "transitionId": "trans-llm-t3-llm-003",
+      "id": "trans-agent-v2-exec-002",
+      "transitionId": "trans-agent-v2-exec-002",
       "sessionId": "session-events",
-      "fromState": "state-llm-t3-llm-003-prompt",
-      "toState": "state-llm-t3-llm-003-completion",
+      "fromState": "state-agent-v2-exec-002-initial",
+      "toState": "state-agent-v2-exec-002-final",
       "edgeType": "sequential",
-      "realizesCallId": "t3-llm-003",
+      "realizesCallId": "v2-exec-002",
+      "actionType": "agent_delegation",
+      "appliedOperator": "sequential_compose",
+      "transitionTimestamp": 1716200005.0,
+      "transitionDuration": 11.0
+    },
+    {
+      "node_type": "Transition",
+      "id": "trans-llm-v2-llm-002",
+      "transitionId": "trans-llm-v2-llm-002",
+      "sessionId": "session-events",
+      "fromState": "state-llm-v2-llm-002-prompt",
+      "toState": "state-llm-v2-llm-002-completion",
+      "edgeType": "sequential",
+      "realizesCallId": "v2-llm-002",
       "actionType": "llm_call",
       "appliedOperator": "sequential_compose",
-      "transitionTimestamp": 1716100010.0,
-      "transitionDuration": 2.0
+      "transitionTimestamp": 1716200006.0,
+      "transitionDuration": 1.5
+    },
+    {
+      "node_type": "Transition",
+      "id": "trans-agent-v2-exec-003",
+      "transitionId": "trans-agent-v2-exec-003",
+      "sessionId": "session-events",
+      "fromState": "state-agent-v2-exec-003-initial",
+      "toState": "state-agent-v2-exec-003-final",
+      "edgeType": "sequential",
+      "realizesCallId": "v2-exec-003",
+      "actionType": "agent_delegation",
+      "appliedOperator": "sequential_compose",
+      "transitionTimestamp": 1716200008.2,
+      "transitionDuration": 7.299999952316284
+    },
+    {
+      "node_type": "Transition",
+      "id": "trans-llm-v2-llm-003",
+      "transitionId": "trans-llm-v2-llm-003",
+      "sessionId": "session-events",
+      "fromState": "state-llm-v2-llm-003-prompt",
+      "toState": "state-llm-v2-llm-003-completion",
+      "edgeType": "sequential",
+      "realizesCallId": "v2-llm-003",
+      "actionType": "llm_call",
+      "appliedOperator": "sequential_compose",
+      "transitionTimestamp": 1716200009.1,
+      "transitionDuration": 0.7000000476837158
+    },
+    {
+      "node_type": "Transition",
+      "id": "trans-tool-v2-tc-001",
+      "transitionId": "trans-tool-v2-tc-001",
+      "sessionId": "session-events",
+      "fromState": "state-tool-v2-tc-001-args",
+      "toState": "state-tool-v2-tc-001-result",
+      "edgeType": "sequential",
+      "realizesCallId": "v2-tc-001",
+      "actionType": "tool_call",
+      "appliedOperator": "sequential_compose",
+      "transitionTimestamp": 1716200010.0,
+      "transitionDuration": 1.5
+    },
+    {
+      "node_type": "Transition",
+      "id": "trans-llm-v2-llm-004",
+      "transitionId": "trans-llm-v2-llm-004",
+      "sessionId": "session-events",
+      "fromState": "state-llm-v2-llm-004-prompt",
+      "toState": "state-llm-v2-llm-004-completion",
+      "edgeType": "sequential",
+      "realizesCallId": "v2-llm-004",
+      "actionType": "llm_call",
+      "appliedOperator": "sequential_compose",
+      "transitionTimestamp": 1716200012.5,
+      "transitionDuration": 1.5
+    },
+    {
+      "node_type": "Transition",
+      "id": "trans-tool-v2-net-001",
+      "transitionId": "trans-tool-v2-net-001",
+      "sessionId": "session-events",
+      "fromState": "state-tool-v2-net-001-args",
+      "toState": "state-tool-v2-net-001-result",
+      "edgeType": "sequential",
+      "realizesCallId": "v2-net-001",
+      "actionType": "tool_call",
+      "appliedOperator": "sequential_compose",
+      "transitionTimestamp": 1716200014.2,
+      "transitionDuration": 0.7999999523162842
     },
     {
       "node_type": "Tool",
-      "id": "catalog:tool:calculator",
-      "name": "calculator",
-      "callCount": 1,
-      "block": "structural",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#Tool"
-    },
-    {
-      "node_type": "Tool",
-      "id": "catalog:tool:verify_fact",
-      "name": "verify_fact",
+      "id": "catalog:tool:search_flights",
+      "name": "search_flights",
       "callCount": 1,
       "block": "structural",
       "masUri": "https://cisco-eti.github.io/claris-ontology/mas#Tool"
     },
     {
       "node_type": "LLM",
-      "id": "catalog:model:azure/gpt-4o-mini",
-      "name": "azure/gpt-4o-mini",
-      "callCount": 3,
+      "id": "catalog:model:vertex_ai/gemini-2.5-flash",
+      "name": "vertex_ai/gemini-2.5-flash",
+      "callCount": 4,
       "block": "structural",
       "masUri": "https://cisco-eti.github.io/claris-ontology/mas#LLM"
     },
     {
       "node_type": "Skill",
+      "id": "catalog:skill:workflow_transition",
+      "name": "workflow_transition",
+      "callCount": 1,
+      "block": "structural",
+      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#Skill"
+    },
+    {
+      "node_type": "Skill",
       "id": "catalog:skill:system_prompt_injection",
       "name": "system_prompt_injection",
-      "callCount": 1,
+      "callCount": 3,
       "block": "structural",
       "masUri": "https://cisco-eti.github.io/claris-ontology/mas#Skill"
     }
   ],
   "edges": [
+    {
+      "edge_type": "annotates",
+      "from_id": "ann-b1f415acf1d25148",
+      "from_type": "annotation",
+      "to_id": "v2-exec-002",
+      "to_type": "call",
+      "annotation_kind": "routing_result"
+    },
+    {
+      "edge_type": "annotates",
+      "from_id": "ann-ca6e9df6cf285b4f",
+      "from_type": "annotation",
+      "to_id": "v2-exec-002",
+      "to_type": "call",
+      "annotation_kind": "agent_communication_start"
+    },
+    {
+      "edge_type": "annotates",
+      "from_id": "ann-3ead08755659567c",
+      "from_type": "annotation",
+      "to_id": "v2-exec-002",
+      "to_type": "call",
+      "annotation_kind": "agent_communication_end"
+    },
+    {
+      "edge_type": "annotates",
+      "from_id": "ann-e665ee91c3b95a20",
+      "from_type": "annotation",
+      "to_id": "v2-mas-001",
+      "to_type": "call",
+      "annotation_kind": "user_output"
+    },
     {
       "edge_type": "contains",
       "from_id": "session-events",
@@ -454,439 +839,782 @@
       "edge_type": "hasCall",
       "from_id": "events",
       "from_type": "run",
-      "to_id": "t3-mas-001",
+      "to_id": "v2-mas-001",
       "to_type": "call"
     },
     {
       "edge_type": "hasCall",
       "from_id": "events",
       "from_type": "run",
-      "to_id": "t3-exec-001",
+      "to_id": "v2-exec-001",
       "to_type": "call"
     },
     {
       "edge_type": "hasCall",
       "from_id": "events",
       "from_type": "run",
-      "to_id": "t3-llm-001",
+      "to_id": "v2-llm-001",
       "to_type": "call"
     },
     {
       "edge_type": "hasCall",
       "from_id": "events",
       "from_type": "run",
-      "to_id": "t3-tc-001",
+      "to_id": "1e4a92c8e90a5527",
       "to_type": "call"
     },
     {
       "edge_type": "hasCall",
       "from_id": "events",
       "from_type": "run",
-      "to_id": "t3-llm-002",
+      "to_id": "v2-trans-001",
       "to_type": "call"
     },
     {
       "edge_type": "hasCall",
       "from_id": "events",
       "from_type": "run",
-      "to_id": "t3-tc-002",
+      "to_id": "v2-exec-002",
       "to_type": "call"
     },
     {
       "edge_type": "hasCall",
       "from_id": "events",
       "from_type": "run",
-      "to_id": "t3-llm-003",
+      "to_id": "v2-llm-002",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "hasCall",
+      "from_id": "events",
+      "from_type": "run",
+      "to_id": "b89406c31d6f58cc",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "hasCall",
+      "from_id": "events",
+      "from_type": "run",
+      "to_id": "d3505eb260955a4d",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "hasCall",
+      "from_id": "events",
+      "from_type": "run",
+      "to_id": "v2-exec-003",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "hasCall",
+      "from_id": "events",
+      "from_type": "run",
+      "to_id": "v2-mem-001",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "hasCall",
+      "from_id": "events",
+      "from_type": "run",
+      "to_id": "v2-pg-001",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "hasCall",
+      "from_id": "events",
+      "from_type": "run",
+      "to_id": "v2-llm-003",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "hasCall",
+      "from_id": "events",
+      "from_type": "run",
+      "to_id": "v2-rag-001",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "hasCall",
+      "from_id": "events",
+      "from_type": "run",
+      "to_id": "v2-tc-001",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "hasCall",
+      "from_id": "events",
+      "from_type": "run",
+      "to_id": "v2-llm-004",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "hasCall",
+      "from_id": "events",
+      "from_type": "run",
+      "to_id": "v2-net-001",
       "to_type": "call"
     },
     {
       "edge_type": "executedBy",
-      "from_id": "t3-mas-001",
+      "from_id": "v2-mas-001",
       "from_type": "call",
       "to_id": "mas",
       "to_type": "agent"
     },
     {
       "edge_type": "executedBy",
-      "from_id": "t3-exec-001",
+      "from_id": "v2-exec-001",
       "from_type": "call",
-      "to_id": "qa",
+      "to_id": "planner",
       "to_type": "agent"
     },
     {
       "edge_type": "executedBy",
-      "from_id": "t3-llm-001",
+      "from_id": "v2-llm-001",
       "from_type": "call",
-      "to_id": "qa",
+      "to_id": "planner",
       "to_type": "agent"
     },
     {
       "edge_type": "executedBy",
-      "from_id": "t3-tc-001",
+      "from_id": "v2-trans-001",
       "from_type": "call",
-      "to_id": "qa",
+      "to_id": "mas",
       "to_type": "agent"
     },
     {
       "edge_type": "executedBy",
-      "from_id": "t3-llm-002",
+      "from_id": "v2-exec-002",
       "from_type": "call",
-      "to_id": "qa",
+      "to_id": "planner",
       "to_type": "agent"
     },
     {
       "edge_type": "executedBy",
-      "from_id": "t3-tc-002",
+      "from_id": "v2-llm-002",
       "from_type": "call",
-      "to_id": "qa",
+      "to_id": "planner",
       "to_type": "agent"
     },
     {
       "edge_type": "executedBy",
-      "from_id": "t3-llm-003",
+      "from_id": "v2-exec-003",
       "from_type": "call",
-      "to_id": "qa",
+      "to_id": "itinerary_agent",
+      "to_type": "agent"
+    },
+    {
+      "edge_type": "executedBy",
+      "from_id": "v2-mem-001",
+      "from_type": "call",
+      "to_id": "itinerary_agent",
+      "to_type": "agent"
+    },
+    {
+      "edge_type": "executedBy",
+      "from_id": "v2-pg-001",
+      "from_type": "call",
+      "to_id": "itinerary_agent",
+      "to_type": "agent"
+    },
+    {
+      "edge_type": "executedBy",
+      "from_id": "v2-llm-003",
+      "from_type": "call",
+      "to_id": "itinerary_agent",
+      "to_type": "agent"
+    },
+    {
+      "edge_type": "executedBy",
+      "from_id": "v2-rag-001",
+      "from_type": "call",
+      "to_id": "itinerary_agent",
+      "to_type": "agent"
+    },
+    {
+      "edge_type": "executedBy",
+      "from_id": "v2-tc-001",
+      "from_type": "call",
+      "to_id": "itinerary_agent",
+      "to_type": "agent"
+    },
+    {
+      "edge_type": "executedBy",
+      "from_id": "v2-llm-004",
+      "from_type": "call",
+      "to_id": "itinerary_agent",
+      "to_type": "agent"
+    },
+    {
+      "edge_type": "executedBy",
+      "from_id": "v2-net-001",
+      "from_type": "call",
+      "to_id": "itinerary_agent",
       "to_type": "agent"
     },
     {
       "edge_type": "contains",
-      "from_id": "t3-mas-001",
+      "from_id": "v2-mas-001",
       "from_type": "call",
-      "to_id": "t3-exec-001",
+      "to_id": "v2-exec-001",
       "to_type": "call"
     },
     {
       "edge_type": "contains",
-      "from_id": "t3-exec-001",
+      "from_id": "v2-exec-001",
       "from_type": "call",
-      "to_id": "t3-llm-001",
+      "to_id": "v2-llm-001",
       "to_type": "call"
     },
     {
       "edge_type": "contains",
-      "from_id": "t3-exec-001",
+      "from_id": "v2-mas-001",
       "from_type": "call",
-      "to_id": "t3-tc-001",
+      "to_id": "v2-trans-001",
       "to_type": "call"
     },
     {
       "edge_type": "contains",
-      "from_id": "t3-exec-001",
+      "from_id": "v2-mas-001",
       "from_type": "call",
-      "to_id": "t3-llm-002",
+      "to_id": "v2-exec-002",
       "to_type": "call"
     },
     {
       "edge_type": "contains",
-      "from_id": "t3-exec-001",
+      "from_id": "v2-exec-002",
       "from_type": "call",
-      "to_id": "t3-tc-002",
+      "to_id": "v2-llm-002",
       "to_type": "call"
     },
     {
       "edge_type": "contains",
-      "from_id": "t3-exec-001",
+      "from_id": "v2-exec-002",
       "from_type": "call",
-      "to_id": "t3-llm-003",
+      "to_id": "v2-exec-003",
       "to_type": "call"
     },
     {
       "edge_type": "contains",
-      "from_id": "t3-exec-001",
+      "from_id": "v2-exec-003",
       "from_type": "call",
-      "to_id": "synth-pc-t3-exec-",
+      "to_id": "v2-mem-001",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "contains",
+      "from_id": "v2-exec-003",
+      "from_type": "call",
+      "to_id": "v2-pg-001",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "contains",
+      "from_id": "v2-pg-001",
+      "from_type": "call",
+      "to_id": "v2-llm-003",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "contains",
+      "from_id": "v2-pg-001",
+      "from_type": "call",
+      "to_id": "v2-rag-001",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "contains",
+      "from_id": "v2-pg-001",
+      "from_type": "call",
+      "to_id": "v2-tc-001",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "contains",
+      "from_id": "v2-exec-003",
+      "from_type": "call",
+      "to_id": "v2-llm-004",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "contains",
+      "from_id": "v2-exec-003",
+      "from_type": "call",
+      "to_id": "v2-net-001",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "contains",
+      "from_id": "v2-exec-001",
+      "from_type": "call",
+      "to_id": "synth-pc-v2-exec-",
       "to_type": "call"
     },
     {
       "edge_type": "hasCall",
       "from_id": "events",
       "from_type": "run",
-      "to_id": "synth-pc-t3-exec-",
+      "to_id": "synth-pc-v2-exec-",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "contains",
+      "from_id": "v2-exec-002",
+      "from_type": "call",
+      "to_id": "synth-pc-v2-exec-",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "hasCall",
+      "from_id": "events",
+      "from_type": "run",
+      "to_id": "synth-pc-v2-exec-",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "contains",
+      "from_id": "v2-exec-003",
+      "from_type": "call",
+      "to_id": "synth-pc-v2-exec-",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "hasCall",
+      "from_id": "events",
+      "from_type": "run",
+      "to_id": "synth-pc-v2-exec-",
       "to_type": "call"
     },
     {
       "edge_type": "hasInitialState",
-      "from_id": "t3-exec-001",
+      "from_id": "v2-exec-001",
       "from_type": "call",
-      "to_id": "state-agent-t3-exec-001-initial",
+      "to_id": "state-agent-v2-exec-001-initial",
       "to_type": "state"
     },
     {
       "edge_type": "hasFinalState",
-      "from_id": "t3-exec-001",
+      "from_id": "v2-exec-001",
       "from_type": "call",
-      "to_id": "state-agent-t3-exec-001-final",
+      "to_id": "state-agent-v2-exec-001-final",
       "to_type": "state"
     },
     {
       "edge_type": "fromState",
-      "from_id": "trans-agent-t3-exec-001",
+      "from_id": "trans-agent-v2-exec-001",
       "from_type": "transition",
-      "to_id": "state-agent-t3-exec-001-initial",
+      "to_id": "state-agent-v2-exec-001-initial",
       "to_type": "state"
     },
     {
       "edge_type": "toState",
-      "from_id": "trans-agent-t3-exec-001",
+      "from_id": "trans-agent-v2-exec-001",
       "from_type": "transition",
-      "to_id": "state-agent-t3-exec-001-final",
+      "to_id": "state-agent-v2-exec-001-final",
       "to_type": "state"
     },
     {
       "edge_type": "realizes",
-      "from_id": "trans-agent-t3-exec-001",
+      "from_id": "trans-agent-v2-exec-001",
       "from_type": "transition",
-      "to_id": "t3-exec-001",
+      "to_id": "v2-exec-001",
       "to_type": "call"
     },
     {
       "edge_type": "hasInitialState",
-      "from_id": "t3-llm-001",
+      "from_id": "v2-llm-001",
       "from_type": "call",
-      "to_id": "state-llm-t3-llm-001-prompt",
+      "to_id": "state-llm-v2-llm-001-prompt",
       "to_type": "state"
     },
     {
       "edge_type": "hasFinalState",
-      "from_id": "t3-llm-001",
+      "from_id": "v2-llm-001",
       "from_type": "call",
-      "to_id": "state-llm-t3-llm-001-completion",
+      "to_id": "state-llm-v2-llm-001-completion",
       "to_type": "state"
     },
     {
       "edge_type": "fromState",
-      "from_id": "trans-llm-t3-llm-001",
+      "from_id": "trans-llm-v2-llm-001",
       "from_type": "transition",
-      "to_id": "state-llm-t3-llm-001-prompt",
+      "to_id": "state-llm-v2-llm-001-prompt",
       "to_type": "state"
     },
     {
       "edge_type": "toState",
-      "from_id": "trans-llm-t3-llm-001",
+      "from_id": "trans-llm-v2-llm-001",
       "from_type": "transition",
-      "to_id": "state-llm-t3-llm-001-completion",
+      "to_id": "state-llm-v2-llm-001-completion",
       "to_type": "state"
     },
     {
       "edge_type": "realizes",
-      "from_id": "trans-llm-t3-llm-001",
+      "from_id": "trans-llm-v2-llm-001",
       "from_type": "transition",
-      "to_id": "t3-llm-001",
+      "to_id": "v2-llm-001",
       "to_type": "call"
     },
     {
       "edge_type": "hasInitialState",
-      "from_id": "t3-tc-001",
+      "from_id": "v2-exec-002",
       "from_type": "call",
-      "to_id": "state-tool-t3-tc-001-args",
+      "to_id": "state-agent-v2-exec-002-initial",
       "to_type": "state"
     },
     {
       "edge_type": "hasFinalState",
-      "from_id": "t3-tc-001",
+      "from_id": "v2-exec-002",
       "from_type": "call",
-      "to_id": "state-tool-t3-tc-001-result",
+      "to_id": "state-agent-v2-exec-002-final",
       "to_type": "state"
     },
     {
       "edge_type": "fromState",
-      "from_id": "trans-tool-t3-tc-001",
+      "from_id": "trans-agent-v2-exec-002",
       "from_type": "transition",
-      "to_id": "state-tool-t3-tc-001-args",
+      "to_id": "state-agent-v2-exec-002-initial",
       "to_type": "state"
     },
     {
       "edge_type": "toState",
-      "from_id": "trans-tool-t3-tc-001",
+      "from_id": "trans-agent-v2-exec-002",
       "from_type": "transition",
-      "to_id": "state-tool-t3-tc-001-result",
+      "to_id": "state-agent-v2-exec-002-final",
       "to_type": "state"
     },
     {
       "edge_type": "realizes",
-      "from_id": "trans-tool-t3-tc-001",
+      "from_id": "trans-agent-v2-exec-002",
       "from_type": "transition",
-      "to_id": "t3-tc-001",
+      "to_id": "v2-exec-002",
       "to_type": "call"
     },
     {
       "edge_type": "hasInitialState",
-      "from_id": "t3-llm-002",
+      "from_id": "v2-llm-002",
       "from_type": "call",
-      "to_id": "state-llm-t3-llm-002-prompt",
+      "to_id": "state-llm-v2-llm-002-prompt",
       "to_type": "state"
     },
     {
       "edge_type": "hasFinalState",
-      "from_id": "t3-llm-002",
+      "from_id": "v2-llm-002",
       "from_type": "call",
-      "to_id": "state-llm-t3-llm-002-completion",
+      "to_id": "state-llm-v2-llm-002-completion",
       "to_type": "state"
     },
     {
       "edge_type": "fromState",
-      "from_id": "trans-llm-t3-llm-002",
+      "from_id": "trans-llm-v2-llm-002",
       "from_type": "transition",
-      "to_id": "state-llm-t3-llm-002-prompt",
+      "to_id": "state-llm-v2-llm-002-prompt",
       "to_type": "state"
     },
     {
       "edge_type": "toState",
-      "from_id": "trans-llm-t3-llm-002",
+      "from_id": "trans-llm-v2-llm-002",
       "from_type": "transition",
-      "to_id": "state-llm-t3-llm-002-completion",
+      "to_id": "state-llm-v2-llm-002-completion",
       "to_type": "state"
     },
     {
       "edge_type": "realizes",
-      "from_id": "trans-llm-t3-llm-002",
+      "from_id": "trans-llm-v2-llm-002",
       "from_type": "transition",
-      "to_id": "t3-llm-002",
+      "to_id": "v2-llm-002",
       "to_type": "call"
     },
     {
       "edge_type": "hasInitialState",
-      "from_id": "t3-tc-002",
+      "from_id": "v2-exec-003",
       "from_type": "call",
-      "to_id": "state-tool-t3-tc-002-args",
+      "to_id": "state-agent-v2-exec-003-initial",
       "to_type": "state"
     },
     {
       "edge_type": "hasFinalState",
-      "from_id": "t3-tc-002",
+      "from_id": "v2-exec-003",
       "from_type": "call",
-      "to_id": "state-tool-t3-tc-002-result",
+      "to_id": "state-agent-v2-exec-003-final",
       "to_type": "state"
     },
     {
       "edge_type": "fromState",
-      "from_id": "trans-tool-t3-tc-002",
+      "from_id": "trans-agent-v2-exec-003",
       "from_type": "transition",
-      "to_id": "state-tool-t3-tc-002-args",
+      "to_id": "state-agent-v2-exec-003-initial",
       "to_type": "state"
     },
     {
       "edge_type": "toState",
-      "from_id": "trans-tool-t3-tc-002",
+      "from_id": "trans-agent-v2-exec-003",
       "from_type": "transition",
-      "to_id": "state-tool-t3-tc-002-result",
+      "to_id": "state-agent-v2-exec-003-final",
       "to_type": "state"
     },
     {
       "edge_type": "realizes",
-      "from_id": "trans-tool-t3-tc-002",
+      "from_id": "trans-agent-v2-exec-003",
       "from_type": "transition",
-      "to_id": "t3-tc-002",
+      "to_id": "v2-exec-003",
       "to_type": "call"
     },
     {
       "edge_type": "hasInitialState",
-      "from_id": "t3-llm-003",
+      "from_id": "v2-llm-003",
       "from_type": "call",
-      "to_id": "state-llm-t3-llm-003-prompt",
+      "to_id": "state-llm-v2-llm-003-prompt",
       "to_type": "state"
     },
     {
       "edge_type": "hasFinalState",
-      "from_id": "t3-llm-003",
+      "from_id": "v2-llm-003",
       "from_type": "call",
-      "to_id": "state-llm-t3-llm-003-completion",
+      "to_id": "state-llm-v2-llm-003-completion",
       "to_type": "state"
     },
     {
       "edge_type": "fromState",
-      "from_id": "trans-llm-t3-llm-003",
+      "from_id": "trans-llm-v2-llm-003",
       "from_type": "transition",
-      "to_id": "state-llm-t3-llm-003-prompt",
+      "to_id": "state-llm-v2-llm-003-prompt",
       "to_type": "state"
     },
     {
       "edge_type": "toState",
-      "from_id": "trans-llm-t3-llm-003",
+      "from_id": "trans-llm-v2-llm-003",
       "from_type": "transition",
-      "to_id": "state-llm-t3-llm-003-completion",
+      "to_id": "state-llm-v2-llm-003-completion",
       "to_type": "state"
     },
     {
       "edge_type": "realizes",
-      "from_id": "trans-llm-t3-llm-003",
+      "from_id": "trans-llm-v2-llm-003",
       "from_type": "transition",
-      "to_id": "t3-llm-003",
+      "to_id": "v2-llm-003",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "hasInitialState",
+      "from_id": "v2-tc-001",
+      "from_type": "call",
+      "to_id": "state-tool-v2-tc-001-args",
+      "to_type": "state"
+    },
+    {
+      "edge_type": "hasFinalState",
+      "from_id": "v2-tc-001",
+      "from_type": "call",
+      "to_id": "state-tool-v2-tc-001-result",
+      "to_type": "state"
+    },
+    {
+      "edge_type": "fromState",
+      "from_id": "trans-tool-v2-tc-001",
+      "from_type": "transition",
+      "to_id": "state-tool-v2-tc-001-args",
+      "to_type": "state"
+    },
+    {
+      "edge_type": "toState",
+      "from_id": "trans-tool-v2-tc-001",
+      "from_type": "transition",
+      "to_id": "state-tool-v2-tc-001-result",
+      "to_type": "state"
+    },
+    {
+      "edge_type": "realizes",
+      "from_id": "trans-tool-v2-tc-001",
+      "from_type": "transition",
+      "to_id": "v2-tc-001",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "hasInitialState",
+      "from_id": "v2-llm-004",
+      "from_type": "call",
+      "to_id": "state-llm-v2-llm-004-prompt",
+      "to_type": "state"
+    },
+    {
+      "edge_type": "hasFinalState",
+      "from_id": "v2-llm-004",
+      "from_type": "call",
+      "to_id": "state-llm-v2-llm-004-completion",
+      "to_type": "state"
+    },
+    {
+      "edge_type": "fromState",
+      "from_id": "trans-llm-v2-llm-004",
+      "from_type": "transition",
+      "to_id": "state-llm-v2-llm-004-prompt",
+      "to_type": "state"
+    },
+    {
+      "edge_type": "toState",
+      "from_id": "trans-llm-v2-llm-004",
+      "from_type": "transition",
+      "to_id": "state-llm-v2-llm-004-completion",
+      "to_type": "state"
+    },
+    {
+      "edge_type": "realizes",
+      "from_id": "trans-llm-v2-llm-004",
+      "from_type": "transition",
+      "to_id": "v2-llm-004",
+      "to_type": "call"
+    },
+    {
+      "edge_type": "hasInitialState",
+      "from_id": "v2-net-001",
+      "from_type": "call",
+      "to_id": "state-tool-v2-net-001-args",
+      "to_type": "state"
+    },
+    {
+      "edge_type": "hasFinalState",
+      "from_id": "v2-net-001",
+      "from_type": "call",
+      "to_id": "state-tool-v2-net-001-result",
+      "to_type": "state"
+    },
+    {
+      "edge_type": "fromState",
+      "from_id": "trans-tool-v2-net-001",
+      "from_type": "transition",
+      "to_id": "state-tool-v2-net-001-args",
+      "to_type": "state"
+    },
+    {
+      "edge_type": "toState",
+      "from_id": "trans-tool-v2-net-001",
+      "from_type": "transition",
+      "to_id": "state-tool-v2-net-001-result",
+      "to_type": "state"
+    },
+    {
+      "edge_type": "realizes",
+      "from_id": "trans-tool-v2-net-001",
+      "from_type": "transition",
+      "to_id": "v2-net-001",
       "to_type": "call"
     },
     {
       "edge_type": "leadsTo",
-      "from_id": "state-agent-t3-exec-001-final",
+      "from_id": "state-agent-v2-exec-001-final",
       "from_type": "state",
-      "to_id": "state-llm-t3-llm-001-prompt",
+      "to_id": "state-llm-v2-llm-001-prompt",
       "to_type": "state"
     },
     {
       "edge_type": "leadsTo",
-      "from_id": "state-llm-t3-llm-001-completion",
+      "from_id": "state-llm-v2-llm-001-completion",
       "from_type": "state",
-      "to_id": "state-tool-t3-tc-001-args",
+      "to_id": "state-agent-v2-exec-002-initial",
       "to_type": "state"
     },
     {
       "edge_type": "leadsTo",
-      "from_id": "state-tool-t3-tc-001-result",
+      "from_id": "state-agent-v2-exec-002-final",
       "from_type": "state",
-      "to_id": "state-llm-t3-llm-002-prompt",
+      "to_id": "state-llm-v2-llm-002-prompt",
       "to_type": "state"
     },
     {
       "edge_type": "leadsTo",
-      "from_id": "state-llm-t3-llm-002-completion",
+      "from_id": "state-llm-v2-llm-002-completion",
       "from_type": "state",
-      "to_id": "state-tool-t3-tc-002-args",
+      "to_id": "state-agent-v2-exec-003-initial",
       "to_type": "state"
     },
     {
       "edge_type": "leadsTo",
-      "from_id": "state-tool-t3-tc-002-result",
+      "from_id": "state-agent-v2-exec-003-final",
       "from_type": "state",
-      "to_id": "state-llm-t3-llm-003-prompt",
+      "to_id": "state-llm-v2-llm-003-prompt",
+      "to_type": "state"
+    },
+    {
+      "edge_type": "leadsTo",
+      "from_id": "state-llm-v2-llm-003-completion",
+      "from_type": "state",
+      "to_id": "state-tool-v2-tc-001-args",
+      "to_type": "state"
+    },
+    {
+      "edge_type": "leadsTo",
+      "from_id": "state-tool-v2-tc-001-result",
+      "from_type": "state",
+      "to_id": "state-llm-v2-llm-004-prompt",
+      "to_type": "state"
+    },
+    {
+      "edge_type": "leadsTo",
+      "from_id": "state-llm-v2-llm-004-completion",
+      "from_type": "state",
+      "to_id": "state-tool-v2-net-001-args",
       "to_type": "state"
     },
     {
       "edge_type": "ofToolType",
-      "from_id": "t3-tc-001",
+      "from_id": "v2-tc-001",
       "from_type": "call",
-      "to_id": "catalog:tool:calculator",
-      "to_type": "structural"
-    },
-    {
-      "edge_type": "ofToolType",
-      "from_id": "t3-tc-002",
-      "from_type": "call",
-      "to_id": "catalog:tool:verify_fact",
+      "to_id": "catalog:tool:search_flights",
       "to_type": "structural"
     },
     {
       "edge_type": "ofLLMType",
-      "from_id": "t3-llm-001",
+      "from_id": "v2-llm-001",
       "from_type": "call",
-      "to_id": "catalog:model:azure/gpt-4o-mini",
+      "to_id": "catalog:model:vertex_ai/gemini-2.5-flash",
       "to_type": "structural"
     },
     {
       "edge_type": "ofLLMType",
-      "from_id": "t3-llm-002",
+      "from_id": "v2-llm-002",
       "from_type": "call",
-      "to_id": "catalog:model:azure/gpt-4o-mini",
+      "to_id": "catalog:model:vertex_ai/gemini-2.5-flash",
       "to_type": "structural"
     },
     {
       "edge_type": "ofLLMType",
-      "from_id": "t3-llm-003",
+      "from_id": "v2-llm-003",
       "from_type": "call",
-      "to_id": "catalog:model:azure/gpt-4o-mini",
+      "to_id": "catalog:model:vertex_ai/gemini-2.5-flash",
+      "to_type": "structural"
+    },
+    {
+      "edge_type": "ofLLMType",
+      "from_id": "v2-llm-004",
+      "from_type": "call",
+      "to_id": "catalog:model:vertex_ai/gemini-2.5-flash",
       "to_type": "structural"
     },
     {
       "edge_type": "invokesSkill",
-      "from_id": "synth-pc-t3-exec-",
+      "from_id": "v2-trans-001",
+      "from_type": "call",
+      "to_id": "catalog:skill:workflow_transition",
+      "to_type": "structural"
+    },
+    {
+      "edge_type": "invokesSkill",
+      "from_id": "synth-pc-v2-exec-",
+      "from_type": "call",
+      "to_id": "catalog:skill:system_prompt_injection",
+      "to_type": "structural"
+    },
+    {
+      "edge_type": "invokesSkill",
+      "from_id": "synth-pc-v2-exec-",
+      "from_type": "call",
+      "to_id": "catalog:skill:system_prompt_injection",
+      "to_type": "structural"
+    },
+    {
+      "edge_type": "invokesSkill",
+      "from_id": "synth-pc-v2-exec-",
       "from_type": "call",
       "to_id": "catalog:skill:system_prompt_injection",
       "to_type": "structural"

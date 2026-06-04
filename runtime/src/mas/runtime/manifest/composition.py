@@ -181,6 +181,54 @@ def merge_agent_overlay(base: Dict[str, Any], overlay: Dict[str, Any]) -> Dict[s
     if "execution" in overlay_spec:
         base_spec["execution"] = overlay_spec["execution"]
 
+    # control: deep-merge plugin configs; null disables a plugin
+    if "control" in overlay_spec:
+        base_ctrl = base_spec.get("control") or {}
+        ov_ctrl = overlay_spec["control"] or {}
+        if isinstance(ov_ctrl, dict):
+            for k, v in ov_ctrl.items():
+                if v is None:
+                    base_ctrl.pop(k, None)
+                elif isinstance(v, dict) and isinstance(base_ctrl.get(k), dict):
+                    base_ctrl[k].update(v)
+                else:
+                    base_ctrl[k] = v
+            base_spec["control"] = base_ctrl
+        else:
+            base_spec["control"] = ov_ctrl
+
+    # governance: deep-merge plugin configs; null disables a plugin
+    if "governance" in overlay_spec:
+        base_gov = base_spec.get("governance") or {}
+        ov_gov = overlay_spec["governance"] or {}
+        if isinstance(ov_gov, dict):
+            for k, v in ov_gov.items():
+                if v is None:
+                    base_gov.pop(k, None)
+                elif isinstance(v, dict) and isinstance(base_gov.get(k), dict):
+                    base_gov[k].update(v)
+                else:
+                    base_gov[k] = v
+            base_spec["governance"] = base_gov
+        else:
+            base_spec["governance"] = ov_gov
+
+    # observability: deep-merge plugin configs; null disables a plugin
+    if "observability" in overlay_spec:
+        base_obs = base_spec.get("observability") or {}
+        ov_obs = overlay_spec["observability"] or {}
+        if isinstance(ov_obs, dict):
+            for k, v in ov_obs.items():
+                if v is None:
+                    base_obs.pop(k, None)
+                elif isinstance(v, dict) and isinstance(base_obs.get(k), dict):
+                    base_obs[k].update(v)
+                else:
+                    base_obs[k] = v
+            base_spec["observability"] = base_obs
+        else:
+            base_spec["observability"] = ov_obs
+
     # context_manager: deep-merge (overlay sources extend/override base sources)
     if "context_manager" in overlay_spec:
         base_cm = base_spec.get("context_manager") or {}
@@ -212,6 +260,9 @@ def merge_agent_overlay(base: Dict[str, Any], overlay: Dict[str, Any]) -> Dict[s
         "memory_seed",
         "llm",
         "execution",
+        "control",
+        "governance",
+        "observability",
     }
     unexpected = set(overlay_spec.keys()) - handled
     if unexpected:

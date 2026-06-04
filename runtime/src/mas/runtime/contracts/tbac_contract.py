@@ -30,6 +30,7 @@ from mas.runtime.contracts.base import (  # noqa: F401
     BasePlugin,  # L3->L3
     GovernanceContract,
     PolicyViolation,
+    Cardinality,
 )
 
 
@@ -93,6 +94,7 @@ class TBACContract(GovernanceContract, BasePlugin):
     """
 
     contract_id = "tbac"
+    cardinality = Cardinality.AT_MOST_ONE
 
     @abstractmethod
     def authorize_task(self, context: TaskContext) -> bool:

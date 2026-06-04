@@ -182,3 +182,30 @@ properties:
                           freshness_delta:
                             type: string
                             default: ""
+
+          control:
+            type: [ object, "null" ]
+            description: >
+              Control-plane plugin overrides (budget, circuit_breaker,
+              rate_limiter, etc.). Keyed by plugin name; values are merged
+              into the plugin config. Set a plugin key to null to disable it.
+            additionalProperties: true
+            default: null
+
+          governance:
+            type: [ object, "null" ]
+            description: >
+              Governance plugin overrides (tbac, audit, compliance, etc.).
+              Keyed by plugin name; values are merged into the plugin config.
+              Set a plugin key to null to disable it.
+            additionalProperties: true
+            default: null
+
+          observability:
+            type: [ object, "null" ]
+            description: >
+              Observability plugin overrides (tracing exporter, metrics
+              backend, log level). Keyed by plugin name; values merged into
+              plugin config. Set a key to null to disable.
+            additionalProperties: true
+            default: null

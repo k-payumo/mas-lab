@@ -174,7 +174,7 @@ concerns into distinct YAML sections:
 
 | Section | Purpose |
 |---------|---------|
-| `spec.agents` | Agent refs — each has an `id` and a `ref` to its standalone manifest |
+| `spec.agency.agents` | Agent refs — each has an `id` and a `ref` to its standalone manifest |
 | `spec.workflow` | Topology — entry point + delegation graph |
 
 This separation keeps **identity** (who are the agents?) apart from
@@ -190,21 +190,22 @@ metadata:
   name: trip-planner
   version: "0.1.0"
 
-mas_intent:
+intent:
   summary: >
     I plan trips between cities in the Arborian Network. Tell me your
     destination preferences, travel dates, budget, and interests.
 
 spec:
-  agents:
-    - id: moderator
-      ref: agents/moderator/agent.yaml
-    - id: schedule_agent
-      ref: agents/schedule-agent/agent.yaml
-    - id: itinerary_agent
-      ref: agents/itinerary-agent/agent.yaml
-    - id: concierge_agent
-      ref: agents/concierge-agent/agent.yaml
+  agency:
+    agents:
+      - id: moderator
+        ref: agents/moderator/agent.yaml
+      - id: schedule_agent
+        ref: agents/schedule-agent/agent.yaml
+      - id: itinerary_agent
+        ref: agents/itinerary-agent/agent.yaml
+      - id: concierge_agent
+        ref: agents/concierge-agent/agent.yaml
 
   workflow:
     type: dynamic

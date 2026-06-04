@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional
 
-from .base import CapabilityContract
+from .base import CapabilityContract, Cardinality
 from .content_types import Content
 
 # ---------------------------------------------------------------------------
@@ -139,6 +139,7 @@ class GatewayContract(CapabilityContract):
     """
 
     contract_id = "gateway"
+    cardinality = Cardinality.AT_MOST_ONE
 
     # -- Agent lifecycle --
 

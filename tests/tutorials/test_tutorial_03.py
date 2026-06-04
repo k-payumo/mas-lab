@@ -45,7 +45,7 @@ class TestManifestValidation:
         ov = load_yaml(topo_path)
         # Topologies are full MAS manifests or overlays with spec
         spec = ov.get("spec", ov)
-        assert "agents" in spec or "workflow" in spec
+        assert "agency" in spec or "workflow" in spec
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -167,19 +167,16 @@ class TestOverlayPatterns:
     def test_cot_overlay_sets_pattern(self):
         ov = load_yaml(T03 / "overlays" / "cot.yaml")
         patch = ov["spec"]["patch"]
-        # Should set design_pattern for qa agent
-        agents = patch.get("agents", {})
-        qa = agents.get("qa", {})
-        dp = qa.get("design_pattern", {})
+        # Agent-level overlay: design_pattern is directly in patch
+        dp = patch.get("design_pattern", {})
         assert dp.get("type") == "cot"
         assert dp.get("config", {}).get("max_steps", 0) > 0
 
     def test_reflection_overlay_sets_pattern(self):
         ov = load_yaml(T03 / "overlays" / "reflection.yaml")
         patch = ov["spec"]["patch"]
-        agents = patch.get("agents", {})
-        qa = agents.get("qa", {})
-        dp = qa.get("design_pattern", {})
+        # Agent-level overlay: design_pattern is directly in patch
+        dp = patch.get("design_pattern", {})
         assert dp.get("type") == "reflection"
 
     def test_overlays_merge_onto_mas(self):

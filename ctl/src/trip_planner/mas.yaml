@@ -19,7 +19,7 @@ metadata:
 # Detailed skill definitions live in skills/<skill-name>/SKILL.md.
 # Knowledge dataset: datasets/arborian-network.yaml
 # ---------------------------------------------------------------------------
-mas_intent:
+intent:
   summary: >
     I plan trips between cities in the Arborian Network (fictional city
     universe). Tell me your destination preferences, travel dates, budget (in
@@ -27,16 +27,17 @@ mas_intent:
     local guide, and assemble a complete day-by-day itinerary.
 
 spec:
-  agents:
-    - id: moderator
-      ref: agents/moderator/agent.yaml
-    - id: schedule_agent
-      ref: agents/schedule-agent/agent.yaml
-    - id: itinerary_agent
-      ref: agents/itinerary-agent/agent.yaml
-    - id: concierge_agent
-      ref: agents/concierge-agent/agent.yaml
-
+  agency:
+    agents:
+      - id: moderator
+        ref: agents/moderator/agent.yaml
+      - id: schedule_agent
+        ref: agents/schedule-agent/agent.yaml
+      - id: itinerary_agent
+        ref: agents/itinerary-agent/agent.yaml
+      - id: concierge_agent
+        ref: agents/concierge-agent/agent.yaml
+  
   workflow:
     entry: moderator
     nodes:

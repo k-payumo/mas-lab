@@ -44,7 +44,7 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from mas.runtime.contracts.base import CapabilityContract  # L3->L3
+from mas.runtime.contracts.base import CapabilityContract, Cardinality  # L3->L3
 
 
 @dataclass
@@ -393,6 +393,7 @@ _populate_catalog()
 class ModelContract(CapabilityContract):
 
     contract_id = "model"
+    cardinality = Cardinality.EXACTLY_ONE
     """Contract for model access providers.
 
     Parallel to ToolContract:

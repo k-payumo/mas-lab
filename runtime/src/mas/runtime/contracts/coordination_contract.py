@@ -54,7 +54,7 @@ from __future__ import annotations
 from abc import abstractmethod
 from typing import Any, ClassVar, Dict, Optional, Protocol, Type, runtime_checkable
 
-from .base import OrchestrationContract
+from .base import OrchestrationContract, Cardinality
 
 # ---------------------------------------------------------------------------
 # Protocol interfaces (structural typing for loose coupling)
@@ -111,6 +111,7 @@ class CoordinationContract(OrchestrationContract):
     """
 
     contract_id = "coordination"
+    cardinality = Cardinality.AT_MOST_ONE
 
     # Registry populated by concrete implementations at import time.
     _REGISTRY: ClassVar[Dict[str, Type["CoordinationContract"]]] = {}

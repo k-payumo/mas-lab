@@ -189,6 +189,34 @@ properties:
             additionalProperties: true
             default: {}
 
+      collaboration:
+        type: object
+        description: >
+          How this agent decides where to delegate at runtime.
+          The topology (reachable peers) is declared in the MAS manifest via
+          workflow.nodes[].delegates_to.  This block declares the decision
+          engine that operates on that topology.
+          Builtin types: llm-delegator | none (default).
+          Omit entirely for leaf / specialist agents — equivalent to type: none.
+        additionalProperties: false
+        properties:
+          type:
+            type: string
+            description: >
+              Builtin shorthand — mutually exclusive with ref.
+              llm-delegator: the LLM picks which neighbor to call via tool calling (moderator pattern).
+              none: no active delegation; the agent executes its own task and returns.
+          ref:
+            type: string
+            description: >
+              Unified plugin locator — mutually exclusive with type.
+              Same forms as design_pattern.ref (bare-name, ./local/path, module://pkg.Class).
+          params:
+            type: object
+            description: "Engine-specific constructor kwargs."
+            additionalProperties: true
+            default: {}
+
       context_manager:
         type: object
         description: >

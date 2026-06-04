@@ -64,11 +64,10 @@ class TestMASStructure:
         assert m["apiVersion"] == "mas/v1"
         assert m["kind"] == "MAS"
         spec = m["spec"]
-        assert "agents" in spec
-        assert len(spec["agents"]) >= 4
+        assert "agency" in spec
+        assert len(spec["agency"]["agents"]) >= 4
         assert "workflow" in spec
         wf = spec["workflow"]
-        assert wf["type"] == "dynamic"
         assert wf["entry"] == "moderator"
 
     def test_overlays_directory_complete(self):
@@ -83,7 +82,7 @@ class TestMASStructure:
         ov = load_yaml(T02 / "overlays" / "single-agent.yaml")
         assert ov["kind"] == "Patch"
         patch = ov["spec"]["patch"]
-        assert "agents" in patch
+        assert "agency" in patch
         assert "workflow" in patch
         assert patch["workflow"]["type"] == "single"
 

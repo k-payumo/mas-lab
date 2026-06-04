@@ -142,7 +142,7 @@ def list_cmd(status: str | None, experiment: Path | None, limit: int, fmt: str, 
 # ---------------------------------------------------------------------------
 
 @group.command("show")
-@click.argument("target")
+@click.argument("target", default=None, required=False)
 @click.argument("what", default="info",
                 type=click.Choice(["info", "plots", "events-trace", "otel-traces"]),
                 required=False)
@@ -184,9 +184,9 @@ def show_cmd(target: str, what: str, recursive: bool, output_dir: "Path | None",
       mas-lab benchmark show labs/design-space.lab/ -r --scenario pattern-cot
       mas-lab benchmark show labs/design-space.lab/ -r --item analysis-1 --run 2
     """
-    # Tree mode: -r + path target
+    # Tree mode: -r + optional path target (defaults to CWD)
     if recursive:
-        _target_path = Path(target)
+        _target_path = Path(target) if target else Path.cwd()
         if not _target_path.exists():
             raise click.ClickException(
                 f"Path not found: {_target_path}  (--recursive requires a lab or experiment path)"
@@ -203,6 +203,10 @@ def show_cmd(target: str, what: str, recursive: bool, output_dir: "Path | None",
         raise SystemExit(show_lab_tree_command(args))
 
     # Standard mode: target is a benchmark ID or alias
+    if not target:
+        raise click.UsageError(
+            "TARGET is required in non-recursive mode (a benchmark ID or 'last')."
+        )
     from mas.lab.cli_benchmark import show_command
 
     args = SimpleNamespace(benchmark_id=target, what=what,

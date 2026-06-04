@@ -877,7 +877,7 @@ class AgentBuilder:
             raise ValueError(f"Invalid manifest format in {path}")
 
         # --- Solo Workflow unwrap ---
-        # kind: Workflow wraps a single agent inside spec.agents[0].
+        # kind: Workflow wraps a single agent inside spec.agency.agents[0].
         # Flatten agent-level fields into spec so the rest of from_manifest
         # can read them at spec.* (existing builder logic).
         # agency.type is no longer required in the manifest — any kind: Workflow
@@ -1676,4 +1676,6 @@ class AgentBuilder:
             )
             logger.debug("S6: auto-registered NativeObservabilityPlugin")
 
+        from mas.runtime.execution.phases import RuntimePhase
+        agent.phase = RuntimePhase.READY
         return agent

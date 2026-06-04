@@ -37,7 +37,7 @@ Validation steps (current V1 pipeline)
      Model / access concerns must live in the right manifest kind.
 
   4. **Reference availability** (raises in strict mode, warns otherwise):
-     Files referenced in the manifest (``spec.agents[*].ref``,
+     Files referenced in the manifest (``spec.agency.agents[*].ref``,
      ``spec.workflow``, ``spec.tools_ref``) must exist on disk.
      Requires *base_dir*; disabled via ``MAS_MANIFEST_RESOLVE_REFS=0``.
 
@@ -232,7 +232,7 @@ def _check_refs(
     Checked references by kind:
 
     ``mas``:
-      - ``spec.agents[*].ref``  — each agent YAML must be a readable file.
+      - ``spec.agency.agents[*].ref``  — each agent YAML must be a readable file.
       - ``spec.workflow``        — when a string, must resolve to a file.
 
     ``agent``:
@@ -253,7 +253,7 @@ def _check_refs(
     spec = data.get("spec") or {}
 
     if kind == "mas":
-        # spec.agents[*].ref
+        # spec.agency.agents[*].ref
         for i, agent_entry in enumerate(spec.get("agents") or []):
             ref = agent_entry.get("ref") if isinstance(agent_entry, dict) else None
             if not ref:
@@ -261,7 +261,7 @@ def _check_refs(
             path = base_dir / ref
             if not path.is_file():
                 violations.append(
-                    f"spec.agents[{i}].ref = {ref!r} — file not found: {path}"
+                    f"spec.agency.agents[{i}].ref = {ref!r} — file not found: {path}"
                 )
 
         # spec.workflow (string form only; inline dicts are not path refs)

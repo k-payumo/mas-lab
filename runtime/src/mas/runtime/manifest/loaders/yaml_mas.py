@@ -3,7 +3,7 @@
 Reads ``mas.yaml`` files with ``api_version: mas/v1, kind: MAS`` and
 produces a MASManifest with one AgentManifest per agent ref.
 
-Each agent entry in ``spec.agents`` can be either:
+Each agent entry in ``spec.agency.agents`` can be either:
 
   - A ref to a per-agent YAML file:
       agents:
@@ -121,13 +121,18 @@ class YAMLMASLoader(MASManifestLoader):
                         spec["agency"] = wf_spec["agency"]
 
         # --- load agents ---
-        # spec.agency.agents is the canonical source (new format: id, ref, role,
-        # delegates_to).  Fall back to spec.agents for backward compatibility.
+        # spec.agency.agents is the ONLY canonical source.
+        # spec.agents (flat shorthand) was removed — raise if present.
+        if "agents" in spec:
+            raise ValueError(
+                f"spec.agents is no longer supported in {path}. "
+                "Use spec.agency.agents instead (supports id, ref, role, delegates_to)."
+            )
         agents: List[AgentManifest] = []
         raw_agents: List[Dict[str, Any]] = []
         _agency = spec.get("agency", {})
         _agency_agents = _agency.get("agents", []) if isinstance(_agency, dict) else []
-        for entry in (_agency_agents or spec.get("agents", [])):
+        for entry in _agency_agents:
             if "ref" in entry:
                 # Resolve ref relative to mas.yaml directory
                 ref_path = base_dir / entry["ref"]
@@ -297,7 +302,7 @@ class YAMLMASLoader(MASManifestLoader):
 
         1. **OASF / mas/v1 Agent format**: top-level ``metadata.name`` + ``spec.*``.
         2. **Workflow inline format**: flat ``id:`` at top level (used in
-           ``kind: Workflow`` ``spec.agents`` entries).  Fields are
+           ``kind: Workflow`` ``spec.agency.agents`` entries).  Fields are
            ``id``, ``role_ref``, ``tools``, ``skills_refs``, ``design_pattern``.
         """
         # Detect workflow inline format (flat id: without metadata wrapper).

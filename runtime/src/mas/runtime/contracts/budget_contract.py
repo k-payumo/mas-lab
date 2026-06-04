@@ -47,6 +47,7 @@ from mas.runtime.contracts.base import (  # noqa: F401
     BasePlugin,  # L3->L3
     GovernanceContract,
     PolicyViolation,
+    Cardinality,
 )
 
 # ---------------------------------------------------------------------------
@@ -164,6 +165,7 @@ class BudgetContract(GovernanceContract, BasePlugin):
     """
 
     contract_id = "budget"
+    cardinality = Cardinality.AT_MOST_ONE
 
     # ---- abstract -------------------------------------------------------
 

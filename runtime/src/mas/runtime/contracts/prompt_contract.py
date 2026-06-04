@@ -31,12 +31,13 @@ Architecture Note:
 
 from typing import Any, Dict
 
-from mas.runtime.contracts.base import CapabilityContract  # L3->L3
+from mas.runtime.contracts.base import CapabilityContract, Cardinality  # L3->L3
 
 
 class PromptContract(CapabilityContract):
 
     contract_id = "prompt"
+    cardinality = Cardinality.EXACTLY_ONE
     """Base interface for prompt fetching using hooks.
     
     All prompt fetching SHOULD go through these hooks to enable:

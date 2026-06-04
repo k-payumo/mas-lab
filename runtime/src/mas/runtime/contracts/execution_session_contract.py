@@ -78,12 +78,14 @@ from __future__ import annotations
 import time
 from typing import Any, Dict, List, Optional
 
-from mas.runtime.contracts.base import BasePlugin  # L3→L3
+from mas.runtime.contracts.base import BasePlugin, Cardinality  # L3→L3
 from mas.runtime.contracts.execution_session import ExecutionSession
 
 
 class ExecutionSessionContract(BasePlugin):
     """Plugin interface for durable Mealy execution state checkpointing.
+
+    Cardinality: EXACTLY_ONE — each agent has one execution store.
 
     Implementations provide save/load semantics for ``ExecutionSession``
     objects keyed by ``(session_id, run_id)``.
@@ -93,6 +95,9 @@ class ExecutionSessionContract(BasePlugin):
     ``latest_execution`` returns the most recent checkpoint for a session_id
     regardless of run_id — useful for session-level recovery.
     """
+
+    contract_id = "execution_session"
+    cardinality = Cardinality.EXACTLY_ONE
 
     # ------------------------------------------------------------------
     # Core interface

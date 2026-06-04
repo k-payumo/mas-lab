@@ -65,7 +65,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Dict, List, Optional
 
-from mas.runtime.contracts.base import CapabilityContract  # L3->L3
+from mas.runtime.contracts.base import CapabilityContract, Cardinality  # L3->L3
 from mas.runtime.contracts.mixins import Invocable
 from pydantic import BaseModel, BeforeValidator, ConfigDict, create_model
 
@@ -237,6 +237,7 @@ def _build_args_model(schema: Dict[str, Any]) -> "type[BaseModel] | None":
 class ToolContract(CapabilityContract, Invocable):
 
     contract_id = "tool"
+    cardinality = Cardinality.ZERO_OR_MORE
     """Base interface for tool execution using hooks.
 
     Two implementation styles are supported:

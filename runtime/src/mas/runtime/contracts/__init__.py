@@ -124,6 +124,8 @@ from .base import (
     ContractRegistry,
     PolicyViolation,
     BasePlugin,
+    Cardinality,
+    CardinalityViolation,
     plugin,
 )
 

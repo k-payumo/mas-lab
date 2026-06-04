@@ -120,9 +120,9 @@ sections:
           C4          0.20
           C5          0.30
           C6          0.30
-          C7          0.20
+          C7          0.30
 
-          ioc_mean    0.23
+          ioc_mean    0.24
 
   # ──────────────────────────────────────────────────
   # 03  Machine-Readable JSON Output
@@ -184,9 +184,9 @@ sections:
           C4          0.20
           C5          0.30
           C6          0.30
-          C7          0.20
+          C7          0.30
 
-          ioc_mean    0.23
+          ioc_mean    0.24
 
   # ──────────────────────────────────────────────────
   # 05  Comparing Two Traces

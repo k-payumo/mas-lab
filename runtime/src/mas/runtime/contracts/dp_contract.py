@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional
 
-from mas.runtime.contracts.base import BasePlugin  # L3->L3
+from mas.runtime.contracts.base import BasePlugin, Cardinality  # L3->L3
 from mas.runtime.contracts.context_contract import ContextContract, ContextPart, ContextPlacement  # noqa: E402
 
 
@@ -128,6 +128,8 @@ class AgentExecutor(ABC):
 class DPContract(ABC, ContextContract):
     """
     Contract for implementing agent design patterns.
+
+    Cardinality: EXACTLY_ONE — each agent must have exactly one design pattern.
     
     KEY CLAIM: If a DP implements this contract, it can be realized
     via the runtime's Mealy machine + hook basis.
@@ -173,6 +175,9 @@ class DPContract(ABC, ContextContract):
         state = tot.start({"problem": "Complex reasoning task"})
     """
     
+    contract_id = "dp"
+    cardinality = Cardinality.EXACTLY_ONE
+
     @property
     @abstractmethod
     def dp_id(self) -> str:

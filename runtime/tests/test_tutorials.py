@@ -112,7 +112,7 @@ class TestT02CreatingAMAS:
 
     def test_mas_has_four_agents(self) -> None:
         data = _load(_T02 / "mas.yaml")
-        agents = data["spec"]["agents"]
+        agents = data["spec"]["agency"]["agents"]
         assert len(agents) == 4
         ids = {a["id"] for a in agents}
         assert ids == {"moderator", "schedule_agent", "itinerary_agent", "concierge_agent"}
@@ -160,8 +160,8 @@ class TestT02CreatingAMAS:
         overlay = _load(_T02 / "overlays" / "single-agent.yaml")
         from copy import deepcopy
         merged = apply_merge_patch(deepcopy(base["spec"]), overlay["spec"]["patch"])
-        assert len(merged["agents"]) == 1
-        assert merged["agents"][0]["id"] == "generalist"
+        assert len(merged["agency"]["agents"]) == 1
+        assert merged["agency"]["agents"][0]["id"] == "generalist"
         assert merged["workflow"]["type"] == "single"
         assert merged["workflow"]["entry"] == "generalist"
 
@@ -171,7 +171,7 @@ class TestT02CreatingAMAS:
         overlay = _load(_T02 / "overlays" / "linear.yaml")
         from copy import deepcopy
         merged = apply_merge_patch(deepcopy(base["spec"]), overlay["spec"]["patch"])
-        agents = merged["agents"]
+        agents = merged["agency"]["agents"]
         assert len(agents) == 3
         ids = [a["id"] for a in agents]
         assert ids == ["schedule_agent", "itinerary_agent", "concierge_agent"]
@@ -184,14 +184,14 @@ class TestT02CreatingAMAS:
     def test_single_agent_overlay_ref_exists(self) -> None:
         """The generalist agent.yaml referenced by the overlay must exist on disk."""
         overlay = _load(_T02 / "overlays" / "single-agent.yaml")
-        ref = overlay["spec"]["patch"]["agents"][0]["ref"]
+        ref = overlay["spec"]["patch"]["agency"]["agents"][0]["ref"]
         resolved = (_T02 / ref).resolve()
         assert resolved.is_file(), f"Missing agent ref: {resolved}"
 
     def test_linear_overlay_refs_exist(self) -> None:
         """All agent refs in the linear overlay must exist on disk."""
         overlay = _load(_T02 / "overlays" / "linear.yaml")
-        for agent in overlay["spec"]["patch"]["agents"]:
+        for agent in overlay["spec"]["patch"]["agency"]["agents"]:
             ref = agent["ref"]
             resolved = (_T02 / ref).resolve()
             assert resolved.is_file(), f"Missing agent ref: {resolved}"

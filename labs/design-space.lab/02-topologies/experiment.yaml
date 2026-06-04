@@ -48,6 +48,7 @@ experiment:
       config:
         max_workers: 2
         fail_threshold: 0.5
+        overwrite: true
         metrics:
           - goal_success_rate
           - answer_relevancy
@@ -96,12 +97,6 @@ experiment:
             goal_success_rate: "Goal Success Rate"
           scenario:
             topo-single-agent: "Single Agent"
-            topo-linear-pipeline: "Linear Pipeline"
-            topo-moderator-broker: "Moderator-Broker"
-            topo-supervised: "Supervised"
-            topo-verifier: "Verifier"
-
-
             topo-linear-pipeline: "Linear Pipeline"
             topo-moderator-broker: "Moderator-Broker"
             topo-supervised: "Supervised"

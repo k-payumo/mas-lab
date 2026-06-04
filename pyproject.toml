@@ -33,7 +33,6 @@ dev = [
 #   uv sync --group labs-full
 labs-full = [
     { include-group = "dev" },
-    "mas-lab-extensions[letta]",
 ]
 
 [tool.uv.workspace]
@@ -50,10 +49,6 @@ members = [
     "lab/components/content",
     "lab/components/tutorial",
     "apps",
-    # Paper labs — each has its own pyproject.toml declaring lab-specific deps
-    "labs/extensions.lab",
-    "labs/design-space.lab",
-    "labs/lifecycle-control.lab",
 ]
 
 [tool.uv.sources]
@@ -69,9 +64,6 @@ mas-lab-bench   = { workspace = true }
 mas-lab-content = { workspace = true }
 mas-lab-tutorial = { workspace = true }
 mas-apps        = { workspace = true }
-mas-lab-extensions        = { workspace = true }
-mas-lab-design-space      = { workspace = true }
-mas-lab-lifecycle-control = { workspace = true }
 
 [tool.ruff]
 line-length = 120

@@ -99,7 +99,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from mas.runtime.contracts.base import BasePlugin  # L3->L3
+from mas.runtime.contracts.base import BasePlugin, Cardinality  # L3->L3
 
 
 @dataclass
@@ -147,6 +147,8 @@ class SensorEvent:
 class SensorContract(BasePlugin):
     """Base interface for inbound signal sources.
 
+    Cardinality: ZERO_OR_MORE — an agent may have any number of sensors.
+
     SensorContract is the **dual of ToolContract**:
 
     * ``ToolContract``   — agent → world (outgoing actions)
@@ -176,6 +178,9 @@ class SensorContract(BasePlugin):
     over the same channel. This closes the request/response loop for
     interactive channels.
     """
+
+    contract_id = "sensor"
+    cardinality = Cardinality.ZERO_OR_MORE
 
     # ------------------------------------------------------------------
     # Source identity (override in subclasses)

@@ -75,7 +75,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from mas.runtime.contracts.base import BasePlugin  # L3->L3
+from mas.runtime.contracts.base import BasePlugin, Cardinality  # L3->L3
 
 
 @dataclass
@@ -128,6 +128,8 @@ class SessionState:
 class SessionContract(BasePlugin):
     """Interface for loading/saving durable per-contact session state.
 
+    Cardinality: EXACTLY_ONE — each agent must have exactly one session store.
+
     Implementations:
     - ``InMemorySessionStore``  — in-process dict (tests, single-user)
     - ``RedisSessionStore``     — Redis HSET (multi-instance prod)
@@ -135,6 +137,9 @@ class SessionContract(BasePlugin):
     All methods pass through ``pre_session_access`` / ``post_session_access``
     hooks, making session access auditable.
     """
+
+    contract_id = "session"
+    cardinality = Cardinality.EXACTLY_ONE
 
     def load_session(
         self,

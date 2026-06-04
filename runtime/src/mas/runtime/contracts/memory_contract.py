@@ -39,7 +39,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
-from mas.runtime.contracts.base import CapabilityContract  # L3->L3
+from mas.runtime.contracts.base import CapabilityContract, Cardinality  # L3->L3
 from mas.runtime.contracts.mixins import Mutable, Searchable
 
 logger = logging.getLogger(__name__)
@@ -119,6 +119,7 @@ class WorkingMemoryAnnotation:
 class MemoryContract(CapabilityContract, Searchable, Mutable):
 
     contract_id = "memory"
+    cardinality = Cardinality.ZERO_OR_MORE
     """Base interface for memory access using hooks.
     
     All memory operations MUST go through these hooks to ensure:

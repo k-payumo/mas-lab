@@ -31,15 +31,6 @@ properties:
         type: string
         default: ""
 
-  mas_intent:
-    type: object
-    description: "Alias for intent (backward compatibility). Prefer 'intent'."
-    additionalProperties: false
-    properties:
-      summary:
-        type: string
-        default: ""
-
   metadata:
     type: object
     required: [name]
@@ -69,22 +60,6 @@ properties:
     type: object
     additionalProperties: false
     properties:
-      agents:
-        type: array
-        description: >
-          Short form: flat list of agent refs (equivalent to agency.agents).
-          Accepted alongside or instead of agency.agents for convenience.
-        default: []
-        items:
-          type: object
-          required: [ref]
-          additionalProperties: false
-          properties:
-            id:
-              type: string
-            ref:
-              type: string
-
       transport:
         type: object
         description: "Transport / communication protocol config."
@@ -111,8 +86,7 @@ properties:
           agents:
             type: array
             description:
-              "Ordered list of agent participants with their structural role and
-              delegation targets."
+              "Ordered list of agent participants and their delegation targets."
             default: []
             items:
               type: object
@@ -156,22 +130,6 @@ properties:
                   type: array
                   items:
                     type: string
-          edges:
-            type: array
-            description: "Legacy: directed communication edges between agents."
-            default: []
-            items:
-              type: object
-              required: [from, to]
-              additionalProperties: false
-              properties:
-                from:
-                  type: string
-                to:
-                  type: array
-                  items:
-                    type: string
-
       tools_ref:
         type: [string, "null"]
         description: >

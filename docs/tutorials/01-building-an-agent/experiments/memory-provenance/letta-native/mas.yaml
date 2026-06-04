@@ -3,9 +3,10 @@ kind: MAS
 metadata:
   name: memory-provenance-letta
 spec:
-  agents:
-    - id: qa-agent
-      ref: ../agents/qa-letta.yaml
+  agency:
+    agents:
+      - id: qa-agent
+        ref: ../agents/qa-letta.yaml
   workflow:
     entry: qa-agent
     nodes:

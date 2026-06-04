@@ -3,9 +3,10 @@ kind: MAS
 metadata:
   name: memory-provenance-semantic
 spec:
-  agents:
-    - id: qa-agent
-      ref: ../agents/qa-semantic.yaml
+  agency:
+    agents:
+      - id: qa-agent
+        ref: ../agents/qa-semantic.yaml
   workflow:
     entry: qa-agent
     nodes:

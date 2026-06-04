@@ -1,6 +1,6 @@
 # Arborian Network — fictional city universe for the trip-planner MAS.
 # 15 cities across 6 regions, connected by inter-city rail and air routes.
-# Referenced from mas_intent.knowledge_refs in mas.yaml.
+# Referenced from intent.knowledge_refs in mas.yaml.
 #
 # Consumed by:
 #   - mas_runner.py (auto-injected as knowledge_context in test scenarios)

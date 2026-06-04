@@ -310,6 +310,9 @@ class AgentRuntime(BaseAgent):
         self.control = control
         self.transport_bus = transport_bus
         self.is_entry_agent = is_entry_agent
+        # Runtime phase tracking (assembly vs execution boundary)
+        from mas.runtime.execution.phases import RuntimePhase
+        self.phase: RuntimePhase = RuntimePhase.ASSEMBLY
         # Design pattern set via register_plugin()
         self.pattern: DesignPatternContract | None = None
         # Per-session stats registry — zero overhead when disabled
@@ -1574,6 +1577,15 @@ class AgentRuntime(BaseAgent):
         return llm_content, last_user_message, tool_result, tool_results, tool_events, execution_error
 
     def handle_task(self, task: Dict[str, Any]) -> Dict[str, Any]:
+        from mas.runtime.execution.phases import RuntimePhase
+        prev_phase = self.phase
+        self.phase = RuntimePhase.EXECUTING
+        try:
+            return self._handle_task_inner(task)
+        finally:
+            self.phase = prev_phase if prev_phase == RuntimePhase.READY else RuntimePhase.READY
+
+    def _handle_task_inner(self, task: Dict[str, Any]) -> Dict[str, Any]:
         payload = self.middleware.apply({"agent_id": self.agent_id, "task": task})
 
         # Resolve prompts
@@ -2726,6 +2738,9 @@ class MasRuntime:
             self._wire_agent_memory(agent, agent_id)
             self._seed_agent_memory(agent, agent_id, agent_cfg)
             self._wire_agent_context_assembler(agent, agent_id)
+            # Assembly complete for this agent
+            from mas.runtime.execution.phases import RuntimePhase
+            agent.phase = RuntimePhase.READY
             agents[agent_id] = agent
 
         self._wire_delegation(agents, config)

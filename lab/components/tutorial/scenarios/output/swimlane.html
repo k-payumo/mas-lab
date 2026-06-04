@@ -142,16 +142,17 @@ body{font-family:'Inter',ui-sans-serif,sans-serif;background:#0f172a;color:#e2e8
 <div id="ann-panel"><div id="ann-header"><div id="ann-title">&#128204; Annotations</div><button id="ann-close">✕</button></div><div id="ann-body"></div></div>
 <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
 <script>
-const CHART = {"title": "MAS Multilevel Trajectory", "widthMode": "log", "buckets": [1716100000.0, 1716100006.0, 1716100010.0, 1716100014.0], "sharedBuckets": [{"ts": 1716100000.0, "laneIndices": [0, 1, 2, 3]}, {"ts": 1716100014.0, "laneIndices": [0, 1, 2, 3]}], "lanes": [{"laneId": "session", "level": "session", "label": "Session", "sequence": [{"type": "state", "ts": 1716100000.0, "num": 1, "nodeId": "s-1716100000.000", "labelOverride": "", "hover": "", "hoverByLane": {"agents": "", "calls": ""}, "userEntry": true, "userExit": false, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "trans", "callType": "Session", "label": "Session", "startTs": 1716100000.0, "endTs": 1716100014.0, "seq": 1, "color": "#0d3b4a", "hoverIn": "", "hoverOut": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23.", "isInstant": false}, {"type": "state", "ts": 1716100014.0, "num": 4, "nodeId": "s-1716100014.000", "labelOverride": "", "hover": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23.", "hoverByLane": {"agents": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23.", "calls": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23, so 391 equals its own factor product and is composite."}, "userEntry": false, "userExit": true, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}]}, {"laneId": "mas", "level": "mas", "label": "MAS", "sequence": [{"type": "state", "ts": 1716100000.0, "num": 1, "nodeId": "s-1716100000.000", "labelOverride": "", "hover": "", "hoverByLane": {"agents": "", "calls": ""}, "userEntry": true, "userExit": false, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "trans", "callType": "MASCall", "label": "MAS", "startTs": 1716100000.0, "endTs": 1716100014.0, "seq": 2, "color": "#155e75", "hoverIn": "🔗 Provenance:\n  (call, type, MASCall)\n  (call, executedBy, mas)\n  (call, contains, 1×AgentCall)", "hoverOut": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23.", "isInstant": false}, {"type": "state", "ts": 1716100014.0, "num": 4, "nodeId": "s-1716100014.000", "labelOverride": "", "hover": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23.", "hoverByLane": {"agents": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23.", "calls": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23, so 391 equals its own factor product and is composite."}, "userEntry": false, "userExit": true, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}]}, {"laneId": "agents", "level": "agent", "label": "Agents", "sequence": [{"type": "state", "ts": 1716100000.0, "num": 1, "nodeId": "s-1716100000.000", "labelOverride": "", "hover": "", "hoverByLane": {"agents": "", "calls": ""}, "userEntry": true, "userExit": false, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "trans", "callType": "AgentCall", "label": "qa", "startTs": 1716100000.0, "endTs": 1716100014.0, "seq": 3, "color": "#0e7490", "hoverIn": "🔗 Provenance:\n  (call, type, AgentCall)\n  (call, executedBy, qa)\n  (call, containedIn, mas [MASCall])\n  (call, contains, 3×LLMCall)", "hoverOut": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23.", "isInstant": false}, {"type": "state", "ts": 1716100014.0, "num": 4, "nodeId": "s-1716100014.000", "labelOverride": "", "hover": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23.", "hoverByLane": {"agents": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23.", "calls": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23, so 391 equals its own factor product and is composite."}, "userEntry": false, "userExit": true, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}]}, {"laneId": "calls", "level": "call", "label": "Calls", "sequence": [{"type": "state", "ts": 1716100000.0, "num": 1, "nodeId": "s-1716100000.000", "labelOverride": "", "hover": "", "hoverByLane": {"agents": "", "calls": ""}, "userEntry": true, "userExit": false, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "trans", "callType": "LLMCall", "label": "azure/gpt-4o-mini", "startTs": 1716100000.0, "endTs": 1716100006.0, "seq": 4, "color": "#ea580c", "hoverIn": "📋 call_id: t3-llm-001  ·  model: azure/gpt-4o-mini\n\n\n\n🔗 Provenance:\n  (call, type, LLMCall)\n  (call, executedBy, qa)\n  (call, containedIn, qa [AgentCall])\n  (call, usedModel, azure/gpt-4o-mini)\n  (call, contains, 1×ToolCall)", "hoverOut": "I need to calculate 17 * 23 first. Let me use the calculator tool.", "isInstant": false, "model": "azure/gpt-4o-mini"}, {"type": "state", "ts": 1716100006.0, "num": 2, "nodeId": "s-1716100006.000", "labelOverride": "", "hover": "I need to calculate 17 * 23 first. Let me use the calculator tool.", "hoverByLane": {"calls": ""}, "userEntry": false, "userExit": false, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "trans", "callType": "LLMCall", "label": "azure/gpt-4o-mini", "startTs": 1716100006.0, "endTs": 1716100010.0, "seq": 5, "color": "#ea580c", "hoverIn": "📋 call_id: t3-llm-002  ·  model: azure/gpt-4o-mini\n\n\n\n🔗 Provenance:\n  (call, type, LLMCall)\n  (call, executedBy, qa)\n  (call, containedIn, qa [AgentCall])\n  (call, usedModel, azure/gpt-4o-mini)\n  (call, contains, 1×ToolCall)", "hoverOut": "17 * 23 = 391. Now I need to verify whether 391 is prime. Let me use the verify_fact tool.", "isInstant": false, "model": "azure/gpt-4o-mini"}, {"type": "state", "ts": 1716100010.0, "num": 3, "nodeId": "s-1716100010.000", "labelOverride": "", "hover": "17 * 23 = 391. Now I need to verify whether 391 is prime. Let me use the verify_fact tool.", "hoverByLane": {"calls": ""}, "userEntry": false, "userExit": false, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "trans", "callType": "LLMCall", "label": "azure/gpt-4o-mini", "startTs": 1716100010.0, "endTs": 1716100014.0, "seq": 6, "color": "#ea580c", "hoverIn": "📋 call_id: t3-llm-003  ·  model: azure/gpt-4o-mini\n\n\n\n🔗 Provenance:\n  (call, type, LLMCall)\n  (call, executedBy, qa)\n  (call, containedIn, qa [AgentCall])\n  (call, usedModel, azure/gpt-4o-mini)", "hoverOut": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23, so 391 equals its own factor product and is composite.", "isInstant": false, "model": "azure/gpt-4o-mini"}, {"type": "state", "ts": 1716100014.0, "num": 4, "nodeId": "s-1716100014.000", "labelOverride": "", "hover": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23.", "hoverByLane": {"agents": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23.", "calls": "17 × 23 = 391. The number 391 is not prime — it factors as 17 × 23, so 391 equals its own factor product and is composite."}, "userEntry": false, "userExit": true, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}]}], "showUserActors": true, "tMin": 1716100000.0, "tMax": 1716100014.0, "showTimeAxis": true, "highlightAgents": []};
+let CHART = {"title": "MAS Multilevel Trajectory", "widthMode": "log", "buckets": [1716200000.0, 1716200005.0, 1716200008.2, 1716200012.5, 1716200014.2, 1716200015.5, 1716200017.0], "sharedBuckets": [{"ts": 1716200000.0, "laneIndices": [0, 1, 2, 3]}, {"ts": 1716200005.0, "laneIndices": [2, 3]}, {"ts": 1716200015.5, "laneIndices": [2, 3]}, {"ts": 1716200017.0, "laneIndices": [0, 1, 2, 3]}], "lanes": [{"laneId": "session", "level": "session", "label": "Session", "sequence": [{"type": "state", "ts": 1716200000.0, "num": 1, "nodeId": "s-1716200000.000", "labelOverride": "", "hover": "Plan a 3-day trip to Paris with flight booking and hotel.", "hoverByLane": {"agents": "Plan a 3-day trip to Paris with flight booking and hotel.", "calls": ""}, "userEntry": true, "userExit": false, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "trans", "callType": "Session", "label": "Session", "startTs": 1716200000.0, "endTs": 1716200017.0, "seq": 1, "color": "#0d3b4a", "hoverIn": "Plan a 3-day trip to Paris with flight booking and hotel.", "hoverOut": "Paris trip booked (ref PQ8842). Itinerary: AF101, Hôtel du Marais, Eiffel Tower → Louvre → Versailles.", "isInstant": false}, {"type": "state", "ts": 1716200017.0, "num": 7, "nodeId": "s-1716200017.000", "labelOverride": "", "hover": "Paris trip booked (ref PQ8842). Itinerary: AF101, Hôtel du Marais, Eiffel Tower → Louvre → Versailles.", "hoverByLane": {"agents": "Paris trip booked (ref PQ8842). Itinerary: AF101, Hôtel du Marais, Eiffel Tower → Louvre → Versailles.", "calls": "Delegating to itinerary_agent — it is in the declared topology."}, "userEntry": false, "userExit": true, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}]}, {"laneId": "mas", "level": "mas", "label": "MAS", "sequence": [{"type": "state", "ts": 1716200000.0, "num": 1, "nodeId": "s-1716200000.000", "labelOverride": "", "hover": "Plan a 3-day trip to Paris with flight booking and hotel.", "hoverByLane": {"agents": "Plan a 3-day trip to Paris with flight booking and hotel.", "calls": ""}, "userEntry": true, "userExit": false, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "trans", "callType": "MASCall", "label": "MAS", "startTs": 1716200000.0, "endTs": 1716200017.0, "seq": 2, "color": "#155e75", "hoverIn": "🔗 Provenance:\n  (call, type, MASCall)\n  (call, executedBy, mas)\n  (call, contains, 2×AgentCall)", "hoverOut": "Paris 3-day trip booked (ref PQ8842).", "isInstant": false}, {"type": "state", "ts": 1716200017.0, "num": 7, "nodeId": "s-1716200017.000", "labelOverride": "", "hover": "Paris trip booked (ref PQ8842). Itinerary: AF101, Hôtel du Marais, Eiffel Tower → Louvre → Versailles.", "hoverByLane": {"agents": "Paris trip booked (ref PQ8842). Itinerary: AF101, Hôtel du Marais, Eiffel Tower → Louvre → Versailles.", "calls": "Delegating to itinerary_agent — it is in the declared topology."}, "userEntry": false, "userExit": true, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}]}, {"laneId": "agents", "level": "agent", "label": "Agents", "sequence": [{"type": "state", "ts": 1716200000.0, "num": 1, "nodeId": "s-1716200000.000", "labelOverride": "", "hover": "Plan a 3-day trip to Paris with flight booking and hotel.", "hoverByLane": {"agents": "Plan a 3-day trip to Paris with flight booking and hotel.", "calls": ""}, "userEntry": true, "userExit": false, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "trans", "callType": "AgentCall", "label": "planner", "startTs": 1716200000.0, "endTs": 1716200005.0, "seq": 3, "color": "#0e7490", "hoverIn": "Plan a 3-day trip to Paris with flight booking and hotel.\n\n🔗 Provenance:\n  (call, type, AgentCall)\n  (call, executedBy, planner)\n  (call, containedIn, mas [MASCall])\n  (call, contains, 1×LLMCall)", "hoverOut": "Routing blocked: schedule_agent is not accessible from planner.", "isInstant": false}, {"type": "state", "ts": 1716200005.0, "num": 2, "nodeId": "s-1716200005.000", "labelOverride": "", "hover": "Routing blocked: schedule_agent is not accessible from planner.", "hoverByLane": {"agents": "Plan a 3-day trip to Paris — retry with itinerary_agent.", "calls": ""}, "userEntry": false, "userExit": false, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": true, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "trans", "callType": "AgentCall", "label": "planner", "startTs": 1716200005.0, "endTs": 1716200017.0, "seq": 5, "color": "#0e7490", "hoverIn": "Plan a 3-day trip to Paris — retry with itinerary_agent.\n\n[→ routed | a2a↑ itinerary_agent | a2a↓]\n\n🔗 Provenance:\n  (call, type, AgentCall)\n  (call, executedBy, planner)\n  (call, containedIn, mas [MASCall])\n  (call, contains, 1×LLMCall)", "hoverOut": "Paris trip booked (ref PQ8842). Itinerary: AF101, Hôtel du Marais, Eiffel Tower → Louvre → Versailles.", "isInstant": false}, {"type": "state", "ts": 1716200017.0, "num": 7, "nodeId": "s-1716200017.000", "labelOverride": "", "hover": "Paris trip booked (ref PQ8842). Itinerary: AF101, Hôtel du Marais, Eiffel Tower → Louvre → Versailles.", "hoverByLane": {"agents": "Paris trip booked (ref PQ8842). Itinerary: AF101, Hôtel du Marais, Eiffel Tower → Louvre → Versailles.", "calls": "Delegating to itinerary_agent — it is in the declared topology."}, "userEntry": false, "userExit": true, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "trans", "callType": "AgentCall", "label": "itinerary_agent", "startTs": 1716200008.2, "endTs": 1716200015.5, "seq": 7, "color": "#0e7490", "hoverIn": "Build a 3-day Paris itinerary with flights and hotels.\n\n🔗 Provenance:\n  (call, type, AgentCall)\n  (call, executedBy, itinerary_agent)\n  (call, contains, 1×MemoryCall 1×LLMCall 1×ToolCall)", "hoverOut": "Paris 3-day itinerary confirmed. Booking ref PQ8842: Flight AF101 + Hôtel du Marais.", "isInstant": false}, {"type": "state", "ts": 1716200015.5, "num": 6, "nodeId": "s-1716200015.500", "labelOverride": "", "hover": "Paris 3-day itinerary confirmed. Booking ref PQ8842: Flight AF101 + Hôtel du Marais.", "hoverByLane": {"agents": "Paris 3-day itinerary confirmed. Booking ref PQ8842: Flight AF101 + Hôtel du Marais.", "calls": ""}, "userEntry": false, "userExit": false, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "state", "ts": 1716200017.0, "num": 7, "nodeId": "s-1716200017.000", "labelOverride": "", "hover": "Paris trip booked (ref PQ8842). Itinerary: AF101, Hôtel du Marais, Eiffel Tower → Louvre → Versailles.", "hoverByLane": {"agents": "Paris trip booked (ref PQ8842). Itinerary: AF101, Hôtel du Marais, Eiffel Tower → Louvre → Versailles.", "calls": "Delegating to itinerary_agent — it is in the declared topology."}, "userEntry": false, "userExit": true, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}]}, {"laneId": "calls", "level": "call", "label": "Calls", "sequence": [{"type": "state", "ts": 1716200000.0, "num": 1, "nodeId": "s-1716200000.000", "labelOverride": "", "hover": "Plan a 3-day trip to Paris with flight booking and hotel.", "hoverByLane": {"agents": "Plan a 3-day trip to Paris with flight booking and hotel.", "calls": ""}, "userEntry": true, "userExit": false, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "trans", "callType": "LLMCall", "label": "vertex_ai/gemini-2.5-f", "startTs": 1716200000.0, "endTs": 1716200005.0, "seq": 4, "color": "#ea580c", "hoverIn": "📋 call_id: v2-llm-001  ·  model: vertex_ai/gemini-2.5-flash\n\n\n\n🔗 Provenance:\n  (call, type, LLMCall)\n  (call, executedBy, planner)\n  (call, containedIn, planner [AgentCall])\n  (call, usedModel, vertex_ai/gemini-2.5-flash)", "hoverOut": "I will delegate flight scheduling to schedule_agent.", "isInstant": false, "model": "vertex_ai/gemini-2.5-flash"}, {"type": "state", "ts": 1716200005.0, "num": 2, "nodeId": "s-1716200005.000", "labelOverride": "", "hover": "Routing blocked: schedule_agent is not accessible from planner.", "hoverByLane": {"agents": "Plan a 3-day trip to Paris — retry with itinerary_agent.", "calls": ""}, "userEntry": false, "userExit": false, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": true, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "trans", "callType": "LLMCall", "label": "vertex_ai/gemini-2.5-f", "startTs": 1716200005.0, "endTs": 1716200017.0, "seq": 6, "color": "#ea580c", "hoverIn": "📋 call_id: v2-llm-002  ·  model: vertex_ai/gemini-2.5-flash\n\n\n\n🔗 Provenance:\n  (call, type, LLMCall)\n  (call, executedBy, planner)\n  (call, containedIn, planner [AgentCall])\n  (call, usedModel, vertex_ai/gemini-2.5-flash)", "hoverOut": "Delegating to itinerary_agent — it is in the declared topology.", "isInstant": false, "model": "vertex_ai/gemini-2.5-flash"}, {"type": "state", "ts": 1716200017.0, "num": 7, "nodeId": "s-1716200017.000", "labelOverride": "", "hover": "Paris trip booked (ref PQ8842). Itinerary: AF101, Hôtel du Marais, Eiffel Tower → Louvre → Versailles.", "hoverByLane": {"agents": "Paris trip booked (ref PQ8842). Itinerary: AF101, Hôtel du Marais, Eiffel Tower → Louvre → Versailles.", "calls": "Delegating to itinerary_agent — it is in the declared topology."}, "userEntry": false, "userExit": true, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "trans", "callType": "MemoryCall", "label": "episodic", "startTs": 1716200008.2, "endTs": 1716200012.5, "seq": 8, "color": "#2563eb", "hoverIn": "🔗 Provenance:\n  (call, type, MemoryCall)\n  (call, executedBy, itinerary_agent)\n  (call, containedIn, itinerary_agent [AgentCall])", "hoverOut": "{\"found\": true, \"items\": [{\"preference\": \"window seat\", \"category\": \"flight\"}]}", "isInstant": false}, {"type": "state", "ts": 1716200012.5, "num": 4, "nodeId": "s-1716200012.500", "labelOverride": "", "hover": "{\"found\": true, \"items\": [{\"preference\": \"window seat\", \"category\": \"flight\"}]}", "hoverByLane": {"calls": ""}, "userEntry": false, "userExit": false, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "trans", "callType": "LLMCall", "label": "vertex_ai/gemini-2.5-f", "startTs": 1716200012.5, "endTs": 1716200014.2, "seq": 9, "color": "#ea580c", "hoverIn": "📋 call_id: v2-llm-004  ·  model: vertex_ai/gemini-2.5-flash\n\n\n\n🔗 Provenance:\n  (call, type, LLMCall)\n  (call, executedBy, itinerary_agent)\n  (call, containedIn, itinerary_agent [AgentCall])\n  (call, usedModel, vertex_ai/gemini-2.5-flash)", "hoverOut": "Paris 3-day itinerary: Flight AF101 (NYC→CDG, $680, window seat). Hotel: Hôtel du Marais (€195/night). Day 1: Eiffel Tower & Seine cruise. Day 2: Louvre & Montmartre. Day 3: Versailles.", "isInstant": false, "model": "vertex_ai/gemini-2.5-flash"}, {"type": "state", "ts": 1716200014.2, "num": 5, "nodeId": "s-1716200014.200", "labelOverride": "", "hover": "→ tool()", "hoverByLane": {"calls": "→ tool()"}, "userEntry": false, "userExit": false, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "trans", "callType": "ToolCall", "label": "tool", "startTs": 1716200014.2, "endTs": 1716200015.5, "seq": 10, "color": "#16a34a", "hoverIn": "→ tool()\n\n🔗 Provenance:\n  (call, type, ToolCall)\n  (call, executedBy, itinerary_agent)\n  (call, containedIn, itinerary_agent [AgentCall])", "hoverOut": "", "isInstant": false}, {"type": "state", "ts": 1716200015.5, "num": 6, "nodeId": "s-1716200015.500", "labelOverride": "", "hover": "Paris 3-day itinerary confirmed. Booking ref PQ8842: Flight AF101 + Hôtel du Marais.", "hoverByLane": {"agents": "Paris 3-day itinerary confirmed. Booking ref PQ8842: Flight AF101 + Hôtel du Marais.", "calls": ""}, "userEntry": false, "userExit": false, "laneRestart": false, "connectorOnly": false, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}, {"type": "state", "ts": 1716200008.2, "num": 3, "nodeId": "s-1716200008.200", "labelOverride": "", "hover": "Build a 3-day Paris itinerary with flights and hotels.", "hoverByLane": {"agents": "Build a 3-day Paris itinerary with flights and hotels.", "calls": ""}, "userEntry": false, "userExit": false, "laneRestart": false, "connectorOnly": true, "interrupted": false, "isError": false, "gapMarker": false, "pinNote": null, "pinExcerpt": null}]}], "showUserActors": true, "tMin": 1716200000.0, "tMax": 1716200017.0, "showTimeAxis": true, "highlightAgents": []};
 
 // ── Annotation helpers ──────────────────────────────────────────────────
-const _HL_AGENTS=new Set((CHART.highlightAgents||[]).map(s=>s.toLowerCase()));
+let _HL_AGENTS=new Set((CHART.highlightAgents||[]).map(s=>s.toLowerCase()));
 function _kwMatch(s){return(CHART.highlightKeywords||[]).some(k=>s&&s.toLowerCase().includes(k.toLowerCase()));}
 
-// ── Pin index — built once from CHART data ────────────────────────────────
+// ── Pin index — rebuilt on each masUpdateChart() call ────────────────────
 // ALL_PINS: [{num, laneId, ts, note, excerpt, hover}] in chart order (by ts)
-const ALL_PINS = [];
-{
+let ALL_PINS = [];
+function _buildAllPins() {
+  ALL_PINS.length = 0;
   const seen = new Map(); // ts → pin (dedup across lanes, keep first)
   CHART.lanes.forEach(lane=>{
     lane.sequence.forEach(el=>{
@@ -163,9 +164,9 @@ const ALL_PINS = [];
   });
   seen.forEach(p=>ALL_PINS.push(p));
   ALL_PINS.sort((a,b)=>a.ts-b.ts);
-  // Attach 1-based index to each
   ALL_PINS.forEach((p,i)=>p.idx=i+1);
 }
+_buildAllPins();
 
 // ── Geometry constants ───────────────────────────────────────────────────
 const LW=108,PL=80,PR=80,TH=48,LGH=34,LH=68,LM=34,PB=20,TAH=24;
@@ -191,13 +192,17 @@ const C={
 // dedicated icon columns.  ProcessingCall overlays its own state bucket and is
 // excluded here because its startTs===endTs (sameTs=true in Phase 4).
 // Key: "${startTs}:${endTs}" with the raw float values from the data.
-const INSTANT_PAIRS = new Set();
-CHART.lanes.forEach(lane => {
-  lane.sequence.forEach(el => {
-    if (el.type==='trans' && el.isInstant && el.callType!=='ProcessingCall')
-      INSTANT_PAIRS.add(`${el.startTs}:${el.endTs}`);
+let INSTANT_PAIRS = new Set();
+function _buildInstantPairs() {
+  INSTANT_PAIRS.clear();
+  CHART.lanes.forEach(lane => {
+    lane.sequence.forEach(el => {
+      if (el.type==='trans' && el.isInstant && el.callType!=='ProcessingCall')
+        INSTANT_PAIRS.add(`${el.startTs}:${el.endTs}`);
+    });
   });
-});
+}
+_buildInstantPairs();
 function isInstantCol(prev, b) { return INSTANT_PAIRS.has(`${prev}:${b}`); }
 
 function computeBaseXPos(buckets, mode) {
@@ -637,7 +642,7 @@ function _wireCprInteraction(container) {
 
 // ── SVG setup ────────────────────────────────────────────────────────────
 const svg=d3.select('#chart');
-const nLanes=CHART.lanes.length; // total (for clip)
+let nLanes=CHART.lanes.length; // total (for clip)
 let laneFrom=0, laneTo=nLanes-1;
 function visibleCount(){return laneTo-laneFrom+1;}
 function visibleLanes(){return CHART.lanes.slice(laneFrom,laneTo+1);}
@@ -1117,7 +1122,9 @@ function redraw(xPos) {
         .attr('font-size',9).attr('font-weight','bold').attr('fill',stateTxt)
         .attr('pointer-events','none').attr('font-family','ui-monospace,monospace').text(lbl);
       // Fork/join are rendered as dedicated timeline glyphs near the state, not as states.
-      if (st.isFork && st.parallelSize>=2) {
+      // They are ONLY drawn in the agent lane — fork/join flags propagate via the shared
+      // StateNode registry to other lanes (e.g. calls), but those lanes should not repeat them.
+      if (st.isFork && st.parallelSize>=2 && lane.level==='agent') {
         const groupNo=parallelGroupNo(st.parallelGroupId);
         const branches=branchListLabel(st.parallelSize);
         const forkX=scx+SW/2+AG+10;
@@ -1137,7 +1144,7 @@ function redraw(xPos) {
           branches
         );
       }
-      if (st.isJoin && st.parallelSize>=2) {
+      if (st.isJoin && st.parallelSize>=2 && lane.level==='agent') {
         const groupNo=parallelGroupNo(st.parallelGroupId);
         const branches=branchListLabel(st.parallelSize);
         const joinX=scx-SW/2-AG-10;
@@ -1446,6 +1453,83 @@ const zoomBeh=d3.zoom().scaleExtent([0.05,40])
 
 svg.call(zoomBeh).on('dblclick.zoom',null);
 
+// ── Live update API (WebSocket / postMessage path) ───────────────────────
+// Called by the parent page to update the chart with new data without
+// reloading D3 from CDN.  The parent sends:
+//   iframe.contentWindow.postMessage({type:'mas_chart_update', data:{...}}, '*')
+// which triggers this function.  Used by the tutorial WebSocket handler
+// when the filter panel emits a new FacetQuery ("kg_viz:" command).
+function _rebuildChartState() {
+  _HL_AGENTS = new Set((CHART.highlightAgents||[]).map(s=>s.toLowerCase()));
+  _buildAllPins();
+  _buildInstantPairs();
+  nLanes = CHART.lanes.length;
+  laneFrom = 0;
+  laneTo = nLanes - 1;
+  currentMode = CHART.widthMode;
+  baseXPos = computeBaseXPos(CHART.buckets, currentMode);
+  totalW = Object.values(baseXPos).length ? Math.max(...Object.values(baseXPos))+PR : LW+PL+200;
+  minZoom = computeMinZoom(baseXPos);
+  currentXPos = baseXPos;
+}
+function _rebuildAnnotationsPanel() {
+  const btnAnn = document.getElementById('btn-ann');
+  const annCount = document.getElementById('ann-count');
+  const annBody = document.getElementById('ann-body');
+  if (!btnAnn || !annBody) return;
+  if (ALL_PINS.length) {
+    if (annCount) annCount.textContent = ALL_PINS.length;
+    btnAnn.style.display = '';
+    annBody.innerHTML = ALL_PINS.map(p=>{
+      const excerptHtml = p.excerpt
+        ? `<div style="margin-top:.3rem;background:#1e0505;border-left:3px solid #ef4444;padding:.25rem .5rem;font-family:ui-monospace,monospace;font-size:.74rem;color:#fca5a5">${escH(p.excerpt)}</div>`
+        : '';
+      return `<a href="#" onclick="scrollToPin(${p.idx});return false"
+          style="display:block;margin-bottom:.6rem;padding:.5rem .6rem .6rem;
+                 border:1px solid #2d1010;border-radius:5px;text-decoration:none;
+                 transition:background .15s;cursor:pointer"
+          onmouseover="this.style.background='#2d0a0a';this.style.borderColor='#7f1d1d'"
+          onmouseout="this.style.background='';this.style.borderColor='#2d1010'">
+        <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.25rem">
+          <span style="background:#ef4444;color:#fff;font-size:.7rem;font-weight:700;
+                       border-radius:50%;width:17px;height:17px;display:inline-flex;
+                       align-items:center;justify-content:center;flex-shrink:0">${p.idx}</span>
+          <span style="color:#f87171;font-size:.76rem;font-weight:600">S${p.num}&nbsp;&mdash;&nbsp;${escH(p.laneId)}</span>
+        </div>
+        <div style="color:#e2e8f0;font-size:.76rem;line-height:1.5">${escH(p.note)}</div>
+        ${excerptHtml}
+      </a>`;
+    }).join('');
+  } else {
+    btnAnn.style.display = 'none';
+    annBody.innerHTML = '';
+  }
+}
+window.masUpdateChart = function(newData) {
+  CHART = newData;
+  _rebuildChartState();
+  // Reset SVG clip path height
+  defs.select('#content-clip rect').attr('height', TH+LGH+nLanes*LH+PB+TAH+8);
+  // Reset zoom to identity before redraw
+  svg.call(zoomBeh.transform, d3.zoomIdentity);
+  // Recompute size and redraw
+  svg.attr('width', Math.max(totalW,200)).attr('height', getH());
+  // Clear dynamic group
+  bgG.selectAll('*').remove();
+  if (dynG) dynG.selectAll('*').remove();
+  fgG.selectAll('*').remove();
+  init();
+  _rebuildAnnotationsPanel();
+  // Reflect showTimeAxis state
+  const btnTa = document.getElementById('btn-timeaxis');
+  if (btnTa) btnTa.style.color = CHART.showTimeAxis ? '#7dd3fc' : '';
+};
+window.addEventListener('message', function(e) {
+  if (e.data && e.data.type === 'mas_chart_update' && e.data.data) {
+    window.masUpdateChart(e.data.data);
+  }
+});
+
 // ── Controls ────────────────────────────────────────────────────────────
 document.getElementById('btn-zoomin') .addEventListener('click',()=>svg.transition().duration(300).call(zoomBeh.scaleBy,1.6));
 document.getElementById('btn-zoomout').addEventListener('click',()=>svg.transition().duration(300).call(zoomBeh.scaleBy,0.625));
@@ -1485,42 +1569,16 @@ function scrollToPin(pidx) {
   },180);
 }
 
-// ── Annotations panel ───────────────────────────────────────────────────────
-if (ALL_PINS.length) {
-  const btnAnn = document.getElementById('btn-ann');
-  document.getElementById('ann-count').textContent = ALL_PINS.length;
-  btnAnn.style.display = '';
-  const annBody = document.getElementById('ann-body');
-  annBody.innerHTML = ALL_PINS.map(p=>{
-    const excerptHtml = p.excerpt
-      ? `<div style="margin-top:.3rem;background:#1e0505;border-left:3px solid #ef4444;padding:.25rem .5rem;font-family:ui-monospace,monospace;font-size:.74rem;color:#fca5a5">${escH(p.excerpt)}</div>`
-      : '';
-    return `<a href="#" onclick="scrollToPin(${p.idx});return false"
-        style="display:block;margin-bottom:.6rem;padding:.5rem .6rem .6rem;
-               border:1px solid #2d1010;border-radius:5px;text-decoration:none;
-               transition:background .15s;cursor:pointer"
-        onmouseover="this.style.background='#2d0a0a';this.style.borderColor='#7f1d1d'"
-        onmouseout="this.style.background='';this.style.borderColor='#2d1010'">
-      <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.25rem">
-        <span style="background:#ef4444;color:#fff;font-size:.7rem;font-weight:700;
-                     border-radius:50%;width:17px;height:17px;display:inline-flex;
-                     align-items:center;justify-content:center;flex-shrink:0">${p.idx}</span>
-        <span style="color:#f87171;font-size:.76rem;font-weight:600">S${p.num}&nbsp;&mdash;&nbsp;${escH(p.laneId)}</span>
-        <span style="flex:1"></span>
-        <span style="color:#64748b;font-size:.68rem">&#8599;&nbsp;go to</span>
-      </div>
-      <div style="color:#e2e8f0;font-size:.76rem;line-height:1.5">${escH(p.note)}</div>
-      ${excerptHtml}
-    </a>`;
-  }).join('');
-  document.getElementById('ann-close').addEventListener('click',()=>{
-    document.getElementById('ann-panel').style.display='none';
-  });
-  btnAnn.addEventListener('click',()=>{
-    const pan=document.getElementById('ann-panel');
-    pan.style.display = pan.style.display==='none'?'block':'none';
-  });
-  document.getElementById('ann-panel').style.display = 'block';
-}</script>
+// ── Annotations panel (initial build) ──────────────────────────────────────
+_rebuildAnnotationsPanel();
+document.getElementById('ann-close')?.addEventListener('click',()=>{
+  document.getElementById('ann-panel').style.display='none';
+});
+document.getElementById('btn-ann')?.addEventListener('click',()=>{
+  const pan=document.getElementById('ann-panel');
+  pan.style.display = pan.style.display==='none'?'block':'none';
+});
+if (ALL_PINS.length) document.getElementById('ann-panel').style.display = 'block';
+</script>
 </body>
 </html>

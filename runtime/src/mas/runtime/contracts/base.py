@@ -96,8 +96,58 @@ Contracts auto-register via ``__init_subclass__``.  Query the registry:
 
 from abc import ABC
 from dataclasses import dataclass
+from enum import Enum
 import re as _re
-from typing import Any, ClassVar, Dict, List, Optional, Type
+from typing import Any, ClassVar, Dict, List, Optional, Tuple, Type
+
+
+# ---------------------------------------------------------------------------
+# Cardinality — declarative instance count constraints for contracts
+# ---------------------------------------------------------------------------
+
+class Cardinality(Enum):
+    """Allowed number of plugin instances per contract per agent.
+
+    Set as a ClassVar on contract classes to declare how many implementations
+    the runtime should accept during assembly.  The runtime MUST raise
+    ``CardinalityViolation`` if registration exceeds the declared bound.
+
+    Values
+    ------
+    EXACTLY_ONE : Exactly one implementation required (e.g. DPContract, ModelContract).
+    AT_MOST_ONE : Zero or one implementation allowed (e.g. BudgetContract).
+    ZERO_OR_MORE : Any number of implementations (e.g. ToolContract, ContextContract).
+    ONE_OR_MORE : At least one implementation required (e.g. PromptContract).
+    """
+
+    EXACTLY_ONE = "exactly_one"      # 1..1
+    AT_MOST_ONE = "at_most_one"      # 0..1
+    ZERO_OR_MORE = "zero_or_more"    # 0..N
+    ONE_OR_MORE = "one_or_more"      # 1..N
+
+    @property
+    def bounds(self) -> Tuple[int, Optional[int]]:
+        """Return (min, max) where max=None means unbounded."""
+        return {
+            Cardinality.EXACTLY_ONE: (1, 1),
+            Cardinality.AT_MOST_ONE: (0, 1),
+            Cardinality.ZERO_OR_MORE: (0, None),
+            Cardinality.ONE_OR_MORE: (1, None),
+        }[self]
+
+
+class CardinalityViolation(Exception):
+    """Raised when a contract's cardinality constraint is violated at registration."""
+
+    def __init__(self, contract_id: str, cardinality: Cardinality, actual: int):
+        lo, hi = cardinality.bounds
+        super().__init__(
+            f"Contract '{contract_id}' has cardinality {cardinality.value} "
+            f"(bounds [{lo}, {hi or '∞'}]) but got {actual} registration(s)."
+        )
+        self.contract_id = contract_id
+        self.cardinality = cardinality
+        self.actual = actual
 
 
 # ---------------------------------------------------------------------------
@@ -459,6 +509,7 @@ class ContractBase(ABC):
     """
 
     contract_id: ClassVar[Optional[str]] = None  # e.g. "tool", "budget", "sensor"
+    cardinality: ClassVar[Cardinality] = Cardinality.ZERO_OR_MORE  # default: no constraint
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)

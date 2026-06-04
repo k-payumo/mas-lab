@@ -1,0 +1,36 @@
+experiment:
+  name: "t3-topology-comparison"
+  description: >
+    Tutorial 03 Part C experiment: compare single-agent, linear pipeline,
+    and moderator topologies on a fixed QA dataset.
+
+  mas:
+    manifest: "./mas.yaml"
+    configs_dir: "./topologies"
+
+  scenarios:
+    - id: single-agent
+      description: "Single-agent — all tools in one agent"
+      overlays: []
+
+    - id: linear
+      description: "Linear pipeline — schedule then itinerary"
+      overlays: []
+
+    - id: moderator
+      description: "Moderator topology — dynamic delegation"
+      overlays: []
+
+  dataset:
+    path: ./datasets/qa-queries.yaml
+
+  execution:
+    n_runs: 1
+
+  run:
+    pipeline: []
+
+  scenario:
+    pipeline: []
+
+  pipeline: []

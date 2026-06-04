@@ -11,9 +11,10 @@ spec:
   target:
     kind: MAS
   patch:
-    agents:
-      - id: generalist
-        ref: agents/generalist/agent.yaml
+    agency:
+      agents:
+        - id: generalist
+          ref: agents/generalist/agent.yaml
 
     workflow:
       type: single

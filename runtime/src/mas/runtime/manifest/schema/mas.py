@@ -55,7 +55,7 @@ class MASMetadata:
 
 
 # ---------------------------------------------------------------------------
-# mas_intent (optional)
+# intent (optional)
 # ---------------------------------------------------------------------------
 
 
@@ -71,7 +71,7 @@ class MASIntentSkillInput:
 
 @dataclass
 class MASIntentSkill:
-    """A single skill entry in ``mas_intent.skills``."""
+    """A single skill entry in ``intent.skills``."""
 
     id: str
     """Skill URN, e.g. ``agentskills.io/skill/incident_triage``."""
@@ -109,7 +109,7 @@ class MASIntentKnowledgeRef:
 
 @dataclass
 class MASIntent:
-    """``mas_intent:`` block — optional, used by user emulation and agent cards."""
+    """``intent:`` block — optional, used by user emulation and agent cards."""
 
     summary: str = ""
     skills: List[MASIntentSkill] = field(default_factory=list)
@@ -131,7 +131,7 @@ class MASIntent:
 
 @dataclass
 class AgentRef:
-    """An entry in ``spec.agents`` — reference to an agent YAML file."""
+    """An entry in ``spec.agency.agents`` — reference to an agent YAML file."""
 
     id: str = ""
     """Agent ID — must match ``metadata.name`` in the referenced agent manifest.
@@ -243,6 +243,7 @@ class MASDocument:
     metadata: MASMetadata
     spec: MASSpec
     mas_intent: Optional[MASIntent] = None
+    """System-level intent. Read from ``intent:`` key in MAS YAML."""
     app: Optional[str] = None
     """Back-reference to a ``kind: App`` manifest (e.g. ``app.yaml``).
     Consumed by mas-ctl / mas-operator; ignored by the local runtime."""
@@ -255,7 +256,7 @@ class MASDocument:
             metadata=MASMetadata.from_dict(data.get("metadata", {})),
             spec=MASSpec.from_dict(data.get("spec", {})),
             mas_intent=(
-                MASIntent.from_dict(data["mas_intent"]) if "mas_intent" in data else None
+                MASIntent.from_dict(data["intent"]) if "intent" in data else None
             ),
             app=data.get("app"),
         )

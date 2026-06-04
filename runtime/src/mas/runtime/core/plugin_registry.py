@@ -100,9 +100,18 @@ class PluginRegistry:
         replaced in-place rather than appended.  This prevents duplicate hook
         invocations when the same logical plugin is registered more than once
         (e.g. a supervisor filter registered across multiple ``run()`` calls).
+
+        Raises
+        ------
+        CardinalityViolation
+            If adding this plugin would exceed the cardinality declared by its
+            contract class.
         """
         if not name:
             name = instance.__class__.__name__
+
+        # --- Cardinality enforcement ---
+        self._check_cardinality(instance, name)
 
         # Remove any existing entry with the same name before appending.
         self._plugins = [p for p in self._plugins if p.name != name]
@@ -115,6 +124,35 @@ class PluginRegistry:
             instance.attach_agent(self.agent)
 
         self._cache_dirty = True
+
+    def _check_cardinality(self, instance: Any, name: str) -> None:
+        """Raise CardinalityViolation if registering *instance* would exceed bounds.
+
+        Only checks contracts that declare a cardinality other than ZERO_OR_MORE.
+        Idempotent registrations (same name replacing itself) are exempt.
+        """
+        from mas.runtime.contracts.base import Cardinality, CardinalityViolation, ContractBase
+
+        # Walk MRO to find the contract class this plugin implements
+        for cls in type(instance).__mro__:
+            card = cls.__dict__.get("cardinality")
+            cid = cls.__dict__.get("contract_id")
+            if card is None or cid is None:
+                continue
+            if card == Cardinality.ZERO_OR_MORE:
+                continue  # No upper bound to check
+
+            _, hi = card.bounds
+            if hi is None:
+                continue  # ONE_OR_MORE has no upper bound to violate at registration
+
+            # Count existing plugins of the same contract (exclude self by name)
+            count = sum(
+                1 for p in self._plugins
+                if p.name != name and isinstance(p.instance, cls)
+            )
+            if count >= hi:
+                raise CardinalityViolation(cid, card, count + 1)
 
     def unregister_plugin(self, name: str) -> bool:
         """Remove a plugin by name.

@@ -89,7 +89,7 @@ class MASTestRunner:
 
     @property
     def agent_card(self) -> Optional[Dict]:
-        """Return the MAS agent card derived from ``mas_intent``.
+        """Return the MAS agent card derived from ``intent``.
 
         The agent card exposes:
         - ``summary``        — human-readable description of what the MAS can do
@@ -104,11 +104,11 @@ class MASTestRunner:
         Missing files are logged as warnings and included with ``_error``.
 
         Returns ``None`` when the spec has not yet been loaded or has no
-        ``mas_intent`` section.
+        ``intent`` section.
         """
         if self.spec is None:
             return None
-        intent = self.spec.get("mas_intent")
+        intent = self.spec.get("intent") or self.spec.get("mas_intent")
         if intent is None:
             return None
 
@@ -169,7 +169,7 @@ class MASTestRunner:
                 for scenario_data in self.spec["test_knowledge"]["scenarios"]:
                     self.test_scenarios.append(TestScenario.from_dict(scenario_data))
 
-                # Auto-inject mas_intent as knowledge_context for scenarios that
+                # Auto-inject intent as knowledge_context for scenarios that
                 # don't declare one. This ensures user emulation agents receive
                 # grounded domain knowledge (city list, service names, etc.)
                 # without having to repeat it in every scenario definition.
@@ -177,7 +177,7 @@ class MASTestRunner:
                 if card:
                     for scenario in self.test_scenarios:
                         if scenario.knowledge_context is None:
-                            scenario.knowledge_context = {"mas_intent": card}
+                            scenario.knowledge_context = {"intent": card}
 
                 logger.info(f"Loaded {len(self.test_scenarios)} test scenarios")
             else:

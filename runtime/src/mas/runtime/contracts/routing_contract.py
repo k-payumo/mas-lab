@@ -37,7 +37,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Set
 
-from .base import GovernanceContract
+from .base import GovernanceContract, Cardinality
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +56,7 @@ class RoutingContract(GovernanceContract):
     """
 
     contract_id = "routing"
+    cardinality = Cardinality.AT_MOST_ONE
 
     def __init__(
         self,

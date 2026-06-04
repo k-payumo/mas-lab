@@ -31,7 +31,7 @@ from abc import abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Union
 
-from mas.runtime.contracts.base import CapabilityContract
+from mas.runtime.contracts.base import CapabilityContract, Cardinality
 from mas.runtime.contracts.content_types import Content
 
 
@@ -68,6 +68,7 @@ class SurfaceAdapter(CapabilityContract):
     """
 
     contract_id = "surface"
+    cardinality = Cardinality.AT_MOST_ONE
 
     @property
     @abstractmethod

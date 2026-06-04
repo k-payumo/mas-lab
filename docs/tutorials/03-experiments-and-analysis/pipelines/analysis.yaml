@@ -1,0 +1,45 @@
+apiVersion: mas/v1
+kind: Pipeline
+
+metadata:
+  name: t3-analysis
+  description: >
+    Tutorial 03 analysis pipeline — normalize events into a knowledge graph,
+    then run evaluation and trajectory plots.
+
+spec:
+  steps:
+    - name: extract
+      type: extract_trajectories
+      description: "Extract per-agent trajectories from events.jsonl"
+      inputs:
+        events: "{{run.events_path}}"
+      outputs:
+        trajectories: "{{run.output_dir}}/trajectories.json"
+
+    - name: evaluate
+      type: score_ioc
+      description: "Score IoC metrics for each trajectory"
+      depends_on: [extract]
+      inputs:
+        trajectories: "{{run.output_dir}}/trajectories.json"
+      outputs:
+        scores: "{{run.output_dir}}/scores.json"
+
+    - name: plot-svg
+      type: plot_trajectory
+      description: "Generate trajectory SVG for each run"
+      depends_on: [extract]
+      inputs:
+        trajectories: "{{run.output_dir}}/trajectories.json"
+      outputs:
+        svg: "{{run.output_dir}}/trajectory.svg"
+
+    - name: plot-html
+      type: plot_multilevel_trajectory
+      description: "Generate multilevel swimlane HTML"
+      depends_on: [extract]
+      inputs:
+        trajectories: "{{run.output_dir}}/trajectories.json"
+      outputs:
+        html: "{{run.output_dir}}/swimlane.html"
