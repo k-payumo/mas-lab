@@ -39,7 +39,7 @@ class LookupScheduleTool(ToolContract):
                         },
                         "travel_mode": {
                             "type": "string",
-                            "enum": ["train", "air", "any"],
+                            "enum": ["train", "airplane", "any"],
                             "description": "Transport mode filter (default: any).",
                         },
                         "departure_date": {

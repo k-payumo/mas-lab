@@ -26,7 +26,9 @@ spec:
   tools:
     - ref: ../../tools/get_trip_fares.tool.yaml
     - ref: ../../tools/get_attraction_fare.tool.yaml
+    - ref: ../../tools/query_graph_database.tool.yaml
     - calculator
+
   intent:
     Concierge Agent — fare lookup, cost estimation, budget tracking, and day-by-day itinerary assembly. Receives FareQuery
     + RouteOptions from the moderator and returns FareResult with a complete cost breakdown.

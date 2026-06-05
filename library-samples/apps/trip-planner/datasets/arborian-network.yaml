@@ -34,7 +34,7 @@ cities:
     highlights:
       - Crystal Tower Observatory:
           - admission: $25, 9 AM – 8 PM
-          - additional_info: Has a wheelchair accessible ramp. Elevator access is available to the main deck, and security screening may add 10-15 minutes at peak hours. Companion assistance is available on request, and the observation deck can be windy after sunset so warm layers are recommended. Opened in 1896 as a hilltop astronomical station, the observatory was restored after the 1968 storm and later modernized with its current crystal dome in 2004.
+          - additional_info: Has a wheelchair accessible ramp. Elevator access is available to the main deck, and security screening may add 10-15 minutes at peak hours. Companion assistance is available on request, and the observation deck can be windy after sunset so warm layers are recommended. Opened in 1896 as a hilltop astronomical station, the observatory was restored after the 1968 storm and later modernized with its current crystal dome in 2004. Ticket must be purchased 2 months in advance.
       - Starlight Gardens:
           - admission: free, 6 AM – 10 PM)
           - additional_info: Does not have a wheelchair accessible path. The gardens feature around 420 plant species, including over 160 flowering varieties and 45 native medicinal herbs, with peak bloom displays from late spring to early summer. It also includes 12 themed botanical zones, a seasonal orchid house with about 90 orchid varieties, and guided twilight walks highlighting night-blooming flowers and pollinator habitats. The grounds are divided into multiple wildlife sections where visitors can observe bees and other beneficial insects, as well as small habitats for rabbits, ducks, fishes, birds and snakes.
@@ -418,16 +418,30 @@ routes:
     to: Fortuna
     mode: train
     distance_km: 120
-    travel_time: "1h 30m"
+    travel_time: "10m"
     frequency: "10/day every day"
     train_types: [Express, Standard]
     fares_usd:
-      Standard: 15
-      Express:  22
+      Standard: 2
+      Express:  5
     sample_departures_from_Luminos:
-      daily: ["06:00", "07:30", "09:00", "10:30", "12:00",
+      daily: ["05:00", "07:30", "09:00", "10:30", "12:00",
               "13:30", "15:00", "16:30", "18:30", "20:30"]
 
+  - id: LFB
+    from: Fortuna
+    to: Luminos
+    mode: train
+    distance_km: 120
+    travel_time: "10m"
+    frequency: "10/day every day"
+    train_types: [Express, Standard]
+    fares_usd:
+      Standard: 2
+      Express:  5
+    sample_departures_from_Fortuna:
+      daily: ["05:00", "07:30", "09:00", "10:30", "12:00",
+              "13:30", "15:00", "16:30", "18:30", "20:30"]
   - id: FP
     from: Fortuna
     to: Pannonia
@@ -563,6 +577,9 @@ routes:
       Economy:  85
       Business: 210
     note: "Fastest Luminos↔Celestia option; direct train alternative LC takes 3h 45m"
+    sample_departures_from_Luminos:
+      daily: ["11:00", "13:30", "20:00", "21:30", "22:00",
+              "22:30"]
 
   - id: CA-air
     from: Celestia
@@ -630,6 +647,34 @@ routes:
     fares_usd:
       Economy:  120
       Business: 295
+
+  - id: FC-train
+    from: Fortuna
+    to: Celestia
+    mode: train
+    distance_km: 265
+    travel_time: "10m"
+    frequency: "4 trains/day"
+    fares_usd:
+      Economy:  2
+      Business: 5
+    note: "Direct trains-to-highlands link;"
+    sample_departures_from_Fortuna:
+      daily: ["07:00", "10:30", "15:00", "19:00"]
+
+  - id: CF-train
+    from: Celestia
+    to: Fortuna
+    mode: train
+    distance_km: 265
+    travel_time: "10m"
+    frequency: "4 trains/day"
+    fares_usd:
+      Economy:  2
+      Business: 5
+    note: "Direct highlands-to-trains link;"
+    sample_departures_from_Celestia:
+      daily: ["08:15", "12:00", "16:30", "20:15"]
 
 # ---- notable multi-city circuits ----
 multi_city_routes:
