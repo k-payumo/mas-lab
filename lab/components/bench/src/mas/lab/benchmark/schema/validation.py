@@ -87,8 +87,8 @@ def validate_metrics_csv(path: Path) -> pd.DataFrame:
     try:
         df = pd.read_csv(path)
         
-        # Check required columns
-        required = ["scenario", "item_id", "metric_name", "value"]
+        # Check required columns (uses 'metric' to match collect_metrics convention)
+        required = ["scenario", "item_id", "metric", "value"]
         missing = [c for c in required if c not in df.columns]
         if missing:
             raise ValidationError(f"Missing required columns: {missing}")

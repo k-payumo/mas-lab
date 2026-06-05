@@ -300,7 +300,7 @@ def _extract_mealy_rows(
 
 
 _FIELDNAMES = [
-    "scenario", "item", "item_group", "run", "agent_id",
+    "scenario", "item", "item_group", "run", "run_hash", "agent_id",
     "execution_ms",
     "llm_calls", "llm_total_ms", "llm_mean_ms",
     "tool_calls", "tool_total_ms", "tool_mean_ms",
@@ -368,9 +368,20 @@ class ExtractMealyStatsStep(PipelineStep):
                         logger.debug("No events.jsonl for %s/%s/%s", scenario, item, run_dir.name)
                         continue
 
+                    # Capture run_hash for unified cache linkage
+                    _run_hash = ""
+                    run_ref_f = run_dir / ".run_ref"
+                    if run_ref_f.exists():
+                        try:
+                            _run_hash = run_ref_f.read_text(encoding="utf-8").strip()
+                        except Exception:
+                            pass
+
                     rows = _extract_mealy_rows(
                         scenario, item, run_idx, events_path, write_json
                     )
+                    for r in rows:
+                        r["run_hash"] = _run_hash
                     all_rows.extend(rows)
                     logger.debug(
                         "Extracted %d agent rows for %s/%s/r%d",

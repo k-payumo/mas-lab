@@ -207,6 +207,19 @@ class EvalMceStep(PipelineStep):
                         scenario=scenario,
                         session_scores=session_scores,
                     )
+                    # Embed run_hash + cache_key so collect_metrics can link rows
+                    # to the unified cache without re-reading .run_ref files.
+                    run_ref_f = run_folder / ".run_ref"
+                    if run_ref_f.exists():
+                        try:
+                            _run_hash = run_ref_f.read_text(encoding="utf-8").strip()
+                            doc["run_hash"] = _run_hash
+                            # cache_key is the same as run_hash when computed by
+                            # the MAS runner (single-manifest, single-overlay path).
+                            # Unified cache keys (multi-overlay) stored separately.
+                            doc["cache_key"] = _run_hash
+                        except Exception:
+                            pass
                     if schema is not None:
                         _validate_document(doc, schema, trace_path)
                     metrics_file.write_text(

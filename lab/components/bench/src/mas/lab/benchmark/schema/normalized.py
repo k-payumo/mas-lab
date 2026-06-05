@@ -71,7 +71,11 @@ class NormalizedEvent:
 
 @dataclass
 class NormalizedMetric:
-    """A single metric measurement."""
+    """A single metric measurement.
+    
+    NOTE: ``metric`` (not ``metric_name``) matches the live column convention
+    used by collect_metrics, compute_ci, ci_plot and all downstream steps.
+    """
     
     scenario: str
     """Scenario/condition name."""
@@ -79,11 +83,17 @@ class NormalizedMetric:
     item_id: str
     """Dataset item ID."""
     
-    metric_name: str
+    metric: str
     """Metric name (e.g., 'answer_relevancy', 'goal_success_rate')."""
     
     value: float
     """Metric value."""
+    
+    cache_key: Optional[str] = None
+    """Unified cache key linking this metric row to its execution trace."""
+    
+    run_hash: Optional[str] = None
+    """Content-addressed trace hash (run_info.json run_hash)."""
     
     confidence_low: Optional[float] = None
     """Lower bound of 95% confidence interval."""
@@ -102,8 +112,10 @@ class NormalizedMetric:
         return {
             "scenario": self.scenario,
             "item_id": self.item_id,
-            "metric_name": self.metric_name,
+            "metric": self.metric,
             "value": self.value,
+            "cache_key": self.cache_key,
+            "run_hash": self.run_hash,
             "confidence_low": self.confidence_low,
             "confidence_high": self.confidence_high,
             "unit": self.unit,
@@ -166,12 +178,14 @@ class NormalizedRunInfo:
         return NormalizedRunInfo(**data)
 
 
-# CSV headers for metrics
+# CSV headers for metrics (matches live collect_metrics column convention)
 NORMALIZED_METRICS_COLUMNS = [
     "scenario",
     "item_id",
-    "metric_name",
+    "metric",
     "value",
+    "cache_key",
+    "run_hash",
     "confidence_low",
     "confidence_high",
     "unit",

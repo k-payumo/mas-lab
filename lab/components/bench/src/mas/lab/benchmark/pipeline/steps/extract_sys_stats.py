@@ -203,7 +203,18 @@ class ExtractSysStatsStep(PipelineStep):
                     if events_path is None:
                         continue
 
+                    # Capture run_hash for unified cache linkage
+                    _run_hash = ""
+                    run_ref_f = run_dir / ".run_ref"
+                    if run_ref_f.exists():
+                        try:
+                            _run_hash = run_ref_f.read_text(encoding="utf-8").strip()
+                        except Exception:
+                            pass
+
                     rows = _extract_sys_stats_rows(scenario, item, run_idx, events_path)
+                    for r in rows:
+                        r["run_hash"] = _run_hash
                     all_rows.extend(rows)
                     if rows:
                         logger.debug(
@@ -218,7 +229,7 @@ class ExtractSysStatsStep(PipelineStep):
 
         # Write CSV
         fieldnames = [
-            "scenario", "item", "run", "agent_id",
+            "scenario", "item", "run", "run_hash", "agent_id",
             "run_elapsed_ms", "plugin_overhead_ms", "llm_ms", "tool_ms",
             "total_plugin_calls", "total_llm_calls", "plugin_overhead_pct",
             "plugin", "hook", "contract", "role",

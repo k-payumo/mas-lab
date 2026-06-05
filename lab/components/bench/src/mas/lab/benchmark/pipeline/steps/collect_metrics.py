@@ -188,6 +188,7 @@ class CollectMetricsStep(PipelineStep):
                         if _parse_identity(d, output_dir, id_spec).get("scenario", "") in scenarios_filter]
 
         fieldnames = ["scenario", "item_id", "run_idx", "metric", "value",
+                      "cache_key", "run_hash",
                       "latency_s", "n_llm_calls", "n_tool_calls",
                       "model", "status",
                       "n_warnings", "n_errors", "run_status"] + dataset_columns
@@ -213,11 +214,13 @@ class CollectMetricsStep(PipelineStep):
                 run_result: dict = {}
                 n_llm_calls = 0
                 n_tool_calls = 0
+                run_hash: str = ""
                 run_ref_f = run_dir / ".run_ref"
                 if run_ref_f.exists():
                     try:
                         from mas.lab.paths import trace_cache as _trace_cache
                         _hash = run_ref_f.read_text(encoding="utf-8").strip()
+                        run_hash = _hash
                         _cache_dir = _trace_cache() / _hash
                         _result_path = _cache_dir / "result.json"
                         if _result_path.exists():
@@ -258,6 +261,8 @@ class CollectMetricsStep(PipelineStep):
                 n_warnings = len(rq.get("warnings", []))
                 n_errors = len(rq.get("errors", []))
                 run_status_val = rq.get("status", "ok")
+                # cache_key embedded in metrics.json by eval_mce (schema v2+)
+                doc_cache_key: str = doc.get("cache_key", "")
                 for metric_id, entry in session.items():
                     if not isinstance(entry, dict):
                         continue
@@ -268,6 +273,8 @@ class CollectMetricsStep(PipelineStep):
                         **identity,
                         "metric": metric_id,
                         "value": float(value),
+                        "cache_key": doc_cache_key or "",
+                        "run_hash": run_hash,
                         "latency_s": latency_s,
                         "n_llm_calls": n_llm_calls,
                         "n_tool_calls": n_tool_calls,
@@ -289,6 +296,15 @@ class CollectMetricsStep(PipelineStep):
         import pandas as pd
         df = pd.DataFrame(rows)
         logger.info("CollectMetricsStep: %d rows → %s", len(rows), output_path)
+
+        # Soft schema validation — logs warnings, never blocks execution
+        try:
+            from mas.lab.benchmark.schema.validation import validate_metrics_csv
+            validate_metrics_csv(output_path)
+            logger.debug("CollectMetricsStep: schema validation passed")
+        except Exception as _ve:
+            logger.warning("CollectMetricsStep: schema validation warning: %s", _ve)
+
         return StepOutput(
             data={"rows": len(rows), "csv_path": str(output_path), "df": df},
             files=[output_path],

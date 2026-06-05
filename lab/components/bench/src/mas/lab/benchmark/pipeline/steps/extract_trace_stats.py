@@ -183,6 +183,7 @@ class ExtractTraceStatsStep(PipelineStep):
 
         fieldnames = [
             "scenario", "item", "item_group", "run",
+            "run_hash",
             "duration_s", "n_governance_checks", "n_governance_fired", "n_checks_passed",
             "n_tool_calls", "n_llm_calls", "n_context_parts", "n_context_tokens",
         ]
@@ -213,6 +214,14 @@ class ExtractTraceStatsStep(PipelineStep):
                     if events_path is None:
                         logger.debug("No events.jsonl for run_dir %s", run_dir)
                         continue
+                    # Capture run_hash for unified cache linkage
+                    _run_hash = ""
+                    run_ref_f = run_dir / ".run_ref"
+                    if run_ref_f.exists():
+                        try:
+                            _run_hash = run_ref_f.read_text(encoding="utf-8").strip()
+                        except Exception:
+                            pass
                     stats = _extract_stats(events_path)
                     if not stats:
                         continue
@@ -221,6 +230,7 @@ class ExtractTraceStatsStep(PipelineStep):
                         "item": item,
                         "item_group": _item_group(item),
                         "run": _run_index(run_dir.name),
+                        "run_hash": _run_hash,
                         **stats,
                     })
 
