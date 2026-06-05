@@ -102,8 +102,9 @@ fig, (ax1, ax2) = plt.subplots(
     gridspec_kw={"width_ratios": [1.6, 1]},
 )
 fig.suptitle(
-    "Governance trigger fidelity — lifecycle-control.lab (5 stacking scenarios)",
-    fontsize=11, fontweight="bold",
+    "Fig 2c — Governance trigger fidelity: fires exactly when it should, never otherwise\n"
+    "(GT: item_group='fault' = positive; 'nominal' = negative; 'guardrail' = excluded)",
+    fontsize=9.5, fontweight="bold",
 )
 
 # ── Panel (a): Firing heatmap ────────────────────────────────────────────────

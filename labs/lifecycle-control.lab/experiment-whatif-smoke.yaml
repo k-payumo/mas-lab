@@ -1,0 +1,67 @@
+# Lab 2 — What-If Smoke Experiment
+#
+# Purpose: Validate the shared-LLM-cache design for orthogonality analysis.
+#
+# Core idea:
+#   Both scenarios use the SAME LLM responses (via MAS_LLM_CACHE_DIR).
+#   baseline runs first → populates the LLM cache.
+#   with-guardrail runs second → hits LLM cache → same LLM decisions.
+#   Trajectory difference = governance effect only.
+#
+# Two items:
+#   f-guardrail : Shadowmere → guardrail should fire (fork case)
+#   n1          : normal query → no fire (identity case; trajectories must match)
+#
+# Run:
+#   MAS_LLM_CACHE_DIR=~/.mas-lab/data/lifecycle-llm-cache-smoke \
+#   mas-lab benchmark run labs/lifecycle-control.lab/experiment-whatif-smoke.yaml \
+#   --progress --force
+
+experiment:
+  name: "lifecycle-control-whatif-smoke"
+  description: >
+    What-if smoke test for orthogonality validation.
+    Runs baseline then with-guardrail on the same items, sharing the LLM
+    response cache so trajectory differences are attributable only to
+    governance policy activation.
+
+  mas:
+    manifest: "../../library-samples/apps/trip-planner/mas.yaml"
+    configs_dir: "./overlays"
+
+  scenarios:
+    - id: baseline
+      description: "Baseline: no governance. Populates shared LLM cache."
+      tags: ["whatif", "smoke"]
+
+    - id: with-guardrail
+      description: "+Guardrail: same LLM responses, governance active."
+      tags: ["whatif", "smoke"]
+
+  dataset:
+    name: lifecycle-queries
+    filter:
+      type: fault
+    limit: 2   # f-budget + f-guardrail (first 2 fault items)
+
+  evaluation:
+    method: "trace_only"
+
+  execution:
+    n_runs: 1
+    parallel_scenarios: 1   # MUST be 1: baseline must complete before with-guardrail
+    timeout: 120
+    strategy: coverage
+
+    emulation:
+      infra:
+        llm: live
+        tools: live
+      runtime:
+        cache: content-addressed
+
+  pipeline:
+    - name: extract-trace-stats
+      type: extract_trace_stats
+    - name: extract-mealy-stats
+      type: extract_mealy_stats

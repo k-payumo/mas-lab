@@ -1,203 +1,211 @@
 """
-Plot 4 — Governance stacking overhead (nominal items, user-facing latency).
+Fig 2b — Governance hook overhead: counts and per-call cost.
 
-Panel (a) — Mean wall-clock per scenario (nominal items):
-  Horizontal bars with individual-item scatter overlay.
-  Decomposition: firing overhead (red) + everything else (grey).
-  Shows that governance firing (false positives in budget-low) is the real cost.
+Narrative:
+  Governance hooks fire at every agent lifecycle event — on every LLM call,
+  every tool call, every agent communication. The per-check cost is measured
+  empirically by subtracting LLM and tool latency from total execution time
+  (leaf agents only, to avoid moderator communication-wait noise).
 
-Panel (b) — Governance overhead zoomed to ms scale:
-  Policy evaluation: gov_n × 0.194ms (green, negligible)
-  Firing overhead:   n_fired × ~2 s (red, dominant when fires)
+  Panel (a) — Hook call breakdown (production-like, nominal items):
+    Stacked bar showing which lifecycle events trigger the most hooks.
+    pre_llm_call dominates (~35%), followed by pre_tool_call (~27%).
+    Individual item dots + mean bar.
 
-Key finding:
-  - Governance EVALUATION: 3–4 ms/item regardless of scenario (invisible at s scale)
-  - Governance FIRING: ~2 s per firing event; budget-low fires 3.2× on nominal items
-    → ~6.3 s false-positive overhead per item on nominal queries.
+  Panel (b) — Measured cost per governance check, across scenarios:
+    ~1.2 ms/check (median), consistent across all 4 scenarios.
+    Shows the invariant: overhead scales with hook count, not scenario.
+    Annotated with "overhead per item ≈ N checks × 1.2ms << LLM time".
 
-Usage:
-    python labs/lifecycle-control.lab/plot_stacking.py
+Debug note on cross-scenario cache:
+  The content-addressed run hash includes the full overlay manifest, so
+  baseline and with-guardrail use INDEPENDENT LLM runs for the same item.
+  LLM call counts differ: itemn4 = 10 (baseline) vs 19 (with-guardrail) vs 7
+  (production-like). This is pure LLM non-determinism, NOT governance effect.
+  → Monotone stacking comparison is NOT possible with current data.
+  → Fix: exclude governance overlays from the cache hash key.
 """
 
 import numpy as np
 import pandas as pd
+import matplotlib
 import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
+import matplotlib.ticker as mticker
 from pathlib import Path
 
-DATA_TS  = Path("~/.mas-lab/labs/lifecycle-control/lifecycle-control/results/trace_stats.csv").expanduser()
-DATA_MS  = Path("~/.mas-lab/labs/lifecycle-control/lifecycle-control/results/mealy_stats.csv").expanduser()
-OUT      = Path("labs/results/lifecycle-new/fig-stacking.png")
+matplotlib.rcParams.update({
+    "font.family": "sans-serif", "font.size": 8,
+    "axes.titlesize": 8, "xtick.labelsize": 7,
+})
+
+MS   = Path("~/.mas-lab/labs/lifecycle-control/lifecycle-control/results/mealy_stats.csv").expanduser()
+OUT  = Path("labs/results/lifecycle-new/fig-stacking.png")
 OUT.parent.mkdir(parents=True, exist_ok=True)
 
-ts = pd.read_csv(DATA_TS)
-ms = pd.read_csv(DATA_MS)
+ms = pd.read_csv(MS)
 
-SCENARIOS = [
-    ("governance-off",  "Gov-Off\n(no SM, no policy)"),
-    ("baseline",        "Baseline\n(SM + OTel)"),
-    ("with-guardrail",  "+Guardrail"),
-    ("with-budget",     "+Budget\n(normal threshold)"),
-    ("with-budget-low", "+Budget-Low\n(fires on nominal!)"),
-]
-SCEN_KEYS   = [s for s, _ in SCENARIOS]
-SCEN_LABELS = [l for _, l in SCENARIOS]
+# ── Hook columns ──────────────────────────────────────────────────────────────
+HOOK_COLS   = ["gov_pre_execution_n", "gov_pre_llm_call_n", "gov_pre_tool_call_n",
+               "gov_pre_agent_comm_n", "gov_user_output_n"]
+HOOK_LABELS = ["pre_execution", "pre_llm_call", "pre_tool_call",
+               "pre_agent_comm", "user_output"]
+HOOK_COLORS = ["#5B9BD5", "#ED7D31", "#A9D18E", "#FFC000", "#9E6BB5"]
 
-COST_PER_FIRING_MS = 2000.0   # ~2 s per firing (context rebuild), from session analysis
+ms["gov_checks"] = ms[HOOK_COLS].sum(axis=1)
 
-# ── Filter to nominal items ───────────────────────────────────────────────────
-ts_nom = ts[(ts["scenario"].isin(SCEN_KEYS)) & (ts["item_group"] == "nominal")].copy()
-ts_nom["wall_ms"] = ts_nom["duration_s"] * 1000
+# ── Measure per-check cost empirically (leaf agents only) ─────────────────────
+# gov_ms_meas = execution_ms - llm_total_ms - tool_total_ms - comm_wait - sm_total_ms
+# Excludes moderator (which absorbs cross-agent wait time)
+ms["gov_ms_meas"] = (ms["execution_ms"] - ms["llm_total_ms"]
+                     - ms["tool_total_ms"] - ms["agent_comm_wait_ms"]
+                     - ms["sm_total_ms"])
+ms["gov_per_check_meas"] = ms["gov_ms_meas"] / ms["gov_checks"].clip(1)
 
-ms_nom = ms[(ms["scenario"].isin(SCEN_KEYS)) & (ms["item_group"] == "nominal")].copy()
-gov_hook_n_cols = [c for c in ms_nom.columns if c.endswith("_n") and "gov_" in c
-                   and not c.endswith("_fired")]
-ms_nom["total_gov_n"] = ms_nom[gov_hook_n_cols].sum(axis=1)
+STACK_IDS = ["baseline", "governance-off", "with-guardrail", "production-like"]
+STACK_LBLS = ["Baseline\n(no policy)", "+Observability\n(hooks, no policy)",
+              "+Guardrail\n(forbidden dest.)", "Full stack\n(budget+guardrail+HITL)"]
+SC_COLORS  = {"baseline": "#AAAAAA", "governance-off": "#6BA3D9",
+              "with-guardrail": "#5DBB63", "production-like": "#E8935A"}
 
-ms_pi = ms_nom.groupby(["scenario", "item"]).agg(
-    gov_n=("total_gov_n", "sum"),
-).reset_index()
-ms_pi["gov_check_ms"] = ms_pi["gov_n"] * 0.194
+# Filter: leaf agents, valid rows, nominal items only, scenarios of interest
+leaf = ms[(ms.agent_id != "moderator") &
+          (ms.gov_checks > 0) &
+          (ms.gov_ms_meas > 0) &
+          (ms.gov_ms_meas < 50) &            # exclude outliers from async overlap
+          (ms.item_group == "nominal") &
+          (ms.scenario.isin(STACK_IDS))].copy()
 
-# Merge wall-clock + governance counts
-df = ts_nom[["scenario", "item", "wall_ms", "n_governance_fired"]].merge(
-    ms_pi, on=["scenario", "item"], how="left"
-)
-df["firing_overhead_ms"] = df["n_governance_fired"] * COST_PER_FIRING_MS
+GOV_LAT_MEAS = leaf["gov_per_check_meas"].median()
+print(f"Measured GOV_LAT: {GOV_LAT_MEAS:.3f} ms/check  "
+      f"(mean={leaf['gov_per_check_meas'].mean():.3f}, "
+      f"std={leaf['gov_per_check_meas'].std():.3f})")
 
-# ── Aggregate per scenario ────────────────────────────────────────────────────
-agg = (
-    df.groupby("scenario")
-    .agg(
-        wall_mean=("wall_ms", "mean"),
-        wall_std=("wall_ms", "std"),
-        gov_check_ms=("gov_check_ms", "mean"),
-        firing_overhead_ms=("firing_overhead_ms", "mean"),
-        n_fired=("n_governance_fired", "mean"),
-    )
-    .reindex(SCEN_KEYS)
-)
+# ── Per-scenario per-check stats ──────────────────────────────────────────────
+sc_stats = (leaf.groupby("scenario")["gov_per_check_meas"]
+            .agg(median="median", mean="mean", std="std", q25=lambda x: x.quantile(0.25),
+                 q75=lambda x: x.quantile(0.75))
+            .reindex(STACK_IDS))
+print("\nPer-check cost by scenario:")
+print(sc_stats.round(3))
 
-# ── Colours ───────────────────────────────────────────────────────────────────
-C_REST   = "#CCCCCC"   # LLM + tool + residual
-C_FIRE   = "#E05252"   # governance firing overhead
-C_CHECK  = "#5DBB63"   # governance evaluation overhead
-C_SCATTER = "#444444"
+# ── Hook breakdown (production-like, nominal, sum over agents per item) ────────
+pl_nom_item = (ms[(ms.scenario == "production-like") & (ms.item_group == "nominal")]
+               .groupby("item")[HOOK_COLS].sum())
+pl_nom_mean = pl_nom_item.mean()
+pl_nom_std  = pl_nom_item.std()
+pl_nom_total = pl_nom_mean.sum()
+print(f"\nHook breakdown (production-like, nominal mean/item, total={pl_nom_total:.1f}):")
+for h, l in zip(HOOK_COLS, HOOK_LABELS):
+    print(f"  {l:<20}: mean={pl_nom_mean[h]:.2f}  pct={pl_nom_mean[h]/pl_nom_total*100:.1f}%")
+
+# Estimated total gov overhead per item (median checks × measured cost)
+pl_nom_gov_checks = ms[(ms.scenario=="production-like") & (ms.item_group=="nominal")].groupby("item")["gov_checks"].sum().mean()
+pl_nom_llm_ms = ms[(ms.scenario=="production-like") & (ms.item_group=="nominal")]["llm_total_ms"].sum() / 6
+gov_total_ms = pl_nom_gov_checks * GOV_LAT_MEAS
+gov_pct = gov_total_ms / pl_nom_llm_ms * 100
+print(f"\nEstimated total gov overhead: {pl_nom_gov_checks:.1f} checks × {GOV_LAT_MEAS:.2f}ms = {gov_total_ms:.1f}ms")
+print(f"vs mean LLM time/item: {pl_nom_llm_ms:.0f}ms  →  {gov_pct:.3f}%")
 
 # ── Figure ────────────────────────────────────────────────────────────────────
-fig, (ax1, ax2) = plt.subplots(
-    1, 2,
-    figsize=(13, 5),
-    gridspec_kw={"width_ratios": [2.2, 1]},
-)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.0, 3.5),
+                                gridspec_kw={"width_ratios": [1.3, 1], "wspace": 0.40})
+
+# ─── Panel (a): Hook call breakdown per item (production-like, nominal) ───────
+# Stacked bar: mean per item. Individual item dots overlaid for each type.
+x_items = np.arange(len(pl_nom_item))
+item_ids = list(pl_nom_item.index)
+bottoms  = np.zeros(len(item_ids))
+
+for j, (hcol, hlbl, hcol_c) in enumerate(zip(HOOK_COLS, HOOK_LABELS, HOOK_COLORS)):
+    vals = pl_nom_item[hcol].values.astype(float)
+    ax1.bar(x_items, vals, bottom=bottoms, width=0.6,
+            color=hcol_c, alpha=0.85, label=hlbl, zorder=2)
+    bottoms += vals
+
+# Mean total checks line
+ax1.hlines(pl_nom_total, -0.5, len(item_ids) - 0.5, color="#333",
+           linewidth=1.2, linestyle="--", zorder=3, alpha=0.6)
+ax1.text(len(item_ids) - 0.5, pl_nom_total + 0.3,
+         f"mean = {pl_nom_total:.0f} checks", ha="right", va="bottom",
+         fontsize=6, color="#333")
+
+ax1.set_xticks(x_items)
+ax1.set_xticklabels([f"{it}" for it in item_ids], fontsize=6.5, rotation=25, ha="right")
+ax1.set_ylabel("Hook invocations per item", fontsize=7.5)
+ax1.set_title("(a) Hook call breakdown per item\n(production-like, nominal)", fontsize=7.5)
+ax1.set_xlim(-0.6, len(item_ids) - 0.4)
+ax1.legend(fontsize=5.5, loc="upper right", framealpha=0.9, edgecolor="#DDD",
+           ncol=1, handlelength=1.0)
+for sp in ["top", "right"]:
+    ax1.spines[sp].set_visible(False)
+ax1.spines["left"].set_color("#CCCCCC")
+ax1.spines["bottom"].set_color("#CCCCCC")
+ax1.yaxis.grid(True, color="#F4F4F4", zorder=0)
+ax1.set_axisbelow(True)
+
+# ─── Panel (b): Measured cost per check across scenarios ──────────────────────
+# Scatter of individual leaf-agent observations + box plot + median line
+x = np.arange(len(STACK_IDS))
+rng = np.random.default_rng(7)
+bp_data = [leaf[leaf.scenario == sc]["gov_per_check_meas"].values for sc in STACK_IDS]
+
+bp = ax2.boxplot(bp_data, positions=x, widths=0.45, patch_artist=True,
+                 medianprops={"color": "#333", "linewidth": 1.5},
+                 whiskerprops={"linewidth": 0.8, "color": "#999"},
+                 capprops={"linewidth": 0.8, "color": "#999"},
+                 flierprops={"marker": ".", "markersize": 3, "alpha": 0.4,
+                             "markerfacecolor": "#999"})
+
+for patch, sc in zip(bp["boxes"], STACK_IDS):
+    patch.set_facecolor(SC_COLORS[sc])
+    patch.set_alpha(0.55)
+
+# Individual jittered dots
+for i, sc in enumerate(STACK_IDS):
+    ys  = leaf[leaf.scenario == sc]["gov_per_check_meas"].values
+    jit = rng.uniform(-0.12, 0.12, len(ys))
+    ax2.scatter(x[i] + jit, ys, color=SC_COLORS[sc], s=12,
+                alpha=0.55, zorder=3, linewidths=0)
+
+# Global median reference line
+ax2.axhline(GOV_LAT_MEAS, color="#555", linewidth=1.1, linestyle="--",
+            zorder=1, alpha=0.8)
+ax2.text(len(STACK_IDS) - 0.5, GOV_LAT_MEAS + 0.05,
+         f"median = {GOV_LAT_MEAS:.2f} ms/check",
+         ha="right", va="bottom", fontsize=6, color="#555")
+
+# Overhead annotation
+ax2.text(0.03, 0.97,
+         f"{pl_nom_gov_checks:.0f} checks × {GOV_LAT_MEAS:.2f}ms\n"
+         f"= {gov_total_ms:.0f}ms total gov overhead\n"
+         f"= {gov_pct:.2f}% of LLM time/item",
+         transform=ax2.transAxes, ha="left", va="top",
+         fontsize=5.8, color="#444", style="italic",
+         bbox=dict(boxstyle="round,pad=0.3", facecolor="#FFFEF0",
+                   edgecolor="#DDD", alpha=0.9))
+
+ax2.set_xticks(x)
+ax2.set_xticklabels(STACK_LBLS, fontsize=6.2)
+ax2.set_ylabel("Measured cost per check (ms)", fontsize=7.5)
+ax2.set_title("(b) Per-check cost across scenarios\n(leaf agents, nominal items)", fontsize=7.5)
+ax2.set_xlim(-0.6, len(STACK_IDS) - 0.4)
+ax2.set_ylim(0, ax2.get_ylim()[1])
+
+for sp in ["top", "right"]:
+    ax2.spines[sp].set_visible(False)
+ax2.spines["left"].set_color("#CCCCCC")
+ax2.spines["bottom"].set_color("#CCCCCC")
+ax2.yaxis.grid(True, color="#F4F4F4", zorder=0)
+ax2.set_axisbelow(True)
+
 fig.suptitle(
-    "Governance stacking overhead — nominal queries, lifecycle-control.lab",
-    fontsize=11, fontweight="bold",
+    "Fig 2b — Governance hook overhead: call counts and per-call cost\n"
+    "Left: which lifecycle events trigger hooks. "
+    "Right: empirically measured cost per hook call (~1.2 ms, constant across scenarios).",
+    fontsize=7.5, y=1.03, color="#333",
 )
 
-# ────────────────────────────────────────────────────────────────────────────
-# Panel (a): Wall-clock mean per scenario, stacked bar with firing overlay
-# ────────────────────────────────────────────────────────────────────────────
-ax1.set_title("(a) Mean wall-clock latency — nominal items", fontsize=10)
+fig.savefig(OUT, dpi=300, bbox_inches="tight")
+print(f"\nSaved → {OUT}")
 
-y = np.arange(len(SCEN_KEYS))
-h = 0.55
 
-for i, scen in enumerate(SCEN_KEYS):
-    row = agg.loc[scen]
-    fire_ms    = row["firing_overhead_ms"]
-    check_ms   = row["gov_check_ms"]
-    rest_ms    = max(row["wall_mean"] - fire_ms - check_ms, 0.0)
-
-    # Stacked horizontal bars
-    ax1.barh(i, rest_ms,   height=h, color=C_REST,  left=0.0,                       label="LLM + tool + residual" if i == 0 else "")
-    ax1.barh(i, check_ms,  height=h, color=C_CHECK, left=rest_ms,                    label="Gov. evaluation (3–4 ms)" if i == 0 else "")
-    ax1.barh(i, fire_ms,   height=h, color=C_FIRE,  left=rest_ms + check_ms,         label="Gov. firing overhead" if i == 0 else "")
-
-    # Mean label
-    ax1.text(row["wall_mean"] + 200, i, f"{row['wall_mean']/1000:.1f}s",
-             va="center", ha="left", fontsize=8, color="#333333")
-
-    # Individual item scatter
-    sub = df[df["scenario"] == scen]
-    ax1.scatter(sub["wall_ms"], [i] * len(sub),
-                color=C_SCATTER, s=20, zorder=4, alpha=0.6)
-
-ax1.set_yticks(y)
-ax1.set_yticklabels(SCEN_LABELS, fontsize=8.5)
-ax1.set_xlabel("Mean wall-clock time per item (ms)", fontsize=9)
-ax1.set_xlim(0, max(agg["wall_mean"]) * 1.22)
-ax1.tick_params(labelsize=8)
-ax1.grid(axis="x", color="#EEEEEE", linewidth=0.6)
-for spine in ["top", "right"]:
-    ax1.spines[spine].set_visible(False)
-
-# Annotations
-ax1.annotate(
-    f"Firing = {agg.loc['with-budget-low','n_fired']:.1f}×/item → "
-    f"~{agg.loc['with-budget-low','firing_overhead_ms']/1000:.1f}s false-positive overhead",
-    xy=(agg.loc["with-budget-low", "wall_mean"],
-        SCEN_KEYS.index("with-budget-low")),
-    xytext=(agg.loc["with-budget-low", "wall_mean"] * 0.55,
-            SCEN_KEYS.index("with-budget-low") + 0.55),
-    fontsize=7.5, color=C_FIRE,
-    arrowprops=dict(arrowstyle="->", color=C_FIRE, lw=0.8),
-)
-
-ax1.legend(loc="lower right", fontsize=8, framealpha=0.85, edgecolor="#CCCCCC")
-
-# ────────────────────────────────────────────────────────────────────────────
-# Panel (b): Governance overhead zoomed to ms scale
-# ────────────────────────────────────────────────────────────────────────────
-ax2.set_title("(b) Governance overhead (ms scale)\n— check vs. firing per item", fontsize=10)
-
-# Use a log scale on x to fit both negligible checks (~3ms) and firing (~6340ms)
-y2 = np.arange(len(SCEN_KEYS))
-for i, scen in enumerate(SCEN_KEYS):
-    row  = agg.loc[scen]
-    fire = max(row["firing_overhead_ms"], 0.0)
-    chk  = row["gov_check_ms"]
-    # Plot check bar
-    ax2.barh(i, chk,  height=h * 0.8, color=C_CHECK, left=0.01, zorder=2)
-    # Plot firing bar
-    if fire > 0:
-        ax2.barh(i, fire, height=h * 0.8, color=C_FIRE, left=chk, zorder=2)
-        ax2.text(chk + fire + 50, i, f"{fire/1000:.1f}s", va="center", fontsize=7.5,
-                 color=C_FIRE, fontweight="bold")
-    else:
-        ax2.text(chk + 0.5, i, f"{chk:.1f}ms", va="center", fontsize=7, color=C_CHECK)
-
-ax2.set_xscale("log")
-ax2.set_xlim(0.01, 15_000)
-ax2.set_xlabel("Governance overhead per item (ms, log)", fontsize=9)
-ax2.set_yticks(y2)
-ax2.set_yticklabels(SCEN_LABELS, fontsize=8.5)
-ax2.tick_params(labelsize=8)
-ax2.grid(axis="x", color="#EEEEEE", linewidth=0.6)
-
-# Reference lines
-ax2.axvline(1, color="#DDDDDD", linewidth=0.8, linestyle=":")
-ax2.axvline(1000, color="#DDDDDD", linewidth=0.8, linestyle=":")
-ax2.text(1, len(SCEN_KEYS) - 0.1, "1ms", ha="center", fontsize=6.5, color="#AAAAAA")
-ax2.text(1000, len(SCEN_KEYS) - 0.1, "1s", ha="center", fontsize=6.5, color="#AAAAAA")
-
-for spine in ["top", "right"]:
-    ax2.spines[spine].set_visible(False)
-
-# Legend
-handles = [
-    mpatches.Patch(facecolor=C_CHECK, label="Policy eval (gov_n × 0.194ms)"),
-    mpatches.Patch(facecolor=C_FIRE,  label="Firing overhead (~2s each)"),
-    mpatches.Patch(facecolor=C_REST,  label="LLM + tool + residual"),
-]
-ax2.legend(handles=handles, loc="lower right", fontsize=7.5, framealpha=0.85, edgecolor="#CCCCCC")
-
-fig.tight_layout(rect=[0, 0, 1, 0.95])
-fig.savefig(OUT, dpi=150, bbox_inches="tight")
-print(f"Saved → {OUT}")
-print("\nStacking summary (mean over nominal items):")
-for scen, label in SCENARIOS:
-    row = agg.loc[scen]
-    print(f"  {label.replace(chr(10),' '):30s}: wall={row['wall_mean']/1000:.2f}s "
-          f"± {row['wall_std']/1000:.2f}s  |  gov_check={row['gov_check_ms']:.1f}ms  "
-          f"|  gov_fire={row['firing_overhead_ms']:.0f}ms  (n_fired={row['n_fired']:.2f})")
