@@ -1182,20 +1182,62 @@ class AgentRuntime(BaseAgent):
                             "content": _result_str,
                         })
 
-                        # Provenance: emit tool_result_injected so tool-calling
-                        # results have the same observability as context parts.
+                        # Provenance: every tool result that enters the context
+                        # window is a context part and must go through the same
+                        # ContextContract as static injections.  Emit a full
+                        # context_part_contributed event so the L4 provenance
+                        # chain is complete regardless of access mechanism
+                        # (tool_call vs. deterministic injection).
+                        # tool_result_injected is kept for backward compatibility
+                        # but carries no additional information beyond what the
+                        # context_part_contributed already records.
                         if self.recorder is not None:
+                            _cpc_ts = time.time()
+                            _token_est = len(_result_str) // 4  # ~4 chars/token approximation
+                            _tc_status = _tc_result.get("status", "ok") if isinstance(_tc_result, dict) else "ok"
+                            self.recorder.emit({
+                                "kind": "context_part_contributed",
+                                "agent_id": self.agent_id,
+                                "timestamp": _cpc_ts,
+                                # part identity
+                                "part_id": _tc_id,
+                                "source": _tc_name,
+                                "section_id": f"tool_result/{_tc_name}/{step}",
+                                # L4 provenance ontology
+                                "retrieval": "dynamic",
+                                "decision": "llm:stochastic",
+                                "source_type": "delegation" if _tc_is_delegation else "tool",
+                                "access_mechanism": "tool_call",
+                                "cause": "llm",
+                                "cause_type": "stochastic",
+                                # placement in the context window
+                                "placement": "tool_result",
+                                "token_estimate": _token_est,
+                                "retained": True,
+                                "content": _result_str,
+                                # traceability links
+                                "tool_call_id": _tc_id,
+                                "step": step,
+                                "status": _tc_status,
+                                "barrier_id": barrier_id if n_calls > 1 else None,
+                                "is_delegation": _tc_is_delegation,
+                                # actor chain: LLM caused the tool call; runtime injected the result
+                                "actor": "llm",
+                                "via": "tool_call",
+                                "trigger": "tool_call_end",
+                            })
+                            # Keep tool_result_injected for backward compatibility.
                             self.recorder.emit({
                                 "kind": "tool_result_injected",
                                 "agent_id": self.agent_id,
-                                "timestamp": time.time(),
+                                "timestamp": _cpc_ts,
                                 "tool_call_id": _tc_id,
                                 "tool_name": _tc_name,
                                 "mechanism": "tool_call",
                                 "source_type": "tool",
                                 "step": step,
                                 "is_delegation": _tc_is_delegation,
-                                "status": _tc_result.get("status", "ok") if isinstance(_tc_result, dict) else "ok",
+                                "status": _tc_status,
                                 "barrier_id": barrier_id if n_calls > 1 else None,
                             })
 
@@ -2707,6 +2749,9 @@ class MasRuntime:
                 control=self.control,
                 is_entry_agent=(agent_id == entry_agent_id),
             )
+            # Propagate run output directory so per-agent stats sidecar
+            # (stats-<agent_id>.json) gets written next to events.jsonl.
+            agent._run_output_dir = self._run_output_dir
             self._register_context_plugins(
                 agent, agent_id,
                 spec_context=agent_cfg.get("spec_context"),
@@ -2717,7 +2762,13 @@ class MasRuntime:
                 base_dir=base_dir,
             )
             self._register_agent_llm(agent, agent_id, agent_cfg, flavour)
-            self._register_agent_dp(agent, agent_id, agent_cfg, base_dir)
+            # NOTE: design-pattern auto-registration is performed by
+            # AgentRuntime.__init__ from agent_cfg['pattern_framework'].
+            # Re-registering here would violate the 'dp' contract cardinality
+            # (exactly_one). Only invoke if the agent did not auto-register
+            # (e.g. external dp_plugin_path scenarios where load order matters).
+            if agent.pattern is None:
+                self._register_agent_dp(agent, agent_id, agent_cfg, base_dir)
             self._register_agent_tools(agent, agent_id, agent_cfg, base_dir)
             self._register_agent_skills(agent, agent_id, agent_cfg)
             from mas.runtime.observability_setup import register_observability_plugins

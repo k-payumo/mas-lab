@@ -186,67 +186,111 @@ class TestPlanExecuteProseInPlan:
 # ===========================================================================
 
 class TestToTProseInPlan:
-    """ToT PLAN phase must return an existing LLM answer as final instead of
-    launching the multi-step thought-generation loop.
+    """ToT PLAN phase behaviour when the LLM returns prose before any tool call.
 
-    This reproduces the bug where the qa-agent uses the calculator tool,
-    produces a prose answer, then ToT ignores it and asks "Generate N thoughts",
-    causing an empty LLM response and the internal step string leaking out."""
+    The early-exit-on-prose behaviour was deliberately removed because it caused
+    a regression: when the LLM uses tool calls (content="") then returns a prose
+    synthesis, the prose landed in PLAN and bypassed the entire tree-search,
+    reducing ToT to a single-shot agent.
+
+    Current correct behaviour:
+    - Prose arriving in PLAN phase is saved to ``last_content`` as a fallback.
+    - The tree-search loop always starts (EVALUATE internal action returned).
+    - If the tree exhausts without a high-scoring thought, FINALIZE uses
+      ``last_content`` — i.e. the prose from PLAN — NOT the raw JSON from EVALUATE.
+    - The "Generate N thoughts" string must NEVER appear in a *final* action.
+    """
 
     @pytest.mark.parametrize("prose", PROSE_ANSWERS)
-    def test_prose_in_plan_phase_returns_final(self, prose: str) -> None:
+    def test_prose_in_plan_phase_saves_last_content(self, prose: str) -> None:
+        """Prose in PLAN phase must be saved to last_content for later fallback."""
         dp = TreeOfThoughtsDP(depth=2, breadth=3)
         state = dp.start({"user_message": "test"})
         assert state.current_phase == DPPhase.PLAN
 
+        dp.next_action(state, prose)
+
+        assert state.memory.get("last_content") == prose, (
+            f"last_content not saved: expected {prose!r}, "
+            f"got {state.memory.get('last_content')!r}"
+        )
+
+    @pytest.mark.parametrize("prose", PROSE_ANSWERS)
+    def test_prose_in_plan_phase_starts_tree_search(self, prose: str) -> None:
+        """Prose in PLAN phase must start the tree search (EVALUATE internal), not short-circuit."""
+        dp = TreeOfThoughtsDP(depth=2, breadth=3)
+        state = dp.start({"user_message": "test"})
+
         action = dp.next_action(state, prose)
 
-        assert_final_action_with_prose(action, prose, "TreeOfThoughtsDP")
+        assert action.action_type == "internal", (
+            f"Expected internal tree-search action, got {action.action_type!r} "
+            f"(content={action.content!r})"
+        )
+        assert action.phase == DPPhase.EVALUATE
 
     def test_generate_thoughts_internal_when_no_prior_answer(self) -> None:
-        """Sanity: when llm_response is empty/None, ToT should start
-        the thought-generation loop (internal action)."""
+        """Sanity: when llm_response is empty/None, ToT starts thought generation."""
         dp = TreeOfThoughtsDP(depth=2, breadth=3)
         state = dp.start({"user_message": "test"})
 
         action = dp.next_action(state, "")
 
         assert action.action_type == "internal"
-        # The internal prompt must ask for thoughts, not be a final answer
         assert "Generate" in action.content or "thought" in action.content.lower()
 
     def test_generate_thoughts_when_none_response(self) -> None:
-        """next_action(state, None) should also start thought generation."""
+        """next_action(state, None) starts thought generation."""
         dp = TreeOfThoughtsDP(depth=2, breadth=3)
         state = dp.start({"user_message": "test"})
 
-        # next_action signature is (state, llm_response: str) — passing None
-        # simulates a runtime that passes None when there was no LLM call yet.
         action = dp.next_action(state, None)  # type: ignore[arg-type]
 
         assert action.action_type == "internal"
 
     @pytest.mark.parametrize("prose", PROSE_ANSWERS)
-    def test_no_generate_thoughts_in_content_when_prose_available(self, prose: str) -> None:
-        """The bug: "Generate 3 thoughts at depth 0" must NOT appear as final output."""
-        dp = TreeOfThoughtsDP(depth=2, breadth=3)
+    def test_evaluate_does_not_overwrite_last_content(self, prose: str) -> None:
+        """EVALUATE phase JSON must NOT overwrite last_content set in PLAN.
+        This is the regression: FINALIZE must use PLAN prose, not EVALUATE JSON."""
+        dp = TreeOfThoughtsDP(depth=1, breadth=2, eval_threshold=0.95)
         state = dp.start({"user_message": "test"})
-        action = dp.next_action(state, prose)
 
-        for bad in ["Generate", "thoughts at depth", "Search tree exhausted"]:
-            assert bad not in action.content, (
-                f"ToT leaked internal step string into output: {action.content!r}"
-            )
+        # PLAN receives prose → saved to last_content, tree search starts
+        dp.next_action(state, prose)
+        assert state.memory.get("last_content") == prose
+
+        # EVALUATE receives thought JSON — must NOT overwrite last_content
+        dp.next_action(state, json.dumps([{"content": "weak thought", "score": 0.1}]))
+
+        assert state.memory.get("last_content") == prose, (
+            "EVALUATE phase must not overwrite last_content from PLAN. "
+            f"Expected {prose!r}, got {state.memory.get('last_content')!r}"
+        )
 
     @pytest.mark.parametrize("prose", PROSE_ANSWERS)
-    def test_phase_is_finalize_after_prose_fallback(self, prose: str) -> None:
-        dp = TreeOfThoughtsDP(depth=2, breadth=3)
+    def test_sad_path_finalize_returns_plan_prose_not_json(self, prose: str) -> None:
+        """Full sad path: PLAN prose → EVALUATE bad scores → BACKTRACK → FINALIZE.
+        FINALIZE must return the PLAN prose via last_content, not EVALUATE JSON."""
+        dp = TreeOfThoughtsDP(depth=1, breadth=2, eval_threshold=0.95)
         state = dp.start({"user_message": "test"})
-        action = dp.next_action(state, prose)
-        assert action.phase == DPPhase.FINALIZE
+
+        # PLAN gets prose → last_content = prose
+        dp.next_action(state, prose)
+        # EVALUATE: all thoughts below threshold
+        dp.next_action(state, json.dumps([{"content": "weak", "score": 0.1}]))
+        assert state.current_phase == DPPhase.BACKTRACK
+
+        # BACKTRACK with empty tree → FINALIZE using last_content
+        final = dp.next_action(state, "")
+
+        assert final.action_type == "final"
+        assert final.content == prose, (
+            f"FINALIZE must return PLAN prose via last_content. "
+            f"Expected {prose!r}, got {final.content!r}"
+        )
 
     def test_whitespace_only_response_is_treated_as_empty(self) -> None:
-        """A response of only whitespace must trigger thought generation, not prose fallback."""
+        """Whitespace-only response must trigger thought generation, not prose fallback."""
         dp = TreeOfThoughtsDP(depth=2, breadth=2)
         state = dp.start({"user_message": "test"})
         action = dp.next_action(state, "   \n\t  ")

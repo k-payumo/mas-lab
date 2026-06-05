@@ -154,11 +154,14 @@ class TestToTPhaseTransitions:
             f"(still {state.current_phase})"
         )
 
-    def test_plan_phase_returns_final_on_prose(self) -> None:
+    def test_plan_phase_prose_saves_last_content_and_starts_tree_search(self) -> None:
+        # Prose in PLAN phase: last_content saved, tree-search starts (EVALUATE).
+        # Early-exit on prose was removed — see test_dp_prose_fallback.py for rationale.
         dp, state = _start(TreeOfThoughtsDP, depth=2, breadth=2)
         action = dp.next_action(state, "The answer is 345.")
-        assert action.action_type == "final"
-        assert action.phase == DPPhase.FINALIZE
+        assert action.action_type == "internal"
+        assert action.phase == DPPhase.EVALUATE
+        assert state.memory.get("last_content") == "The answer is 345."
 
     def test_evaluate_phase_picks_best_thought(self) -> None:
         dp, state = _start(TreeOfThoughtsDP, depth=2, breadth=2, eval_threshold=0.7)

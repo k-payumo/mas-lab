@@ -41,6 +41,7 @@ from mas.lab.benchmark.pipeline.steps.compute_ci             import ComputeCISte
 from mas.lab.benchmark.pipeline.steps.pipeline_diagram_step  import PipelineDiagramStep
 from mas.lab.benchmark.pipeline.steps.extract_trace_stats    import ExtractTraceStatsStep
 from mas.lab.benchmark.pipeline.steps.extract_sys_stats      import ExtractSysStatsStep
+from mas.lab.benchmark.pipeline.steps.extract_mealy_stats    import ExtractMealyStatsStep
 from mas.lab.benchmark.pipelines.steps.plot_ggplot           import PlotPipelineStep
 
 try:
@@ -94,4 +95,5 @@ __all__ = [
     "ComputeCIStep",
     "ExtractTraceStatsStep",
     "ExtractSysStatsStep",
+    "ExtractMealyStatsStep",
 ]

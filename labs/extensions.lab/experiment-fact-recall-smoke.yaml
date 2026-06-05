@@ -1,0 +1,107 @@
+# Lab 3b — SMOKE TEST: Vector retrieval configs comparison
+#
+# Validates the Option-1 approach (vector vs vector with different configs)
+# before running the full 40-item × 3-run benchmark.
+#
+# Three scenarios, all using SemanticMemoryPlugin (active retrieval, provenance
+# tracked via tool_call_end(memory_search) spans). Differences:
+#
+#   vector-baseline   max_results=6, single-shot search, lean instructions
+#   vector-multistep  max_results=6, instructions force decomposition into
+#                     multiple memory_search calls for multi-fact queries
+#   vector-bigk       max_results=20, single-shot search (recall ↑, precision ↓)
+#
+# Smoke dataset: 4 items (1 k0, 1 k1, 2 k2). k2 is the key discriminator for
+# multistep. n_runs=1 → 12 total runs (~3 min).
+#
+# Run:
+#   .venv/bin/mas-lab benchmark run \
+#     labs/extensions.lab/experiment-fact-recall-smoke.yaml --progress
+
+experiment:
+  name: "memory-fact-recall-smoke"
+  description: >
+    Smoke test for Option 1: compare three vector-memory configurations
+    on a 4-item subset, single run, to validate that overlays load,
+    produce distinct memory_search behavior, and the eval pipeline
+    distinguishes the scenarios in results.csv.
+
+  mas:
+    manifest: "../../library-samples/apps/trip-planner/mas.yaml"
+    configs_dir: "./overlays"
+
+  scenarios:
+    - id: vector-baseline
+      description: >
+        Active retrieval, max_results=6, single-shot search.
+        Baseline single-pass vector RAG.
+      tags: [active-retrieval, vector, single-shot, k6]
+
+    - id: vector-multistep
+      description: >
+        Active retrieval, max_results=6, instructions force the agent to
+        decompose multi-fact questions into several memory_search calls
+        with reformulated queries.
+      tags: [active-retrieval, vector, multistep, k6]
+
+    - id: vector-bigk
+      description: >
+        Active retrieval, max_results=20, single-shot search.
+        Wider retrieval — measures recall ↑ / precision ↓ tradeoff.
+      tags: [active-retrieval, vector, single-shot, k20]
+
+  dataset:
+    path: ./datasets/fact-recall-smoke.yaml
+
+  output_dir: ~/.mas-lab/extensions-lab-smoke
+
+  execution:
+    n_runs: 1
+    parallel_scenarios: 3
+    timeout: 180
+    pause_between_runs: 0.5
+    strategy: coverage
+    reset_state: true
+
+    emulation:
+      infra:
+        llm: live
+        tools: live
+      runtime:
+        cache: content-addressed
+
+  pipeline_bind: experiment/post
+
+  pipeline:
+    - name: extract-trace-stats
+      type: extract_trace_stats
+      config:
+        output: "{output_dir}/results/trace_stats.csv"
+
+    - name: eval-fact-recall
+      type: lib.steps.eval_fact_recall:EvalFactRecallStep
+      depends_on: [extract-trace-stats]
+      config:
+        runs_dir: "{output_dir}"
+        dataset: ./datasets/fact-recall-smoke.yaml
+        output_runs: "{output_dir}/results/fact_recall_runs.csv"
+        output_summary: "{output_dir}/results/fact_recall_summary.csv"
+        letta_scenarios: []
+        n_seeded_facts: 100
+
+    - name: figure-recall-summary
+      type: lib.steps.figure_recall_summary:FigureRecallSummaryStep
+      depends_on: [eval-fact-recall]
+      config:
+        summary_csv: "{output_dir}/results/fact_recall_summary.csv"
+        output:      "{output_dir}/results/fig_recall_summary.png"
+        dpi: 150
+
+    - name: figure-evidence
+      type: lib.steps.figure_smoke_evidence:FigureSmokeEvidenceStep
+      depends_on: [eval-fact-recall]
+      config:
+        runs_csv:    "{output_dir}/results/fact_recall_runs.csv"
+        results_csv: "{output_dir}/results.csv"
+        output:      "{output_dir}/results/fig_smoke_evidence.png"
+        dpi: 150

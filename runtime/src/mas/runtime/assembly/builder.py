@@ -729,6 +729,10 @@ class AgentBuilder:
         # Keys:
         #   delegation_style (str, default "typed") — "typed" or "generic"
         self._behavior_spec: Dict[str, Any] = {}
+        # Raw spec.context_manager dict from the agent manifest, used in build()
+        # to wire the ConversationStrategy into ContextAssemblerPlugin.
+        # None → default (StackConversation, max_messages=100).
+        self._context_manager_spec: Optional[Dict[str, Any]] = None
 
     def with_component(self, module_path: str, class_name: str, params: Dict[str, Any] | None = None) -> "AgentBuilder":
         """Add a specific plugin class to the agent.
@@ -1078,6 +1082,9 @@ class AgentBuilder:
         # This is the OpenClaw-style alternative to the tool path above.
         # Both can be active simultaneously — they are independent plugins.
         _ctx_mgr = spec.get("context_manager") or {}
+        # Store the conversation-history strategy spec (type + params) for build()
+        if isinstance(_ctx_mgr, dict) and _ctx_mgr.get("type"):
+            builder._context_manager_spec = {"type": _ctx_mgr["type"], "params": _ctx_mgr.get("params", {})}
         _ctx_mgr_skills = _ctx_mgr.get("skills") or []
         _ctx_mgr_facets: List[Any] = []  # ContextFacet objects
 
@@ -1639,8 +1646,14 @@ class AgentBuilder:
         )
         if _has_context_providers and not _has_assembler:
             from mas.library.standard.plugins.context.assembler import ContextAssemblerPlugin
-            agent.register_plugin(ContextAssemblerPlugin())
-            logger.debug("S4: auto-registered ContextAssemblerPlugin (context providers present)")
+            from mas.runtime.contracts.cm_factory import CMFactory
+            _cm_spec = self._context_manager_spec
+            _conv_strategy = CMFactory.create(
+                name=_cm_spec.get("type"),
+                params=_cm_spec.get("params", {}),
+            ) if _cm_spec else None
+            agent.register_plugin(ContextAssemblerPlugin(conversation_strategy=_conv_strategy))
+            logger.debug("S4: auto-registered ContextAssemblerPlugin (conv_strategy=%s)", type(_conv_strategy).__name__ if _conv_strategy else "default")
 
         # --- S5: Ensure session persistence by default ---
         # If no session store plugin is in the plugin list, add FileSessionStore

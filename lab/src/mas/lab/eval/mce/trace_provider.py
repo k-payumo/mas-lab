@@ -149,25 +149,76 @@ class MASTraceProvider:
         return ""
 
     def _extract_response(self, events: list[dict], response_agent: Optional[str]) -> str:
-        """Return the last ``execution_end.output`` from *response_agent*.
+        """Return the best final response candidate for *response_agent*.
 
-        When *response_agent* is ``None``, returns the last ``execution_end``
-        output across all agents.
-
-        Fallback: when the targeted *response_agent* output is empty, uses the
-        last non-empty ``execution_end.output`` from any agent.  This handles
-        MAS topologies where the root orchestrator delegates all work but does
-        not synthesize a final text response in its own ``execution_end`` event.
+        Primary source is still ``execution_end.output``. Some traces can end
+        without that field while still containing a model response (for example
+        in ``llm_call_end.response.content``). This method scans a short list of
+        response-bearing events and keeps the last non-empty candidate.
         """
+
+        def _as_text(value: Any) -> str:
+            if value is None:
+                return ""
+            if isinstance(value, str):
+                return value.strip()
+            if isinstance(value, (int, float, bool)):
+                return str(value)
+            if isinstance(value, dict):
+                # Common OpenAI/LLM payload shapes.
+                for key in ("content", "output_text", "text", "output", "response", "message", "result"):
+                    nested = _as_text(value.get(key))
+                    if nested:
+                        return nested
+                return ""
+            if isinstance(value, list):
+                for item in value:
+                    nested = _as_text(item)
+                    if nested:
+                        return nested
+                return ""
+            return str(value).strip()
+
+        def _candidate_from_event(event: dict) -> str:
+            kind = event.get("kind")
+            payload = event.get("payload") if isinstance(event.get("payload"), dict) else {}
+
+            # Prioritize top-level output for terminal events.
+            if kind == "execution_end":
+                return _as_text(event.get("output") or payload.get("output"))
+
+            # user_output often carries already-rendered assistant text.
+            if kind == "user_output":
+                return _as_text(
+                    event.get("output")
+                    or event.get("content")
+                    or event.get("response")
+                    or payload.get("output")
+                    or payload.get("content")
+                    or payload.get("response")
+                )
+
+            # Some runs miss execution_end.output but have llm_call_end.response.content.
+            if kind == "llm_call_end":
+                return _as_text(
+                    event.get("response")
+                    or payload.get("response")
+                    or event.get("output")
+                    or payload.get("output")
+                )
+
+            return ""
+
         response = ""
         fallback = ""
         for e in events:
-            if e.get("kind") == "execution_end":
-                output = e.get("output") or e.get("payload", {}).get("output")
-                if output and str(output).strip():
-                    fallback = str(output)
-                    if response_agent is None or e.get("agent_id") == response_agent:
-                        response = str(output)
+            candidate = _candidate_from_event(e)
+            if not candidate:
+                continue
+            fallback = candidate
+            if response_agent is None or e.get("agent_id") == response_agent:
+                response = candidate
+
         return response or fallback
 
     def _build_session_node(self, events: list[dict]) -> dict:

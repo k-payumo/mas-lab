@@ -5,10 +5,12 @@ Pipeline executor with automatic dependency resolution and caching.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
+import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional, Set
 from dataclasses import dataclass, field
 
 try:
@@ -25,6 +27,7 @@ from mas.lab.benchmark.pipeline.resources import (
     ScopeContext,
     resolve_resource_refs,
 )
+from mas.lab.benchmark.pipeline.schema_validation import validate_payload
 
 
 logger = logging.getLogger(__name__)
@@ -76,6 +79,31 @@ class ExecutionContext:
     
     dry_run: bool = False
     """If True, don't actually execute steps."""
+
+    template_vars: Dict[str, Any] = field(default_factory=dict)
+    """User-supplied template variables (e.g. events_jsonl, run_id, ...).
+
+    Available for ``{key}`` substitution in step config strings.
+    ``output_dir`` is always pre-populated from ``ctx.output_dir``.
+    """
+
+    progress_sink: Optional[Callable[[str], None]] = None
+    """Optional callable receiving JSON-encoded progress events.
+
+    Called by batch steps after each item with a JSON string of the form::
+
+        {"type": "fanout_progress", "step": "...", "total": N, "done": k, ...}
+
+    The SSE server uses this to stream live progress to the UI.
+    """
+
+    def emit_progress(self, data: Dict[str, Any]) -> None:
+        """Emit a progress event to the registered sink (if any)."""
+        if self.progress_sink is not None:
+            try:
+                self.progress_sink(json.dumps(data))
+            except Exception:
+                pass  # never let a sink error abort the pipeline
 
     resource_registry: Optional[ResourceRegistry] = None
     """Scoped resource manager (KG instances, accumulators, etc.)."""
@@ -274,6 +302,8 @@ class PipelineExecutor:
         force_rerun: Optional[List[str]] = None,
         dry_run: bool = False,
         parallel: bool = False,
+        template_vars: Optional[Dict[str, Any]] = None,
+        progress_sink: Optional[Callable[[str], None]] = None,
     ) -> ExecutionResult:
         """Execute pipeline.
         
@@ -304,6 +334,8 @@ class PipelineExecutor:
             workspace_data=self.workspace_data,
             lab_name=self.lab_name,
             lab_data_dir=self.lab_data_dir,
+            template_vars=dict(template_vars or {}),
+            progress_sink=progress_sink,
         )
         
         # Determine which steps need to rerun
@@ -500,9 +532,31 @@ class PipelineExecutor:
         # Resolve @resource:xxx references in step config before execution
         if ctx.resource_registry is not None:
             step.config = ctx.resolve_config(step.config)
-        
+        # Resolve {output_dir} and user template_vars in step config
+        step.config = self._resolve_config_templates(step.config, ctx)
+
+        schema_base_dir = self.pipeline.config_path.parent if self.pipeline.config_path else Path.cwd()
+        input_stream = {
+            dep: ctx.step_outputs[dep].data
+            for dep in step.depends_on
+            if dep in ctx.step_outputs
+        }
+        validate_payload(
+            input_stream,
+            step.config.get("input_schema"),
+            label=f"Step '{step_name}' input stream",
+            base_dir=schema_base_dir,
+        )
+
         # Execute
         output = await step.execute(ctx)
+
+        validate_payload(
+            output.data,
+            step.config.get("output_schema"),
+            label=f"Step '{step_name}' output data",
+            base_dir=schema_base_dir,
+        )
         
         step_duration = (datetime.now() - step_start).total_seconds() * 1000
         output.metadata["duration_ms"] = step_duration
@@ -530,7 +584,47 @@ class PipelineExecutor:
             print(f" ✓ {step_duration:.0f}ms{_data_summary}")
         
         logger.info(f"✓ Step '{step_name}' completed in {step_duration:.0f}ms")
-    
+
+    @staticmethod
+    def _resolve_config_templates(
+        config: Dict[str, Any],
+        ctx: "ExecutionContext",
+    ) -> Dict[str, Any]:
+        """Substitute ``{key}`` placeholders in string config values.
+
+        The substitution namespace is built from (in priority order):
+        1. ``ctx.template_vars`` — user-supplied variables
+        2. ``output_dir`` from ``ctx.output_dir``
+        3. ``os.environ`` — environment variables
+
+        Non-string values are returned unchanged.  Missing keys are left as-is
+        so that steps can carry ``{key}`` literals through without erroring.
+        """
+        namespace: Dict[str, str] = {}
+        # Lowest priority: env
+        for k, v in os.environ.items():
+            namespace[k] = v
+        # Mid priority: output_dir
+        namespace["output_dir"] = str(ctx.output_dir)
+        # High priority: user-supplied template vars
+        for k, v in ctx.template_vars.items():
+            namespace[k] = str(v)
+
+        def _substitute(value: Any) -> Any:
+            if isinstance(value, str):
+                return re.sub(
+                    r"\{([^}]+)\}",
+                    lambda m: namespace.get(m.group(1), m.group(0)),
+                    value,
+                )
+            if isinstance(value, dict):
+                return {k: _substitute(v) for k, v in value.items()}
+            if isinstance(value, list):
+                return [_substitute(item) for item in value]
+            return value
+
+        return _substitute(config)  # type: ignore[return-value]
+
     def plan(
         self,
         steps: Optional[List[str]] = None,

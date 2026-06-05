@@ -1,6 +1,6 @@
 # Exp 02 — Topology Variations on Trip Planner
 #
-# Central claim: switching the collaboration topology (single-agent → pipeline
+# Central claim: switching the collaboration topology (linear-pipeline → parallel
 # → moderator-broker → supervised → verifier) is a single-overlay change —
 # zero agent code is modified.
 #
@@ -11,16 +11,19 @@ experiment:
   name: "topologies-trip-planner"
   description: >
     Exp 02 of Lab 1 (§5.1). Sweeps 5 collaboration topologies on the 4-agent
-    trip-planner MAS across 10 trip-planning queries. Demonstrates that
-    topology selection is a declarative overlay change — no agent code is
-    modified.
+    trip-planner MAS across 100 benchmark prompts (first 100 of the 250-item
+    Claris benchmark, same dataset as semantic-grouping and impact-assessment
+    labs). Demonstrates that topology selection is a declarative overlay change —
+    no agent code is modified. Topologies: linear-pipeline, parallel, moderator-broker,
+    supervised, verifier.
 
-  applications:
-    - app: trip-planner
+  mas:
+    manifest: "../../../library-samples/apps/trip-planner/mas.yaml"
+    configs_dir: "./overlays"
 
   scenarios:
-    - id: topo-single-agent
-      description: "Single-agent — all tasks handled by one agent"
+    - id: topo-parallel
+      description: "Parallel — moderator fans out to all specialists concurrently"
 
     - id: topo-linear-pipeline
       description: "Linear pipeline — agents execute in a fixed sequential chain"
@@ -35,7 +38,8 @@ experiment:
       description: "Verifier — a dedicated verifier checks all agent outputs"
 
   dataset:
-    name: trip-planner-queries
+    path: ../../../library-samples/datasets/trip-planner-benchmark-100.yaml
+    limit: 100
 
   execution:
     n_runs: 1
@@ -63,40 +67,103 @@ experiment:
       config:
         scenarios:
           [
-            topo-single-agent,
+            topo-parallel,
             topo-linear-pipeline,
             topo-moderator-broker,
             topo-supervised,
             topo-verifier,
           ]
 
-    - name: figure-overhead-quality
-      type: plotnine
+    - name: compute-ci
+      type: compute_ci
       depends_on: [collect-metrics]
       config:
         data: "@collect-metrics"
+        groupby: [scenario, metric]
+        metrics: [answer_relevancy, goal_success_rate]
+        extra_cols: [latency_s]
+        ci_method: t
+        ci_level: 0.95
+        output: "{output_dir}/results/ci_summary.csv"
+
+    - name: figure-overhead-quality
+      type: plotnine
+      depends_on: [collect-metrics, compute-ci]
+      config:
+        # Main data: group means ± 95% CI (from compute-ci)
+        data: "@compute-ci"
+        df_schema:
+          required_columns:
+            [
+              scenario,
+              metric,
+              mean,
+              ci_low,
+              ci_high,
+              latency_s_mean,
+              latency_s_ci_low,
+              latency_s_ci_high,
+            ]
+          required_groups:
+            scenario:
+              [
+                topo-parallel,
+                topo-linear-pipeline,
+                topo-moderator-broker,
+                topo-supervised,
+                topo-verifier,
+              ]
+            metric: [goal_success_rate]
         filter:
-          metric: [answer_relevancy, goal_success_rate]
-        mapping: { x: latency_s, y: value, color: scenario }
+          metric: [goal_success_rate]
+        mapping:
+          x: latency_s_mean
+          y: mean
+          color: scenario
+          # 2D crosshair confidence intervals
+          xmin: latency_s_ci_low
+          xmax: latency_s_ci_high
+          ymin: ci_low
+          ymax: ci_high
+        # Background layer: individual run scatter (faint)
+        layers:
+          - data: "@collect-metrics"
+            geom: point
+            filter:
+              metric: [goal_success_rate]
+            mapping:
+              x: latency_s
+              y: value
+              color: scenario
+            alpha: 0.25
+            size: 2.0
+            stroke: 0.0
         geom: point
-        facet: "~ metric"
-        ncol: 1
+        point_size: 3.5
+        alpha: 0.92
+        x_limits: [0, 300]
+        oov_x:
+          enabled: true
+          max: 300
+          shape: ">"
+          size: 2.4
+          alpha: 0.75
+        legend_position: [0.98, 0.02]
+        legend_justification: [1, 0]
         labels:
-          title: "Overhead / Quality Tradeoff — Trip Planner Topologies"
-          x: "Latency (s)"
-          y: "Score"
+          x: "Session Latency (s)"
+          y: "Goal Success Rate"
           color: "Topology"
         output: "{output_dir}/results/figure-02-overhead-quality.png"
         width: 8
-        height: 7
+        height: 5
         factor_levels:
-          metric: ["Answer Relevancy", "Goal Success Rate"]
+          metric: ["Goal Success Rate"]
         rename_values:
           metric:
-            answer_relevancy: "Answer Relevancy"
             goal_success_rate: "Goal Success Rate"
           scenario:
-            topo-single-agent: "Single Agent"
+            topo-parallel: "Parallel"
             topo-linear-pipeline: "Linear Pipeline"
             topo-moderator-broker: "Moderator-Broker"
             topo-supervised: "Supervised"

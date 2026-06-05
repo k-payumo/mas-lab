@@ -124,9 +124,27 @@ def resolve_dataframe(
             )
             return resolve_dataframe(value, ctx=None)
 
+        # If the field holds a list-of-dicts (CSV artifact loaded from cache),
+        # convert it to a DataFrame.  All values from csv.DictReader are strings
+        # so we cast numeric columns to float64/int64 explicitly.
+        # NOTE: do NOT use convert_dtypes() here — it produces nullable Float64
+        # which plotnine treats as discrete (categorical), breaking continuous axes.
+        if isinstance(value, list):
+            logger.debug(
+                "resolve_dataframe: '%s' resolved to list[dict] (%d rows) — converting to DataFrame",
+                source, len(value),
+            )
+            df = pd.DataFrame(value)
+            for col in df.columns:
+                try:
+                    df[col] = pd.to_numeric(df[col])
+                except (ValueError, TypeError):
+                    pass
+            return df
+
         raise TypeError(
             f"resolve_dataframe: '{source}' resolved to {type(value).__name__}, "
-            "expected DataFrame or file path string"
+            "expected DataFrame, file path string, or list-of-dicts"
         )
 
     # File path

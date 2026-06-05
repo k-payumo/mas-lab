@@ -40,6 +40,26 @@
         }
       }
     },
+    "run_quality": {
+      "type": "object",
+      "description": "Per-run data quality summary emitted by eval_mce (warnings/errors/status).",
+      "required": ["warnings", "errors", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "warnings": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "errors": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ok", "warn", "error"]
+        }
+      }
+    },
     "computed_at": {
       "type": "string",
       "format": "date-time",

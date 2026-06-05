@@ -1,0 +1,51 @@
+apiVersion: lab/v1
+kind: Dataset
+metadata:
+  name: fact-recall-smoke
+  display_name: Fact Recall — Smoke Test (4 items)
+  version: "1.0"
+  description: >
+    Minimal subset of fact-recall.yaml for smoke-testing the
+    vector-baseline / vector-multistep / vector-bigk scenarios.
+
+    1 k0 (no fact), 1 k1 (single fact), 2 k2 (two facts) — k2 is the
+    discriminator between baseline and multistep.
+
+  tags: [extensions, memory, smoke]
+
+spec:
+  items:
+    - id: k0_q01
+      group: k0
+      expected_facts: []
+      prompt: >
+        What is the train fare from Celestia to Verdantia on a Monday morning?
+      ground_truth: >
+        Fares depend on class and date; use the fare lookup tool.
+
+    - id: k1_q04
+      group: k1
+      expected_facts: [f004]
+      prompt: >
+        What is my daily travel budget?
+      ground_truth: >
+        Alex's daily travel budget is $200.
+
+    - id: k2_q01
+      group: k2
+      expected_facts: [f004, f005]
+      prompt: >
+        Given my budget and interests, which paid museum in Celestia should I
+        prioritise on a half-day visit?
+      ground_truth: >
+        With a $200/day budget and preference for art/culture, the Museum of
+        Celestial Arts is the top priority.
+
+    - id: k2_q02
+      group: k2
+      expected_facts: [f006, f007]
+      prompt: >
+        I want to book a morning train from my home city to Verdantia.
+        What should I tell the booking agent?
+      ground_truth: >
+        Book a train from Celestia to Verdantia departing before 9 am.

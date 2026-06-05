@@ -58,6 +58,7 @@ from typing import Any, Optional
 from mas.lab.benchmark.codecs import get_codec
 from mas.lab.benchmark.pipelines.pipeline import PipelineStep, StepOutput, ConfigParam
 from mas.lab.benchmark.pipelines.executor import ExecutionContext
+from mas.lab.benchmark.pipeline.schema_validation import validate_payload
 from mas.runtime.manifest.infra_manifest import DatastoreSpec
 
 logger = logging.getLogger(__name__)
@@ -101,6 +102,9 @@ class SerializeStep(PipelineStep):
                                 "<experiment_dir>/infra/<name>.yaml."),
         ConfigParam("opts", dict, default=None,
                     description="Extra keyword arguments forwarded to Codec.encode()."),
+        ConfigParam("artifact_schema", dict, default=None,
+                description="Optional JSON Schema (inline dict or file path) "
+                    "used to validate the artifact payload before encoding."),
     ]
 
     async def execute(self, ctx: ExecutionContext) -> StepOutput:
@@ -108,6 +112,13 @@ class SerializeStep(PipelineStep):
         source_step: str = self.config["source_step"]
         source_key: str | None = self.config.get("source_key")
         extra_opts: dict[str, Any] = self.config.get("opts") or {}
+        artifact_schema: Any = self.config.get("artifact_schema")
+
+        schema_base_dir = (
+            ctx.pipeline.config_path.parent
+            if getattr(ctx.pipeline, "config_path", None)
+            else Path.cwd()
+        )
 
         store = _resolve_store(
             self.name,
@@ -121,6 +132,13 @@ class SerializeStep(PipelineStep):
 
         dep_data = ctx.get_dependency_output(source_step)
         artifact = dep_data[source_key] if source_key else dep_data
+
+        validate_payload(
+            artifact,
+            artifact_schema,
+            label=f"SerializeStep '{self.name}' artifact '{artifact_kind}'",
+            base_dir=schema_base_dir,
+        )
 
         logger.info(
             "[%s] encoding %r → %s store",

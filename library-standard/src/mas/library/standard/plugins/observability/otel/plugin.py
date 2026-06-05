@@ -21,7 +21,7 @@ import json
 from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, ClassVar, Dict, List, Optional
 
 from mas.library.standard.lib.observability.otel.converter import (
     OTEL_AVAILABLE,
@@ -47,10 +47,7 @@ if OTEL_AVAILABLE:
 
 
 class MasOtelPlugin(ObservabilityPluginBase, BasePlugin):
-    """
-
-    _mapping_lock = threading.Lock()
-    OpenTelemetry plugin with MAS-O boundary instrumentation.
+    """OpenTelemetry plugin with MAS-O boundary instrumentation.
 
     Implements the ObservabilityPluginBase contract — all hooks defined in
     OBSERVABILITY_HOOKS are implemented.
@@ -72,6 +69,9 @@ class MasOtelPlugin(ObservabilityPluginBase, BasePlugin):
         ``events_to_otel`` pipeline step to produce the same spans offline.
         This means agent runs only need the native plugin active.
     """
+
+    # Class-level lock guarding mutable shared mapping state.
+    _mapping_lock: ClassVar[threading.Lock] = threading.Lock()
 
     def __init__(
         self,

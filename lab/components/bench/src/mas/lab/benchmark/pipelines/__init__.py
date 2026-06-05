@@ -33,13 +33,15 @@ from mas.lab.benchmark.pipelines.pipeline import (
     StepManifest,
     ArtifactSpec,
 )
-from mas.lab.benchmark.pipelines.executor import (
-    PipelineExecutor,
-    ExecutionContext,
-    ExecutionPlan,
-)
 from mas.lab.benchmark.pipelines.resolver import DependencyResolver
 from mas.lab.benchmark.pipelines.cache import CacheManager
+
+# ExecutionContext / ExecutionPlan / PipelineExecutor are imported lazily to
+# avoid a circular-import chain:
+#   pipeline.executor → pipeline.cache (shim) → pipelines.cache
+#   → pipelines/__init__.py → pipelines.executor (shim) → pipeline.executor
+# Using __getattr__ lets Python finish loading pipeline.executor first.
+_executor_exports = ("PipelineExecutor", "ExecutionContext", "ExecutionPlan")
 
 # Step implementations
 from mas.lab.benchmark.pipelines.steps import (
@@ -79,3 +81,19 @@ __all__ = [
     "MetricStep",
     *_graph_exports,
 ]
+
+
+def __getattr__(name: str):
+    """Lazy import of executor classes to break circular-import chain."""
+    if name in _executor_exports:
+        from mas.lab.benchmark.pipelines.executor import (  # noqa: PLC0415
+            PipelineExecutor, ExecutionContext, ExecutionPlan,
+        )
+        # Populate the module namespace so next access is direct
+        import sys
+        _mod = sys.modules[__name__]
+        _mod.PipelineExecutor = PipelineExecutor
+        _mod.ExecutionContext = ExecutionContext
+        _mod.ExecutionPlan = ExecutionPlan
+        return locals()[name]
+    raise AttributeError(f"module 'mas.lab.benchmark.pipelines' has no attribute {name!r}")

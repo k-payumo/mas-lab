@@ -36,12 +36,14 @@ Example YAML::
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
 from mas.lab.benchmark.codecs import get_codec
 from mas.lab.benchmark.pipelines.pipeline import PipelineStep, StepOutput, ConfigParam
 from mas.lab.benchmark.pipelines.executor import ExecutionContext
-from mas.lab.benchmark.pipelines.steps.serialize import _resolve_store, _build_store
+from mas.lab.benchmark.pipeline.schema_validation import validate_payload
+from mas.lab.benchmark.pipelines.steps.serialize import _resolve_store
 
 logger = logging.getLogger(__name__)
 
@@ -72,12 +74,22 @@ class DeserializeStep(PipelineStep):
                                 "matching artifact_kind+read."),
         ConfigParam("opts", dict, default=None,
                     description="Extra keyword arguments forwarded to Codec.decode()."),
+        ConfigParam("artifact_schema", dict, default=None,
+                description="Optional JSON Schema (inline dict or file path) "
+                    "used to validate the decoded artifact."),
     ]
 
     async def execute(self, ctx: ExecutionContext) -> StepOutput:
         artifact_kind: str = self.config["artifact_kind"]
         output_key: str = self.config.get("output_key") or artifact_kind
         extra_opts: dict[str, Any] = self.config.get("opts") or {}
+        artifact_schema: Any = self.config.get("artifact_schema")
+
+        schema_base_dir = (
+            ctx.pipeline.config_path.parent
+            if getattr(ctx.pipeline, "config_path", None)
+            else Path.cwd()
+        )
 
         store = _resolve_store(
             self.name,
@@ -94,6 +106,13 @@ class DeserializeStep(PipelineStep):
             self.name, artifact_kind, store.type,
         )
         artifact = codec.decode(**extra_opts)
+
+        validate_payload(
+            artifact,
+            artifact_schema,
+            label=f"DeserializeStep '{self.name}' artifact '{artifact_kind}'",
+            base_dir=schema_base_dir,
+        )
 
         return StepOutput(
             data={output_key: artifact},

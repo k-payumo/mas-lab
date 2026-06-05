@@ -201,9 +201,17 @@ def show_cmd(target: str, what: str, recursive: bool, output_dir: "Path | None",
       mas-lab benchmark show labs/design-space.lab/01-design-patterns/ -r
       mas-lab benchmark show labs/design-space.lab/ -r --scenario pattern-cot
       mas-lab benchmark show labs/design-space.lab/ -r --item analysis-1 --run 2
+      mas-lab benchmark show -r 318222ed   # look up artifact by short id
     """
     # Tree mode: -r + optional path target (defaults to CWD)
     if recursive:
+        import re as _re
+        # If target looks like an 8-char hex artifact ID, do a lookup.
+        if target and _re.fullmatch(r'[0-9a-fA-F]{8}', target):
+            from mas.lab.cli_benchmark import show_artifact_by_id_command
+            raise SystemExit(show_artifact_by_id_command(
+                SimpleNamespace(artifact_id=target, search_root=Path.cwd())
+            ))
         _target_path = Path(target) if target else Path.cwd()
         if not _target_path.exists():
             raise click.ClickException(
@@ -667,8 +675,63 @@ def step_restart_cmd(benchmark_id: str, step_id: str, output_dir: Path | None) -
 
 
 # ---------------------------------------------------------------------------
-# benchmark pipeline (run / plan / show / validate)
+# benchmark clean
 # ---------------------------------------------------------------------------
+
+@group.command("clean")
+@click.argument("experiment_yaml", type=Path, metavar="EXPERIMENT_YAML")
+@click.option("--scenario", "scenarios", multiple=True, metavar="SCENARIO_ID",
+              help="Scenario ID(s) to clean. Repeatable. If omitted, ALL scenarios are cleaned.")
+@click.option("--dry-run", is_flag=True, default=False,
+              help="Print what would be deleted without deleting anything.")
+@click.option("--keep-traces", is_flag=True, default=False,
+              help="Delete only the scenario run dirs; keep the global trace-cache entries.")
+@click.option("-o", "--output-dir", type=Path, default=None,
+              help="Override the output dir directly (use when experiment.yaml is unavailable; pass '-' as EXPERIMENT_YAML).")
+def clean_cmd(
+    experiment_yaml: Path,
+    scenarios: tuple[str, ...],
+    dry_run: bool,
+    keep_traces: bool,
+    output_dir: Path | None,
+) -> None:
+    """Delete cached runs for selected scenarios so they are re-executed on the next run.
+
+    Examples:
+
+    \b
+    # Clean only the ToT scenario
+    mas-lab benchmark clean labs/design-space.lab/01-design-patterns/experiment.yaml \\
+        --scenario pattern-tree-of-thoughts
+
+    \b
+    # Dry-run: see what would be removed
+    mas-lab benchmark clean labs/design-space.lab/01-design-patterns/experiment.yaml \\
+        --scenario pattern-tree-of-thoughts --dry-run
+
+    \b
+    # Clean all scenarios in an experiment
+    mas-lab benchmark clean labs/design-space.lab/01-design-patterns/experiment.yaml
+    """
+    from mas.lab.cli_benchmark import clean_command
+
+    args = SimpleNamespace(
+        experiment_yaml=experiment_yaml,
+        scenarios=list(scenarios) if scenarios else None,
+        dry_run=dry_run,
+        keep_traces=keep_traces,
+        output_dir=output_dir,
+    )
+    raise SystemExit(clean_command(args))
+
+
+# ---------------------------------------------------------------------------
+# benchmark step
+# ---------------------------------------------------------------------------
+
+@group.group("step")
+def step_group() -> None:
+    """Manage benchmark steps."""
 
 @group.group("pipeline")
 def pipeline_group() -> None:

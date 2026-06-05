@@ -10,11 +10,11 @@ experiment:
   name: "design-patterns-qa"
   description: >
     Exp 01 of Lab 1 (§5.1). Sweeps 5 design patterns on a single QA agent
-    across 8 reasoning queries. Demonstrates that pattern selection is
+    across 100 reasoning queries. Demonstrates that pattern selection is
     a declarative overlay change — no agent code is modified.
 
   mas:
-    manifest: "../../../library-samples/apps/qa-agent/mas.yaml"
+    manifest: "../../../library-samples/apps/qa-agent/mas-bench.yaml"
     configs_dir: "./overlays"
 
   scenarios:
@@ -33,10 +33,11 @@ experiment:
       overlays: [pattern-tree-of-thoughts]
 
   dataset:
-    name: qa-reasoning-queries
+    path: ../../../library-samples/datasets/qa-reasoning-queries-100.yaml
+    limit: 100
 
   execution:
-    n_runs: 3
+    n_runs: 1
 
   pipeline:
     - name: eval-quality
@@ -57,8 +58,7 @@ experiment:
       type: collect_metrics
       depends_on: [eval-quality]
       config:
-        scenarios:
-          [
+        scenarios: [
             # single-agent,
             pattern-cot,
             pattern-react,
@@ -67,28 +67,101 @@ experiment:
             pattern-tree-of-thoughts,
           ]
         dataset:
-          name: qa-reasoning-queries
+          path: ../../../library-samples/datasets/qa-reasoning-queries-100.yaml
           columns: [difficulty]
 
-    - name: figure-overhead-quality
-      type: plotnine
+    - name: compute-ci
+      type: compute_ci
       depends_on: [collect-metrics]
       config:
         data: "@collect-metrics"
-        filter:
-          metric: [answer_relevancy, goal_success_rate]
-        mapping: { x: latency_s, y: value, color: scenario }
+        groupby: [scenario, metric]
+        metrics: [answer_relevancy, goal_success_rate]
+        # latency_s is duplicated across metrics (same run); deduplicated before CI
+        extra_cols: [latency_s]
+        ci_method: t
+        ci_level: 0.95
+        output: "{output_dir}/results/ci_summary.csv"
+
+    - name: figure-overhead-quality
+      type: plotnine
+      depends_on: [collect-metrics, compute-ci]
+      config:
+        # Main data: group averages (CI summary)
+        data: "@compute-ci"
+        df_schema:
+          required_columns:
+            [
+              scenario,
+              metric,
+              mean,
+              ci_low,
+              ci_high,
+              latency_s_mean,
+              latency_s_ci_low,
+              latency_s_ci_high,
+            ]
+          required_groups:
+            scenario:
+              [
+                pattern-cot,
+                pattern-react,
+                pattern-plan-execute,
+                pattern-reflection,
+                pattern-tree-of-thoughts,
+              ]
+            metric: [answer_relevancy, goal_success_rate]
+        mapping:
+          x: latency_s_mean
+          y: mean
+          color: scenario
+          shape: metric
+          # 2D crosshair confidence intervals
+          xmin: latency_s_ci_low
+          xmax: latency_s_ci_high
+          ymin: ci_low
+          ymax: ci_high
+        # Background layer: individual run scatter (very faint)
+        layers:
+          - data: "@compute-ci"
+            geom: line
+            mapping:
+              x: latency_s_mean
+              y: mean
+              color: scenario
+              group: scenario
+            alpha: 0.45
+            size: 0.7
+          - data: "@collect-metrics"
+            geom: point
+            mapping:
+              x: latency_s
+              y: value
+              color: scenario
+              shape: metric
+            alpha: 0.25
+            size: 2.0
+            stroke: 0.0
         geom: point
-        facet: "~ metric"
-        ncol: 1
+        point_size: 3.5
+        alpha: 0.92
+        x_limits: [0, 300]
+        oov_x:
+          enabled: true
+          max: 300
+          shape: ">"
+          size: 2.4
+          alpha: 0.75
+        legend_position: [0.98, 0.02]
+        legend_justification: [1, 0]
         labels:
-          title: "Overhead / Quality Tradeoff — QA Agent"
-          x: "Latency (s)"
-          y: "Score"
+          x: "Session Latency (s)"
+          y: "Score (AR / GSR)"
           color: "Pattern"
+          shape: "Metric"
         output: "{output_dir}/results/figure-01-overhead-quality.png"
         width: 8
-        height: 7
+        height: 5
         factor_levels:
           metric: ["Answer Relevancy", "Goal Success Rate"]
         rename_values:
@@ -101,5 +174,3 @@ experiment:
             pattern-plan-execute: "Plan-Execute"
             pattern-reflection: "Reflection"
             pattern-tree-of-thoughts: "ToT"
-
-

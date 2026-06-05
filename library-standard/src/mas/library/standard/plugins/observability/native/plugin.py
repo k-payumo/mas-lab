@@ -248,7 +248,8 @@ class NativeObservabilityPlugin(ObservabilityPluginBase, BasePlugin):
         """Record LLM call initiation after context assembly.
 
         Receives the structured post_context_assembly payload from the assembler:
-        ``segments``, ``evicted_parts``, ``summarized_turns``, ``compaction_metadata``.
+        ``segments``, ``evicted_parts``, ``summarized_turns``, ``compaction_metadata``,
+        ``messages`` (the full message list, including tool results already injected).
         No side-channel popping needed — this data is already extracted by the
         assembler before the hook fires.
         """
@@ -257,19 +258,48 @@ class NativeObservabilityPlugin(ObservabilityPluginBase, BasePlugin):
             evicted_parts    = data.get("evicted_parts")
             summarized_turns = data.get("summarized_turns", 0)
             compaction_meta  = data.get("compaction_metadata")
+            messages         = data.get("messages") or []
             if segments is not None:
                 # Per-role token breakdown (openclaw parity: system/user/tool/memory)
+                # Static context parts (from assembler segments).
                 _role_tokens: dict = {}
                 for _seg in segments:
                     _role = _seg.get("role", "unknown")
                     _role_tokens[_role] = _role_tokens.get(_role, 0) + (_seg.get("tokens") or 0)
+
+                # Tool results in the message list are context parts with cause=llm
+                # and access_mechanism=tool_call.  They must be counted here so that
+                # context_assembled reflects the *complete* context window, not only
+                # the statically assembled parts.  This closes the L4 provenance gap:
+                # every token that reaches the LLM is attributed to its source,
+                # regardless of whether it arrived via the context manager or via a
+                # tool call.
+                _tool_result_segments = []
+                for _msg in messages:
+                    if _msg.get("role") == "tool":
+                        _content = _msg.get("content") or ""
+                        _tok = len(_content) // 4  # ~4 chars/token
+                        _tool_name = _msg.get("name") or _msg.get("tool_call_id", "tool")
+                        _tool_result_segments.append({
+                            "role": "tool_result",
+                            "source": _tool_name,
+                            "placement": "tool_result",
+                            "tokens": _tok,
+                            "access_mechanism": "tool_call",
+                            "cause": "llm",
+                            "cause_type": "stochastic",
+                            "tool_call_id": _msg.get("tool_call_id"),
+                        })
+                        _role_tokens["tool_result"] = _role_tokens.get("tool_result", 0) + _tok
+
+                all_segments = segments + _tool_result_segments
                 self._emit_event({
                     "kind":         "context_assembled",
                     "agent_id":     self.agent_id,
                     "timestamp":    time.time(),
-                    "segments":     segments,
-                    "total_tokens": sum(s.get("tokens") or 0 for s in segments),
-                    "segment_count": len(segments),
+                    "segments":     all_segments,
+                    "total_tokens": sum(s.get("tokens") or 0 for s in all_segments),
+                    "segment_count": len(all_segments),
                     "tokens_by_role": _role_tokens,
                 })
             # C7: emit COMPACTION trace event with validation outcomes

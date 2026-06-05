@@ -1789,7 +1789,25 @@ class MASRunBase:
                 dataset = (get_app(ds["app"]) / "datasets" / f"{_dataset_name}.yaml").resolve()
             elif "name" in ds:
                 # name: foo  →  <experiment_dir>/datasets/foo.yaml
-                dataset = resolve_path_ref(f"datasets/{ds['name']}.yaml", base_dir)
+                # Fallback: search libraries declared in lab.yaml
+                _ds_rel = f"datasets/{ds['name']}.yaml"
+                _candidate = resolve_path_ref(_ds_rel, base_dir)
+                if not _candidate.exists() and yaml_path is not None:
+                    _lab_yaml = yaml_path.parent / "lab.yaml"
+                    if _lab_yaml.exists():
+                        try:
+                            import yaml as _yaml_mod
+                            _lab_data = _yaml_mod.safe_load(_lab_yaml.read_text(encoding="utf-8"))
+                            _lab_section = _lab_data.get("lab", _lab_data) if isinstance(_lab_data, dict) else {}
+                            for _lib in _lab_section.get("libraries", []):
+                                _lib_root = (yaml_path.parent / _lib).resolve()
+                                _lib_candidate = _lib_root / "datasets" / f"{ds['name']}.yaml"
+                                if _lib_candidate.exists():
+                                    _candidate = _lib_candidate
+                                    break
+                        except Exception:
+                            pass
+                dataset = _candidate
             else:
                 dataset = resolve_path_ref(ds["path"], base_dir)
             # Filtering: group shorthand or explicit filter dict

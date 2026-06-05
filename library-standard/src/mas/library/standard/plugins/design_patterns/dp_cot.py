@@ -98,7 +98,7 @@ EXECUTE THE CURRENT STEP. DO NOT PLAN AGAIN.
     def start(self, input_context: Dict[str, Any]) -> DPState:
         """Initialize CoT state."""
         return DPState(
-            dp_id="cot:v1",
+            dp_id=self.dp_id,
             current_phase=DPPhase.PLAN,
             step_id=0,
             memory={

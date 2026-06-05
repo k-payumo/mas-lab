@@ -1267,7 +1267,7 @@ def _run_multi_turn(
     session_id = str(_uuid.uuid4())
 
     # First turn: use the item's main prompt.
-    last_result = rt.run_once(prompt=initial_prompt, session_id=session_id)
+    last_result = rt.run(prompt=initial_prompt, session_id=session_id)
 
     for turn in turns:
         role = turn.get("role", "user")
@@ -2139,8 +2139,8 @@ async def run_mas_benchmark(
                     if _turns:
                         return _run_multi_turn(rt, prompt, _turns)
                     if _item_session_id:
-                        return rt.run_once(prompt=prompt, session_id=_item_session_id)
-                    return rt.run_once(prompt=prompt)
+                        return rt.run(prompt=prompt, session_id=_item_session_id)
+                    return rt.run(prompt=prompt)
 
                 result_dict = await asyncio.to_thread(_do_mas_run)
                 output = result_dict.get("content", str(result_dict))
@@ -3232,6 +3232,94 @@ def show_command(args) -> int:
 
 
 # ---------------------------------------------------------------------------
+# show_artifact_by_id_command — look up a single artifact by its short hash
+# ---------------------------------------------------------------------------
+
+def show_artifact_by_id_command(args) -> int:
+    """Find an artifact anywhere in the lab tree by its 8-char SHA-256 prefix."""
+    import hashlib as _hlib
+
+    art_id: str = args.artifact_id.lower()
+    search_root = Path(getattr(args, "search_root", ".")).resolve()
+
+    # Collect experiment YAMLs (same logic as show_lab_tree_command)
+    exp_yamls: list = []
+    direct = search_root / "experiment.yaml"
+    if direct.exists():
+        exp_yamls = [direct]
+    else:
+        exp_yamls = sorted(search_root.glob("*/experiment.yaml"))
+    if not exp_yamls:
+        logger.error(f"No experiment.yaml found under {search_root}")
+        return 1
+
+    from mas.lab.lab.config import MASExperimentConfig
+    from mas.lab.artifacts import classify_file as _classify_file
+
+    def _data_dir_for(exp_yaml: "Path") -> "Path | None":
+        try:
+            exp = MASExperimentConfig.from_yaml(exp_yaml)
+        except Exception:
+            return None
+        dd = getattr(exp, "output_dir", None)
+        if dd and dd.exists():
+            csv = dd / "results.csv"
+            if csv.exists() and csv.stat().st_size > 150:
+                return dd
+        # legacy fallback
+        if exp.name:
+            try:
+                from mas.lab import paths as _paths
+                fb = _paths.labs_root() / exp.name
+                if fb.exists():
+                    return fb
+            except Exception:
+                pass
+        return dd if (dd and dd.exists()) else None
+
+    for exp_yaml in exp_yamls:
+        dd = _data_dir_for(exp_yaml)
+        if dd is None:
+            continue
+        for fpath in sorted(dd.rglob("*")):
+            if not fpath.is_file():
+                continue
+            try:
+                fhash = _hlib.sha256(fpath.read_bytes()).hexdigest()[:8]
+            except Exception:
+                continue
+            if fhash != art_id:
+                continue
+            # Found — print details
+            ft = _classify_file(fpath)
+            try:
+                display_path = "~/" + str(fpath.relative_to(Path.home()))
+            except ValueError:
+                display_path = str(fpath)
+            size_kb = fpath.stat().st_size / 1024
+            exp_label = exp_yaml.parent.name
+            try:
+                _exp = MASExperimentConfig.from_yaml(exp_yaml)
+                exp_name = _exp.name
+            except Exception:
+                exp_name = "?"
+            print(f"artifact  {art_id}")
+            print(f"  type:  [{ft.abbrev}] {ft.label}")
+            print(f"  file:  {fpath.name}")
+            print(f"  path:  {display_path}")
+            print(f"  size:  {size_kb:.1f} KB")
+            print(f"  exp:   {exp_label}  [{exp_name}]")
+            if ft.description:
+                print(f"  desc:  {ft.description}")
+            if ft.produced_by:
+                print(f"  from:  {', '.join(ft.produced_by)}")
+            return 0
+
+    logger.error(f"No artifact found with id '{art_id}' under {search_root}")
+    return 1
+
+
+# ---------------------------------------------------------------------------
 # show_lab_tree_command — recursive lab/experiment tree view
 # ---------------------------------------------------------------------------
 
@@ -3448,8 +3536,8 @@ def _render_exp_tree(
             n_runs = max((len(s) for _, s in item_summaries), default=0)
             print(f"{sc_prefix}{sc_dir.name}/  ({n_items} items × {n_runs} runs)")
 
-            # Expand items when an explicit filter, -vv, or depth >= item
-            if item_filter or run_filter is not None or verbose >= 2 or depth >= 3:
+            # Expand items only when explicitly requested (filter or --depth item/run)
+            if item_filter or run_filter is not None or depth >= 3:
                 for k, (it_name, run_statuses) in enumerate(item_summaries):
                     is_last_it = k == len(item_summaries) - 1
                     it_prefix = sc_child + ("└── " if is_last_it else "├── ")
@@ -3578,7 +3666,8 @@ def _render_exp_tree(
             if _type_filter and _ft.abbrev.lower() != _type_filter.lower():
                 continue
             _flat_rows.append((_ap.name, _artifact_id(_ap), _ft.abbrev,
-                                f"{_ai}{_prov(_ap)}" if _ai else _prov(_ap).lstrip()))
+                                f"{_ai}{_prov(_ap)}" if _ai else _prov(_ap).lstrip(),
+                                _fmt_path(_ap)))
 
         _pr_rows: list = []
         if _repr_run_dir is not None:
@@ -3593,7 +3682,8 @@ def _render_exp_tree(
                     continue
                 _size_s = f"{_fpath.stat().st_size / 1024:.1f} KB"
                 _pr_rows.append((_fname, _artifact_id(_fpath), _ft.abbrev,
-                                  f"{_size_s}{_prov(_fpath)}"))
+                                  f"{_size_s}{_prov(_fpath)}",
+                                  _fmt_path(_fpath)))
 
         has_per_run = bool(_repr_run_dir) and (bool(_pr_rows) or not _type_filter)
 
@@ -3605,26 +3695,33 @@ def _render_exp_tree(
         _TYPE_W = max((len(t) for t in _all_type_abbrevs), default=6)
 
         # col1 = tree-art prefix + filename; compute max length
-        _arts_indent = len(arts_child) + 4          # "├── " = 4
-        _pr_indent   = len(arts_child) + 4 + 2 + 4  # "    " + "  ├── "
+        _arts_indent = len(arts_child) + 4      # "├── " = 4 chars
+        _pr_indent   = len(arts_child) + 4 + 4  # "    " + "├── " (child of [per-run ×N])
+        _pr_hdr_len  = _arts_indent + len(f"[per-run × {_n_runs_total}]")
         _col1_lengths = (
             [_arts_indent + len(r[0]) for r in _flat_rows]
             + [_pr_indent  + len(r[0]) for r in _pr_rows]
+            + ([_pr_hdr_len] if has_per_run else [])
         )
         _COL1_W = max(_col1_lengths, default=_arts_indent + 20) + 2
 
         def _print_row(col1: str, art_id: str, type_abbrev: str, info: str) -> None:
-            print(f"{col1:<{_COL1_W}}  {art_id}  {type_abbrev:<{_TYPE_W}}  {info}")
+            _id_s   = f"{art_id:<{_ID_W}}"   if art_id   else " " * _ID_W
+            _type_s = f"{type_abbrev:<{_TYPE_W}}" if type_abbrev else " " * _TYPE_W
+            _info_s = f"  {info}" if info else ""
+            print(f"{col1:<{_COL1_W}}  {_id_s}  {_type_s}{_info_s}")
 
         # ----------------------------------------------------------------
         # Print
         # ----------------------------------------------------------------
         print(f"{arts_prefix}[artifacts]")
 
-        for _ridx, (_name, _aid, _type, _info) in enumerate(_flat_rows):
+        for _ridx, (_name, _aid, _type, _info, _path) in enumerate(_flat_rows):
             _is_last = (_ridx == len(_flat_rows) - 1) and not has_per_run
+            _cont    = arts_child + ("    " if _is_last else "│   ")
             _tree    = arts_child + ("└── " if _is_last else "├── ")
             _print_row(f"{_tree}{_name}", _aid, _type, _info)
+            print(f"{_cont}  {_path}")
 
         if has_per_run:
             pr_prefix = arts_child + "└── "
@@ -3636,16 +3733,22 @@ def _render_exp_tree(
                             for s in _sc_dirs), default=0)
             _n_r     = max((_n_runs_total // (_n_sc * _n_items)) if (_n_sc * _n_items) else 0, 1)
 
-            print(f"{pr_prefix}[per-run]  {_n_runs_total} runs  "
-                  f"({_n_sc} scenarios × {_n_items} items × {_n_r} runs)")
-            _base = _fmt_path(data_dir)
-            print(f"{pr_child}  pattern: {_base}/<scenario>/item<id>/r<N>/")
-            print(f"{pr_child}  example: {_fmt_path(_repr_run_dir)}")
+            _pr_hdr_col1 = f"{pr_prefix}[per-run \u00d7 {_n_runs_total}]"
+            _pr_hdr_info = f"{_n_sc} scenarios \u00d7 {_n_items} items \u00d7 {_n_r} runs"
+            _print_row(_pr_hdr_col1, "", "", _pr_hdr_info)
 
-            for _ridx, (_name, _aid, _type, _info) in enumerate(_pr_rows):
+            # At -vv show the path pattern and a concrete example
+            if verbose >= 2:
+                _base = _fmt_path(data_dir)
+                print(f"{pr_child}  pattern: {_base}/<scenario>/item<id>/r<N>/")
+                print(f"{pr_child}  example: {_fmt_path(_repr_run_dir)}")
+
+            for _ridx, (_name, _aid, _type, _info, _path) in enumerate(_pr_rows):
                 _is_last = _ridx == len(_pr_rows) - 1
-                _tree    = pr_child + "  " + ("└── " if _is_last else "├── ")
+                _cont    = pr_child + ("    " if _is_last else "\u2502   ")
+                _tree    = pr_child + ("\u2514\u2500\u2500 " if _is_last else "\u251c\u2500\u2500 ")
                 _print_row(f"{_tree}{_name}", _aid, _type, _info)
+                print(f"{_cont}  {_path}")
 
     # Pipeline DAG section (verbose >= 3)
     if _has_pipeline:
@@ -4611,14 +4714,149 @@ def analyze_command(args) -> int:
         logger.info(f"✓ Plots saved to: {plots_dir}")
     else:
         logger.warning("No plot configuration found, skipping plot generation")
-    
+
+    return 0
+
+
+def clean_command(args) -> int:
+    """Delete cached runs for selected scenarios so they are re-executed on the next run.
+
+    What gets deleted
+    -----------------
+    For each matched scenario directory under ``<output_dir>/<scenario>/``:
+
+    * All ``item*/r*`` run directories (``run_info.json``, ``metrics.json``,
+      symlinked ``traces/``, ``.run_ref``) are removed.
+    * The corresponding global trace-cache entry (``~/.mas-lab/data/trace-cache/<hash>/``)
+      is removed, unless ``--keep-traces`` is given.
+
+    After the run dirs are gone, the next ``mas-lab benchmark run`` will
+    re-execute those scenarios from scratch and overwrite ``results.csv``.
+
+    Examples
+    --------
+    # Wipe only the ToT scenario from the design-patterns experiment
+    mas-lab benchmark clean labs/design-space.lab/01-design-patterns/experiment.yaml \\
+        --scenario pattern-tree-of-thoughts
+
+    # Dry-run: see what would be removed without touching anything
+    mas-lab benchmark clean labs/design-space.lab/01-design-patterns/experiment.yaml \\
+        --scenario pattern-tree-of-thoughts --dry-run
+
+    # Wipe ALL scenarios (full reset, keeps experiment dir)
+    mas-lab benchmark clean labs/design-space.lab/01-design-patterns/experiment.yaml
+    """
+    import shutil
+
+    experiment_yaml = Path(args.experiment_yaml).resolve()
+    dry_run: bool = args.dry_run
+    keep_traces: bool = args.keep_traces
+    scenario_filter: list[str] | None = args.scenarios  # None → clean all
+
+    # ------------------------------------------------------------------
+    # Resolve experiment output directory
+    # ------------------------------------------------------------------
+    output_dir_override: Path | None = getattr(args, "output_dir", None)
+
+    if output_dir_override is not None:
+        output_dir = Path(output_dir_override).expanduser().resolve()
+    elif str(experiment_yaml) == str(Path("-").resolve()):
+        print("✗ EXPERIMENT_YAML is '-' but --output-dir was not provided.")
+        return 1
+    else:
+        try:
+            from mas.lab.lab.config import MASExperimentConfig
+            exp = MASExperimentConfig.from_yaml(experiment_yaml)
+            output_dir = exp.output_dir
+        except Exception as exc:
+            print(f"✗ Cannot load experiment YAML: {exc}")
+            return 1
+
+    if not output_dir.exists():
+        print(f"Output directory does not exist — nothing to clean: {output_dir}")
+        return 0
+
+    # ------------------------------------------------------------------
+    # Enumerate scenario dirs to clean
+    # ------------------------------------------------------------------
+    if scenario_filter:
+        scenario_dirs = []
+        for sc_id in scenario_filter:
+            d = output_dir / sc_id
+            if not d.exists():
+                print(f"  ⚠ Scenario dir not found (already clean?): {d}")
+            else:
+                scenario_dirs.append(d)
+    else:
+        # All subdirectories that look like scenario dirs (contain item* children)
+        scenario_dirs = [
+            d for d in sorted(output_dir.iterdir())
+            if d.is_dir() and any(d.glob("item*"))
+        ]
+
+    if not scenario_dirs:
+        print("Nothing to clean.")
+        return 0
+
+    tc_root = _get_trace_cache_dir()
+
+    total_runs = 0
+    total_tc_entries = 0
+
+    for sc_dir in scenario_dirs:
+        print(f"\nScenario: {sc_dir.name}  ({sc_dir})")
+        run_dirs = sorted(sc_dir.glob("item*/r*"))
+
+        for run_dir in run_dirs:
+            if not run_dir.is_dir():
+                continue
+            total_runs += 1
+
+            # Collect trace-cache hash before we delete anything
+            tc_hash: str | None = None
+            run_ref = run_dir / ".run_ref"
+            if run_ref.exists():
+                tc_hash = run_ref.read_text().strip()
+
+            print(f"  {run_dir.relative_to(output_dir)}  hash={tc_hash or '(none)'}")
+
+            if not dry_run:
+                shutil.rmtree(run_dir)
+
+            # Delete the global trace-cache entry
+            if tc_hash and not keep_traces:
+                tc_entry = tc_root / tc_hash
+                if tc_entry.exists():
+                    total_tc_entries += 1
+                    print(f"    trace-cache: {tc_entry}")
+                    if not dry_run:
+                        shutil.rmtree(tc_entry)
+
+        # Remove now-empty item dirs
+        if not dry_run:
+            for item_dir in sorted(sc_dir.glob("item*")):
+                if item_dir.is_dir() and not any(item_dir.iterdir()):
+                    item_dir.rmdir()
+
+    # results.csv is stale once runs are gone — remove it so it gets regenerated
+    csv_path = output_dir / "results.csv"
+    if csv_path.exists() and not dry_run and not keep_traces:
+        print(f"\nRemoving stale results.csv: {csv_path}")
+        csv_path.unlink()
+
+    action = "Would delete" if dry_run else "Deleted"
+    print(
+        f"\n{'[DRY-RUN] ' if dry_run else ''}"
+        f"{action} {total_runs} run dir(s) across {len(scenario_dirs)} scenario(s)"
+        + (f", {total_tc_entries} trace-cache entr(ies)" if not keep_traces else "")
+    )
     return 0
 
 
 def main():
     """CLI entry point."""
     import argparse
-    
+
     # Load .env file from workspace root (searches upward)
     load_dotenv(find_dotenv(usecwd=True))
     
@@ -4756,9 +4994,49 @@ Examples:
         type=str,
         help="Remove a single tag"
     )
-    
+
+    # Clean subcommand
+    clean_parser = subparsers.add_parser(
+        "clean",
+        help="Delete cached runs for specific scenarios so they are re-executed on the next run",
+    )
+    clean_parser.add_argument(
+        "experiment_yaml",
+        type=Path,
+        help="Path to experiment.yaml",
+    )
+    clean_parser.add_argument(
+        "--scenario",
+        dest="scenarios",
+        action="append",
+        metavar="SCENARIO_ID",
+        help="Scenario ID to clean (repeatable). If omitted, ALL scenarios are cleaned.",
+    )
+    clean_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print what would be deleted without deleting anything.",
+    )
+    clean_parser.add_argument(
+        "--keep-traces",
+        action="store_true",
+        help="Delete only the scenario run dirs; keep the global trace-cache entries.",
+    )
+    clean_parser.add_argument(
+        "-o", "--output-dir",
+        type=Path,
+        default=None,
+        metavar="DIR",
+        help=(
+            "Override (or replace) the experiment output directory. "
+            "Use this when the original experiment.yaml is no longer available "
+            "but you know the output directory path directly. "
+            "When provided, EXPERIMENT_YAML may be omitted by passing '-' as the argument."
+        ),
+    )
+
     args = parser.parse_args()
-    
+
     # Handle subcommands
     if args.command == "run":
         success = asyncio.run(run_benchmark(
@@ -4777,7 +5055,10 @@ Examples:
     
     elif args.command == "update":
         return update_command(args)
-    
+
+    elif args.command == "clean":
+        return clean_command(args)
+
     else:
         parser.print_help()
         return 1

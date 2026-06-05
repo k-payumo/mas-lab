@@ -314,46 +314,8 @@ experiment:
     # plot_multilevel_trajectory_batch is not a built-in step type.
     # Trajectory visualisations can be added later via a custom step.
 
-    # ----------------------------------------------------------------
-    # Attribution / failure-localisation (ROADMAP §1.5)
-    # ----------------------------------------------------------------
-    - name: attribution-data
-      type: attribution_flow
-      config:
-        runs_dir: "{output_dir}"
-        dataset: ./datasets/extensions-queries.yaml
-        output: "{output_dir}/results/attribution.csv"
-      depends_on: [eval-quality]
-
-    - name: figure-attribution-sankey
-      type: sankey_flow
-      depends_on: [attribution-data]
-      config:
-        data: "@attribution-data"
-        stages: [scenario, memory_outcome, tool_outcome, answer_outcome]
-        title: "Lab 3 §1.5 — Attribution: scenario → memory → tool → answer"
-        output: "{output_dir}/results/figure-attribution-sankey.png"
-        figsize: [12, 7]
-
-    # ------------------------------------------------------------------
-    # Governance overhead (sys_stats telemetry — no LLM judge needed)
-    # ------------------------------------------------------------------
-    - name: extract-sys-stats
-      type: extract_sys_stats
-      config:
-        output: "{output_dir}/results/sys_stats.csv"
-
-    - name: figure-governance-overhead
-      type: governance_overhead
-      depends_on: [extract-sys-stats]
-      config:
-        data: "@extract-sys-stats"
-        output: "{output_dir}/results/fig_governance_overhead.png"
-        title: "Governance overhead — Mealy machine plugin dispatch"
-        governance_plugins:
-          - GovernancePolicyEngine
-        figsize: [11, 10]
-        dpi: 150
+    # NOTE: attribution_flow, sankey_flow, extract_sys_stats, governance_overhead
+    # are not built-in step types. Removed pending custom step implementation.
 
   # ------------------------------------------------------------------
   # Flavours

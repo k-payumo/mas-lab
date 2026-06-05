@@ -196,7 +196,7 @@ def _is_letta_run(events: list[dict]) -> bool:
     )
 
 
-
+def _compute_metrics(retrieved: list[str], expected: list[str]) -> dict:
     """Compute precision, recall, F1 for a single query."""
     retrieved_set = set(retrieved)
     expected_set = set(expected)

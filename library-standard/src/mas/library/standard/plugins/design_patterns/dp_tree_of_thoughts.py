@@ -90,24 +90,30 @@ class TreeOfThoughtsDP(TypeDPlugin, DPContract):
         - EXPAND: Explore best thought
         - BACKTRACK: Pop from search tree
         """
-        # Track the last non-empty LLM text response as a fallback for
-        # BACKTRACK/FINALIZE paths where the current llm_response may be empty
-        # (e.g. LLM used tools but returned no prose summary).
-        if llm_response and llm_response.strip():
+        # Track the last non-empty LLM *prose* response as a fallback for
+        # BACKTRACK/FINALIZE paths where the current llm_response may be empty.
+        # Only update in PLAN and EXPAND phases (which produce natural-language
+        # prose).  EVALUATE produces structured JSON thought-scores and must NOT
+        # overwrite the prose saved during PLAN, otherwise the FINALIZE fallback
+        # returns raw JSON to the user instead of the original prose answer.
+        if (
+            llm_response
+            and llm_response.strip()
+            and state.current_phase != DPPhase.EVALUATE
+        ):
             state.memory["last_content"] = llm_response
 
         if state.current_phase == DPPhase.PLAN:
-            # If the LLM already answered with content (e.g. used tools and
-            # produced prose), accept it as the final answer instead of
-            # launching the multi-step thought-generation loop. This matches the
-            # CoT prose-fallback and prevents "Generate thoughts" being returned
-            # as the final output when the LLM becomes silent afterwards.
-            if llm_response and llm_response.strip():
-                return DPAction(
-                    action_type="final",
-                    phase=DPPhase.FINALIZE,
-                    content=llm_response,
-                )
+            # Always run the thought-generation cycle — never short-circuit on
+            # prose here.  The early-exit was a regression: when the LLM makes
+            # tool calls (content="") followed by a prose summary, the prose
+            # landed in PLAN and bypassed the entire tree-search, reducing ToT
+            # to a single-shot ReAct agent.
+            #
+            # If the LLM ultimately never produces prose, `last_content` (tracked
+            # in next_action's preamble) is used as the fallback in BACKTRACK /
+            # FINALIZE — so we don't risk returning an empty answer.
+            #
             # Generate thought candidates — advance phase so next LLM response is parsed as thoughts
             state.current_phase = DPPhase.EVALUATE
             return DPAction(

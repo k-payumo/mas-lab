@@ -1,0 +1,32 @@
+apiVersion: lab/v1
+kind: Dataset
+
+metadata:
+  name: trip-planner-benchmark-v1
+  display_name: "Trip Planner Benchmark v1"
+  version: "1.0"
+  description: >
+    250 prompts for the Arborian Network trip planner (15 cities, 6 regions).
+    Grouped by how many specialist agents are required — the moderator is the
+    entry point and does not count. Distribution: 50 single_agent, 75
+    two_agents, 125 all_agents.
+
+    Canonical benchmark shared with the semantic-grouping and impact-assessment
+    labs (cisco-eti/mas-lab). Used in Lab 1 full-scale runs for design-space
+    experiments.
+  tags:
+    - travel
+    - trip-planner
+    - arborian-network
+    - benchmark
+
+spec:
+  path: "trip-planner-benchmark.json"
+  format: json
+
+  item_schema:
+    id: integer
+    prompt: string
+    scenario: string
+    group: string # single_agent | two_agents | all_agents
+    target_agents: list[string]

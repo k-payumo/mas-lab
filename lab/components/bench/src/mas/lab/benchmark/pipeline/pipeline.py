@@ -9,11 +9,76 @@ import importlib
 import importlib.util
 import inspect
 import sys
+import warnings as _warnings_module
 import yaml
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
+from typing import Any, ClassVar, Dict, Iterable, List, Optional, Tuple, Union
 from dataclasses import dataclass, field
 from abc import ABC, abstractmethod
+
+# ---------------------------------------------------------------------------
+# Schema validation constants
+# ---------------------------------------------------------------------------
+
+#: Keys accepted at the step level in a pipeline YAML.
+_STEP_KNOWN_KEYS: frozenset = frozenset({
+    "name", "type", "config", "depends_on", "description", "persist", "phase",
+})
+
+#: Keys accepted at the pipeline-config level.
+_CONFIG_KNOWN_KEYS: frozenset = frozenset({
+    "name", "version", "description", "output", "steps",
+})
+
+
+# ---------------------------------------------------------------------------
+# ConfigParam — declarative step parameter descriptor
+# ---------------------------------------------------------------------------
+
+_MISSING = object()  # sentinel for "no default"
+
+
+@dataclass
+class ConfigParam:
+    """Declarative descriptor for a single config key of a pipeline step.
+
+    Steps declare their accepted parameters via a class-level ``PARAMS`` list::
+
+        class MyStep(PipelineStep):
+            PARAMS = [
+                ConfigParam("events_jsonl", str, required=True,
+                            description="Path to the events.jsonl trace file."),
+                ConfigParam("batch_size", int, default=200),
+            ]
+
+    These descriptors are used by ``mas-lab benchmark step-info`` to generate
+    human-readable documentation.
+    """
+
+    name: str
+    """Config key name (as used in the YAML ``config:`` block)."""
+
+    type: type = str
+    """Python type expected for this parameter."""
+
+    default: Any = _MISSING
+    """Default value.  Use :data:`_MISSING` (sentinel) for required params."""
+
+    description: str = ""
+    """Human-readable description shown in ``step-info`` output."""
+
+    @property
+    def required(self) -> bool:
+        """True when the parameter has no default value."""
+        return self.default is _MISSING
+
+    def default_repr(self) -> str:
+        """String representation of the default value."""
+        if self.default is _MISSING:
+            return "(required)"
+        if self.default is None:
+            return "null"
+        return repr(self.default)
 
 
 @dataclass
@@ -28,6 +93,14 @@ class StepOutput:
     
     metadata: Dict[str, Any] = field(default_factory=dict)
     """Metadata about execution (timing, counts, etc.)."""
+
+    warnings: List[str] = field(default_factory=list)
+    """Non-fatal issues raised during execution.
+
+    The pipeline continues; warnings are collected and surfaced to the user
+    at the end of the run.  A step that only has warnings is still passing.
+    Raise a Python exception to abort the pipeline at that step.
+    """
 
 
 @dataclass
@@ -79,6 +152,22 @@ class PipelineStep(ABC):
     """
     
     type: str = "base"  # Override in subclasses
+
+    persistent: bool = False
+    """Whether to persist the in-memory StepOutput to disk after execution.
+
+    When ``True``, the executor serialises outputs to ``.cache/<step>/output.json``
+    so that on the next run, a cached step whose downstream needs to re-run can
+    restore its output from disk instead of being re-executed.
+    Subclasses that are expensive (LLM calls, large ETL) should set this to ``True``.
+    Individual instances can also opt in via the YAML config key ``persist: true``.
+    """
+
+    PARAMS: ClassVar[List[ConfigParam]] = []
+    """Declarative parameter descriptors.  Subclasses override this to list
+    their accepted config keys with types, defaults, and descriptions.
+    Used by ``mas-lab benchmark step-info`` and future validation logic.
+    """
     
     def __init__(
         self,
@@ -92,6 +181,13 @@ class PipelineStep(ABC):
         self.depends_on = depends_on or []
         self.phase = phase
         """Execution phase: ``pre`` (before benchmark loop) or ``post`` (after)."""
+
+    def is_persistent(self) -> bool:
+        """Return True if this step's output should be persisted to disk."""
+        cfg_val = self.config.get("persist")
+        if cfg_val is not None:
+            return bool(cfg_val)
+        return getattr(self.__class__, "persistent", True)
         
     @abstractmethod
     async def execute(self, ctx: "ExecutionContext") -> StepOutput:
@@ -167,6 +263,15 @@ class PipelineStep(ABC):
         step_type = data["type"]
         step_class = _resolve_step_class(step_type, base_dir=base_dir)
 
+        # Warn on unknown top-level keys so pipeline YAML authors catch typos early.
+        unknown_keys = set(data.keys()) - _STEP_KNOWN_KEYS
+        if unknown_keys:
+            _warnings_module.warn(
+                f"Step {data.get('name', '?')!r}: unknown key(s) {sorted(unknown_keys)!r} "
+                f"in pipeline YAML.  Did you mean to put them under 'config:'?",
+                stacklevel=2,
+            )
+
         # For ProcessorStep: merge the step-level 'processor' key into config
         # so that YAML like `processor: multilevel-trajectory-plotter` (outside
         # the config block) is visible to ProcessorStep.__init__.
@@ -238,6 +343,7 @@ def _builtin_step_registry() -> Dict[str, type]:
         ComputeCIStep,
         PipelineDiagramStep,
         ExtractTraceStatsStep,
+        ExtractMealyStatsStep,
         PlotPipelineStep,
     )
 
@@ -278,6 +384,7 @@ def _builtin_step_registry() -> Dict[str, type]:
         "locomo_ingest": LoCoMoIngestStep,
         "locomo_memory_build": LoCoMoMemoryBuildStep,
         "extract_trace_stats": ExtractTraceStatsStep,
+        "extract_mealy_stats": ExtractMealyStatsStep,
     }
 
     # Graph steps are optional (mas-lab-graph extra)
@@ -355,7 +462,88 @@ def _builtin_step_registry() -> Dict[str, type]:
     except ImportError:
         pass
 
+    # Steps that live in pipelines/ (plural) — bridge into the canonical registry
+    try:
+        from mas.lab.benchmark.pipelines.steps.plot_multilevel_trajectory import PlotMultilevelTrajectoryStep
+        from mas.lab.benchmark.pipelines.steps.plot_multilevel_trajectory_batch import PlotMultilevelTrajectoryBatchStep
+        from mas.lab.benchmark.pipelines.steps.plot_communication_flow import PlotCommunicationFlowStep
+        from mas.lab.benchmark.pipelines.steps.plot_message_graph import PlotMessageGraphStep
+        registry["plot_multilevel_trajectory"] = PlotMultilevelTrajectoryStep
+        registry["plot_multilevel_trajectory_batch"] = PlotMultilevelTrajectoryBatchStep
+        registry["plot_communication_flow"] = PlotCommunicationFlowStep
+        registry["plot_message_graph"] = PlotMessageGraphStep
+    except ImportError:
+        pass
+
+    try:
+        from mas.lab.benchmark.pipelines.steps.serialize import SerializeStep
+        from mas.lab.benchmark.pipelines.steps.deserialize import DeserializeStep
+        registry["serialize"] = SerializeStep
+        registry["deserialize"] = DeserializeStep
+    except ImportError:
+        pass
+
+    try:
+        from mas.lab.benchmark.pipelines.steps.list_clickhouse_sessions import ListClickhouseSessionsStep
+        registry["list_clickhouse_sessions"] = ListClickhouseSessionsStep
+    except ImportError:
+        pass
+
+    try:
+        from mas.lab.benchmark.pipelines.steps.export_otel import ExportOtelStep as _DirectExportOtelStep
+        if "export_otel" not in registry:
+            registry["export_otel"] = _DirectExportOtelStep
+    except ImportError:
+        pass
+
+    # visualize_kg — optional graph visualisation step
+    try:
+        from mas.lab.benchmark.pipelines.steps.visualize_kg import VisualizeKGStep
+        registry["visualize_kg"] = VisualizeKGStep
+        registry["visualize-kg"] = VisualizeKGStep
+    except ImportError:
+        pass
+
+    # Additional graph steps beyond those already registered above
+    try:
+        from mas.lab.graph.steps import (
+            NormalizeEventsBatchStep, Neo4jDumpStep,
+            Neo4jAnnotateMetricsStep, ClickhouseDumpStep, VerifyOtelStep,
+        )
+        registry.update({
+            "normalize_events_batch":    NormalizeEventsBatchStep,
+            "neo4j_dump":                Neo4jDumpStep,
+            "neo4j_annotate_metrics":    Neo4jAnnotateMetricsStep,
+            "clickhouse_dump":           ClickhouseDumpStep,
+            "verify_otel":               VerifyOtelStep,
+        })
+    except ImportError:
+        pass
+
+    # Neo4j batch steps — optional
+    try:
+        from mas.lab.benchmark.pipelines.steps.list_neo4j_sessions import ListNeo4jSessionsStep
+        from mas.lab.benchmark.pipelines.steps.eval_mce_neo4j_batch import EvalMceNeo4jBatchStep
+        registry["list_neo4j_sessions"] = ListNeo4jSessionsStep
+        registry["eval_mce_neo4j_batch"] = EvalMceNeo4jBatchStep
+    except ImportError:
+        pass
+
+    # Custom registered types always take precedence
+    registry.update(_CUSTOM_STEP_TYPES)
+
     return registry
+
+
+def get_step_registry() -> Dict[str, type]:
+    """Return a dict mapping step-type strings to their PipelineStep subclasses.
+
+    Includes core steps and optional extensions (graph, services) when installed.
+    This is the single canonical registry used by both ``benchmark run``
+    (inline pipeline) and ``benchmark pipeline run`` (standalone pipeline).
+    Used by ``mas-lab benchmark step-info`` and related tooling.
+    """
+    return _builtin_step_registry()
 
 
 # ---------------------------------------------------------------------------
@@ -701,7 +889,7 @@ class Pipeline:
             resolver.resolve()
         except ValueError as e:
             raise ValueError(f"Pipeline validation failed: {e}")
-    
+
     def get_step(self, name: str) -> Optional[PipelineStep]:
         """Get step by name."""
         return self._step_map.get(name)

@@ -224,20 +224,34 @@ def _check_refs(
     kind: str,
     base_dir: Path,
 ) -> List[str]:
-    """Check that files referenced in the manifest actually exist on disk.
+    """Check that files referenced in the manifest actually exist on disk and
+    that identifiers cross-reference correctly within the manifest.
 
-    All paths in manifests are relative to the directory that contains the
-    manifest file (``base_dir`` = manifest's parent directory).
+    Two categories of checks are performed:
 
-    Checked references by kind:
+    **Path refs** (``_ref`` navigation) — fields whose value is a filesystem
+    path relative to the manifest directory.  The file must exist on disk.
+
+    **ID cross-refs** (``id`` navigation) — fields whose value must match an
+    ``id`` declared elsewhere in the same manifest (e.g. ``workflow.entry``
+    must name a node in ``workflow.nodes``).
+
+    Checked by kind:
 
     ``mas``:
       - ``spec.agency.agents[*].ref``  — each agent YAML must be a readable file.
-      - ``spec.workflow``        — when a string, must resolve to a file.
+      - ``spec.workflow``              — when a string, must resolve to a file.
+      - ``spec.workflow.entry``        — must match a ``spec.workflow.nodes[*].id``.
+      - ``spec.workflow.nodes[*].delegates_to[*]`` — each target must be a known
+        node ``id`` in ``spec.workflow.nodes``.
 
     ``agent``:
-      - ``spec.tools_ref``      — must be a logical name (no paths, no ``.json``).
-                                  The infra ToolRegistry does the path mapping.
+      - ``spec.tools_ref``              — must be a logical name, not a file path.
+      - ``spec.role.instructions_ref``  — local path form must exist on disk.
+      - ``spec.examples[*].ref``        — local path form must exist on disk.
+      - ``spec.design_pattern.ref``     — ``./``-prefixed form must exist on disk.
+      - ``spec.collaboration.ref``      — ``./``-prefixed form must exist on disk.
+      - ``spec.context_manager.ref``    — ``./``-prefixed form must exist on disk.
 
     Args:
         data:     Parsed YAML dict.
@@ -253,7 +267,7 @@ def _check_refs(
     spec = data.get("spec") or {}
 
     if kind == "mas":
-        # spec.agency.agents[*].ref
+        # spec.agency.agents[*].ref — path refs
         for i, agent_entry in enumerate(spec.get("agents") or []):
             ref = agent_entry.get("ref") if isinstance(agent_entry, dict) else None
             if not ref:
@@ -272,6 +286,35 @@ def _check_refs(
                 violations.append(
                     f"spec.workflow = {workflow!r} — file not found: {path}"
                 )
+
+        # workflow cross-reference checks (id navigation)
+        if isinstance(workflow, dict):
+            nodes = workflow.get("nodes") or []
+            node_ids: set = {
+                n.get("id") for n in nodes
+                if isinstance(n, dict) and n.get("id")
+            }
+
+            # workflow.entry must be a known node id
+            entry = workflow.get("entry")
+            if entry and node_ids and entry not in node_ids:
+                violations.append(
+                    f"spec.workflow.entry = {entry!r} — no matching node id in "
+                    f"spec.workflow.nodes.  Known ids: {sorted(node_ids)}"
+                )
+
+            # delegates_to targets must be known node ids
+            for i, node in enumerate(nodes):
+                if not isinstance(node, dict):
+                    continue
+                node_id = node.get("id", f"[{i}]")
+                for j, target in enumerate(node.get("delegates_to") or []):
+                    if node_ids and target not in node_ids:
+                        violations.append(
+                            f"spec.workflow.nodes[{i}] ({node_id!r}).delegates_to[{j}] "
+                            f"= {target!r} — no matching node id in spec.workflow.nodes.  "
+                            f"Known ids: {sorted(node_ids)}"
+                        )
 
     elif kind == "agent":
         # spec.tools_ref — must be a logical name, not a file path.
@@ -318,6 +361,26 @@ def _check_refs(
                     violations.append(
                         f"spec.examples[{i}].ref = {ex_ref!r} "
                         f"— file not found: {ref_path}"
+                    )
+
+        # Plugin locator path refs: design_pattern.ref / collaboration.ref /
+        # context_manager.ref.  Only the path form (starts with "./" or "../")
+        # is checked here — module:// and oci:// refs are resolved at runtime.
+        for spec_key in ("design_pattern", "collaboration", "context_manager"):
+            plugin_spec = spec.get(spec_key) or {}
+            if not isinstance(plugin_spec, dict):
+                continue
+            plugin_ref = plugin_spec.get("ref")
+            if (
+                plugin_ref
+                and isinstance(plugin_ref, str)
+                and (plugin_ref.startswith("./") or plugin_ref.startswith("../"))
+            ):
+                ref_path = (base_dir / plugin_ref).resolve()
+                if not ref_path.exists():
+                    violations.append(
+                        f"spec.{spec_key}.ref = {plugin_ref!r} "
+                        f"— path not found: {ref_path}"
                     )
 
     return violations

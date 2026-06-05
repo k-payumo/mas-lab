@@ -492,7 +492,7 @@ class ContextAssemblerPlugin(BasePlugin):
         else:
             self._strategy = ContextStrategy()
         self._conv_strategy: ConversationStrategy = (
-            conversation_strategy if conversation_strategy is not None else ConversationStrategy()
+            conversation_strategy if conversation_strategy is not None else StackConversation(max_messages=100)
         )
 
     # ------------------------------------------------------------------

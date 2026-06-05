@@ -393,6 +393,20 @@ def compute_session_metrics(
         for name in metric_names:
             # Prefer deepeval for continuous-capable metrics when not in binary mode.
             if not binary_grading and name in _DEEPEVAL_METRIC_NAMES:
+                if not (context.get("input_query") or "").strip():
+                    results[name] = {
+                        "value": None,
+                        "reasoning": "",
+                        "error": "input_query_empty",
+                    }
+                    continue
+                if not (context.get("final_response") or "").strip():
+                    results[name] = {
+                        "value": None,
+                        "reasoning": "",
+                        "error": "final_response_empty",
+                    }
+                    continue
                 results[name] = _compute_deepeval_score(
                     name,
                     context.get("input_query") or "",

@@ -109,10 +109,11 @@ experiment:
   # Pipeline
   #
   # Trace-only pipeline (no MCE eval needed for lifecycle claims):
-  #   1. extract_trace_stats — parse events.jsonl into per-run stats
-  #   2. figure-overhead — per-LLM-call latency across governance stack
-  #   3. figure-checks — governance checks per LLM call (normalized)
-  #   4. figure-detection — fault detection matrix (item x scenario)
+  #   1. extract_trace_stats  — parse events.jsonl into per-run stats (counts)
+  #   2. extract_mealy_stats  — per-agent Mealy machine timing artifact
+  #   3. figure-overhead — per-LLM-call latency across governance stack
+  #   4. figure-checks — governance checks per LLM call (normalized)
+  #   5. figure-detection — fault detection matrix (item x scenario)
   #
   # The key insight: different scenarios generate different numbers of
   # LLM calls (more governance = more retries/checks).  Raw totals are
@@ -129,6 +130,11 @@ experiment:
       type: extract_trace_stats
       config:
         output: "{output_dir}/results/trace_stats.csv"
+
+    - name: extract-mealy-stats
+      type: extract_mealy_stats
+      config:
+        output: "{output_dir}/results/mealy_stats.csv"
 
     # --- Fig 2a: per-call latency across governance escalation stack ---
     # Claim: governance adds negligible per-call overhead; raw duration

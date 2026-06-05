@@ -52,6 +52,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from dataclasses import dataclass, field
 
+from mas.lab.benchmark.pipeline.schema_validation import validate_payload
+
 logger = logging.getLogger(__name__)
 
 
@@ -129,6 +131,13 @@ class Artifact:
     scope: Scope = Scope.EXPERIMENT
     """Scope that determines the base directory."""
 
+    schema: Optional[Any] = None
+    """Optional JSON Schema (dict or file path) used to validate payloads.
+
+    When set, ``dump()`` validates outgoing data before writing and ``load()``
+    validates loaded data before returning it.
+    """
+
     def resolve_path(self, ctx: Any) -> Path:  # ctx: ExecutionContext
         """Return the concrete path for this artifact given *ctx*.
 
@@ -177,23 +186,33 @@ class Artifact:
         if not path.exists():
             return None
         fmt = self.format
+        value: Any = None
         try:
             if fmt == "json":
                 import json as _json
-                return _json.loads(path.read_text(encoding="utf-8"))
-            if fmt == "jsonl":
+                value = _json.loads(path.read_text(encoding="utf-8"))
+            elif fmt == "jsonl":
                 import json as _json
-                lines = [
+                value = [
                     _json.loads(ln)
                     for ln in path.read_text(encoding="utf-8").splitlines()
                     if ln.strip()
                 ]
-                return lines
-            if fmt == "csv":
+            elif fmt == "csv":
                 import csv as _csv
                 with open(path, newline="", encoding="utf-8") as f:
-                    rows = list(_csv.DictReader(f))
-                return rows
+                    value = list(_csv.DictReader(f))
+            else:
+                return None
+
+            if self.schema is not None:
+                validate_payload(
+                    value,
+                    self.schema,
+                    label=f"Artifact '{self.name}' loaded from {path}",
+                    base_dir=path.parent,
+                )
+            return value
         except Exception:
             logger.exception("Artifact.load failed for %s (format=%s)", path, fmt)
         return None
@@ -204,6 +223,13 @@ class Artifact:
         Supported formats: ``json``, ``jsonl``, ``csv`` (list-of-dicts only).
         """
         path.parent.mkdir(parents=True, exist_ok=True)
+        if self.schema is not None:
+            validate_payload(
+                value,
+                self.schema,
+                label=f"Artifact '{self.name}' write to {path}",
+                base_dir=path.parent,
+            )
         fmt = self.format
         if fmt == "json":
             import json as _json
