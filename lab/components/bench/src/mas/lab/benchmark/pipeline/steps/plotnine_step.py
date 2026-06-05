@@ -5,7 +5,7 @@ reference to a prior step's DataFrame output::
 
     data: "@compute-ci"          # read df from ctx.step_outputs["compute-ci"]
     data: "@step-name:my_field"  # read a specific field
-    data: "{output_dir}/results.csv"   # file path (legacy)
+    data: "{output_dir}/results.csv"   # file path
 
 Error bars are added automatically when the mapping contains ``ymin``
 and ``ymax`` — no ``error_bars: true`` flag needed::
@@ -24,6 +24,8 @@ output       str            Path to output file (png/svg/pdf).
 mapping      dict           aes() mapping: {x, y, fill, color, ymin, ymax, ...}.
 geom         str            Geometry: "bar", "col", "point", "boxplot", "line".
                             Default: "col".
+geom_kwargs  dict           Optional kwargs passthrough to the main geom
+                            (e.g. {linetype: "dashed", color: "#666666"}).
 stat         str            "summary" / "mean" → stat_summary(mean).
                             "sum" → stat_summary(sum).
                             Omit for pre-aggregated data.
@@ -242,8 +244,6 @@ class PlotNineStep(PipelineStep):
         base_mapping = {k: v for k, v in mapping_cfg.items() if k not in ("ymin", "ymax", "xmin", "xmax")}
         v_error_mapping = {k: v for k, v in mapping_cfg.items() if k not in ("y", "xmin", "xmax")}
         h_error_mapping = {k: v for k, v in mapping_cfg.items() if k not in ("x", "ymin", "ymax")}
-        # Legacy alias for backward compat
-        error_mapping = v_error_mapping
 
         # ── Drop rows where any mapped column is NaN/None ──────────────
         mapped_cols = [v for v in mapping_cfg.values() if isinstance(v, str) and v in df.columns]
@@ -325,11 +325,14 @@ class PlotNineStep(PipelineStep):
             if layer_mapped_cols:
                 layer_df = layer_df.dropna(subset=layer_mapped_cols)
 
+            layer_geom_kwargs: dict = dict(layer_cfg.get("geom_kwargs", {}))
+
             if layer_df.empty:
                 logger.warning("PlotNineStep '%s': layer data empty after filter — skipped", self.name)
             elif layer_geom_name == "point":
-                p = p + geom_point(data=layer_df, mapping=layer_aes,
-                                   alpha=layer_alpha, size=layer_size, stroke=layer_stroke)
+                point_kwargs = {"alpha": layer_alpha, "size": layer_size, "stroke": layer_stroke}
+                point_kwargs.update(layer_geom_kwargs)
+                p = p + geom_point(data=layer_df, mapping=layer_aes, **point_kwargs)
                 # Optional x-out-of-viewport marker for this layer
                 x_col_layer = layer_mapping_cfg.get("x") if isinstance(layer_mapping_cfg, dict) else None
                 if oov_enabled and oov_max is not None and isinstance(x_col_layer, str) and x_col_layer in layer_df.columns:
@@ -349,6 +352,7 @@ class PlotNineStep(PipelineStep):
                     line_kwargs["color"] = layer_cfg["color"]
                 if "linetype" in layer_cfg:
                     line_kwargs["linetype"] = layer_cfg["linetype"]
+                line_kwargs.update(layer_geom_kwargs)
                 p = p + geom_line(data=layer_df, mapping=layer_aes, **line_kwargs)
             else:
                 logger.warning("PlotNineStep '%s': unknown layer geom '%s' — skipped", self.name, layer_geom_name)
@@ -370,6 +374,7 @@ class PlotNineStep(PipelineStep):
 
         point_size: float = float(config.get("point_size", 2.5))
         point_alpha: float = float(config.get("alpha", 0.85))
+        main_geom_kwargs: dict = dict(config.get("geom_kwargs", {}))
 
         if use_stat_summary:
             import pandas as pd
@@ -379,11 +384,15 @@ class PlotNineStep(PipelineStep):
             geom_cls = _GEOMS.get(geom_name, geom_col)
             # geom_tile uses stat="identity" by default; don't pass stat= explicitly
             if geom_name == "tile":
-                p = p + geom_cls()
+                p = p + geom_cls(**main_geom_kwargs)
             elif geom_name == "point":
-                p = p + geom_cls(alpha=point_alpha, size=point_size, stat="identity")
+                point_kwargs = {"alpha": point_alpha, "size": point_size, "stat": "identity"}
+                point_kwargs.update(main_geom_kwargs)
+                p = p + geom_cls(**point_kwargs)
             else:
-                p = p + geom_cls(alpha=point_alpha, stat="identity")
+                geom_kwargs = {"alpha": point_alpha, "stat": "identity"}
+                geom_kwargs.update(main_geom_kwargs)
+                p = p + geom_cls(**geom_kwargs)
 
         # Auto-add vertical error bars when ymin/ymax are in the mapping
         if has_errorbars:
