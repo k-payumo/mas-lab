@@ -125,57 +125,72 @@ class NormalizedMetric:
 
 @dataclass
 class NormalizedRunInfo:
-    """Execution summary for a single run."""
+    """Execution summary for a single run — matches run_info.json schema v1."""
     
-    cache_key: str
-    """Cache key (manifest_hash + item_id + overlays)."""
+    run_hash: str
+    """Content-addressed trace hash."""
     
-    manifest_hash: str
-    """Manifest file hash."""
-    
-    overlay_hashes: List[str]
-    """Overlay file hashes."""
-    
-    item_id: str
-    """Dataset item ID."""
+    experiment: str
+    """Experiment name."""
     
     scenario: str
     """Scenario name."""
     
-    status: str
-    """'success', 'failure', 'timeout', etc."""
+    item_id: str
+    """Dataset item ID."""
     
-    latency_ms: float
+    run_idx: int
+    """Run index (0-based)."""
+    
+    model: str
+    """Model used."""
+    
+    status: str
+    """'ok', 'failed', 'timeout', etc."""
+    
+    elapsed_ms: float
     """Execution latency in milliseconds."""
     
-    timestamp: str
-    """ISO 8601 timestamp when run completed."""
+    recorded_at: str
+    """ISO 8601 timestamp when run was recorded."""
     
-    error: Optional[str] = None
-    """Error message if status == 'failure'."""
+    cache_key: Optional[str] = None
+    """Unified cache key linking this run to the cache store."""
     
-    metadata: Dict[str, Any] = field(default_factory=dict)
-    """Additional metadata."""
+    error: str = ""
+    """Error message if status != 'ok'."""
     
     def to_dict(self) -> Dict[str, Any]:
-        """Convert to dict for JSON serialization."""
         return {
-            "cache_key": self.cache_key,
-            "manifest_hash": self.manifest_hash,
-            "overlay_hashes": self.overlay_hashes,
-            "item_id": self.item_id,
+            "schema_version": "1",
+            "run_hash": self.run_hash,
+            "cache_key": self.cache_key or "",
+            "experiment": self.experiment,
             "scenario": self.scenario,
+            "item_id": self.item_id,
+            "run_idx": self.run_idx,
+            "model": self.model,
             "status": self.status,
-            "latency_ms": self.latency_ms,
-            "timestamp": self.timestamp,
+            "elapsed_ms": self.elapsed_ms,
             "error": self.error,
-            "metadata": self.metadata,
+            "recorded_at": self.recorded_at,
         }
     
     @staticmethod
     def from_dict(data: Dict[str, Any]) -> "NormalizedRunInfo":
-        """Create from dict."""
-        return NormalizedRunInfo(**data)
+        return NormalizedRunInfo(
+            run_hash=data["run_hash"],
+            experiment=data.get("experiment", ""),
+            scenario=data["scenario"],
+            item_id=data["item_id"],
+            run_idx=int(data.get("run_idx", 0)),
+            model=data.get("model", ""),
+            status=data["status"],
+            elapsed_ms=float(data.get("elapsed_ms", 0)),
+            recorded_at=data["recorded_at"],
+            cache_key=data.get("cache_key") or None,
+            error=data.get("error", ""),
+        )
 
 
 # CSV headers for metrics (matches live collect_metrics column convention)

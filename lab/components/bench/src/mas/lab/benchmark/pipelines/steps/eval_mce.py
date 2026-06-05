@@ -112,9 +112,6 @@ class EvalMceStep(PipelineStep):
         fail_threshold: float = float(config.get("fail_threshold", 1.0))
         model_override: Optional[str] = config.get("model") or None
         metrics_filename: str = config.get("metrics_filename", "metrics.json")
-        # binary_grading: false (default) — continuous 0–1 score from the LLM judge.
-        # Set to true to use the legacy BinaryGrading schema (0 or 1 integer).
-        binary_grading: bool = bool(config.get("binary_grading", False))
 
         # ----------------------------------------------------------------
         # Install MCE LLM service (once per process)
@@ -199,7 +196,6 @@ class EvalMceStep(PipelineStep):
                         trace_path,
                         metric_names,
                         response_agent_id=response_agent,
-                        binary_grading=binary_grading,
                     )
                     session_scores = await loop.run_in_executor(None, fn)
                     doc = build_metrics_document(

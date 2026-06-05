@@ -460,15 +460,8 @@ def build_metrics_document(
     item_id: str,
     scenario: str,
     session_scores: Dict[str, Dict[str, Any]],
-    agents_scores: Optional[Dict[str, Dict[str, Dict[str, Any]]]] = None,
 ) -> Dict[str, Any]:
-    """Build the canonical ``metrics.json`` document.
-
-    Format is extensible: ``agents`` is empty now and reserved for future
-    per-agent metrics.
-    """
-    # Extract run-quality metadata embedded by compute_session_metrics, keeping
-    # the session section clean (no __ meta-keys).
+    """Build the canonical ``metrics.json`` document (schema v1)."""
     run_quality = session_scores.get("__run_quality__", {"warnings": [], "errors": [], "status": "ok"})
     session = {k: v for k, v in session_scores.items() if not k.startswith("__")}
     return {
@@ -477,7 +470,6 @@ def build_metrics_document(
         "scenario":       scenario,
         "session":        session,
         "run_quality":    run_quality,
-        "agents":         agents_scores or {},
         "computed_at":    datetime.now(timezone.utc).isoformat(),
     }
 

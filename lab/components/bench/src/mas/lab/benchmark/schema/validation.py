@@ -134,15 +134,15 @@ def validate_run_info_json(path: Path) -> NormalizedRunInfo:
         with open(path, "r") as f:
             data = json.load(f)
         
-        # Validate required fields
-        required = ["cache_key", "manifest_hash", "item_id", "scenario", "status", "latency_ms", "timestamp"]
+        # Validate required fields — matches run_info.json schema v1
+        required = ["run_hash", "item_id", "scenario", "status", "elapsed_ms", "recorded_at"]
         missing = [k for k in required if k not in data]
         if missing:
             raise ValidationError(f"Missing required fields: {missing}")
         
         # Validate types
-        if not isinstance(data["latency_ms"], (int, float)):
-            raise ValidationError("'latency_ms' must be numeric")
+        if not isinstance(data["elapsed_ms"], (int, float)):
+            raise ValidationError("'elapsed_ms' must be numeric")
         
         info = NormalizedRunInfo.from_dict(data)
         logger.debug(f"Validated run_info for {info.item_id}")
