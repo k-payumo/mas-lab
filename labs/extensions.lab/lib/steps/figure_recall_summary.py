@@ -38,18 +38,20 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-SCENARIOS = ["vector-baseline", "vector-multistep", "vector-bigk"]
+SCENARIOS = ["with-letta-factrecall", "vector-baseline", "vector-multistep", "vector-bigk"]
 COLORS = {
+    "with-letta-factrecall": "#805ad5",
     "vector-baseline":  "#2b6cb0",
     "vector-multistep": "#dd6b20",
     "vector-bigk":      "#38a169",
 }
 LABELS = {
-    "vector-baseline":  "baseline\n(k=6, single)",
-    "vector-multistep": "multistep\n(k=6, multi-call)",
-    "vector-bigk":      "bigk\n(k=20, single)",
+    "with-letta-factrecall": "Letta-core\n(inject, k=\u221e)",
+    "vector-baseline":  "RAG-direct\n(k=6)",
+    "vector-multistep": "RAG-decomposed\n(k=6, multi-query)",
+    "vector-bigk":      "RAG-wide\n(k=20)",
 }
-GROUPS = ["k1", "k2"]
+GROUPS = ["k1", "k2", "k3"]
 
 
 def _resolve(raw: str, output_dir: Path) -> Path:
@@ -111,7 +113,7 @@ class FigureRecallSummaryStep(PipelineStep):
         fig.subplots_adjust(wspace=0.08)
 
         n_scenarios = len(SCENARIOS)
-        width       = 0.22
+        width       = 0.18
         x           = np.arange(len(GROUPS))  # one cluster per group
 
         for panel_idx, (ax, metric, title) in enumerate([
@@ -164,15 +166,15 @@ class FigureRecallSummaryStep(PipelineStep):
         fig.legend(
             handles=handles,
             loc="lower center",
-            ncol=3,
+            ncol=4,
             fontsize=8.5,
             frameon=False,
             bbox_to_anchor=(0.5, -0.08),
         )
 
         fig.suptitle(
-            "Headline results — Vector memory overlays smoke test\n"
-            "Same model · same dataset · same memory store · different overlay config",
+            "Memory backend comparison \u2014 Lab 3 smoke test (n=1 run)\n"
+            "Same agent \u00b7 same dataset \u00b7 same store \u00b7 different overlay",
             fontsize=11,
             y=1.02,
         )

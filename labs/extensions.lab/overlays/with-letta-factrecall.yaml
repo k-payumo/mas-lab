@@ -19,7 +19,7 @@ metadata:
 
 spec:
   plugins:
-    - module_path: memory.letta_wrapper
+    - module_path: lib.memory.letta_wrapper
       class_name: LettaCoreMemoryWrapper
       name: letta_core_memory
       priority: 55

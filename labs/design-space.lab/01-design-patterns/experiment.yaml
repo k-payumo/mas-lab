@@ -1,17 +1,37 @@
-# Exp 01 — Design Pattern Variations on QA Agent
+# Lab 1 / Exp 1.1 — Design Pattern Sweep on QA Agent
 #
 # Central claim: switching design pattern (CoT, ReAct, Plan-Execute, Reflection,
-# Tree-of-Thoughts) is a single-overlay change — zero code modification.
+# Tree-of-Thoughts) is a single-overlay change — zero agent code is modified.
 #
 # Run:
 #   mas-lab benchmark run labs/design-space.lab/01-design-patterns/experiment.yaml --progress
+# Limit to N items (smoke-style):
+#   mas-lab benchmark run labs/design-space.lab/01-design-patterns/experiment.yaml --max-items 5 --progress
 
 experiment:
-  name: "design-patterns-qa"
+  name: "lab1-exp1.1-design-patterns-qa"
   description: >
     Exp 01 of Lab 1 (§5.1). Sweeps 5 design patterns on a single QA agent
     across 100 reasoning queries. Demonstrates that pattern selection is
     a declarative overlay change — no agent code is modified.
+
+  # Optional: reproducibility metadata (recommended for published experiments)
+  metadata:
+    model_name: "gpt-4o" # Override if evaluating with different model
+    model_endpoint: "https://llm-proxy.prod.outshift.ai/v1" # Or use local inference
+    dataset_version: "qa-reasoning-queries-100 v1.0"
+    notes: >-
+      Baseline: MAS Framework main branch. Update model_name to test
+      cross-model sensitivity of pattern choice.
+
+  # Optional: output schema validation (fail-fast on missing results)
+  output_schema:
+    required_files:
+      - "results/ci_summary.csv"
+      - "results/figure-01-overhead-quality.png"
+    required_columns:
+      results/ci_summary.csv:
+        [scenario, metric, mean, ci_low, ci_high, latency_s_mean]
 
   mas:
     manifest: "../../../library-samples/apps/qa-agent/mas-bench.yaml"

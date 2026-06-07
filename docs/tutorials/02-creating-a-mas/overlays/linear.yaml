@@ -12,14 +12,13 @@ spec:
   target:
     kind: MAS
   patch:
-    agency:
-      agents:
-        - id: schedule_agent
-          ref: agents/schedule-agent/agent.yaml
-        - id: itinerary_agent
-          ref: agents/itinerary-agent/agent.yaml
-        - id: concierge_agent
-          ref: agents/concierge-agent/agent.yaml
+    agents:
+      - id: schedule_agent
+        ref: agents/schedule-agent/agent.yaml
+      - id: itinerary_agent
+        ref: agents/itinerary-agent/agent.yaml
+      - id: concierge_agent
+        ref: agents/concierge-agent/agent.yaml
 
     workflow:
       type: sequential

@@ -1,18 +1,17 @@
-# Lab 3b — SMOKE TEST: Vector retrieval configs comparison
+# Lab 3 — SMOKE TEST: Memory backend and retrieval strategy comparison
 #
-# Validates the Option-1 approach (vector vs vector with different configs)
-# before running the full 40-item × 3-run benchmark.
+# Four scenarios, 10-item dataset, n_runs=1 → 40 total runs.
 #
-# Three scenarios, all using SemanticMemoryPlugin (active retrieval, provenance
-# tracked via tool_call_end(memory_search) spans). Differences:
+#   with-letta-factrecall  ContextContract (passive injection, all 100 facts
+#                          always in system prompt via Letta block memory).
+#                          Recall = 1.0 by construction; precision = low.
+#   vector-baseline        ToolContract (active retrieval, k=6, single query).
+#   vector-multistep       ToolContract (active retrieval, k=6, decomposed queries).
+#   vector-bigk            ToolContract (active retrieval, k=20, single query).
 #
-#   vector-baseline   max_results=6, single-shot search, lean instructions
-#   vector-multistep  max_results=6, instructions force decomposition into
-#                     multiple memory_search calls for multi-fact queries
-#   vector-bigk       max_results=20, single-shot search (recall ↑, precision ↓)
-#
-# Smoke dataset: 4 items (1 k0, 1 k1, 2 k2). k2 is the key discriminator for
-# multistep. n_runs=1 → 12 total runs (~3 min).
+# Letta is the primary story: wrapping an opinionated library via one overlay
+# and getting identical provenance/eval out-of-the-box.
+# Vector conditions show the swap-and-compare capability.
 #
 # Run:
 #   .venv/bin/mas-lab benchmark run \
@@ -21,16 +20,24 @@
 experiment:
   name: "memory-fact-recall-smoke"
   description: >
-    Smoke test for Option 1: compare three vector-memory configurations
-    on a 4-item subset, single run, to validate that overlays load,
-    produce distinct memory_search behavior, and the eval pipeline
-    distinguishes the scenarios in results.csv.
+    Smoke test for Lab 3: compare Letta (passive injection) with three vector
+    retrieval strategies on a 10-item subset (2 k0, 3 k1, 4 k2, 1 k3),
+    single run. Validates that all backends produce consistent provenance
+    traces and that the eval pipeline handles both ContextContract and
+    ToolContract scenarios with no extra instrumentation.
 
   mas:
     manifest: "../../library-samples/apps/trip-planner/mas.yaml"
     configs_dir: "./overlays"
 
   scenarios:
+    - id: with-letta-factrecall
+      description: >
+        Passive injection via ContextContract (LettaCoreMemoryWrapper).
+        All 100 facts always present in system prompt — recall=1.0,
+        precision low. Primary story: wrap an opinionated library in one overlay.
+      tags: [passive-injection, letta, context-contract]
+
     - id: vector-baseline
       description: >
         Active retrieval, max_results=6, single-shot search.
@@ -86,7 +93,7 @@ experiment:
         dataset: ./datasets/fact-recall-smoke.yaml
         output_runs: "{output_dir}/results/fact_recall_runs.csv"
         output_summary: "{output_dir}/results/fact_recall_summary.csv"
-        letta_scenarios: []
+        letta_scenarios: [with-letta-factrecall]
         n_seeded_facts: 100
 
     - name: figure-recall-summary
@@ -101,7 +108,8 @@ experiment:
       type: lib.steps.figure_smoke_evidence:FigureSmokeEvidenceStep
       depends_on: [eval-fact-recall]
       config:
-        runs_csv:    "{output_dir}/results/fact_recall_runs.csv"
-        results_csv: "{output_dir}/results.csv"
-        output:      "{output_dir}/results/fig_smoke_evidence.png"
+        runs_csv:          "{output_dir}/results/fact_recall_runs.csv"
+        results_csv:       "{output_dir}/results.csv"
+        output_provenance: "{output_dir}/results/fig_smoke_provenance.png"
+        output_calls:      "{output_dir}/results/fig_smoke_calls.png"
         dpi: 150

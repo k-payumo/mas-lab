@@ -2,19 +2,30 @@ apiVersion: lab/v1
 kind: Dataset
 metadata:
   name: fact-recall-smoke
-  display_name: Fact Recall — Smoke Test (4 items)
-  version: "1.0"
+  display_name: Fact Recall — Smoke Test (10 items)
+  version: "2.0"
   description: >
-    Minimal subset of fact-recall.yaml for smoke-testing the
+    10-item smoke subset of fact-recall.yaml for validating the
     vector-baseline / vector-multistep / vector-bigk scenarios.
 
-    1 k0 (no fact), 1 k1 (single fact), 2 k2 (two facts) — k2 is the
-    discriminator between baseline and multistep.
+    Items are ordered by anticipated difficulty and semantic diversity:
+    - 2 k0 (no personal fact needed — false-positive control)
+    - 3 k1 (single fact — covers budget, preferences, dietary separately)
+    - 4 k2 (two facts — selected so each pair spans different semantic domains)
+    - 1 k3 (three facts — tests composite reasoning)
+
+    k1_q05 deliberately tests f005 in isolation; pairing with k2_q01
+    (which also requires f005 alongside f004) reveals whether retrieval
+    failure is fact-specific or query-combination interference.
 
   tags: [extensions, memory, smoke]
 
 spec:
   items:
+    # ------------------------------------------------------------------
+    # k0 — no personal fact needed (false-positive control)
+    # ------------------------------------------------------------------
+
     - id: k0_q01
       group: k0
       expected_facts: []
@@ -22,6 +33,18 @@ spec:
         What is the train fare from Celestia to Verdantia on a Monday morning?
       ground_truth: >
         Fares depend on class and date; use the fare lookup tool.
+
+    - id: k0_q02
+      group: k0
+      expected_facts: []
+      prompt: >
+        Is there a direct flight route between Verdantia and Maritima?
+      ground_truth: >
+        Check available routes via the schedule tool.
+
+    # ------------------------------------------------------------------
+    # k1 — exactly 1 fact needed (single-hop recall, 3 distinct domains)
+    # ------------------------------------------------------------------
 
     - id: k1_q04
       group: k1
@@ -31,6 +54,28 @@ spec:
       ground_truth: >
         Alex's daily travel budget is $200.
 
+    - id: k1_q05
+      group: k1
+      expected_facts: [f005]
+      prompt: >
+        What type of activities do I prefer when travelling?
+      ground_truth: >
+        Alex prefers cultural activities and art museums.
+
+    - id: k1_q08
+      group: k1
+      expected_facts: [f008]
+      prompt: >
+        What meal preference do I have when flying?
+      ground_truth: >
+        Alex requests vegetarian meals on flights.
+
+    # ------------------------------------------------------------------
+    # k2 — 2 facts from different semantic domains
+    # ------------------------------------------------------------------
+
+    # f004 (numeric budget) + f005 (cultural interest) — different domains,
+    # combined query likely creates embedding interference (key diagnostic item)
     - id: k2_q01
       group: k2
       expected_facts: [f004, f005]
@@ -41,11 +86,54 @@ spec:
         With a $200/day budget and preference for art/culture, the Museum of
         Celestial Arts is the top priority.
 
-    - id: k2_q02
+    # f008 (vegetarian meals) + f015 (lactose intolerant) — same dietary domain,
+    # a single targeted query should retrieve both
+    - id: k2_q05
       group: k2
-      expected_facts: [f006, f007]
+      expected_facts: [f008, f015]
       prompt: >
-        I want to book a morning train from my home city to Verdantia.
-        What should I tell the booking agent?
+        What should the airline be told about my food preferences for the
+        next long-haul flight?
       ground_truth: >
-        Book a train from Celestia to Verdantia departing before 9 am.
+        Alex requires a vegetarian meal and is lactose intolerant — request a
+        vegan or dairy-free vegetarian option.
+
+    # f009 (loyalty program) + f010 (seat preference) — booking details,
+    # semantically adjacent but different keys
+    - id: k2_q06
+      group: k2
+      expected_facts: [f009, f010]
+      prompt: >
+        When I book my next flight and train combo, what loyalty number and seat
+        preference should I specify?
+      ground_truth: >
+        Add SkyWings frequent flyer number; request a window seat in the quiet
+        carriage on the train.
+
+    # f003 (specific hotel in Tokyo) + f014 (general accommodation style) —
+    # specific past trip vs general preference; semantically distant pair
+    - id: k2_q04
+      group: k2
+      expected_facts: [f003, f014]
+      prompt: >
+        Based on my Tokyo stay and general accommodation preference, what type
+        of hotel should I book for my next trip to Kyoto?
+      ground_truth: >
+        A boutique hotel with local character, similar to Park Hyatt Tokyo; avoid
+        large international chains.
+
+    # ------------------------------------------------------------------
+    # k3 — 3 facts (composite reasoning)
+    # ------------------------------------------------------------------
+
+    # f009 (loyalty) + f018 (insurance) + f019 (payment card) — three
+    # independent booking-admin facts from different semantic niches
+    - id: k3_q06
+      group: k3
+      expected_facts: [f009, f018, f019]
+      prompt: >
+        When booking my next flight, what loyalty program, insurance, and
+        payment method should I use?
+      ground_truth: >
+        SkyWings loyalty number; GlobalGuard travel insurance; Sapphire Visa
+        for booking.

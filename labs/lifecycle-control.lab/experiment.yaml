@@ -157,7 +157,7 @@ experiment:
           subtitle: "Mean wall-clock seconds per LLM call (nominal items, n1-n6)"
           x: ""
           y: "Duration per call (s)"
-        output: "{output_dir}/results/fig_lifecycle_overhead.png"
+        output: "{output_dir}/results/fig-moodbar.png"
         width: 5.5
         height: 3.0
         hide_x_labels: true
@@ -193,7 +193,7 @@ experiment:
           subtitle: "Mean policy evaluations per LLM call (nominal items, n1-n6)"
           x: ""
           y: "Policy evals per LLM call"
-        output: "{output_dir}/results/fig_lifecycle_checks.png"
+        output: "{output_dir}/results/fig-stacking.png"
         width: 5.5
         height: 3.0
         hide_x_labels: true
@@ -239,7 +239,7 @@ experiment:
           x: ""
           y: ""
         palette: ["#dddddd", "#1a9850"]
-        output: "{output_dir}/results/fig_lifecycle_detection.png"
+        output: "{output_dir}/results/fig-precision-recall.png"
         width: 9.0
         height: 3.2
         factor_levels:

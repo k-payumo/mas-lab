@@ -1,4 +1,4 @@
-# Exp 02 — Topology Variations on Trip Planner
+# Lab 1 / Exp 1.2 — Topology Sweep on Trip Planner
 #
 # Central claim: switching the collaboration topology (linear-pipeline → parallel
 # → moderator-broker → supervised → verifier) is a single-overlay change —
@@ -6,9 +6,11 @@
 #
 # Run:
 #   mas-lab benchmark run labs/design-space.lab/02-topologies/experiment.yaml --progress
+# Limit to N items (smoke-style):
+#   mas-lab benchmark run labs/design-space.lab/02-topologies/experiment.yaml --max-items 5 --progress
 
 experiment:
-  name: "topologies-trip-planner"
+  name: "lab1-exp1.2-topologies-trip-planner"
   description: >
     Exp 02 of Lab 1 (§5.1). Sweeps 5 collaboration topologies on the 4-agent
     trip-planner MAS across 100 benchmark prompts (first 100 of the 250-item
@@ -16,6 +18,25 @@ experiment:
     labs). Demonstrates that topology selection is a declarative overlay change —
     no agent code is modified. Topologies: linear-pipeline, parallel, moderator-broker,
     supervised, verifier.
+
+  # Optional: reproducibility metadata (recommended for published experiments)
+  metadata:
+    model_name: "gpt-4o"
+    model_endpoint: "https://llm-proxy.prod.outshift.ai/v1"
+    dataset_version: "trip-planner-benchmark-100 v1.0"
+    notes: >
+      Baseline: MAS Framework main branch. Each topology is evaluated on the same
+      100-item trip-planner dataset. Model sensitivity analysis can be run by
+      updating model_name and re-running eval_mce + compute_ci steps only.
+
+  # Optional: output schema validation (fail-fast on missing results)
+  output_schema:
+    required_files:
+      - "results/ci_summary.csv"
+      - "results/figure-02-overhead-quality.png"
+    required_columns:
+      results/ci_summary.csv:
+        [scenario, metric, mean, ci_low, ci_high, latency_s_mean]
 
   mas:
     manifest: "../../../library-samples/apps/trip-planner/mas.yaml"

@@ -42,14 +42,14 @@ experiment:
     name: lifecycle-queries
     filter:
       type: fault
-    limit: 2   # f-budget + f-guardrail (first 2 fault items)
+    limit: 2 # f-budget + f-guardrail (first 2 fault items)
 
   evaluation:
     method: "trace_only"
 
   execution:
     n_runs: 1
-    parallel_scenarios: 1   # MUST be 1: baseline must complete before with-guardrail
+    parallel_scenarios: 1 # MUST be 1: baseline must complete before with-guardrail
     timeout: 120
     strategy: coverage
 
@@ -63,5 +63,34 @@ experiment:
   pipeline:
     - name: extract-trace-stats
       type: extract_trace_stats
+      config:
+        output: "{output_dir}/results/trace_stats.csv"
+
     - name: extract-mealy-stats
       type: extract_mealy_stats
+      config:
+        output: "{output_dir}/results/mealy_stats.csv"
+
+    - name: figure-fork
+      type: plotnine
+      depends_on: [extract-trace-stats]
+      config:
+        data: "@extract-trace-stats"
+        filter:
+          scenario: [baseline, with-guardrail]
+          item_group: [fault]
+        transform:
+          detected: "(n_governance_fired > 0) * 1"
+        mapping: { x: item, y: scenario, fill: detected }
+        geom: tile
+        labels:
+          title: "What-if fork smoke: governance-only divergence"
+          subtitle: "Shared LLM cache, same fault item class; policy fire is the only fork signal"
+          x: "Item"
+          y: "Scenario"
+        output: "{output_dir}/results/fig-fork.png"
+        width: 6.0
+        height: 2.8
+        palette: ["#d9d9d9", "#1a9850"]
+        factor_levels:
+          scenario: [baseline, with-guardrail]
