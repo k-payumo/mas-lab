@@ -101,7 +101,6 @@ class MealyProductIntegration:
         """Initialize with empty product."""
         self.composer: ProductMealyComposer = ProductMealyComposer()
         self.machines: Dict[str, MealyMachine] = {}
-        self.product: Optional[MealyMachine] = None
 
     def register_machine(
         self, machine_id: str, machine: MealyMachine
@@ -133,7 +132,6 @@ class MealyProductIntegration:
             raise ValueError("No sub-machines registered; cannot build product")
 
         self.composer.build()
-        self.product = self.composer._product  # Access built product
         logger.info(
             f"Built product machine with {len(self.machines)} "
             f"sub-machines: {list(self.machines.keys())}"
@@ -147,39 +145,46 @@ class MealyProductIntegration:
         All sub-machines step synchronously on the same input.
 
         Args:
-            input_symbol: The input (e.g., Input.on_pre_llm_call)
+            input_symbol: The input (e.g., Input.LLM_RESPONSE)
             context: TransitionContext with metadata (agent_id, security_annotations, etc.)
 
         Returns:
             Dict mapping machine_id → (new_state, output)
             Example:
               {
-                "governance": (AgentState.AUTHORIZED, Output.ALLOW),
-                "observability": (AgentState.RECORDING, Output.EMIT_EVENT),
-                "transformation": (AgentState.PROCESSING, Output.APPLY),
+                "governance": (AgentState.AUTHORIZATION, Output.NO_OUTPUT),
+                "observability": (AgentState.RECORDING, Output.AUDIT_LOG),
+                "transformation": (AgentState.PROCESSING, Output.NO_OUTPUT),
               }
 
         Raises:
             RuntimeError: If product not built, or if step fails
         """
-        if self.product is None:
+        if not self.composer._built:
             raise RuntimeError("Product not built; call build() first")
 
         try:
-            result = self.product.step(input_symbol, context)
+            # Composer.step() returns List[(machine_id, new_state, output)]
+            result_list = self.composer.step(input_symbol, context)
+            
+            # Convert to Dict[machine_id → (new_state, output)]
+            result_dict = {
+                machine_id: (new_state, output)
+                for machine_id, new_state, output in result_list
+            }
+            
             logger.debug(
                 f"Product step: input={input_symbol}, "
-                f"result={result}"
+                f"result={result_dict}"
             )
-            return result
+            return result_dict
         except Exception as e:
             logger.error(f"Product step failed: {e}", exc_info=True)
             raise
 
     def reset(self) -> None:
         """Reset all sub-machines to their initial states."""
-        if self.product is not None:
-            self.product.reset()
+        self.composer.reset()
         logger.debug("Reset all sub-machines")
 
     @property
@@ -190,24 +195,25 @@ class MealyProductIntegration:
             Dict mapping machine_id → current state
             Example:
               {
-                "governance": AgentState.AUTHORIZED,
+                "governance": AgentState.AUTHORIZATION,
                 "observability": AgentState.RECORDING,
                 "transformation": AgentState.PROCESSING,
               }
         """
-        if self.product is None:
+        if not self.composer._built:
             raise RuntimeError("Product not built; call build() first")
-        return self.product.current_states
+        return self.composer.current_states
 
     def __repr__(self) -> str:
         """String representation."""
-        if self.product is None:
+        if not self.composer._built:
             return f"MealyProductIntegration(machines={list(self.machines.keys())}, built=False)"
+        states = self.composer.current_states
         return (
             f"MealyProductIntegration("
             f"machines={list(self.machines.keys())}, "
             f"built=True, "
-            f"product_state={self.product.current_state})"
+            f"current_states={states})"
         )
 
 

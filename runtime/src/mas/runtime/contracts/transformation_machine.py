@@ -65,7 +65,7 @@ logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# State and Output Enums
+# State Enum (custom for transformation machine)
 # ---------------------------------------------------------------------------
 
 class TransformationState(str, Enum):
@@ -76,11 +76,9 @@ class TransformationState(str, Enum):
     ERROR = "ERROR"
 
 
-class TransformationOutput(str, Enum):
-    """Outputs of the transformation machine."""
-    NO_OP = "NO_OP"
-    APPLY = "APPLY"
-    SKIP = "SKIP"
+# Note: We use standard Output enum from mealy_machine.py
+# NO_OUTPUT = no transformation applied
+# LLM_CALL = transformation applied to LLM message
 
 
 # ---------------------------------------------------------------------------
@@ -181,32 +179,23 @@ def create_transformation_machine() -> MealyMachine:
     States: IDLE → PROCESSING → DONE
     
     Transitions:
-      - on_pre_llm_call (input): check guards, apply transformations
-      - on_pre_tool_call (input): check guards, apply transformations
+      - on USER_MESSAGE: check guards, apply transformations
+      - on LLM_RESPONSE: check guards, apply transformations
     
     Returns:
         MealyMachine implementing transformation logic
     """
     machine = MealyMachine(
-        states=[
+        states={
             TransformationState.IDLE,
             TransformationState.PROCESSING,
             TransformationState.DONE,
             TransformationState.ERROR,
-        ],
-        inputs=[
-            Input.on_pre_llm_call,
-            Input.on_pre_tool_call,
-        ],
-        outputs=[
-            TransformationOutput.NO_OP,
-            TransformationOutput.APPLY,
-            TransformationOutput.SKIP,
-        ],
+        },
         initial_state=TransformationState.IDLE,
     )
 
-    # Transitions for pre_llm_call
+    # Guard: should we apply transformation?
     def guard_apply_prompt(ctx: TransitionContext) -> bool:
         """Guard: should we apply transformation?"""
         security_annotations = ctx.metadata.get("security_annotations", {})
@@ -218,60 +207,63 @@ def create_transformation_machine() -> MealyMachine:
         
         return has_role and content_ok
 
-    def apply_prompt(ctx: TransitionContext) -> Dict[str, Any]:
-        """Apply transformation."""
-        security_annotations = ctx.metadata.get("security_annotations", {})
-        payload = ctx.metadata.get("payload", {})
-        
-        # Choose transformation based on role
-        if check_has_admin_role(security_annotations):
-            transformed = apply_admin_system_prompt(payload)
-        else:
-            transformed = apply_user_system_prompt(payload)
-        
-        # Also truncate if needed
-        transformed = truncate_long_conversations(transformed)
-        
-        return transformed
-
-    # Transition: IDLE → PROCESSING on pre_llm_call with apply guard
-    machine.add_transition(
-        from_state=TransformationState.IDLE,
-        input_symbol=Input.on_pre_llm_call,
-        to_state=TransformationState.PROCESSING,
-        guard=guard_apply_prompt,
-        output=TransformationOutput.APPLY,
-    )
-
-    # Transition: IDLE → DONE on pre_llm_call with skip guard (don't apply)
+    # Guard: should we skip transformation?
     def guard_skip_prompt(ctx: TransitionContext) -> bool:
         """Guard: should we skip transformation?"""
         return not guard_apply_prompt(ctx)
 
+    # Transition: IDLE → PROCESSING on USER_MESSAGE with apply guard
     machine.add_transition(
         from_state=TransformationState.IDLE,
-        input_symbol=Input.on_pre_llm_call,
+        input_symbol=Input.USER_MESSAGE,
+        to_state=TransformationState.PROCESSING,
+        guard=guard_apply_prompt,
+        output_symbol=Output.LLM_CALL,
+    )
+
+    # Transition: IDLE → DONE on USER_MESSAGE with skip guard (don't apply)
+    machine.add_transition(
+        from_state=TransformationState.IDLE,
+        input_symbol=Input.USER_MESSAGE,
         to_state=TransformationState.DONE,
         guard=guard_skip_prompt,
-        output=TransformationOutput.NO_OP,
+        output_symbol=Output.NO_OUTPUT,
+    )
+
+    # Transition: IDLE → PROCESSING on LLM_RESPONSE with apply guard
+    machine.add_transition(
+        from_state=TransformationState.IDLE,
+        input_symbol=Input.LLM_RESPONSE,
+        to_state=TransformationState.PROCESSING,
+        guard=guard_apply_prompt,
+        output_symbol=Output.LLM_CALL,
+    )
+
+    # Transition: IDLE → DONE on LLM_RESPONSE with skip guard
+    machine.add_transition(
+        from_state=TransformationState.IDLE,
+        input_symbol=Input.LLM_RESPONSE,
+        to_state=TransformationState.DONE,
+        guard=guard_skip_prompt,
+        output_symbol=Output.NO_OUTPUT,
     )
 
     # Transition: PROCESSING → DONE (transformation complete)
     machine.add_transition(
         from_state=TransformationState.PROCESSING,
-        input_symbol=Input.on_pre_llm_call,
+        input_symbol=Input.USER_MESSAGE,
         to_state=TransformationState.DONE,
         guard=lambda ctx: True,  # Always proceed
-        output=TransformationOutput.NO_OP,
+        output_symbol=Output.NO_OUTPUT,
     )
 
-    # Similar transitions for pre_tool_call
+    # Similar transitions for LLM_RESPONSE
     machine.add_transition(
-        from_state=TransformationState.IDLE,
-        input_symbol=Input.on_pre_tool_call,
+        from_state=TransformationState.PROCESSING,
+        input_symbol=Input.LLM_RESPONSE,
         to_state=TransformationState.DONE,
-        guard=lambda ctx: True,  # No transformation for tools
-        output=TransformationOutput.NO_OP,
+        guard=lambda ctx: True,  # Always proceed
+        output_symbol=Output.NO_OUTPUT,
     )
 
     return machine
