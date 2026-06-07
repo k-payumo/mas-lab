@@ -173,7 +173,61 @@ lab:
 For committed OSS labs, choose A. Keep B and C for local development and
 personal workspace composition.
 
-## Where to go next
+## Running Agents with Native Observability
+
+When you run an agent with the `mas-runtime` command-line tool, you can enable native observability to see the runtime's internal state transitions:
+
+```bash
+# Basic agent run (no verbose output)
+mas-runtime run-agent my-agent.yaml -q "Your question here"
+
+# With INFO level observability (recommended for development)
+mas-runtime run-agent my-agent.yaml -q "Your question here" -v
+
+# With DEBUG level (includes manifest/init details)
+mas-runtime run-agent my-agent.yaml -q "Your question here" -vv
+
+# With full DEBUG (includes third-party library traces)
+mas-runtime run-agent my-agent.yaml -q "Your question here" -vvv
+```
+
+### Example: Q&A Agent
+
+```bash
+cd mas-lab
+
+# Run a simple Q&A agent with observability
+mas-runtime run-agent agents/simple_qa_agent.yaml \
+  -q "What is the capital of France?" -v
+```
+
+Expected output:
+
+```
+[simple_qa_agent] USER -> AGENT: What is the capital of France?
+[simple_qa_agent] AGENT -> LLM [1/5]: What is the capital of France?
+
+[simple_qa_agent] ⏱ pre_llm_call (3 machines):
+[simple_qa_agent]   governance: → AgentState.IDLE
+[simple_qa_agent]   observability: → AgentState.REASONING
+[simple_qa_agent]   transformation: → TransformationState.DONE
+
+[simple_qa_agent] LLM -> AGENT: The capital of France is Paris.
+
+[simple_qa_agent] ⏱ post_llm_call (3 machines):
+[simple_qa_agent]   governance: → AgentState.AUTHORIZATION
+[simple_qa_agent]   observability: → AgentState.REASONING
+[simple_qa_agent]   transformation: → TransformationState.DONE
+
+[simple_qa_agent] AGENT -> USER: The capital of France is Paris.
+The capital of France is Paris.
+```
+
+The state transitions show the runtime's internal governance, observability, and transformation machine states at key execution checkpoints.
+
+For more details on the runtime's internal architecture, see [runtime-architecture.md](runtime-architecture.md).
+
+
 
 - Per-library user guides listed in [docs/libraries.md](libraries.md)
 - Runtime docs hub: [runtime/docs/index.md](../runtime/docs/index.md)
