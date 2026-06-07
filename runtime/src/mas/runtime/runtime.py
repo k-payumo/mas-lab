@@ -26,6 +26,13 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+# Load .env file automatically (walks up from cwd to find .env)
+try:
+    from dotenv import find_dotenv, load_dotenv
+    load_dotenv(find_dotenv(usecwd=True))
+except ImportError:
+    pass  # dotenv not installed, skip
+
 from .core import BaseAgent
 from .core.main_loop import AgentMainLoop, Event
 from .core.mealy_machine import Input as MealyInput
@@ -327,6 +334,36 @@ class AgentRuntime(BaseAgent):
         self._sessions: Dict[str, ExecutionSession] = {}
         # Model registry — populated by builder from spec.models
         self._models: Dict[str, ModelSpec] = {}
+        
+        # Initialize Mealy product machine for governance, observability, and transformation
+        # This replaces the HookPlane (L2) with a formal state machine composition.
+        # Disabled by default; enabled by feature flag MAS_USE_MEALY_PRODUCT.
+        self._mealy_product: Optional[Any] = None
+        _enable_mealy = config.get("enable_mealy_product", False) or (
+            os.environ.get("MAS_USE_MEALY_PRODUCT", "false").lower() == "true"
+        )
+        if _enable_mealy:
+            try:
+                from mas.runtime.core.mealy_product_integration import create_agent_product
+                from mas.runtime.contracts.governance_machine import create_governance_machine
+                from mas.runtime.contracts.observability_machine import create_observability_machine
+                from mas.runtime.contracts.transformation_machine import create_transformation_machine
+                
+                self._mealy_product = create_agent_product(
+                    governance_machine=create_governance_machine(),
+                    observability_machine=create_observability_machine(),
+                    transformation_machine=create_transformation_machine(),
+                )
+                logger.info(
+                    "[%s] Mealy product machine initialized (governance, "
+                    "observability, transformation)", self.agent_id
+                )
+            except Exception as e:
+                logger.error(
+                    "[%s] Failed to initialize Mealy product machine: %s. "
+                    "Falling back to classic hooks.", self.agent_id, e, exc_info=True
+                )
+                self._mealy_product = None
 
         # Auto-register design pattern from config['pattern_framework'] if provided.
         # Raises ValueError for unrecognised pattern names (fails fast).
@@ -397,6 +434,20 @@ class AgentRuntime(BaseAgent):
             "model": final_model,
             "available_tools": all_tools,
         }
+        
+        # Execute Mealy product machine (governance, observability, transformation) if enabled
+        if self._mealy_product:
+            try:
+                from mas.runtime.core.plugin_adapter import select_input_for_checkpoint, context_from_hook
+                mealy_input = select_input_for_checkpoint("pre_llm_call")
+                ctx = context_from_hook(hook_context, hook_data)
+                ctx.current_input = mealy_input
+                
+                product_result = self._mealy_product.step(mealy_input, ctx)
+                logger.debug("[%s] Mealy pre_llm_call result: %s", self.agent_id, product_result)
+            except Exception as e:
+                logger.warning("[%s] Mealy product execution failed, falling back to hooks: %s", self.agent_id, e)
+        
         # T5: snapshot tool set before filtering
         _tools_before = {t["name"] for t in all_tools}
         hook_data = self.plugins.execute_hooks("pre_llm_call", hook_data, **hook_context)
@@ -476,6 +527,20 @@ class AgentRuntime(BaseAgent):
         }
         if response.thinking:
             post_data["thinking"] = response.thinking
+        
+        # Execute Mealy product machine post-LLM (observability, fail-open)
+        if self._mealy_product:
+            try:
+                from mas.runtime.core.plugin_adapter import select_input_for_checkpoint, context_from_hook
+                mealy_input = select_input_for_checkpoint("post_llm_call")
+                ctx = context_from_hook(hook_context, post_data)
+                ctx.current_input = mealy_input
+                
+                product_result = self._mealy_product.step(mealy_input, ctx)
+                logger.debug("[%s] Mealy post_llm_call result: %s", self.agent_id, product_result)
+            except Exception as e:
+                logger.warning("[%s] Mealy product post-LLM execution failed: %s", self.agent_id, e)
+        
         post_data = self.plugins.execute_hooks("post_llm_call", post_data, **hook_context)
         if post_data:
             response.content = post_data.get("content", response.content)

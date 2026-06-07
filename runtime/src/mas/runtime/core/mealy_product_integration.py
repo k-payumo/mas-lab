@@ -60,10 +60,16 @@ Step the product at each agent iteration:
 Composition Strategy
 ====================
 
-We use ProductMealyComposer (not ParallelMealyComposer) here because:
+We use GuardedProductComposer (not ParallelMealyComposer) here because:
   1. All sub-machines must step together synchronously
-  2. We need offline property checking (formal verification)
-  3. The product state space is small (≤3×4×3 = 36 states for governance×observability×transformation)
+  2. Guards are preserved and evaluated at runtime (no dropping)
+  3. Lazy expansion + caching provides warm-path performance
+  4. Suitable for both offline analysis and production execution
+
+GuardedProductComposer advantages:
+  - O(1) warm-path step cost (after first encounter of state, input pair)
+  - Full guard semantics preserved (no approximation)
+  - Trace history and verification-friendly
 
 Reference: formal_governance_and_ops.md §16.1, §19.4
 """
@@ -80,7 +86,7 @@ from .mealy_machine import (
     Output,
     TransitionContext,
 )
-from .mealy_composition import ProductMealyComposer
+from .mealy_composition import GuardedProductComposer
 
 logger = logging.getLogger(__name__)
 
@@ -91,15 +97,20 @@ class MealyProductIntegration:
     Replaces the HookPlane (L2) entirely. Each contract is now a self-contained
     Mealy machine; the product orchestrates them.
 
+    Uses GuardedProductComposer which:
+      - Builds product states lazily on-demand
+      - Preserves all guards (no dropping of conditions)
+      - Caches expanded edges for O(1) warm-path performance
+      - Safe for both offline analysis and runtime execution
+
     Attributes:
-        composer: ProductMealyComposer building the product of all sub-machines
+        composer: GuardedProductComposer building the product of all sub-machines
         machines: Dict[machine_id → MealyMachine] for reference
-        product: The built product machine (created in build())
     """
 
     def __init__(self) -> None:
         """Initialize with empty product."""
-        self.composer: ProductMealyComposer = ProductMealyComposer()
+        self.composer: GuardedProductComposer = GuardedProductComposer()
         self.machines: Dict[str, MealyMachine] = {}
 
     def register_machine(
@@ -121,9 +132,14 @@ class MealyProductIntegration:
         logger.debug(f"Registered machine: {machine_id}")
 
     def build(self) -> None:
-        """Build the product machine.
+        """Initialize the product machine for stepping.
 
-        Must be called after all machines are registered.
+        GuardedProductComposer uses lazy initialization — the initial product
+        state is built on the first step() call. This method is a no-op but
+        provided for API compatibility with eager composers.
+
+        Must be called (or not) after all machines are registered but before
+        any step() calls. In practice, step() will auto-init if needed.
 
         Raises:
             ValueError: If no machines are registered
@@ -131,9 +147,9 @@ class MealyProductIntegration:
         if not self.machines:
             raise ValueError("No sub-machines registered; cannot build product")
 
-        self.composer.build()
+        # GuardedProductComposer auto-inits on first step
         logger.info(
-            f"Built product machine with {len(self.machines)} "
+            f"Product machine initialized for {len(self.machines)} "
             f"sub-machines: {list(self.machines.keys())}"
         )
 
@@ -158,10 +174,10 @@ class MealyProductIntegration:
               }
 
         Raises:
-            RuntimeError: If product not built, or if step fails
+            RuntimeError: If step fails
         """
-        if not self.composer._built:
-            raise RuntimeError("Product not built; call build() first")
+        if not self.machines:
+            raise RuntimeError("No machines registered; product is empty")
 
         try:
             # Composer.step() returns List[(machine_id, new_state, output)]
@@ -172,6 +188,13 @@ class MealyProductIntegration:
                 machine_id: (new_state, output)
                 for machine_id, new_state, output in result_list
             }
+            
+            # Include machines that didn't fire (stayed in current state, no output)
+            for mid in self.machines.keys():
+                if mid not in result_dict:
+                    current_state = self.composer.current_states.get(mid)
+                    if current_state is not None:
+                        result_dict[mid] = (current_state, Output.NO_OUTPUT)
             
             logger.debug(
                 f"Product step: input={input_symbol}, "
@@ -200,19 +223,14 @@ class MealyProductIntegration:
                 "transformation": AgentState.PROCESSING,
               }
         """
-        if not self.composer._built:
-            raise RuntimeError("Product not built; call build() first")
         return self.composer.current_states
 
     def __repr__(self) -> str:
         """String representation."""
-        if not self.composer._built:
-            return f"MealyProductIntegration(machines={list(self.machines.keys())}, built=False)"
         states = self.composer.current_states
         return (
             f"MealyProductIntegration("
             f"machines={list(self.machines.keys())}, "
-            f"built=True, "
             f"current_states={states})"
         )
 

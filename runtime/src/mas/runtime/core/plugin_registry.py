@@ -604,3 +604,71 @@ class PluginRegistry:
             entry.instance for entry in self._plugins
             if isinstance(entry.instance, plugin_type)
         ]
+
+    def step_product(
+        self,
+        input_symbol,
+        context: Optional[Any] = None,
+    ) -> Optional[Dict[str, Tuple[Any, Any]]]:
+        """Execute Mealy machine product composition.
+
+        For each registered governance/transformation/observability machine,
+        step it forward on the given input_symbol and return joint outputs.
+
+        This method enables runtime integration of ProductMealyComposer by:
+        1. Finding machines registered as plugins (governance, transformation, obs)
+        2. Stepping each machine on the input_symbol
+        3. Returning Dict[machine_id → (new_state, output)]
+
+        Args:
+            input_symbol: Input to step all machines (e.g., Input.LLM_RESPONSE)
+            context: Optional TransitionContext with metadata
+
+        Returns:
+            Dict mapping machine_id → (new_state, output), or None if no product
+            is available (fallback to classic hooks).
+
+        Example:
+            # In runtime main loop:
+            if use_mealy_product:
+                outputs = self.plugins.step_product(Input.LLM_RESPONSE, ctx)
+                if outputs:
+                    # Process outputs from each machine
+                    for machine_id, (state, output) in outputs.items():
+                        logger.debug(f"{machine_id}: {state} → {output}")
+        """
+        from mas.runtime.core.mealy_product_integration import MealyProductIntegration
+
+        # Try to find existing product integration on agent
+        product = None
+        if self.agent is not None:
+            product = getattr(self.agent, "_mealy_product", None)
+
+        if product is None:
+            logger.debug(
+                "step_product: no MealyProductIntegration found on agent. "
+                "Fallback to classic hooks."
+            )
+            return None
+
+        if not isinstance(product, MealyProductIntegration):
+            logger.warning(
+                "step_product: agent._mealy_product is not a MealyProductIntegration. "
+                "Type: %s", type(product).__name__
+            )
+            return None
+
+        try:
+            result = product.step(input_symbol, context)
+            logger.debug(
+                "step_product: stepped product on %s → %s",
+                input_symbol, result,
+            )
+            return result
+        except Exception as e:
+            logger.error(
+                "step_product: product step failed on %s: %s",
+                input_symbol, e, exc_info=True
+            )
+            # Fail-open: return None to fall back to hooks
+            return None

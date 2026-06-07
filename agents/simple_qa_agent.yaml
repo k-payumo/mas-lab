@@ -1,0 +1,51 @@
+apiVersion: mas/v1
+kind: Agent
+metadata:
+  name: simple_qa_agent
+  version: 0.1.0
+  description: |
+    Simple Q&A agent for testing Mealy product machine integration.
+    
+    Test the runtime with Mealy governance, observability, and transformation
+    enabled via feature flag:
+    
+      mas-runtime run agents/simple_qa_agent.yaml \
+        --feature-flag MAS_USE_MEALY_PRODUCT=true
+
+spec:
+  role:
+    description: |
+      A simple Q&A agent that answers basic questions using an LLM.
+    
+    instructions: |
+      You are a helpful Q&A assistant. Answer questions clearly and concisely.
+      When asked mathematical questions, show your work.
+      Keep responses brief (1-2 sentences).
+  
+  # LLM configuration
+  models:
+  - id: main
+    model: azure/gpt-4o-mini
+    provider: openai
+    temperature: 0.7
+    max_tokens: 512
+  
+  # Design pattern: simple orchestrator (no sub-agents)
+  design_pattern:
+    type: orchestrator
+  
+  # No tools needed for basic Q&A
+  tools: []
+  
+  # Intent for documentation
+  intent: |
+    Simple Q&A agent for testing Mealy product machine integration.
+    
+    When run with MAS_USE_MEALY_PRODUCT=true, this agent will:
+    1. Fire governance checks (pre + post LLM)
+    2. Record observability events (reasoning, decision points)
+    3. Apply transformations (RBAC prompt injection if configured)
+    
+    Expected Mealy transitions:
+    - pre_llm_call: governance(idle) + observability(reasoning) + transformation(DONE)
+    - post_llm_call: governance(authorization) + observability(reasoning) + transformation(DONE)
