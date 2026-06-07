@@ -413,19 +413,73 @@ class AgentRuntime(BaseAgent):
         **kwargs: Any,
     ) -> Any:
         """Issue an LLM completion via the registered ModelAccessContract."""
+        logger.debug("[%s] llm_call: _mealy_product=%s, _hooks_applied=%s", self.agent_id, self._mealy_product, _hooks_applied)
         resolved_model, default_temp, default_max = self._resolve_model_params()
         final_model = model or resolved_model
         final_temperature = temperature if temperature is not None else default_temp
         final_max_tokens = max_tokens if max_tokens is not None else default_max
 
+        # Execute Mealy pre-LLM BEFORE the _hooks_applied shortcut
+        # This ensures Mealy governance & transformation run regardless of hook bypass
+        if self._mealy_product:
+            try:
+                from mas.runtime.core.plugin_adapter import select_input_for_checkpoint, context_from_hook
+                mealy_input = select_input_for_checkpoint("pre_llm_call")
+                hook_context = {"agent_id": self.agent_id}
+                hook_data = {
+                    "messages": messages,
+                    "model": final_model,
+                }
+                ctx = context_from_hook(hook_context, hook_data)
+                ctx.current_input = mealy_input
+                
+                product_result = self._mealy_product.step(mealy_input, ctx)
+                logger.debug("[%s] Mealy pre_llm_call result: %s", self.agent_id, product_result)
+                
+                # Log Mealy transitions at INFO level for observability
+                logger.info("[%s] ⏱ pre_llm_call (3 machines):", self.agent_id)
+                for machine_id, (state, output) in product_result.items():
+                    logger.info("[%s]   %s: → %s", self.agent_id, machine_id, state)
+            except Exception as e:
+                logger.warning("[%s] Mealy product execution failed, falling back to hooks: %s", self.agent_id, e)
+
         if _hooks_applied:
-            return self.model_provider.complete(
+            response = self.model_provider.complete(
                 final_model,
                 messages,
                 final_temperature,
                 final_max_tokens,
                 tools=tools,
             )
+            
+            # Execute Mealy post-LLM even in the hooks-applied shortcut path
+            if self._mealy_product:
+                try:
+                    from mas.runtime.core.plugin_adapter import select_input_for_checkpoint, context_from_hook
+                    mealy_input = select_input_for_checkpoint("post_llm_call")
+                    hook_context = {"agent_id": self.agent_id}
+                    post_data = {
+                        "content": response.content,
+                        "usage": response.usage,
+                        "tool_calls": response.tool_calls,
+                        "model": final_model,
+                    }
+                    if hasattr(response, 'thinking') and response.thinking:
+                        post_data["thinking"] = response.thinking
+                    ctx = context_from_hook(hook_context, post_data)
+                    ctx.current_input = mealy_input
+                    
+                    product_result = self._mealy_product.step(mealy_input, ctx)
+                    logger.debug("[%s] Mealy post_llm_call result: %s", self.agent_id, product_result)
+                    
+                    # Log Mealy transitions at INFO level for observability
+                    logger.info("[%s] ⏱ post_llm_call (3 machines):", self.agent_id)
+                    for machine_id, (state, output) in product_result.items():
+                        logger.info("[%s]   %s: → %s", self.agent_id, machine_id, state)
+                except Exception as e:
+                    logger.warning("[%s] Mealy product post-LLM execution failed: %s", self.agent_id, e)
+            
+            return response
 
         hook_context = {"agent_id": self.agent_id}
         all_tools = self.tool_provider.list_tools()
@@ -445,12 +499,13 @@ class AgentRuntime(BaseAgent):
                 
                 product_result = self._mealy_product.step(mealy_input, ctx)
                 logger.debug("[%s] Mealy pre_llm_call result: %s", self.agent_id, product_result)
+                
+                # Log Mealy transitions at INFO level for observability
+                logger.info("[%s] ⏱ pre_llm_call (3 machines):", self.agent_id)
+                for machine_id, (state, output) in product_result.items():
+                    logger.info("[%s]   %s: → %s", self.agent_id, machine_id, state)
             except Exception as e:
                 logger.warning("[%s] Mealy product execution failed, falling back to hooks: %s", self.agent_id, e)
-        
-        # T5: snapshot tool set before filtering
-        _tools_before = {t["name"] for t in all_tools}
-        hook_data = self.plugins.execute_hooks("pre_llm_call", hook_data, **hook_context)
         # T5: compute tool activation provenance metadata
         _tools_after_list = (hook_data or {}).get("available_tools", [])
         _tools_after = {t["name"] for t in _tools_after_list}
@@ -538,6 +593,11 @@ class AgentRuntime(BaseAgent):
                 
                 product_result = self._mealy_product.step(mealy_input, ctx)
                 logger.debug("[%s] Mealy post_llm_call result: %s", self.agent_id, product_result)
+                
+                # Log Mealy transitions at INFO level for observability
+                logger.info("[%s] ⏱ post_llm_call (3 machines):", self.agent_id)
+                for machine_id, (state, output) in product_result.items():
+                    logger.info("[%s]   %s: → %s", self.agent_id, machine_id, state)
             except Exception as e:
                 logger.warning("[%s] Mealy product post-LLM execution failed: %s", self.agent_id, e)
         

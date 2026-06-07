@@ -30,9 +30,9 @@ spec:
     temperature: 0.7
     max_tokens: 512
   
-  # Design pattern: simple orchestrator (no sub-agents)
+  # Design pattern: simple chain-of-thought (valid pattern)
   design_pattern:
-    type: orchestrator
+    type: cot
   
   # No tools needed for basic Q&A
   tools: []
