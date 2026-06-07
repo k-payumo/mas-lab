@@ -508,17 +508,22 @@ class JsonlNormalizer(OntologyContract):
     def on_pre_execution(self, data=None, **ctx):
         self.emit({"kind": Kind.EXEC_START, "agent_id": ctx.get("agent_id", "unknown"), **ctx})
 
+    def on_post_context_assembly(self, data=None, **ctx):
+        """Emit LLM call start after context assembly (before model inference).
+        
+        This replaces the old on_pre_llm_call hook. The context is fully
+        assembled at this point, so we have all messages and metadata ready.
+        """
+        self.emit({"kind": Kind.LLM_CALL_START, **(data or {}), **ctx})
+
     def on_post_llm_call(self, data=None, **ctx):
         self.emit({"kind": Kind.LLM_CALL_END,   **(data or {}), **ctx})
 
-    def on_pre_llm_call(self, data=None, **ctx):
-        self.emit({"kind": Kind.LLM_CALL_START, **(data or {}), **ctx})
+    def on_pre_tool_call(self, data=None, **ctx):
+        self.emit({"kind": Kind.TOOL_CALL_START, **(data or {}), **ctx})
 
     def on_post_tool_call(self, data=None, **ctx):
         self.emit({"kind": Kind.TOOL_CALL_END,   **(data or {}), **ctx})
-
-    def on_pre_tool_call(self, data=None, **ctx):
-        self.emit({"kind": Kind.TOOL_CALL_START, **(data or {}), **ctx})
 
     # -- Stateless patch API (C1/C2 conditions required) ------------------
 
