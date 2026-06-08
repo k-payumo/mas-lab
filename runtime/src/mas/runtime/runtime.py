@@ -636,6 +636,26 @@ class AgentRuntime(BaseAgent):
                 summary["result"] = tool_result.get("result")
         return f"ToolResult({tool_name}): {json.dumps(summary)}"
 
+    @staticmethod
+    def _log_messages(agent_id: str, messages: list, step: int) -> None:
+        """Log the full message list sent to the LLM — one line per message, no encoding."""
+        if not logger.isEnabledFor(logging.INFO):
+            return
+        logger.info("[%s] ── AGENT -> LLM (step %d) ──────────────────────", agent_id, step)
+        for msg in messages:
+            role = msg.get("role", "?")
+            content = msg.get("content") or ""
+            # tool messages: show name too
+            name = msg.get("name", "")
+            prefix = f"{role}({name})" if name else role
+            # Print content as-is, indented, without any encoding
+            if "\n" in content:
+                for line in content.splitlines():
+                    logger.info("[%s]   %-12s %s", agent_id, prefix, line)
+                    prefix = ""  # only show role on first line
+            else:
+                logger.info("[%s]   %-12s %s", agent_id, prefix, content)
+
     def _execute_llm_loop(
         self,
         state: AgentState,
@@ -708,6 +728,7 @@ class AgentRuntime(BaseAgent):
                 _available_tools = self.tool_provider.list_tools() if self.tool_provider.available else None
 
                 # Delegate to llm_call (Mealy 7-symbol envelope)
+                self._log_messages(self.agent_id, messages, step)
                 try:
                     response = self.llm_call(
                         messages,
@@ -726,10 +747,11 @@ class AgentRuntime(BaseAgent):
 
                 # Log LLM exchange at INFO level
                 _thinking = getattr(response, "thinking", None)
-                _truncated_resp = llm_content[:120] + "..." if len(llm_content) > 120 else llm_content
                 if _thinking:
                     logger.info("[%s] LLM thinking: %s", self.agent_id, str(_thinking)[:80])
-                logger.info("[%s] LLM -> AGENT: %s", self.agent_id, _truncated_resp)
+                logger.info("[%s] ── LLM -> AGENT (step %d) ──────────────────────", self.agent_id, step)
+                for _line in llm_content.splitlines() or [llm_content]:
+                    logger.info("[%s]   %s", self.agent_id, _line)
 
                 # ── DP-driven dispatch ──────────────────────────────────────────
                 if self.pattern is not None and session.dp_state is not None:
@@ -1069,8 +1091,9 @@ class AgentRuntime(BaseAgent):
 
         # Log final agent response at INFO level
         if llm_content.strip() and _response_status == "ok":
-            _truncated = llm_content[:200] + "..." if len(llm_content) > 200 else llm_content
-            logger.info("[%s] AGENT -> USER: %s", self.agent_id, _truncated)
+            logger.info("[%s] ── AGENT -> USER ──────────────────────────────────", self.agent_id)
+            for _line in llm_content.splitlines() or [llm_content]:
+                logger.info("[%s]   %s", self.agent_id, _line)
 
         response_payload = {
             "agent_id": self.agent_id,
