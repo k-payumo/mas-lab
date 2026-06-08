@@ -2,21 +2,23 @@
 
 LAYER: L1 — Mealy Machine Core (fully replaces L2 HookPlane)
 
-This module composes all contract-implementing sub-Mealy machines into a single
-product machine. Instead of using hook phases (SECURITY → TRANSFORMATION →
-OBSERVABILITY), we define one machine per contract and compose them explicitly.
+This module composes contract-implementing sub-Mealy machines into a single
+product machine. Instead of using hook phases (TRANSFORMATION → OBSERVABILITY),
+we define one machine per contract and compose them explicitly.
+
+Note: Governance (TBAC) is a proprietary extension, not shipped in this repo.
 
 Architecture
 ============
 
-Each contract (governance, observability, transformation, etc.) is implemented as
+Each contract (observability, transformation, etc.) is implemented as
 a deterministic Mealy machine with:
-  - Explicit states (e.g., UNCHECKED, AUTHORIZED, DENIED for governance)
+  - Explicit states (e.g., IDLE, RECORDING for observability)
   - Pure transition guards (no side-effects, no global state)
   - Deterministic outputs (same input → same output always)
 
 The product machine is the synchronous product of all sub-machines:
-  - Product state: (gov_state, obs_state, transform_state, ...)
+  - Product state: (obs_state, transform_state, ...)
   - Product step: all sub-machines step together on same input
   - Product output: union of individual outputs
 
@@ -77,7 +79,7 @@ Reference: formal_governance_and_ops.md §16.1, §19.4
 from __future__ import annotations
 
 import logging
-from typing import Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple
 
 from .mealy_machine import (
     AgentState,
@@ -87,8 +89,93 @@ from .mealy_machine import (
     TransitionContext,
 )
 from .mealy_composition import GuardedProductComposer
+from ..errors import GovernanceError
 
 logger = logging.getLogger(__name__)
+
+
+def _check_governance_deny(
+    step_outputs: Dict[str, Tuple[AgentState, Any]],
+    call_label: str,
+    phase: str,
+) -> None:
+    """Raise GovernanceError if any governance machine output signals DENY.
+    
+    Governance machines are registered under ids starting with "governance".
+    This helper scans all governance outputs from a product step and raises
+    if any machine returned Output.ABORT_EXECUTION.
+    
+    Args:
+        step_outputs: Dict[machine_id → (new_state, output)] from product.step()
+        call_label: Human-readable label for the call (e.g. "model.generate")
+        phase: "authorization" or "validation"
+    """
+    for machine_id, (_, output) in step_outputs.items():
+        if not machine_id.startswith("governance"):
+            continue
+        # Support both enum Output.ABORT_EXECUTION and duck-typed .decision == "DENY"
+        denied = (
+            output == Output.ABORT_EXECUTION
+            or (hasattr(output, "decision") and output.decision == "DENY")
+        )
+        if denied:
+            raise GovernanceError(
+                f"Governance machine '{machine_id}' denied {phase} for {call_label}"
+            )
+
+
+# Cardinality constraints for each dimension
+SINGLE_INSTANCE_DIMENSIONS = {
+    "dp", "coordination", "transport", "session",
+    "context", "model", "memory", "tool", "transformation",
+}
+
+MULTIPLE_INSTANCE_DIMENSIONS = {
+    "governance", "observability",
+}
+
+
+def _get_base_dimension(machine_id: str) -> str:
+    """Extract base dimension from machine_id.
+    
+    For multi-instance dimensions (governance, observability):
+        observability_metrics -> observability
+        governance_auth -> governance
+    
+    For single-instance dimensions:
+        dp -> dp
+        dp_backup -> dp (treated as base for cardinality check)
+    """
+    # Check multi-instance dimensions first
+    for multi_dim in MULTIPLE_INSTANCE_DIMENSIONS:
+        if machine_id == multi_dim or machine_id.startswith(f"{multi_dim}_"):
+            return multi_dim
+    
+    # For single-instance, check if it starts with any known dimension
+    for single_dim in SINGLE_INSTANCE_DIMENSIONS:
+        if machine_id == single_dim or machine_id.startswith(f"{single_dim}_"):
+            return single_dim
+    
+    # Unknown dimension (will be caught by registration warning)
+    return machine_id
+
+
+def _validate_cardinality(machines: Dict[str, MealyMachine]) -> None:
+    """Validate cardinality constraints."""
+    dimension_counts = {}
+    for machine_id in machines.keys():
+        base = _get_base_dimension(machine_id)
+        dimension_counts[base] = dimension_counts.get(base, 0) + 1
+    
+    violations = []
+    for dim, count in dimension_counts.items():
+        if dim in SINGLE_INSTANCE_DIMENSIONS and count > 1:
+            violations.append(f"{dim} (found {count} instances, expected 1)")
+    
+    if violations:
+        raise ValueError(
+            f"Cardinality constraint violated: {', '.join(violations)}"
+        )
 
 
 class MealyProductIntegration:
@@ -225,6 +312,101 @@ class MealyProductIntegration:
         """
         return self.composer.current_states
 
+    def execute_contract_call(
+        self,
+        contract_type: str,
+        operation: str,
+        execute_fn: Callable[[], Any],
+        context: Optional[TransitionContext] = None,
+    ) -> Any:
+        """Execute a contract call with governance/observability wrapping.
+        
+        The 7-point wrapping pattern emerges naturally from the product composition:
+        - Observability machines react to contract lifecycle events
+        - Governance machines react to authorization/validation events
+        - The product steps all machines synchronously
+
+        The 7 input symbols emitted per contract call (see mealy-product-formal-design.md §3):
+
+          Symbol 1:  {contract}_{op}_start          → Obs opens span; Gov notes start
+          Symbol 2:  governance_authorize            → Gov checks; Obs records decision
+          Symbol 3:  observability_pre_execute       → Obs records pre-execution snapshot
+          [execute_fn() — outside product, preserves purity]
+          Symbol 4b: {contract}_{op}_execute         → All machines notified with result
+          Symbol 5:  observability_post_execute      → Obs records post-execution snapshot
+          Symbol 6:  governance_validate             → Gov validates; Obs records decision
+          Symbol 7:  {contract}_{op}_end             → Obs closes span
+
+        Governance fires on symbols 2 and 6 only.
+        Observability fires on all 7 symbols.
+        Capability contracts fire at execute_fn() only (not a product step).
+
+        This is formally equivalent to the former hook-plane ordering:
+          pre_llm_call  (phase ≤19) → symbols 2, 3
+          execute()                 → execute_fn()
+          post_llm_call (phase ≥80) → symbols 4b, 5, 6
+
+        Args:
+            contract_type: Type of contract ("model", "tool", "memory", etc.)
+            operation: Operation name ("generate", "execute", "read", etc.)
+            execute_fn: Callable that executes the actual contract operation.
+                        Called outside the product to preserve purity.
+            context: TransitionContext with metadata (agent_id, etc.)
+
+        Returns:
+            The result from execute_fn()
+
+        Raises:
+            GovernanceError: If any governance machine signals DENY at symbols 2 or 6
+            RuntimeError: If any product step fails
+        """
+        if context is None:
+            context = TransitionContext(
+                agent_id="unknown",
+                current_input="contract_call"
+            )
+        
+        # Enrich context with contract call metadata
+        context.metadata.update({
+            "contract_type": contract_type,
+            "operation": operation,
+        })
+        
+        # Symbol 1: {contract}_{op}_start — Obs opens span; Gov notes call start
+        self.step(f"{contract_type}_{operation}_start", context)
+
+        # Symbol 2: governance_authorize — Gov checks; Obs records decision
+        auth_outputs = self.step("governance_authorize", context)
+        _check_governance_deny(auth_outputs, f"{contract_type}.{operation}", "authorization")
+
+        # Symbol 3: observability_pre_execute — Obs records pre-execution snapshot
+        self.step("observability_pre_execute", context)
+
+        # Symbol 4 (outside product): actual contract call — preserves product purity
+        try:
+            result = execute_fn()
+        except Exception as e:
+            context.metadata["error"] = str(e)
+            self.step(f"{contract_type}_{operation}_error", context)
+            raise
+
+        context.metadata["result"] = result
+
+        # Symbol 4b: {contract}_{op}_execute — product notified with result
+        self.step(f"{contract_type}_{operation}_execute", context)
+
+        # Symbol 5: observability_post_execute — Obs records post-execution snapshot
+        self.step("observability_post_execute", context)
+
+        # Symbol 6: governance_validate — Gov validates result; Obs records decision
+        validate_outputs = self.step("governance_validate", context)
+        _check_governance_deny(validate_outputs, f"{contract_type}.{operation}", "validation")
+
+        # Symbol 7: {contract}_{op}_end — Obs closes span
+        self.step(f"{contract_type}_{operation}_end", context)
+
+        return result
+
     def __repr__(self) -> str:
         """String representation."""
         states = self.composer.current_states
@@ -237,41 +419,143 @@ class MealyProductIntegration:
 
 # Factory function for agent startup
 def create_agent_product(
-    governance_machine: MealyMachine,
-    observability_machine: MealyMachine,
+    machines: Optional[Dict[str, MealyMachine]] = None,
+    *,
+    # Backward compatibility parameters (deprecated)
+    governance_machine: Optional[MealyMachine] = None,
+    observability_machine: Optional[MealyMachine] = None,
     transformation_machine: Optional[MealyMachine] = None,
+    required: Optional[Set[str]] = None,
 ) -> MealyProductIntegration:
-    """Create and build the agent product machine.
+    """Create and build the agent product machine from arbitrary sub-machines.
+    
+    This factory supports the full design space of 10 contract dimensions:
+      - Infrastructure: transport, session, observability
+      - Capability: tool, model, memory, context
+      - Orchestration: dp, coordination
+      - Governance: governance
+    
+    See runtime/src/mas/runtime/contracts/DESIGN_SPACE.md for the complete taxonomy.
 
-    This is the main entry point for integrating Mealy machines into the agent.
+    Cardinality Constraints:
+      - Single instance: dp, coordination, transport, session, context, model, memory, tool
+      - Multiple instances: governance (multi-layer), observability (multi-channel)
+      - Mandatory: observability (if no required set provided)
 
     Args:
-        governance_machine: GovernanceMachine instance
-        observability_machine: ObservabilityMachine instance
-        transformation_machine: Optional TransformationMachine instance
+        machines: Dict mapping dimension → MealyMachine instance
+                  For multi-instance dimensions, use suffixes: governance_1, observability_metrics
+                  Example:
+                    {
+                      "observability": ObservabilityMachine(),
+                      "governance_authorization": GovernanceMachine(layer="auth"),
+                      "governance_audit": GovernanceMachine(layer="audit"),
+                      "context": ContextMachine(),
+                      "tool": ToolMachine(),
+                      "dp": DPMachine(pattern="ReAct"),
+                    }
+        required: Set of required dimension IDs (raises ValueError if missing)
+                  Default: {"observability"} if not specified
+        
+        # DEPRECATED (backward compatibility only):
+        governance_machine: Use machines={"governance": ...} instead
+        observability_machine: Use machines={"observability": ...} instead  
+        transformation_machine: Use machines={"transformation": ...} instead
 
     Returns:
         Built MealyProductIntegration ready to step
 
-    Example:
+    Raises:
+        ValueError: If required dimensions are missing or cardinality violated
+
+    Example (new API):
         product = create_agent_product(
-            governance_machine=GovernancePlugin().machine,
-            observability_machine=ObservabilityPlugin().machine,
+            machines={
+                "observability": create_observability_machine(),
+                "context": create_context_machine(),
+            },
+            required={"observability"},
         )
-        agent._main_loop.product = product
-        # Now use: outputs = product.step(input, context)
+
+    Example (multi-instance):
+        product = create_agent_product(
+            machines={
+                "governance_auth": create_governance_machine(layer="auth"),
+                "governance_audit": create_governance_machine(layer="audit"),
+                "observability_events": create_observability_machine(),
+                "observability_metrics": create_observability_machine(),
+            },
+        )
+
+    Example (old API, deprecated):
+        product = create_agent_product(
+            governance_machine=None,
+            observability_machine=ObservabilityMachine(),
+        )
     """
     integration = MealyProductIntegration()
-
-    # Register in order: governance (SECURITY-equivalent) first,
-    # then observability (fail-open, doesn't block governance),
-    # then transformation (reads security_annotations from metadata)
-    integration.register_machine("governance", governance_machine)
-    integration.register_machine("observability", observability_machine)
-
-    if transformation_machine is not None:
-        integration.register_machine("transformation", transformation_machine)
-
+    
+    # Backward compatibility: convert old parameters to machines dict
+    if machines is None:
+        machines = {}
+        if governance_machine is not None:
+            machines["governance"] = governance_machine
+        if observability_machine is not None:
+            machines["observability"] = observability_machine
+        if transformation_machine is not None:
+            machines["transformation"] = transformation_machine
+        
+        # Log deprecation warning if old API was used
+        if any([governance_machine, observability_machine, transformation_machine]):
+            logger.warning(
+                "create_agent_product with positional parameters is deprecated. "
+                "Use machines={...} dict instead. See contracts/DESIGN_SPACE.md"
+            )
+    
+    # Default required set if not specified
+    if required is None:
+        required = {"observability"}
+    
+    # Cardinality enforcement
+    _validate_cardinality(machines)
+    
+    # Check required dimensions (handle multi-instance via base name)
+    base_names = {_get_base_dimension(mid) for mid in machines.keys()}
+    required_base = {_get_base_dimension(mid) for mid in required}
+    missing = required_base - base_names
+    if missing:
+        raise ValueError(
+            f"Required dimensions missing: {missing}. "
+            f"Provided: {base_names}"
+        )
+    
+    # Register all machines (order matters for composition semantics)
+    # Standard order: infrastructure → capability → orchestration → governance
+    dimension_order = [
+        "transport", "session", "observability",  # Infrastructure
+        "tool", "model", "memory", "context", "transformation",  # Capability
+        "dp", "coordination",                     # Orchestration
+        "governance",                             # Governance
+    ]
+    
+    # Register in standard order (if present)
+    for dim in dimension_order:
+        if dim in machines:
+            integration.register_machine(dim, machines[dim])
+            logger.debug(f"Registered {dim} machine")
+    
+    # Register any extra machines not in standard order
+    for dim, machine in machines.items():
+        if dim not in dimension_order:
+            integration.register_machine(dim, machine)
+            logger.warning(
+                f"Registered non-standard dimension '{dim}'. "
+                f"Standard dimensions: {dimension_order}"
+            )
+    
     integration.build()
-    logger.info("Agent product initialized and built")
+    logger.info(
+        f"Agent product initialized with {len(machines)} sub-machines: "
+        f"{list(machines.keys())}"
+    )
     return integration
