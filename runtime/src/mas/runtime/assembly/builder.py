@@ -773,7 +773,7 @@ class AgentBuilder:
         if _p.suffix in (".yaml", ".yml", ".json") or _p.exists():
             from mas.runtime.manifest.flavour_manifest import FlavourManifest
             flavour_manifest = FlavourManifest.load(_p)
-            logger.info("Loaded FlavourManifest from file: %s", _p)
+            logger.debug("Loaded FlavourManifest from file: %s", _p)
             builder = cls(agent_id)
             builder._flavour_manifest = flavour_manifest
             # Instantiate declarative plugins from spec.plugins
@@ -970,13 +970,13 @@ class AgentBuilder:
                     _bundled = _load_bundled_flavour(_requested)
                     if _bundled:
                         effective_flavour = str(_bundled)
-                        logger.info("Bundled flavour: %s", _bundled)
+                        logger.debug("Bundled flavour: %s", _bundled)
                     else:
                         effective_flavour = _requested
         else:
             effective_flavour = _requested
         
-        logger.info("Applying flavour: %s", effective_flavour)
+        logger.debug("Applying flavour: %s", effective_flavour)
         builder = cls.from_flavour(agent_id, effective_flavour)
 
         # --- Manifest-local infra auto-discovery ---

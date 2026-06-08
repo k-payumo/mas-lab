@@ -235,7 +235,7 @@ class MealyProductIntegration:
             raise ValueError("No sub-machines registered; cannot build product")
 
         # GuardedProductComposer auto-inits on first step
-        logger.info(
+        logger.debug(
             f"Product machine initialized for {len(self.machines)} "
             f"sub-machines: {list(self.machines.keys())}"
         )
@@ -554,7 +554,7 @@ def create_agent_product(
             )
     
     integration.build()
-    logger.info(
+    logger.debug(
         f"Agent product initialized with {len(machines)} sub-machines: "
         f"{list(machines.keys())}"
     )

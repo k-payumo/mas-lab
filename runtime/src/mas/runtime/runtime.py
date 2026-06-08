@@ -228,7 +228,7 @@ class AgentRuntime(BaseAgent):
                 machines=machines,
                 required={"observability"},  # Observability is mandatory
             )
-            logger.info(
+            logger.debug(
                 "[%s] Mealy product machine initialized (%d dimensions: %s)",
                 self.agent_id, len(machines), list(machines.keys())
             )
@@ -724,6 +724,13 @@ class AgentRuntime(BaseAgent):
                 llm_content = response.content or ""
                 messages.append({"role": "assistant", "content": llm_content})
 
+                # Log LLM exchange at INFO level
+                _thinking = getattr(response, "thinking", None)
+                _truncated_resp = llm_content[:120] + "..." if len(llm_content) > 120 else llm_content
+                if _thinking:
+                    logger.info("[%s] LLM thinking: %s", self.agent_id, str(_thinking)[:80])
+                logger.info("[%s] LLM -> AGENT: %s", self.agent_id, _truncated_resp)
+
                 # ── DP-driven dispatch ──────────────────────────────────────────
                 if self.pattern is not None and session.dp_state is not None:
                     action = self.pattern.next_action(session.dp_state, llm_content)
@@ -750,10 +757,15 @@ class AgentRuntime(BaseAgent):
                         session.mealy_state = "acting"
                         _tool_name = action.tool_name
                         _arguments = action.arguments or {}
+                        logger.info("[%s] AGENT -> TOOL: %s(%s)", self.agent_id, _tool_name,
+                                    str(_arguments)[:80])
                         try:
                             result = self.tool_call(_tool_name, _arguments)
                             tool_result = {"tool": _tool_name, "result": result}
                             tool_results.append(tool_result)
+                            _truncated_result = str(result)[:120]
+                            logger.info("[%s] TOOL -> AGENT: %s → %s", self.agent_id,
+                                        _tool_name, _truncated_result)
                             messages.append({
                                 "role": "tool",
                                 "tool_call_id": f"dp_{step}",
@@ -804,10 +816,15 @@ class AgentRuntime(BaseAgent):
                             except json.JSONDecodeError:
                                 arguments = {}
 
+                        logger.info("[%s] AGENT -> TOOL: %s(%s)", self.agent_id,
+                                    tool_name, str(arguments)[:80])
                         try:
                             result = self.tool_call(tool_name, arguments)
                             tool_result = {"tool": tool_name, "result": result}
                             tool_results.append(tool_result)
+                            _truncated_result = str(result)[:120]
+                            logger.info("[%s] TOOL -> AGENT: %s → %s", self.agent_id,
+                                        tool_name, _truncated_result)
                             messages.append({
                                 "role": "tool",
                                 "tool_call_id": tc.get("id", f"call_{step}"),
@@ -1049,6 +1066,12 @@ class AgentRuntime(BaseAgent):
             else "error" if execution_error
             else "ok"
         )
+
+        # Log final agent response at INFO level
+        if llm_content.strip() and _response_status == "ok":
+            _truncated = llm_content[:200] + "..." if len(llm_content) > 200 else llm_content
+            logger.info("[%s] AGENT -> USER: %s", self.agent_id, _truncated)
+
         response_payload = {
             "agent_id": self.agent_id,
             "status": _response_status,
