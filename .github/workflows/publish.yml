@@ -146,8 +146,11 @@ jobs:
           echo "target=${TARGET}" >> "$GITHUB_OUTPUT"
 
       - name: Publish to GitHub Packages (PyPI)
+        # Registry upload is manual-only: GH Packages PyPI API is not enabled for
+        # this org. Tag pushes build artifacts without uploading to a registry.
         if: steps.check.outputs.should_publish == 'true' &&
-          steps.publish_target.outputs.target == 'github'
+          steps.publish_target.outputs.target == 'github' &&
+          github.event_name == 'workflow_dispatch'
         env:
           TWINE_USERNAME: ${{ github.actor }}
           TWINE_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
