@@ -12,6 +12,29 @@ from mas.runtime.contracts import ToolContract
 from ._scene import load_network, find_route, find_city
 
 
+def _parse_highlight(highlight_item: Any) -> Dict[str, str] | None:
+    """Parse a city highlight from string or legacy dict format."""
+    if isinstance(highlight_item, str):
+        text = highlight_item.strip()
+        if not text:
+            return None
+        name = text.split("(", 1)[0].strip() if "(" in text else text
+        admission = ""
+        if "(" in text and ")" in text:
+            admission = text[text.index("(") + 1 : text.rindex(")")].strip()
+        return {"name": name, "admission": admission}
+    if isinstance(highlight_item, dict):
+        for attraction_name, details_list in highlight_item.items():
+            admission = ""
+            if isinstance(details_list, list):
+                for detail in details_list:
+                    if isinstance(detail, dict) and "admission" in detail:
+                        admission = detail["admission"]
+                        break
+            return {"name": str(attraction_name), "admission": admission}
+    return None
+
+
 class LookupScheduleTool(ToolContract):
     """Retrieve departure schedule between two Arborian Network cities."""
 
@@ -125,19 +148,9 @@ class LookupScheduleTool(ToolContract):
         attractions: list[Dict[str, Any]] = []
         if city:
             for highlight_item in city.get("highlights", []):
-                # Each highlight is a dict: {"Attraction Name": [{"admission": "...", "additional_info": "..."}]}
-                for attraction_name, details_list in highlight_item.items():
-                    # Extract admission from the details list
-                    admission = ""
-                    if isinstance(details_list, list):
-                        for detail in details_list:
-                            if isinstance(detail, dict) and "admission" in detail:
-                                admission = detail["admission"]
-                                break
-                    attractions.append({
-                        "name": attraction_name,
-                        "admission": admission,
-                    })
+                parsed = _parse_highlight(highlight_item)
+                if parsed:
+                    attractions.append(parsed)
 
         return {
             "found": True,

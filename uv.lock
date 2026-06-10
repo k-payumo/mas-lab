@@ -2002,7 +2002,7 @@ source = { editable = "apps" }
 
 [[package]]
 name = "mas-ctl"
-version = "0.1.0"
+version = "0.0.1"
 source = { editable = "ctl" }
 dependencies = [
     { name = "click" },
@@ -2031,7 +2031,7 @@ dev = [
 
 [[package]]
 name = "mas-lab"
-version = "0.1.0"
+version = "0.0.1"
 source = { editable = "lab" }
 dependencies = [
     { name = "jsonschema" },
@@ -2070,7 +2070,7 @@ provides-extras = ["all", "otel", "tutorial"]
 
 [[package]]
 name = "mas-lab-bench"
-version = "0.1.0"
+version = "0.0.1"
 source = { editable = "lab/components/bench" }
 dependencies = [
     { name = "click" },
@@ -2150,7 +2150,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "mas-lab-core"
-version = "0.1.0"
+version = "0.0.1"
 source = { editable = "lab/components/core" }
 dependencies = [
     { name = "mas-runtime" },
@@ -2327,7 +2327,7 @@ requires-dist = [{ name = "mas-apps", editable = "apps" }]
 
 [[package]]
 name = "mas-library-standard"
-version = "0.1.0"
+version = "0.0.1"
 source = { editable = "library-standard" }
 dependencies = [
     { name = "ddgs" },
@@ -2349,7 +2349,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "mas-runtime"
-version = "0.1.0"
+version = "0.0.1"
 source = { editable = "runtime" }
 dependencies = [
     { name = "jsonschema" },
