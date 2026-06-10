@@ -23,6 +23,8 @@ spec:
          includes the itinerary, schedule, and prices provided by the other agents.
 
       Always include your reasoning before calling an agent or producing a final answer.
+
+      The itinerary-agent performs search for routes between cities, the schedule-agent looks up train and airplane schedules and attractions inside cities, and the concierge-agent provides restaurant recommendations and other local tips and checks prices. Use them all to provide a comprehensive answer to the user's trip planning question.
   models:
   - id: main
     model: azure/gpt-4o

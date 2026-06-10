@@ -1175,6 +1175,5 @@ class AgentRuntime(BaseAgent):
         return response_payload
 
 
-
 # MasRuntime moved to mas_runtime.py for modularity
 from .mas_runtime import MasRuntime  # noqa: F401

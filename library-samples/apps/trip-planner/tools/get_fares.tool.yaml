@@ -15,7 +15,7 @@ spec:
   parameters:
     - name: route_id
       type: string
-      description: "Route identifier (e.g. 'CV', 'CL-air'). From RouteOptions.hops[].route_id."
+      description: "Route identifier (e.g. 'CV', 'CL-air'). From RouteOptions.hops[].route_id. route_id is not source-destination city. Use query_graph_database to retrieve routes ID"
       required: true
       examples: ["CV", "VL", "CL-air"]
 

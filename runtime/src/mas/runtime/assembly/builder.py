@@ -619,8 +619,22 @@ def _build_manifest_tool_provider(
                     logger.debug("Tool %s: on_execute_tool(%r) failed", t, tool_name, exc_info=True)
                 # Legacy fallback: check if this instance owns the tool name
                 try:
-                    if t.get_name() == tool_name:
-                        return t.execute(**arguments)
+                    _legacy_name = t.get_name()
+                except NotImplementedError:
+                    # Tool uses only on_execute_tool/on_collect_tools API.
+                    continue
+                except Exception:
+                    logger.debug("Tool %s: legacy get_name() failed", t, exc_info=True)
+                    continue
+
+                if _legacy_name != tool_name:
+                    continue
+
+                try:
+                    return t.execute(**arguments)
+                except NotImplementedError:
+                    # Tool declares a legacy name but does not implement execute().
+                    continue
                 except Exception:
                     logger.debug("Tool %s: legacy execute(%r) failed", t, tool_name, exc_info=True)
             raise ValueError(f"Tool '{tool_name}' not found")

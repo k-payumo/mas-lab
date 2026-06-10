@@ -30,8 +30,8 @@ spec:
       type: string
       description: "Transport mode to filter results."
       required: false
-      enum: ["train", "air", "any"]
-      examples: ["train", "air", "any"]
+      enum: ["train", "airplane", "any"]
+      examples: ["train", "airplane", "any"]
 
     - name: departure_date
       type: string

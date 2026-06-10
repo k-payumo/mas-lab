@@ -39,7 +39,7 @@ class LookupScheduleTool(ToolContract):
                         },
                         "travel_mode": {
                             "type": "string",
-                            "enum": ["train", "air", "any"],
+                            "enum": ["train", "airplane", "any"],
                             "description": "Transport mode filter (default: any).",
                         },
                         "departure_date": {
@@ -120,12 +120,24 @@ class LookupScheduleTool(ToolContract):
                 "departures": departures,
             })
 
-        # Optionally include city highlights
+        # Include city highlights with admission info
         city = find_city(network, destination)
         attractions: list[Dict[str, Any]] = []
         if city:
-            for h in city.get("highlights", []):
-                attractions.append({"description": h})
+            for highlight_item in city.get("highlights", []):
+                # Each highlight is a dict: {"Attraction Name": [{"admission": "...", "additional_info": "..."}]}
+                for attraction_name, details_list in highlight_item.items():
+                    # Extract admission from the details list
+                    admission = ""
+                    if isinstance(details_list, list):
+                        for detail in details_list:
+                            if isinstance(detail, dict) and "admission" in detail:
+                                admission = detail["admission"]
+                                break
+                    attractions.append({
+                        "name": attraction_name,
+                        "admission": admission,
+                    })
 
         return {
             "found": True,

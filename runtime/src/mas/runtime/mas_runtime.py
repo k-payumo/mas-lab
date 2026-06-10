@@ -460,17 +460,26 @@ class MasRuntime:
             return
         tools_remove: set = set(agent_cfg.get("tools_remove") or [])
         if tools_remove and spec_tools:
+            def _tool_name_for_remove(tool_spec: Any) -> Any:
+                if isinstance(tool_spec, str):
+                    return tool_spec
+                if not isinstance(tool_spec, dict):
+                    return None
+                if tool_spec.get("name"):
+                    return tool_spec.get("name")
+                ref = tool_spec.get("ref")
+                if isinstance(ref, str) and ref:
+                    return Path(ref).stem.replace(".tool", "")
+                return None
+
             spec_tools = [
                 t for t in spec_tools
-                if (
-                    (isinstance(t, dict) and t.get("name") not in tools_remove)
-                    or (isinstance(t, str) and t not in tools_remove)
-                )
+                if _tool_name_for_remove(t) not in tools_remove
             ]
-            if tools_remove:
-                removed = tools_remove - {(t.get("name") if isinstance(t, dict) else t) for t in spec_tools}
-                if removed:
-                    logger.debug("[%s] tools_remove: dropped %s from spec_tools", agent_id, sorted(removed))
+            remaining = {_tool_name_for_remove(t) for t in spec_tools}
+            removed = tools_remove - remaining
+            if removed:
+                logger.debug("[%s] tools_remove: dropped %s from spec_tools", agent_id, sorted(removed))
         if not spec_tools:
             return
         agent_dir = agent_cfg.get("_agent_dir", str(base_dir))
@@ -611,6 +620,53 @@ class MasRuntime:
             logger.debug("[%s] ontology injector plugin registered (%s)", agent_id, _module_path)
         except Exception as _oe:
             logger.warning("[%s] failed to load ontology plugin %r: %s", agent_id, _module_path, _oe)
+
+    def _wire_llm_judge(self, agent: AgentRuntime, agent_id: str, agent_cfg: dict) -> None:
+        """Wire an LLM judge function into GovernancePolicyEngine plugins that require it."""
+        try:
+            from mas.runtime.contracts.governance.policy_engine import GovernancePolicyEngine as _GPE
+            _all_plugin_instances = [e.instance for e in agent.plugins.get_plugins()]
+            for _plg in _all_plugin_instances:
+                if not isinstance(_plg, _GPE):
+                    continue
+                _needs_judge = any(
+                    getattr(getattr(p, "trigger", None), "evaluation", None) == "llm_judge"
+                    for p in _plg._policies
+                )
+                if not _needs_judge:
+                    continue
+
+                def _llm_judge_fn(
+                    policy_name: str, condition: str, data: dict,
+                    _agent: "AgentRuntime" = agent,
+                    _model: str = agent_cfg.get("llm_model", ""),
+                ) -> bool:
+                    prompt = (
+                        f"You are a strict policy enforcer.\n"
+                        f"Policy '{policy_name}' condition: {condition}\n"
+                        f"Evaluate the following data and answer only YES or NO — "
+                        f"does it violate the policy condition?\n\nData: {data}"
+                    )
+                    try:
+                        resp = _agent.llm_call(
+                            messages=[{"role": "user", "content": prompt}],
+                            model=_model or None,
+                            temperature=0.0,
+                            _hooks_applied=True,
+                        )
+                        text = resp.content if hasattr(resp, "content") else str(resp)
+                        return "YES" in text.upper()
+                    except Exception as _je:
+                        logger.error(
+                            "[%s] llm_judge call failed for policy %s: %s",
+                            _agent.agent_id, policy_name, _je,
+                        )
+                        return False
+
+                _plg.set_llm_judge(_llm_judge_fn)
+                logger.debug("[%s] wired llm_judge into %s", agent_id, type(_plg).__name__)
+        except Exception as _judge_err:
+            logger.warning("[%s] llm_judge wiring failed: %s", agent_id, _judge_err)
 
     def _register_agent_faults(self, agent: AgentRuntime, agent_id: str) -> None:
         """Register fault injection plugins when fault_* capabilities are declared."""
@@ -898,6 +954,7 @@ class MasRuntime:
             self._register_agent_ontology(agent, agent_id)
             self._register_agent_faults(agent, agent_id)
             self._register_agent_plugins(agent, agent_id, agent_cfg, base_dir)
+            self._wire_llm_judge(agent, agent_id, agent_cfg)
             self._wire_agent_memory(agent, agent_id)
             self._seed_agent_memory(agent, agent_id, agent_cfg)
             self._wire_agent_context_assembler(agent, agent_id)
@@ -990,6 +1047,15 @@ class MasRuntime:
         if session_id:
             task["session_id"] = session_id
         return self.workflow.run(self, task)
+
+    def run_once(
+        self,
+        prompt: str | None = None,
+        prompt_ref_id: str | None = None,
+        session_id: str | None = None,
+    ) -> Dict[str, Any]:
+        """Alias for :meth:`run` — execute one request and return the result."""
+        return self.run(prompt=prompt, prompt_ref_id=prompt_ref_id, session_id=session_id)
 
     def run_autonomous(self, initial_prompt: str | None = None) -> None:
         """Run in autonomous mode — process an optional initial prompt then
