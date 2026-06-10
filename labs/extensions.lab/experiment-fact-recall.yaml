@@ -60,6 +60,22 @@ experiment:
         k0 queries measure false-positive retrieval (overhead/cost).
       tags: ["active-retrieval", "tool-contract", "provenance"]
 
+    - id: vector-multistep
+      description: >
+        Active retrieval — SemanticMemoryPlugin, max_results=6, multi-query.
+        Agent is instructed to decompose multi-fact questions into separate
+        focused memory_search calls.  Tests whether iterative retrieval
+        recovers facts that a single query misses (k2/k3 groups).
+      tags: ["active-retrieval", "tool-contract", "multi-query", "provenance"]
+
+    - id: vector-bigk
+      description: >
+        Active retrieval — SemanticMemoryPlugin, max_results=20, single query.
+        Broader top-k retrieval trades precision for recall.  Tests whether
+        a wider retrieval window compensates for single-query limitations
+        on k2/k3 items.
+      tags: ["active-retrieval", "tool-contract", "wide-k", "provenance"]
+
     - id: with-letta-factrecall
       description: >
         Passive injection — LettaCoreMemoryWrapper (ContextContract).
@@ -76,7 +92,7 @@ experiment:
 
   execution:
     n_runs: 3
-    parallel_scenarios: 2
+    parallel_scenarios: 4
     timeout: 300
     pause_between_runs: 1.0
     strategy: coverage
@@ -87,7 +103,7 @@ experiment:
         llm: live
         tools: live
       runtime:
-        cache: content-addressed
+        cache: none
 
   pipeline_bind: experiment/post
 
@@ -104,7 +120,7 @@ experiment:
     #        (f001–f100 always in context).
     # Computes precision/recall/F1/hit@1/n_retrieved per (scenario, group).
     - name: eval-fact-recall
-      type: eval_fact_recall
+      type: lib.steps.eval_fact_recall:EvalFactRecallStep
       depends_on: [extract-trace-stats]
       config:
         runs_dir: "{output_dir}"
@@ -113,6 +129,10 @@ experiment:
         output_summary: "{output_dir}/results/fact_recall_summary.csv"
         letta_scenarios: [with-letta-factrecall]
         n_seeded_facts: 100
+        vector_scenarios:
+          - with-vector-memory-factrecall
+          - vector-multistep
+          - vector-bigk
 
     # Step 3: Figure — recall per group (k1/k2/k3) by scenario
     - name: figure-fact-recall
@@ -135,8 +155,10 @@ experiment:
         height: 4.0
         rename_values:
           scenario:
-            with-vector-memory-factrecall: "Vector Memory (active)"
-            with-letta-factrecall: "Letta (passive inject)"
+            with-vector-memory-factrecall: "RAG-direct (k=6)"
+            vector-multistep: "RAG-decomposed (k=6)"
+            vector-bigk: "RAG-wide (k=20)"
+            with-letta-factrecall: "Letta-core (inject)"
           group:
             k1: "k=1 (single fact)"
             k2: "k=2 (two facts)"
@@ -162,8 +184,10 @@ experiment:
         height: 4.0
         rename_values:
           scenario:
-            with-vector-memory-factrecall: "Vector Memory"
-            with-letta-factrecall: "Letta"
+            with-vector-memory-factrecall: "RAG-direct (k=6)"
+            vector-multistep: "RAG-decomposed (k=6)"
+            vector-bigk: "RAG-wide (k=20)"
+            with-letta-factrecall: "Letta-core (inject)"
 
     # Step 5: Figure — precision vs recall scatter per group (k1/k2/k3 only)
     - name: figure-precision-recall
@@ -189,8 +213,10 @@ experiment:
             k2: "k=2"
             k3: "k=3+"
           scenario:
-            with-vector-memory-factrecall: "Vector Memory"
-            with-letta-factrecall: "Letta"
+            with-vector-memory-factrecall: "RAG-direct (k=6)"
+            vector-multistep: "RAG-decomposed (k=6)"
+            vector-bigk: "RAG-wide (k=20)"
+            with-letta-factrecall: "Letta-core (inject)"
 
     # Step 6: Figure — F1 by group (k1/k2/k3) and scenario
     - name: figure-f1-summary
@@ -213,8 +239,10 @@ experiment:
         height: 3.5
         rename_values:
           scenario:
-            with-vector-memory-factrecall: "Vector Memory (active)"
-            with-letta-factrecall: "Letta (passive inject)"
+            with-vector-memory-factrecall: "RAG-direct (k=6)"
+            vector-multistep: "RAG-decomposed (k=6)"
+            vector-bigk: "RAG-wide (k=20)"
+            with-letta-factrecall: "Letta-core (inject)"
           group:
             k0: "k=0 (neutral)"
             k1: "k=1 (single)"

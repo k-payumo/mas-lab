@@ -6,6 +6,129 @@
 
 ---
 
+## Choose your path
+
+| Path | Best for | Setup |
+|------|----------|-------|
+| **Docker** | Running labs, UI, benchmarks, agents | [§ Docker below](#docker-users) |
+| **uv / task** | Developing or patching MAS Lab itself | [Step 1](#step-1--per-repo-venv-one-time-setup) onward |
+
+---
+
+## Docker (users)
+
+Run everything in containers — no `uv`, `task`, or direnv on the host.
+
+### 1 — Start the stack
+
+```bash
+git clone https://github.com/outshift-open/mas-lab.git
+cd mas-lab/docker
+cp .env.example .env
+# Edit .env — set OPENAI_API_KEY (and optional mount paths)
+docker compose up --build
+```
+
+- **UI:** http://localhost:8080
+- **API:** http://localhost:8090
+
+Full reference: [docker/README.md](../../../docker/README.md).
+
+### 2 — Mount workspace and data
+
+Two folders are mounted into the backend container:
+
+| Mount | Default host path | Container path | Contents |
+|-------|-------------------|----------------|----------|
+| Workspace | `..` (repo root) | `/workspace` | `mas-workspace.yaml`, `labs/`, `infra/`, `.env` |
+| Data | `./data` | `/data` | `trace-cache/`, `benchmarks/`, `runs/` |
+
+Set custom paths in `docker/.env`:
+
+```bash
+MAS_WORKSPACE_MOUNT=/path/to/your/project
+MAS_DATA_MOUNT=/path/to/persistent-data
+```
+
+The repo root already ships `mas-workspace.yaml` with `defaults.model`, `infra_refs`,
+and `labs_search_paths` — mounting `..` is enough for the OSS tutorials.
+
+### 3 — Configuration priority in Docker
+
+```
+/workspace/mas-workspace.yaml   ← project defaults (highest)
+        ↓
+MAS_DATA_ROOT=/data             ← trace cache, benchmarks (env)
+        ↓
+OPENAI_API_KEY                  ← secrets (docker/.env or /workspace/.env)
+        ↓
+~/.mas/config.yaml              ← only if you bind-mount ~/.mas into the container
+```
+
+`MAS_WORKSPACE_ROOT=/workspace` is set automatically. The runtime **never**
+falls back to a host `~/.mas/mas-workspace.yaml` when that env var is set — your
+mounted project config always wins.
+
+Verify effective paths:
+
+```bash
+docker compose run --rm cli mas-lab config
+```
+
+### 4 — Secrets and env vars
+
+Put API keys in `docker/.env` (gitignored):
+
+```bash
+OPENAI_API_KEY=sk-...
+```
+
+Or reference a workspace `.env` from `mas-workspace.yaml`:
+
+```yaml
+mas_lab:
+  env: .env
+```
+
+Other useful variables (set in `docker/.env` or `compose.yaml`):
+
+| Variable | Purpose |
+|----------|---------|
+| `MAS_DATA_ROOT` | Data root inside container (`/data`) |
+| `MAS_TRACE_CACHE` | Trace cache override |
+| `MAS_BENCHMARK_ROOT` | Benchmark output directory |
+| `OPENAI_API_KEY` | OpenAI-compatible API key |
+
+### 5 — Run controller, benchmarks, or agents
+
+**Controller + UI** (default):
+
+```bash
+docker compose up --build
+```
+
+**One-off CLI** (same image, same mounts):
+
+```bash
+# Inspect config
+docker compose run --rm cli mas-lab config
+
+# Benchmark
+docker compose run --rm cli mas-lab benchmark run \
+  labs/design-space.lab/experiments/react-vs-cot.yaml --progress
+
+# Single agent
+docker compose run --rm cli mas-runtime run-agent path/to/agent.yaml -q "Hello"
+
+# Multi-agent system
+docker compose run --rm cli mas-ctl run-mas path/to/mas.yaml -q "Hello"
+```
+
+Continue with [Tutorial 1](../01-building-an-agent/) using these `docker compose run`
+commands instead of bare `mas-runtime` / `mas-lab` on the host.
+
+---
+
 ## Step 1 — Per-repo venv (one-time setup)
 
 Each checkout gets its own `.venv`.  [direnv](https://direnv.net/) activates
@@ -106,9 +229,12 @@ Reload: `source ~/.zshrc` (or `~/.bashrc`)
 
 ```bash
 cd /path/to/outshift-open/mas-lab
-uv venv .venv
-direnv allow          # reads the .envrc already committed in this repo
+direnv allow          # sets UV_PROJECT_ENVIRONMENT to this repo's .venv
+task install          # editable installs + verifies mas-lab-controller
 ```
+
+The committed `.envrc` pins `UV_PROJECT_ENVIRONMENT` to `./.venv` so a parent
+shell setting (e.g. `mas-framework/.venv`) does not shadow this checkout.
 
 From this point, the venv is activated automatically whenever you enter the
 repository — at the root **or any subdirectory**.  You never need to `source`
@@ -215,110 +341,113 @@ tasks, and commit a `.envrc` — one `task install-all` sets everything up.
 
 ---
 
-## Step 2 — Wire an LLM endpoint
+## Step 2 — Configuration (infra, data paths, secrets)
 
-### The workspace config file
+MAS uses **three configuration layers**.  Secrets never go in YAML — only env-var
+*names* and file *paths*.
 
-`mas-workspace.yaml` is the central config file for a MAS project.  It sets
-defaults for `mas-ctl` and `mas-lab` — which flavour to use, which infra
-reference provides the LLM endpoint, and where secrets live.
+| Layer | File | Scope | What it controls |
+|-------|------|-------|------------------|
+| **User config** | `~/.mas/config.yaml` | Machine-wide | Default infra bundle, labs/trace/run directories |
+| **Workspace config** | `mas-workspace.yaml` (project root) | Per project | `mas-ctl` / `mas-lab` defaults, project `infra_refs`, flavour |
+| **Secrets** | `.env` (gitignored) | Per project | API key **values** (`OPENAI_API_KEY=sk-…`) |
 
-**Minimal `mas-workspace.yaml`:**
+CLI flags (`--infra-ref`, `--flavour`) override everything for a single run.
+
+### 2a — User config (`~/.mas/config.yaml`)
+
+This is the **primary** config for `mas-runtime` and (since recent releases) for
+`mas-lab` data paths when no environment variables are set.
+
+Create it once (or copy `docs/tutorials/00-environment-setup/config.example.yaml`):
+
+```bash
+mkdir -p ~/.mas
+cat > ~/.mas/config.yaml <<'EOF'
+apiVersion: mas.config/v1
+kind: UserConfig
+
+# Default LLM infra — see §2c for bundle vs manifest
+default_infra: standard:production
+
+# Persistent data (created automatically on first run)
+runs_dir: ~/.mas/runs
+cache_dir: ~/.mas/cache
+labs_dir: ~/.mas/labs
+EOF
+```
+
+| Field | Purpose |
+|-------|---------|
+| `default_infra` | Bundle id (`library:bundle`) used when you omit `--infra-ref` |
+| `runs_dir` | Agent session folders (`mas-runtime` / interactive runs) |
+| `cache_dir` | Subdirs: `traces/` (content-addressed benchmark traces), `agents/`, `artifacts/` (pipeline step cache) |
+| `labs_dir` | Benchmark experiment outputs (`<labs_dir>/<experiment-name>/…`) |
+
+**Verify paths** after any change:
+
+```bash
+mas-lab config    # shows labs root, trace cache, data cache, active workspace config
+```
+
+**Migration:** If you previously used `~/.mas-lab/` or `~/mas-data/`, the runtime
+auto-migrates those folders into `~/.mas/` on first load and creates
+`~/.mas/config.yaml` if missing.  See [docs/user-config.md](../../user-config.md).
+
+**Legacy note:** `~/.config/mas/infra/default.yaml` still works as a fallback for
+`mas-runtime` when `default_infra` is unset.  Prefer `~/.mas/config.yaml` for new
+setups.
+
+### 2b — Workspace config (`mas-workspace.yaml`)
+
+Optional **per-project** defaults for `mas-ctl` and `mas-lab`.  Discovery order:
+
+1. `MAS_WORKSPACE_ROOT/mas-workspace.yaml` when the env var is set (Docker)
+2. Walk up from the current directory (stops at `.git` root)
+3. `~/.mas/mas-workspace.yaml` (machine-wide fallback)
+
+Copy the sample from `examples/sample-workspace/mas-workspace.yaml` or add a
+minimal file at your project / tutorial root:
 
 ```yaml
-# mas-workspace.yaml — commit this, no secrets here
+# mas-workspace.yaml — commit this, no secrets
+
+defaults:
+  model: gpt-4o-mini          # logical default model (not in infra YAML)
+  design_pattern: react
 
 mas_ctl:
-  flavour: local         # flavour name (stem of flavours/<name>.yaml)
-  env: .env              # secrets file (gitignored) — api key value goes here
+  flavour: local
+  env: .env
 
-# Infra refs supply the endpoint.  See "Choosing an infra-ref" below.
+mas_lab:
+  flavour: local
+
+# Infra for this project (merged left-to-right; later entries win)
 infra_refs:
-  - http://localhost:11434/v1   # ← quickest start: inline Ollama URL
+  - standard:production
 ```
 
-The runtime walks up the directory tree and picks up the nearest
-`mas-workspace.yaml`.  Put one at your project root to override the global
-fallback at `~/.mas/mas-workspace.yaml`.
+Use workspace config when a **repo** needs different infra or flavours than your
+machine default — not for API keys.
 
----
+### 2c — Infrastructure: manifests vs bundles
 
-The runtime needs two things to call an LLM:
+The runtime needs two non-secret settings to call an LLM:
 
-1. **Where** to send the request (`api_base`) — any OpenAI-compatible endpoint
-2. **Which env var** holds the key (`api_key_env`) — the name only, never the value
+1. **Where** — `api_base` (OpenAI-compatible URL)
+2. **Which env var** — `api_key_env` (name only; value lives in `.env`)
 
-Both are supplied by an **infra reference** — a string passed in `infra_refs`
-(workspace) or `--infra-ref` (CLI).
+Both come from an **infra reference** — a string in `default_infra`,
+`infra_refs`, or `--infra-ref`.
 
-### Choosing an infra-ref
+#### Infra manifest (YAML file)
 
-`--infra-ref` (and `infra_refs:` in `mas-workspace.yaml`) accept three forms:
-
-| Form | Example | When to use |
-|---|---|---|
-| **Inline URL** | `http://localhost:11434/v1` | Quick start, local Ollama, no YAML needed |
-| **Installed bundle** | `claris:llm-proxy` | Team library installed via `uv pip install -e` |
-| **File path** | `infra/llm-proxy.yaml` | Per-project YAML you maintain yourself |
-
-Multiple refs can be listed — they are merged left-to-right (later entries win
-on conflicts such as `api_base`):
+A single file describing one endpoint (or one service).  You maintain the file;
+reference it by path:
 
 ```yaml
-infra_refs:
-  - claris:llm-proxy     # team defaults (proxy URL, model catalogue)
-  - infra/personal.yaml  # personal overrides (e.g. different api_key_env)
-```
-
-#### Form 1 — Inline URL (fastest start)
-
-Pass a URL directly — no YAML file needed.  Works on the CLI too:
-
-```bash
-mas-ctl run-mas --infra-ref http://localhost:11434/v1 --prompt "Hello"
-```
-
-`localhost` URLs become `kind: LLMLocal` (Ollama probe enabled).
-All other URLs become `kind: LLMProxy`.
-The API key env var defaults to `OPENAI_API_KEY`; set `api_key_env` in your
-flavour's `spec.llm` if you need a different var.
-
-#### Form 2 — Installed library bundle
-
-This is the preferred pattern for teams: one install command, zero per-developer
-YAML editing.
-
-If your organisation ships an infra library:
-
-```bash
-uv pip install -e /path/to/your-org/mas-infra-library
-```
-
-The library **auto-registers** its bundles via the
-`mas.runtime.manifest_libraries` Python entry point — installing the package
-is sufficient.  Reference the bundle by name:
-
-```yaml
-# mas-workspace.yaml
-infra_refs:
-  - my-org:llm-proxy   # name declared in the library's pyproject.toml
-```
-
-Or on the CLI:
-
-```bash
-mas-ctl run-mas --infra-ref my-org:llm-proxy --prompt "Hello"
-```
-
-**When multiple libraries are installed**, the one listed in `infra_refs` (or
-passed with `--infra-ref`) is used.  Only refs you list are applied — other
-installed bundles are never activated automatically.
-
-#### Form 3 — Per-project YAML file
-
-Create `infra/llm-proxy.yaml` next to your `mas-workspace.yaml`:
-
-```yaml
+# infra/llm-proxy.yaml
 apiVersion: infra/v1
 kind: LLMProxy
 
@@ -327,36 +456,138 @@ metadata:
 
 spec:
   proxy:
-    api_base: https://api.openai.com/v1   # ← your endpoint here
-    api_key_env: OPENAI_API_KEY           # ← env var name, never the value
-
+    api_base: https://api.openai.com/v1
+    api_key_env: OPENAI_API_KEY
   models:
-    defaults:
-      llm: gpt-4o-mini
+    allowed:
+      - gpt-4o-mini
 ```
 
-Then reference it in `mas-workspace.yaml`:
+The **default model name** (`gpt-4o-mini`) belongs in workspace config
+(`defaults.model` above), not in the infra manifest. Infra only describes the
+endpoint and which env var holds the API key.
 
 ```yaml
+# mas-workspace.yaml
+defaults:
+  model: gpt-4o-mini
 infra_refs:
   - infra/llm-proxy.yaml
 ```
 
-Common values for `api_base`:
+#### Infra bundle (library entry point)
 
-| Provider | URL |
-|---|---|
-| OpenAI | `https://api.openai.com/v1` |
-| Local Ollama | `http://localhost:11434/v1` |
-| Azure OpenAI | `https://<resource>.openai.azure.com/openai/deployments/<deploy>/` |
-| Any team proxy | your OpenAI-compatible proxy URL |
+A **named, versioned package** of one or more manifests.  Libraries register via
+`mas.runtime.manifest_libraries` in `pyproject.toml`.  Reference by id:
 
-The sample workspace in `examples/sample-workspace/` contains a ready-to-copy
-manifest with placeholder values.
+```yaml
+default_infra: standard:production   # user config
+# or
+infra_refs:
+  - standard:ollama                 # local Ollama, no API key
+```
+
+OSS bundles (in `mas-library-standard`):
+
+| Bundle | Includes | When to use |
+|--------|----------|-------------|
+| `standard:openai` | Direct OpenAI API | Single manifest |
+| `standard:ollama` | Local Ollama `:11434` | Offline / no key |
+| `standard:production` | `standard:openai` | **Default for tutorials** |
+| `standard:development` | `standard:ollama` | Local dev |
+
+List installed bundles:
+
+```bash
+mas-runtime list-bundles
+```
+
+**Internal / team libraries** (e.g. Claris) ship in separate repos
+(`mas-library-claris`) with `claris:*` bundle ids — not in this OSS tree.
+
+#### Inline URL (quickest smoke test)
+
+No YAML — pass a URL directly:
+
+```bash
+mas-runtime run-agent agent.yaml --infra-ref http://localhost:11434/v1 -q "Hello"
+mas-ctl run-mas mas.yaml --infra-ref http://localhost:11434/v1 -q "Hello"
+```
+
+`localhost` → `kind: LLMLocal` (Ollama).  Other hosts → `kind: LLMProxy`.
+
+#### Resolution order (summary)
+
+1. CLI `--infra-ref` (repeatable; merged left-to-right)
+2. `mas-workspace.yaml` `infra_refs` / per-tool `infra:` keys
+3. `~/.mas/config.yaml` `default_infra`
+4. Legacy `~/.config/mas/infra/default.yaml`
+5. **No config** → `mas-runtime` uses built-in `mock` flavour (offline tutorials)
+
+### 2d — Data and trace cache directories
+
+| Path | Contents |
+|------|----------|
+| `labs_dir` | Experiment trees: `<name>/<scenario>/itemN/rN/` with `traces/events.jsonl` |
+| `cache_dir/traces/` | Content-addressed trace store (symlinked from experiment `traces/`) |
+| `cache_dir/artifacts/` | Pipeline / benchmark step cache (`mas-lab` `data-cache`) |
+| `cache_dir/agents/` | Agent-level caches (e.g. web-search snippets) |
+| `runs_dir` | Per-run session artefacts from CLI interactive mode |
+
+Override without editing YAML:
+
+```bash
+export MAS_LABS_ROOT=~/my-labs
+export MAS_TRACE_CACHE=~/my-cache/traces
+export MAS_DATA_CACHE=~/my-cache/artifacts
+mas-lab config   # confirm effective paths
+```
+
+Tutorial **scenario YAMLs** (`demo/scenario.yaml`) record commands and expected
+output for CI — run offline checks with:
+
+```bash
+pytest tests/tutorials/test_scenario_commands.py -v
+# Live LLM steps (optional):
+TUTORIAL_ONLINE=1 pytest tests/tutorials/test_scenario_commands.py -v -k tuto-01
+```
 
 ---
 
-## Step 3 — Set your API key
+## Step 3 — Wire an LLM endpoint (quick start)
+
+Pick one:
+
+**A — OSS OpenAI** (needs `OPENAI_API_KEY` in `.env`):
+
+```yaml
+# ~/.mas/config.yaml
+default_infra: standard:production
+```
+
+**B — Local Ollama** (no key):
+
+```yaml
+default_infra: standard:development
+```
+
+**C — Inline URL** (no config file):
+
+```bash
+mas-runtime run-agent docs/tutorials/01-building-an-agent/agent.yaml \
+  --infra-ref http://localhost:11434/v1 -q "Hello"
+```
+
+**D — Offline / CI** (no network):
+
+```bash
+mas-runtime run-agent docs/tutorials/01-building-an-agent/agent.yaml \
+  --flavour mock -q "What is 2+2?"
+```
+
+---
+
+## Step 4 — Set your API key
 
 **Never write the token value in a YAML file or commit it.**  The manifest
 declares only the env-var *name*; the runtime reads the value at startup.
@@ -388,7 +619,7 @@ first actual LLM call, not before.
 
 ---
 
-## Step 4 — Common errors
+## Step 5 — Common errors
 
 ### `command not found: mas-runtime`
 
@@ -408,8 +639,17 @@ direnv allow
 
 ```bash
 printenv OPENAI_API_KEY
-grep api_base ~/.mas/infra/llm-proxy.yaml
+cat ~/.mas/config.yaml      # default_infra bundle
+mas-runtime list-bundles    # installed bundles
+# If using a project file:
+grep api_base infra/llm-proxy.yaml
 ```
+
+### Wrong experiment / trace path
+
+Benchmark outputs moved from `~/.mas-lab/labs/` to `~/.mas/labs/` when user
+config is present.  Run `mas-lab config` to see the effective `labs root` and
+`trace-cache` paths before grepping `events.jsonl`.
 
 ---
 

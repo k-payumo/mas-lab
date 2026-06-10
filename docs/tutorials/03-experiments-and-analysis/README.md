@@ -2,7 +2,9 @@
 
 > **Packages:** `mas-lab`, `mas-runtime`
 > **Time:** ~60 min hands-on
-> **Prerequisite:** [Tutorial 2](../02-creating-a-mas/) — you know how to build an agent and compose a MAS.
+> **Prerequisite:** [Tutorial 0](../00-environment-setup/) (data paths),
+> [Tutorial 1](../01-building-an-agent/), and [Tutorial 2](../02-creating-a-mas/).
+> Run `mas-lab config` to see where this machine stores labs output and trace cache.
 
 ---
 
@@ -29,36 +31,56 @@ differences in raw traces. **You must run this tutorial's benchmark first**
 — the traces don't come from Tutorial 1's output.
 
 ```bash
-# Run the 3-pattern experiment (3 scenarios × 2 items × 1 run = 6 executions)
-cd labs/design-space.lab
-mas-lab benchmark run experiment.yaml --progress
+# From repository root (or cd into the tutorial directory)
+mas-lab benchmark run docs/tutorials/03-experiments-and-analysis/experiment.yaml --progress
+```
+
+Offline analysis (no LLM) uses the bundled fixture trace — see `demo/scenario.yaml` and:
+
+```bash
+pytest tests/tutorials/test_scenario_commands.py -v -k tuto-03
 ```
 
 ### Where traces are stored
 
 The runner **auto-derives** the output directory from the experiment's
 `name:` field.  No `output_dir:` is needed in `experiment.yaml`.
-The convention is:
 
+**Check your machine first** (paths depend on `~/.mas/config.yaml`):
+
+```bash
+mas-lab config
 ```
-~/.mas-lab/labs/<experiment_name>/
-```
+
+| Config | Labs root | Trace cache |
+|--------|-----------|---------------|
+| `~/.mas/config.yaml` with `labs_dir` / `cache_dir` (recommended) | `~/.mas/labs/` | `~/.mas/cache/traces/` |
+| No user config (legacy default) | `~/.mas-lab/labs/` | `~/.mas-lab/data/trace-cache/` |
 
 Tutorial 3's experiment (`name: "t3-observability-patterns"`) writes to:
 
 ```
-~/.mas-lab/labs/t3-observability-patterns/
+<labs_root>/t3-observability-patterns/
 ```
 
-> **Override:** Set `$MAS_LABS_ROOT` to relocate the base directory
-> (e.g. `export MAS_LABS_ROOT=~/mas-data/labs`).  Inside a `.lab` workspace
-> the path becomes `<labs_root>/<lab_name>/<experiment_name>/`.
+For example, with default user config: `~/.mas/labs/t3-observability-patterns/`.
+
+> **Override:** `labs_dir` / `cache_dir` in `~/.mas/config.yaml`, or env vars
+> `$MAS_LABS_ROOT`, `$MAS_TRACE_CACHE`, `$MAS_DATA_CACHE`.  Inside a `.lab`
+> workspace the path becomes `<labs_root>/<lab_name>/<experiment_name>/`.
+
+Resolve paths once per shell session (values depend on your `~/.mas/config.yaml`):
+
+```bash
+export LABS_ROOT="$(python -c 'from mas.lab.paths import labs_root; print(labs_root())')"
+export TRACE="$LABS_ROOT/t3-observability-patterns/react/item1/r1/traces/events.jsonl"
+```
 
 The runner creates a directory tree mirroring the experiment hierarchy
 (`scenario / item / run`):
 
 ```
-~/.mas-lab/labs/t3-observability-patterns/             ← auto-derived from name
+$LABS_ROOT/t3-observability-patterns/                  ← auto-derived from name
 ├── metadata.yaml                                      ← experiment metadata
 ├── react/                                             ← scenario
 │   ├── item1/                                         ← dataset item
@@ -77,13 +99,14 @@ The runner creates a directory tree mirroring the experiment hierarchy
 ```
 
 **(\*) `traces/` is a symlink.** The actual `events.jsonl` lives in a
-content-addressed **trace cache** at `~/.mas-lab/data/trace-cache/<hash>/traces/`.
-The runner hashes the deterministic inputs (resolved config, prompt, model,
-run index) and stores the trace once. The symlink in the output dir points
-to the cache entry:
+content-addressed **trace cache** (see `mas-lab config` for the path, typically
+`~/.mas/cache/traces/<hash>/traces/` or legacy `~/.mas-lab/data/trace-cache/…`).
+The runner hashes deterministic inputs (resolved config, prompt, model, run
+index) and stores the trace once. The symlink in the output dir points to the
+cache entry:
 
 ```
-traces/ → ~/.mas-lab/data/trace-cache/32b149b999245f261930/traces/
+traces/ → <trace_cache>/<hash>/traces/
 ```
 
 This deduplication means: if you re-run the same experiment with the same
@@ -96,7 +119,8 @@ Every agent run produces an `events.jsonl` — one JSON object per line, one
 event per cognitive operation:
 
 ```bash
-head -5 ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl
+head -5 "$TRACE"
+# offline: head -5 docs/tutorials/03-experiments-and-analysis/fixtures/events.jsonl
 ```
 
 ```json
@@ -119,45 +143,21 @@ Key fields:
 ### A.2 — Telemetry summary
 
 ```bash
-mas-lab telemetry show \
-  ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl
+mas-lab telemetry show "$TRACE"
+# offline: mas-lab telemetry show docs/tutorials/03-experiments-and-analysis/fixtures/events.jsonl
 ```
 
 Output: event count, agents involved, time range, token usage, event
 breakdown by type. This is the quickest way to sanity-check a run.
 
-### A.3 — Graph normalization
+### A.3 — Knowledge graph (proprietary extension)
 
-The raw event stream is flat — normalization turns it into a **structured
-knowledge graph** (`kg.json`):
+Graph normalization (`mas-lab graph normalize`), structural validation, and
+OTel span export (`mas-lab graph events-to-otel`) are **not** part of this
+open-source repository.
 
-```bash
-mas-lab graph normalize \
-  ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl
-```
-
-This produces a single artifact — `kg.json`:
-
-| File | Format | Purpose |
-|------|--------|---------|
-| `kg.json` | Graph | Nodes (Session, AgentCall, LLMCall, ToolCall, …) + edges (`contains`, `executedBy`, `hasInitialState`, …) |
-
-The `kg.json` follows the MAS ontology. Each node carries a `block`
-(functional block) and `layer` (architectural layer) stamp:
-
-```json
-{
-  "nodes": [
-    {"id": "session-a1b2c3", "type": "Session", "block": "orchestration", "layer": "L5"},
-    {"id": "agent-qa", "type": "Agent", "block": "reasoning", "layer": "L4"},
-    {"id": "tc-calc-001", "type": "ToolCall", "tool": "calculator", "block": "acting", "layer": "L3"}
-  ],
-  "edges": [
-    {"from": "session-a1b2c3", "to": "agent-qa", "type": "has_agent"},
-    {"from": "agent-qa", "to": "tc-calc-001", "type": "made_call"}
-  ]
-}
-```
+This OSS tutorial continues with **telemetry**, **plots**, and **benchmarks**
+on `events.jsonl` directly.
 
 ### A.4 — Evaluation (MCEv1)
 
@@ -165,8 +165,7 @@ Evaluation measures **answer quality**. The `AnswerRelevancyMetric` uses an
 LLM-as-judge to score how well the agent's response addresses the input:
 
 ```bash
-mas-lab eval-output \
-  ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl \
+mas-lab eval-output "$TRACE" \
   --metric AnswerRelevancyMetric \
   --model azure/gpt-4o \
   --api-key-env OPENAI_API_KEY
@@ -190,8 +189,7 @@ and metadata:
 #### Compact delegation diagram (SVG)
 
 ```bash
-mas-lab plot trajectory \
-  ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl \
+mas-lab plot trajectory "$TRACE" \
   --format svg -o output/trajectory-item1.svg
 ```
 
@@ -201,8 +199,7 @@ shows delegation arrows between agents.
 #### Interactive swimlane (HTML)
 
 ```bash
-mas-lab plot multilevel-trajectory \
-  ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl \
+mas-lab plot multilevel-trajectory "$TRACE" \
   --format html -o output/swimlane-item1.html
 ```
 
@@ -241,7 +238,7 @@ EXPERIMENT ─── the top-level unit of work
 The output directory mirrors this structure:
 
 ```
-~/.mas-lab/labs/<experiment_name>/
+$LABS_ROOT/<experiment_name>/
 └── <scenario_id>/
     └── <item_id>/
         └── r<N>/
@@ -318,21 +315,19 @@ pipeline:
 | `scenario` | once per scenario | `{scenario_id}` |
 | `app` | once total | `{output_dir}` |
 
-### Lab reference
+### Tutorial artifacts vs. design-space lab
 
-This tutorial uses the consolidated **design-space lab** (`labs/design-space.lab/`),
-which contains both pattern and topology experiments in a single `experiment.yaml`
-with 10 scenarios (5 patterns + 5 topologies).
+This tutorial is **self-contained** under `docs/tutorials/03-experiments-and-analysis/`.
+For larger sweeps (100-item QA dataset, trip-planner topologies), see
+`labs/design-space.lab/` in the repository root.
 
-| Lab | Experiment name | Output directory |
-|-----|----------------|------------------|
-| `labs/design-space.lab/` | `design-space` | `~/.mas-lab/labs/design-space/` |
+| Tutorial file | Experiment `name:` | Output directory |
+|---------------|-------------------|------------------|
+| `experiment.yaml` | `t3-observability-patterns` | `$LABS_ROOT/t3-observability-patterns/` |
+| `experiment-topology.yaml` | `t3-topology-comparison` | `$LABS_ROOT/t3-topology-comparison/` |
 
-The experiment name drives the auto-derived output directory:
-`~/.mas-lab/labs/<experiment_name>/`.
-
-In general, keep each experiment in its own file (named `experiment-<slug>.yaml`)
-and let the `name:` field guarantee uniqueness.
+The experiment `name:` field drives the auto-derived output directory under
+`labs_dir` from `~/.mas/config.yaml` (or legacy `~/.mas-lab/labs/`).
 
 ---
 
@@ -380,15 +375,16 @@ clean-environment reproducibility.
 ### B.4 — Running the pipeline
 
 ```bash
-# Full pipeline
-mas-lab benchmark pipeline run labs/design-space.lab/pipelines/analysis.yaml
+T03=docs/tutorials/03-experiments-and-analysis
+
+# Full pipeline (after a benchmark run)
+mas-lab benchmark pipeline run "$T03/pipelines/analysis.yaml"
 
 # Single step (re-run evaluation only)
-mas-lab benchmark pipeline run labs/design-space.lab/pipelines/analysis.yaml \
-  --only evaluate
+mas-lab benchmark pipeline run "$T03/pipelines/analysis.yaml" --only evaluate
 
 # Dry run
-mas-lab benchmark pipeline run labs/design-space.lab/pipelines/analysis.yaml --dry-run
+mas-lab benchmark pipeline run "$T03/pipelines/analysis.yaml" --dry-run
 ```
 
 ### B.5 — Inline vs. standalone pipelines
@@ -581,12 +577,13 @@ experiment:
 ### C.4 — Running the experiment
 
 ```bash
-# Validate
-mas-lab benchmark run labs/design-space.lab/experiment.yaml --dry-run
+T03=docs/tutorials/03-experiments-and-analysis
 
-# Full run (3 scenarios × 15 items × 3 runs = 135 executions)
-mas-lab benchmark run labs/design-space.lab/experiment.yaml \
-  --flavour local --progress
+# Validate scaffold (topology overlays optional — see design-space lab for full trip planner)
+mas-lab benchmark run "$T03/experiment-topology.yaml" --dry-run
+
+# Full trip-planner topology sweep (larger dataset) — design-space lab:
+mas-lab benchmark run labs/design-space.lab/02-topologies/experiment.yaml --progress
 ```
 
 Expected output:
@@ -697,14 +694,14 @@ confidence interval — its quality is more consistent across runs.
 When the aggregate plot reveals a difference, you can drill down:
 
 ```bash
-# Compare trajectory of same item across topologies
+# Compare trajectory of same item across topologies (after a benchmark run)
 mas-lab plot multilevel-trajectory \
-  ~/.mas-lab/labs/t3-topology-comparison/single-agent/item11/r1/traces/events.jsonl \
-  --format html -o output/single-item11.html
+  "$LABS_ROOT/t3-topology-comparison/single-agent/item1/r1/traces/events.jsonl" \
+  --format html -o output/single-item1.html
 
 mas-lab plot multilevel-trajectory \
-  ~/.mas-lab/labs/t3-topology-comparison/moderator/item11/r1/traces/events.jsonl \
-  --format html -o output/moderator-item11.html
+  "$LABS_ROOT/t3-topology-comparison/moderator/item1/r1/traces/events.jsonl" \
+  --format html -o output/moderator-item1.html
 ```
 
 Item 11 (a complex 3-day trip) is where the moderator shines: the trajectory
@@ -716,7 +713,7 @@ trajectory shows a long serial chain of tool calls with no specialization.
 ## Key takeaways
 
 1. **`events.jsonl` is the universal artifact**: every run produces one; all analysis starts here
-2. **Four manual analysis steps**: telemetry show → graph normalize → eval mce → plot trajectory
+2. **Manual analysis steps (OSS)**: telemetry show → plot trajectory → eval mce
 3. **Pipelines make analysis reproducible**: same steps in YAML, with dependencies, run automatically
 4. **MCEv1 `AnswerRelevancyMetric`**: LLM-as-judge scores answer quality (0–1 per session)
 5. **Grouped plots reveal topology differences**: boxplot by scenario with confidence intervals
@@ -842,20 +839,23 @@ cat /private/tmp/mas-otel/traces.jsonl | python3 -m json.tool | head -40
 ### QA agent analysis (Part A/B)
 
 ```bash
-# Run the QA benchmark (reuses tuto 01 agent)
-mas-lab benchmark run labs/design-space.lab/experiment.yaml \
-  --flavour local --progress
+T03=docs/tutorials/03-experiments-and-analysis
+
+# Run the QA benchmark (3 scenarios × 2 items × 1 run = 6 executions)
+mas-lab benchmark run "$T03/experiment.yaml" --progress
 
 # Run the analysis pipeline
-mas-lab benchmark pipeline run labs/design-space.lab/pipelines/analysis.yaml
+mas-lab benchmark pipeline run "$T03/pipelines/analysis.yaml"
 ```
 
 ### Topology comparison (Part C)
 
 ```bash
-# Full experiment: 3 topologies × 15 items × 3 runs
-mas-lab benchmark run labs/design-space.lab/experiment.yaml \
-  --flavour local --progress
+# Tutorial scaffold (dry-run / small dataset)
+mas-lab benchmark run "$T03/experiment-topology.yaml" --dry-run
+
+# Full trip-planner comparison — design-space lab
+mas-lab benchmark run labs/design-space.lab/02-topologies/experiment.yaml --progress
 
 # Inspect benchmark metadata and outputs
 mas-lab benchmark show last -v
@@ -865,35 +865,23 @@ mas-lab benchmark show last -v
 
 ## File structure
 
-Lab artifacts live in `labs/` at the repository root:
+Tutorial artifacts live beside this README:
 
 ```
-labs/design-space.lab/
+docs/tutorials/03-experiments-and-analysis/
 ├── README.md
-├── agent.yaml                       # Q&A agent (from tuto 01)
-├── dataset.yaml                     # 2 math/verification items
-├── experiment.yaml                  # QA analysis benchmark
-├── pipelines/
-│   └── analysis.yaml                # extract trajectories from benchmark output
-├── overlays/                        # design pattern overlays (Part A)
-│   ├── react.yaml
-│   ├── cot.yaml
-│   └── reflection.yaml
-├── fixtures/
-│   └── events.jsonl                 # pre-baked trace for offline analysis
-└── infra/
-    └── tools.yaml
-
-labs/design-space.lab/
-├── README.md
-├── mas.yaml                         # trip planner MAS manifest
-├── dataset.yaml                     # 15-item trip planner subset
-├── experiment.yaml                  # topology comparison benchmark
-└── topologies/
-    ├── single-agent.yaml            # type: single — 1 agent, all tools
-    ├── linear.yaml                  # type: sequential — automaton pipeline
-    └── moderator.yaml               # type: llm-routed — moderator + 3 specialists
+├── agent.yaml                       # Q&A agent (Tutorial 1 style)
+├── mas.yaml                         # single-agent MAS wrapper
+├── dataset.yaml                     # 2 QA items
+├── experiment.yaml                  # Part A/B — pattern sweep
+├── experiment-topology.yaml         # Part C scaffold
+├── pipelines/analysis.yaml          # post-benchmark analysis
+├── overlays/                        # CoT, ReAct, Reflection
+├── fixtures/events.jsonl            # offline trace for demo/scenario.yaml
+└── demo/scenario.yaml               # CI command replay + expected exit codes
 ```
+
+Larger experiments: `labs/design-space.lab/` (patterns + topologies).
 
 ---
 

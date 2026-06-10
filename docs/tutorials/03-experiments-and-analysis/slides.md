@@ -2,7 +2,7 @@
 
 **From raw events to topology comparison**
 
-`events.jsonl` → telemetry → knowledge graph → plots → evaluation → experiments
+`events.jsonl` → telemetry → plots → evaluation → experiments
 
 ## Part A: The Universal Artifact
 
@@ -25,8 +25,8 @@ traces/events.jsonl
 ## Step 1: Run the Benchmark
 
 ```bash
-$ cd tutorials/03-experiments-and-analysis
-$ mas-lab benchmark run experiment.yaml --progress
+$ mas-lab benchmark run docs/tutorials/03-experiments-and-analysis/experiment.yaml --progress
+# offline analysis: fixtures/events.jsonl (see demo/scenario.yaml)
 
 Running MAS benchmark 't3-observability-patterns'
   3 scenarios × 2 items × 1 run(s) = 6 executions
@@ -46,7 +46,8 @@ Three design-pattern plugins × two math questions × one run each.
 ## Step 2: Inspect Tool Calls
 
 ```bash
-$ grep '"tool_call_start"' ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl \
+$ TRACE=docs/tutorials/03-experiments-and-analysis/fixtures/events.jsonl
+$ grep '"tool_call_start"' "$TRACE" \
     | python3 -c "...extract tool_name + arguments..."
 
   calculator(17 * 23)
@@ -65,9 +66,9 @@ ReAct: 9 tool calls — multiply, then systematic trial division.
 ## Step 3: Telemetry Summary
 
 ```bash
-$ mas-lab telemetry show ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl
+$ mas-lab telemetry show "$TRACE"
 
-Trace: ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl
+Trace: fixtures/events.jsonl  (or $LABS_ROOT/t3-observability-patterns/... after a live run)
 Events: 56
 Agents: qa
 Time range: 1776690262.6 → 1776690276.1
@@ -87,35 +88,15 @@ Event breakdown:
   execution_end             1
 ```
 
-## Step 4: Normalize → Knowledge Graph
-
-```bash
-$ mas-lab graph normalize ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl \
-    -o /tmp/kg.json
-
-run_id   : r1
-session  : (auto)
-events   : 56
-nodes    : 84  {'Session': 1, 'Run': 1, 'Agent': 1, 'AgentCall': 1,
-                'Worker': 1, 'ProcessingCall': 1, 'GovernanceEvent': 15,
-                'LLMCall': 4, 'ToolCall': 9, 'CallAnnotation': 1,
-                'State': 30, 'Transition': 15, 'Tool': 2, 'LLM': 1,
-                'Skill': 1}
-edges    : 166
-kg       → /tmp/kg.json
-```
-
-Raw events → typed nodes and edges with MAS ontology annotations.
-
-## Step 5: Plot Trajectories
+## Step 4: Plot Trajectories
 
 ```bash
 # Flat flow diagram
-$ mas-lab plot trajectory ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl -o /tmp/flow.html
+$ mas-lab plot trajectory "$TRACE" -o /tmp/flow.html
 ✅  Written to /tmp/flow.html
 
 # Multilevel execution timeline
-$ mas-lab plot multilevel-trajectory ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl -o /tmp/multi.html
+$ mas-lab plot multilevel-trajectory "$TRACE" -o /tmp/multi.html
 ✅  Written to /tmp/multi.html
 ```
 
@@ -124,10 +105,10 @@ Two complementary views:
 - **trajectory**: flow graph with call sequences
 - **multilevel-trajectory**: layered timeline aligned with the 5-layer observability model
 
-## Step 6: LLM-as-Judge Evaluation
+## Step 5: LLM-as-Judge Evaluation
 
 ```bash
-$ mas-lab eval-output ~/.mas-lab/labs/t3-observability-patterns/react/item1/r1/traces/events.jsonl --metric answer_relevancy --json
+$ mas-lab eval-output "$TRACE" --metric answer_relevancy --json
 
 [{
   "metric_id": "AnswerRelevancy",
@@ -146,7 +127,6 @@ Available metrics: `answer_relevancy`, `goal_success_rate`, `groundedness`, `res
 
 | Manual Command | Pipeline Step Type |
 |---|---|
-| `mas-lab graph normalize` | `normalize_manifold` |
 | `mas-lab plot trajectory` | `plot_trajectory` |
 | `mas-lab plot multilevel-trajectory` | `processor: multilevel-trajectory-plotter` |
 | `mas-lab eval-output --metric ...` | `eval_mce` |
@@ -326,7 +306,6 @@ delegation structure, tool usage patterns, and time distribution.
 |---|---|---|
 | **Raw events** | Universal artifact | `grep` / `jq` |
 | **Telemetry** | Event statistics | `mas-lab telemetry show` |
-| **Knowledge graph** | Typed nodes & edges | `mas-lab graph normalize` |
 | **Plots** | Visual trajectories | `mas-lab plot trajectory` |
 | **Evaluation** | LLM-as-judge scores | `mas-lab eval-output --metric` |
 | **Pipeline** | Declarative automation | `pipeline:` in experiment YAML |

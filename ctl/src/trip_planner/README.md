@@ -199,8 +199,6 @@ when started with `--serve-oasf` (see §Usage below):
 
 ```text
 GET  /oasf            → full OASF agent spec (YAML or JSON)
-GET  /agent-card      → A2A-compatible agent card
-GET  /.well-known/agent-card  → same, well-known path
 GET  /health          → {"status": "ok"}
 ```
 
@@ -273,14 +271,13 @@ trip-planner/
     └── benchmark.yaml                 # 250 evaluation prompts (50/75/125 by complexity)
 ```
 
-## Serve the agent card (OASF)
+## Serve the agent spec (OASF)
 
 ```bash
-# Expose OASF spec + A2A agent card on port 8081
+# Expose OASF spec on port 8081
 mas-runtime run-agent mas-ctl/examples/trip-planner/agents/moderator/agent.yaml \
   --serve-oasf --port 8081
 
-curl http://localhost:8081/agent-card
 curl http://localhost:8081/oasf
 ```
 

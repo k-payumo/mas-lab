@@ -117,6 +117,11 @@ class CompositeToolProvider(ToolContract):
     def __init__(self, plugins: Any) -> None:
         self._plugins = plugins
 
+    @property
+    def available(self) -> bool:
+        """True when at least one tool is registered."""
+        return bool(self.list_tools())
+
     def list_tools(self) -> List[Dict[str, Any]]:
         return self._plugins.collect_results("collect_tools")
 

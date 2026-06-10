@@ -1,9 +1,7 @@
 """Trajectory DAG validator — structural sanity checks on rendered lanes.
 
-Imported by :func:`mas.lab.plots.multilevel_trajectory._build_dag` and
-duplicated verbatim in ``mas.lab.graph.trajectory_validator`` (cisco-eti
-KG path) so each repo can validate independently.  The cisco-eti copy will
-be retired once the KG path and normalisation are merged into outshift-open.
+Imported by :func:`mas.lab.plots.multilevel_trajectory._build_dag` for
+structural sanity checks on rendered trajectory lanes.
 
 Usage
 -----

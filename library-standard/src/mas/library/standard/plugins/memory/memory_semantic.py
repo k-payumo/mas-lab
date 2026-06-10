@@ -180,7 +180,8 @@ class SemanticMemoryPlugin(MemoryProviderPlugin, ContextContract):
         if self._db_path_template == ":memory:":
             return ":memory:"
         agent_id = getattr(self, "agent_id", "default")
-        return self._db_path_template.replace("{agent_id}", agent_id)
+        path = self._db_path_template.replace("{agent_id}", agent_id)
+        return str(Path(path).expanduser())
 
     def _ensure_initialized(self) -> None:
         if self._initialized:

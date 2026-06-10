@@ -76,41 +76,57 @@ def group() -> None:
                   "Value is auto-coerced: 'true'/'false' → bool, integers → int. "
                   "Can be repeated for multiple overrides."
               ))
+@click.option("-b", "--background", "background", is_flag=True, default=False,
+              help="Submit via controller daemon and return immediately (print worker id).")
 def run_cmd(experiment_yaml: Path, force: bool, resume: bool, benchmark_id: str | None,
             progress: bool, dry_run: bool, max_runs: int | None,
             limit_scenarios: int | None, sample_scenarios: int | None,
             single_run: bool, output_dir: Path | None, trace_cache_dir: Path | None,
             data_cache_dir: Path | None,
             force_lock: bool, flavour: str | None, infra: str | None, strategy: str | None,
-            step_overrides: tuple[str, ...]) -> None:
-    """Run a benchmark from an experiment YAML.
+            step_overrides: tuple[str, ...], background: bool) -> None:
+    """Run a benchmark from an experiment YAML via the controller daemon.
 
-    By default resumes the latest run for this experiment (idempotent).
-    Use --force to always create a new run.
+    All runs are submitted to the daemon. Without -b, the CLI polls the worker
+    and streams stdout/stderr until completion (same model as the UI job poll).
+
+    Use -b/--background to submit and exit immediately with the worker id.
     """
-    from mas.lab.cli_benchmark import run_benchmark
+    from mas.lab.controller.client import ControllerClient, follow_worker
 
-    success = asyncio.run(run_benchmark(
-        experiment_yaml=experiment_yaml,
-        progress=progress,
-        resume=resume,
-        force=force,
-        benchmark_id=benchmark_id,
-        dry_run=dry_run,
-        max_runs=max_runs,
-        limit_scenarios=limit_scenarios,
-        sample_scenarios=sample_scenarios,
-        single_run=single_run,
-        output_dir=output_dir,
-        trace_cache_dir=trace_cache_dir,
-        data_cache_dir=data_cache_dir,
-        force_lock=force_lock,
-        flavour_name=flavour,
-        infra_name=infra,
-        strategy=strategy,
-        step_overrides=list(step_overrides),
-    ))
-    raise SystemExit(0 if success else 1)
+    spec = {
+        "experiment_yaml": str(experiment_yaml.resolve()),
+        "progress": progress,
+        "resume": resume,
+        "force": force,
+        "benchmark_id": benchmark_id,
+        "dry_run": dry_run,
+        "max_runs": max_runs,
+        "limit_scenarios": limit_scenarios,
+        "sample_scenarios": sample_scenarios,
+        "single_run": single_run,
+        "output_dir": str(output_dir) if output_dir else None,
+        "trace_cache_dir": str(trace_cache_dir) if trace_cache_dir else None,
+        "data_cache_dir": str(data_cache_dir) if data_cache_dir else None,
+        "force_lock": force_lock,
+        "flavour_name": flavour,
+        "infra_name": infra,
+        "strategy": strategy,
+        "step_overrides": list(step_overrides),
+    }
+
+    client = ControllerClient()
+    client.ensure_running()
+    result = client.call("submit_benchmark", spec)
+    worker_id = result["worker_id"]
+
+    if background:
+        click.echo(worker_id)
+        raise SystemExit(0)
+
+    detail = follow_worker(worker_id, poll=0.5, stream=True)
+    ok = detail.get("status") == "completed" and (detail.get("exit_code") in (0, None))
+    raise SystemExit(0 if ok else 1)
 
 
 # ---------------------------------------------------------------------------

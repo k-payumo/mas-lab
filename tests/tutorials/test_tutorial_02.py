@@ -45,7 +45,7 @@ class TestMASValidation:
     def test_patch_overlays_well_formed(self, overlay):
         """Verify Patch overlays have correct structure (not validated via CLI)."""
         ov = load_yaml(T02 / "overlays" / overlay)
-        assert ov.get("kind") == "Patch"
+        assert ov.get("kind") == "Overlay"
         assert ov.get("apiVersion") == "mas/v1"
         assert "spec" in ov
         assert "patch" in ov["spec"]
@@ -80,7 +80,7 @@ class TestMASStructure:
 
     def test_overlay_single_agent_structure(self):
         ov = load_yaml(T02 / "overlays" / "single-agent.yaml")
-        assert ov["kind"] == "Patch"
+        assert ov["kind"] == "Overlay"
         patch = ov["spec"]["patch"]
         assert "agency" in patch
         assert "workflow" in patch
@@ -88,7 +88,7 @@ class TestMASStructure:
 
     def test_overlay_linear_structure(self):
         ov = load_yaml(T02 / "overlays" / "linear.yaml")
-        assert ov["kind"] == "Patch"
+        assert ov["kind"] == "Overlay"
         patch = ov["spec"]["patch"]
         assert patch["workflow"]["type"] == "sequential"
         assert "edges" in patch["workflow"]

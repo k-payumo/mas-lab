@@ -5,8 +5,6 @@
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org)
 
-> **Development Note:** When working in a multi-repo workspace, use a unified venv at workspace root with all packages in editable mode. See your workspace documentation for details.
-
 MAS Lab provides a modular set of packages for building, orchestrating, and
 evaluating multi-agent systems powered by LLMs.
 
@@ -20,65 +18,65 @@ evaluating multi-agent systems powered by LLMs.
 
 ## Quick Start
 
+### Docker (recommended for users)
+
+Run the UI, controller, benchmarks, and agent runtime without installing Python
+locally. Mount your project as the workspace and a host folder for trace cache /
+benchmark data.
+
 ```bash
-# Internal package index (configure these in your shell/CI)
-export PIP_INDEX_URL="${INTERNAL_PYPI_URL}"
-export PIP_EXTRA_INDEX_URL="${INTERNAL_PYPI_FALLBACK_URL}"
-
-# Install the full toolkit (runtime + orchestrator + benchmark lab)
-uv pip install mas-lab
-
-# Or install individual packages
-uv pip install mas-runtime         # Agent runtime only
-uv pip install mas-ctl             # MAS orchestrator
-uv pip install mas-lab-bench       # Benchmark & pipeline engine
+git clone https://github.com/outshift-open/mas-lab.git
+cd mas-lab/docker
+cp .env.example .env    # add OPENAI_API_KEY
+docker compose up --build
 ```
 
-> **Development installs** use [uv](https://docs.astral.sh/uv/) — see
-> [Development](#development) below.
+- UI: http://localhost:8080
+- API: http://localhost:8090
 
-### Source Checkout (packages not published yet)
+See [docker/README.md](docker/README.md) for volume mounts, env vars, and
+one-off commands (`mas-lab benchmark`, `mas-runtime run-agent`, …).
 
-If you are running directly from a repository checkout (for example before
-packages are available on your index), use:
+### From source (recommended for developers)
 
 ```bash
-uv sync --all-packages
+git clone https://github.com/outshift-open/mas-lab.git
+cd mas-lab
 
-# One-time per shell to run CLIs directly (no `uv run` prefix each time)
+uv sync --all-packages
 export PATH="$PWD/.venv/bin:$PATH"
 
-# Sanity checks
-mas-runtime --help >/dev/null
-mas-ctl --help >/dev/null
-mas-lab --help >/dev/null
+mas-runtime --help
+mas-ctl --help
+mas-lab --help
+```
+
+Set your LLM API key (OpenAI-compatible endpoint):
+
+```bash
+export OPENAI_API_KEY=your-key-here
+```
+
+### From PyPI (when published)
+
+```bash
+uv pip install mas-lab          # Meta-package — runtime + ctl + lab
+uv pip install mas-runtime      # Agent runtime only
+uv pip install mas-ctl          # MAS orchestrator
+uv pip install mas-lab-bench    # Benchmark & pipeline engine
 ```
 
 ## Packages
 
-| Package | Distribution | Description |
-| --------- | -------------- | ------------- |
-| `mas-lab` | Internal index | Meta-package — installs everything |
-| `mas-runtime` | Internal index | Agent runtime: contracts, plugins, design patterns, hook plane |
-| `mas-ctl` | Internal index | MAS orchestration: workflow controller, topology, policies |
-| `mas-library-standard` | Internal index | Reusable artifacts: tools, skills, prompts, flavours |
-| `mas-lab-core` | Internal index | Core contracts, telemetry, schemas |
-| `mas-lab-bench` | Internal index | Benchmark engine, pipelines, plots |
-
-## Package Naming
-
-- Reusable shared libraries live under the `mas.*` namespace.
-- Reusable library assets live under `mas.library.*`.
-- Sample apps are packaged as top-level Python packages outside the `mas` namespace.
-
-Examples:
-
-- shared library: `mas.library.standard`
-- sample app: `trip_planner`
-- sample app: `user_emulation_mas_statemachine`
-
-This keeps sample apps shaped like user-owned applications while preserving a
-clean namespace for reusable framework libraries.
+| Package | Description |
+| --- | --- |
+| `mas-lab` | Meta-package — installs core toolkit |
+| `mas-runtime` | Agent runtime: contracts, plugins, design patterns, hook plane |
+| `mas-ctl` | MAS orchestration: workflow controller, topology, policies |
+| `mas-library-standard` | Reusable artifacts: tools, skills, prompts, flavours |
+| `mas-lab-core` | Core contracts, telemetry, schemas |
+| `mas-lab-bench` | Benchmark engine, pipelines, plots |
+| `mas-library-eval` | Evaluation providers and MCE integration |
 
 ## Architecture
 
@@ -89,7 +87,7 @@ clean namespace for reusable framework libraries.
 │ mas-runtime │  mas-ctl   │   mas-lab-bench  │  Packages
 │             │            │   mas-lab-core   │
 ├─────────────┴────────────┴──────────────────┤
-│              mas-library-standard                     │  Shared artifacts
+│              mas-library-standard            │  Shared artifacts
 └─────────────────────────────────────────────┘
 ```
 
@@ -98,11 +96,11 @@ clean namespace for reusable framework libraries.
 All packages share the `mas.*` implicit namespace:
 
 ```python
-from mas.runtime.builder import AgentBuilder     # mas-runtime
-from mas.runtime.contracts import ToolContract   # mas-runtime
-from mas.ctl.cli import app                      # mas-ctl
-from mas.lab.cli import app                      # mas-lab
-from mas.lab.benchmark.pipeline.executor import PipelineExecutor  # mas-lab-bench
+from mas.runtime.builder import AgentBuilder
+from mas.runtime.contracts import ToolContract
+from mas.ctl.cli import app
+from mas.lab.cli import app
+from mas.lab.benchmark.pipeline.executor import PipelineExecutor
 ```
 
 ## CLI Tools
@@ -110,7 +108,7 @@ from mas.lab.benchmark.pipeline.executor import PipelineExecutor  # mas-lab-benc
 ```bash
 # Single-agent execution
 mas-runtime run-agent agent.yaml --interactive
-mas-runtime compile agent.yaml --overlay tools.yaml --overlay memory.yaml -o merged.yaml
+mas-runtime compile agent.yaml --overlay tools.yaml -o merged.yaml
 mas-runtime validate agent.yaml
 
 # Multi-agent orchestration
@@ -121,64 +119,55 @@ mas-lab benchmark run experiment.yaml --progress
 mas-lab check mas.yaml -v
 ```
 
+## Infrastructure defaults
+
+Open-source defaults use public endpoints:
+
+- **`standard:openai`** — `https://api.openai.com/v1` (requires `OPENAI_API_KEY`)
+- **`standard:ollama`** — local Ollama at `http://localhost:11434/v1`
+- **`standard:production`** — composite bundle using `standard:openai`
+- **`standard:development`** — composite bundle using `standard:ollama`
+
+Proprietary provider bundles (for example `claris:*` integrations) and
+graph/KG pipeline extensions are not part of this open-source repository.
+
 ## Tutorials
 
 See [docs/tutorials/README.md](docs/tutorials/README.md) for the full tutorial list.
 
-## Documentation Hub
-
-- Workspace user guide: [docs/user-guide.md](docs/user-guide.md)
-- Workspace developer guide: [docs/developer-guide.md](docs/developer-guide.md)
-- Library matrix (user/dev docs per library): [docs/libraries.md](docs/libraries.md)
-- Lab quickstart: [lab/docs/labs-quickstart.md](lab/docs/labs-quickstart.md)
-- Lab docs hub: [lab/docs/index.md](lab/docs/index.md)
-
-## Extensions
-
-Additional capabilities (evaluation, graph export, demo UI, etc.) are available as separate extension packages in this ecosystem:
-
-```bash
-uv pip install mas-lab-full    # All extensions
-uv pip install mas-lab-eval    # Evaluation & metrics
-uv pip install mas-lab-demo    # Interactive demo UI
-uv pip install mas-lab-graph   # Ontology normalization & Neo4j export
-```
-
 ## Development
 
 ```bash
-git clone https://github.com/<org>/mas-lab.git
+git clone https://github.com/outshift-open/mas-lab.git
 cd mas-lab
-
-# Install all packages in editable mode
 uv sync --all-packages
 
-# Run tests
 uv run pytest runtime/tests/ -v
+uv run pytest ctl/tests/ -v
 uv run pytest lab/tests/ -v
-uv run pytest tests/tutorials/ -v   # Tutorial integration tests (93 tests)
+uv run pytest library-standard/tests/ -v
 ```
 
 ### Project structure
 
 ```text
 mas-lab/
-├── runtime/              # mas-runtime — agent contracts, plugins, hooks
-├── ctl/                  # mas-ctl — MAS orchestration, workflows
-├── library-standard/     # mas-library-standard — plugins, tools, skills, flavours
-├── lab/                  # mas-lab — meta-package + CLI
+├── runtime/              # mas-runtime
+├── ctl/                  # mas-ctl
+├── library-standard/     # mas-library-standard
+├── lab/                  # mas-lab meta-package + CLI
 │   └── components/
-│       ├── core/         # mas-lab-core — validation, telemetry, export
-│       └── bench/        # mas-lab-bench — benchmarks, pipelines, plots
+│       ├── core/         # mas-lab-core
+│       └── bench/        # mas-lab-bench
 ├── docs/                 # Architecture docs + tutorials
 └── tests/                # Cross-package integration tests
 ```
 
 ## Contributing
 
-Contributions are welcome. Please open an issue first to discuss what you
-would like to change.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Please review [SECURITY.md](SECURITY.md)
+before reporting vulnerabilities.
 
 ## License
 
-Apache License 2.0 — see [LICENSE](LICENSE).
+Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).

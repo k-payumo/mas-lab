@@ -1,902 +1,209 @@
 {
-  "run_id": "events",
-  "meta": {
-    "events": 15,
-    "nodes": 35,
-    "edges": 64,
-    "ontology_path": "/Users/augjorda/repos/outshift-open/mas-lab/.venv/lib/python3.14/site-packages/claris_ontology/mas-ontology.ttl",
-    "source": "fixtures/events.jsonl"
-  },
   "nodes": [
     {
-      "node_type": "Session",
-      "id": "session-events",
-      "sessionId": "session-events",
-      "executionId": "exec-Session-events",
-      "runId": "events",
-      "inputQuery": "mas",
-      "finalResponse": "",
-      "startTime": 1716200001.0,
-      "endTime": 1716200009.5
-    },
-    {
-      "node_type": "Run",
-      "id": "events",
-      "runId": "events"
-    },
-    {
-      "node_type": "Agent",
-      "id": "mas",
-      "agentId": "mas"
-    },
-    {
-      "node_type": "Agent",
-      "id": "qa-agent-t3",
-      "agentId": "qa-agent-t3"
-    },
-    {
-      "node_type": "MASCall",
       "id": "t3-mas-001",
       "callId": "t3-mas-001",
-      "executionId": "exec-MASCall-t3-mas-0",
+      "node_type": "MASCall",
       "agentId": "mas",
-      "parentCallId": "",
-      "kindBase": "mas_call",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#MASCall",
-      "spanLevel": "mas",
-      "runId": "events",
       "startTime": 1716200001.0,
-      "masName": "mas",
-      "masType": "",
       "endTime": 1716200009.5,
-      "status": "success"
+      "inputContent": null,
+      "outputContent": null,
+      "status": "success",
+      "agent_id": "mas",
+      "ts_start": 1716200001.0,
+      "input": null,
+      "boundary": "MASCall",
+      "ts_end": 1716200009.5,
+      "output": null
     },
     {
-      "node_type": "AgentCall",
       "id": "t3-exec-001",
       "callId": "t3-exec-001",
-      "executionId": "exec-AgentCall-t3-exec-",
+      "node_type": "AgentCall",
       "agentId": "qa-agent-t3",
-      "parentCallId": "t3-mas-001",
-      "kindBase": "execution",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#AgentCall",
-      "spanLevel": "agent",
-      "runId": "events",
       "startTime": 1716200002.0,
-      "agentName": "qa-agent-t3",
-      "agentType": "",
-      "inputContent": "What is 17 × 23? Also verify that 391 is prime.",
       "endTime": 1716200009.0,
+      "inputContent": "What is 17 \u00d7 23? Also verify that 391 is prime.",
+      "outputContent": "17 \u00d7 23 = 391. 391 is not prime (17 \u00d7 23).",
       "status": "success",
-      "outputContent": "17 × 23 = 391. 391 is not prime (17 × 23)."
+      "agent_id": "qa-agent-t3",
+      "ts_start": 1716200002.0,
+      "input": "What is 17 \u00d7 23? Also verify that 391 is prime.",
+      "boundary": "AgentCall",
+      "ts_end": 1716200009.0,
+      "output": "17 \u00d7 23 = 391. 391 is not prime (17 \u00d7 23)."
     },
     {
-      "node_type": "LLMCall",
       "id": "t3-llm-001",
       "callId": "t3-llm-001",
-      "executionId": "exec-LLMCall-t3-llm-0",
+      "node_type": "LLMCall",
       "agentId": "qa-agent-t3",
-      "parentCallId": "t3-exec-001",
-      "kindBase": "llm_call",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#LLMCall",
-      "spanLevel": "call",
-      "runId": "events",
       "startTime": 1716200003.0,
-      "llmName": "qa-agent-t3",
-      "modelName": "openai/gpt-4o-mini",
-      "prompt": "[]",
       "endTime": 1716200004.0,
+      "modelName": "openai/gpt-4o-mini",
+      "agent_id": "qa-agent-t3",
+      "ts_start": 1716200003.0,
+      "model": "openai/gpt-4o-mini",
+      "messages": null,
+      "ts_end": 1716200004.0,
       "status": "success",
-      "completion": "[Thought] I need to compute 17 × 23. Let me use the calculator tool.\n[Action] calculator(expression='17 * 23')",
-      "promptTokenCount": 62,
-      "completionTokenCount": 24,
-      "totalTokenCount": null,
-      "responseId": "",
-      "finishReason": ""
+      "response": {
+        "content": "[Thought] I need to compute 17 \u00d7 23. Let me use the calculator tool.\n[Action] calculator(expression='17 * 23')",
+        "usage": {
+          "prompt_tokens": 62,
+          "completion_tokens": 24
+        }
+      },
+      "usage": null
     },
     {
-      "node_type": "ToolCall",
       "id": "t3-tool-001",
       "callId": "t3-tool-001",
-      "executionId": "exec-ToolCall-t3-tool-",
+      "node_type": "ToolCall",
       "agentId": "qa-agent-t3",
-      "parentCallId": "t3-exec-001",
-      "kindBase": "tool_call",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#ToolCall",
-      "spanLevel": "call",
-      "runId": "events",
       "startTime": 1716200004.5,
-      "toolName": "calculator",
-      "toolCallId": "",
-      "toolArguments": "{}",
       "endTime": 1716200004.8,
+      "toolName": "calculator",
+      "agent_id": "qa-agent-t3",
+      "ts_start": 1716200004.5,
+      "tool_name": "calculator",
+      "arguments": null,
+      "ts_end": 1716200004.8,
       "status": "success",
-      "toolOutput": "391"
+      "result": "391"
     },
     {
-      "node_type": "LLMCall",
       "id": "t3-llm-002",
       "callId": "t3-llm-002",
-      "executionId": "exec-LLMCall-t3-llm-0",
+      "node_type": "LLMCall",
       "agentId": "qa-agent-t3",
-      "parentCallId": "t3-exec-001",
-      "kindBase": "llm_call",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#LLMCall",
-      "spanLevel": "call",
-      "runId": "events",
       "startTime": 1716200005.0,
-      "llmName": "qa-agent-t3",
-      "modelName": "openai/gpt-4o-mini",
-      "prompt": "[]",
       "endTime": 1716200006.0,
+      "modelName": "openai/gpt-4o-mini",
+      "agent_id": "qa-agent-t3",
+      "ts_start": 1716200005.0,
+      "model": "openai/gpt-4o-mini",
+      "messages": null,
+      "ts_end": 1716200006.0,
       "status": "success",
-      "completion": "[Thought] 17 × 23 = 391. Now I need to verify whether 391 is prime.\n[Action] verify_fact(claim='391 is a prime number')",
-      "promptTokenCount": 90,
-      "completionTokenCount": 32,
-      "totalTokenCount": null,
-      "responseId": "",
-      "finishReason": ""
+      "response": {
+        "content": "[Thought] 17 \u00d7 23 = 391. Now I need to verify whether 391 is prime.\n[Action] verify_fact(claim='391 is a prime number')",
+        "usage": {
+          "prompt_tokens": 90,
+          "completion_tokens": 32
+        }
+      },
+      "usage": null
     },
     {
-      "node_type": "ToolCall",
       "id": "t3-tool-002",
       "callId": "t3-tool-002",
-      "executionId": "exec-ToolCall-t3-tool-",
+      "node_type": "ToolCall",
       "agentId": "qa-agent-t3",
-      "parentCallId": "t3-exec-001",
-      "kindBase": "tool_call",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#ToolCall",
-      "spanLevel": "call",
-      "runId": "events",
       "startTime": 1716200006.5,
-      "toolName": "verify_fact",
-      "toolCallId": "",
-      "toolArguments": "{}",
       "endTime": 1716200007.0,
+      "toolName": "verify_fact",
+      "agent_id": "qa-agent-t3",
+      "ts_start": 1716200006.5,
+      "tool_name": "verify_fact",
+      "arguments": null,
+      "ts_end": 1716200007.0,
       "status": "success",
-      "toolOutput": {
+      "result": {
         "verdict": "false",
-        "explanation": "391 = 17 × 23, so it is not prime."
+        "explanation": "391 = 17 \u00d7 23, so it is not prime."
       }
     },
     {
-      "node_type": "LLMCall",
       "id": "t3-llm-003",
       "callId": "t3-llm-003",
-      "executionId": "exec-LLMCall-t3-llm-0",
+      "node_type": "LLMCall",
       "agentId": "qa-agent-t3",
-      "parentCallId": "t3-exec-001",
-      "kindBase": "llm_call",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#LLMCall",
-      "spanLevel": "call",
-      "runId": "events",
       "startTime": 1716200007.5,
-      "llmName": "qa-agent-t3",
-      "modelName": "openai/gpt-4o-mini",
-      "prompt": "[]",
       "endTime": 1716200008.5,
+      "modelName": "openai/gpt-4o-mini",
+      "agent_id": "qa-agent-t3",
+      "ts_start": 1716200007.5,
+      "model": "openai/gpt-4o-mini",
+      "messages": null,
+      "ts_end": 1716200008.5,
       "status": "success",
-      "completion": "[Answer] 17 × 23 = 391. However, 391 is **not** a prime number — it factors as 17 × 23.",
-      "promptTokenCount": 140,
-      "completionTokenCount": 30,
-      "totalTokenCount": null,
-      "responseId": "",
-      "finishReason": ""
-    },
-    {
-      "node_type": "ProcessingCall",
-      "callId": "synth-pc-t3-exec-",
-      "id": "synth-pc-t3-exec-",
-      "executionId": "exec-ProcessingCall-synth-pc",
-      "agentId": "qa-agent-t3",
-      "kindBase": "processing_call",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#ProcessingCall",
-      "spanLevel": "call",
-      "runId": "events",
-      "startTime": 1716200002.0,
-      "endTime": 1716200003.0,
-      "processingName": "system_prompt_injection",
-      "processingType": "prompt_engineering",
-      "synthesised": true
-    },
-    {
-      "node_type": "CallAnnotation",
-      "id": "ann-2e7d500f22b45d8c",
-      "annotationId": "ann-2e7d500f22b45d8c",
-      "agentId": "mas",
-      "kind": "user_input",
-      "timestamp": 1716200000.0,
-      "runId": "events"
-    },
-    {
-      "node_type": "State",
-      "id": "state-agent-t3-exec-001-initial",
-      "stateNodeId": "state-agent-t3-exec-001-initial",
-      "contentHash": "52f13cec44de7040319d1ab457ff80d457a582a3efd101163ceb8b665966af32",
-      "sessionId": "session-events",
-      "content": "What is 17 × 23? Also verify that 391 is prime.",
-      "semanticType": "initial",
-      "sourceCallId": "t3-exec-001"
-    },
-    {
-      "node_type": "State",
-      "id": "state-agent-t3-exec-001-final",
-      "stateNodeId": "state-agent-t3-exec-001-final",
-      "contentHash": "078e6c300f0ac5509f9166b5fbcf5d0b485b0e4840e192eda0aa28bafb904ce6",
-      "sessionId": "session-events",
-      "content": "17 × 23 = 391. 391 is not prime (17 × 23).",
-      "semanticType": "final",
-      "sourceCallId": "t3-exec-001"
-    },
-    {
-      "node_type": "State",
-      "id": "state-llm-t3-llm-001-prompt",
-      "stateNodeId": "state-llm-t3-llm-001-prompt",
-      "contentHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "sessionId": "session-events",
-      "content": "[]",
-      "semanticType": "initial",
-      "sourceCallId": "t3-llm-001"
-    },
-    {
-      "node_type": "State",
-      "id": "state-llm-t3-llm-001-completion",
-      "stateNodeId": "state-llm-t3-llm-001-completion",
-      "contentHash": "fa398a4bc13ea0fad81244c59d2772f74cde818550e0a193ce151c21d845320e",
-      "sessionId": "session-events",
-      "content": "[Thought] I need to compute 17 × 23. Let me use the calculator tool.\n[Action] calculator(expression='17 * 23')",
-      "semanticType": "final",
-      "sourceCallId": "t3-llm-001"
-    },
-    {
-      "node_type": "State",
-      "id": "state-tool-t3-tool-001-args",
-      "stateNodeId": "state-tool-t3-tool-001-args",
-      "contentHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-      "sessionId": "session-events",
-      "content": "{}",
-      "semanticType": "initial",
-      "sourceCallId": "t3-tool-001",
-      "deltaType": "add"
-    },
-    {
-      "node_type": "State",
-      "id": "state-tool-t3-tool-001-result",
-      "stateNodeId": "state-tool-t3-tool-001-result",
-      "contentHash": "a934c244755c66aebb0d6f9f5687038ffae8f00b00b28b4e17521016393f38b9",
-      "sessionId": "session-events",
-      "content": "391",
-      "semanticType": "final",
-      "sourceCallId": "t3-tool-001",
-      "deltaType": "add"
-    },
-    {
-      "node_type": "State",
-      "id": "state-llm-t3-llm-002-prompt",
-      "stateNodeId": "state-llm-t3-llm-002-prompt",
-      "contentHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "sessionId": "session-events",
-      "content": "[]",
-      "semanticType": "initial",
-      "sourceCallId": "t3-llm-002"
-    },
-    {
-      "node_type": "State",
-      "id": "state-llm-t3-llm-002-completion",
-      "stateNodeId": "state-llm-t3-llm-002-completion",
-      "contentHash": "8b1117c8ec46be7f70c182fc955c2a2db60c4e27d8d94362181423410cc64e11",
-      "sessionId": "session-events",
-      "content": "[Thought] 17 × 23 = 391. Now I need to verify whether 391 is prime.\n[Action] verify_fact(claim='391 is a prime number')",
-      "semanticType": "final",
-      "sourceCallId": "t3-llm-002"
-    },
-    {
-      "node_type": "State",
-      "id": "state-tool-t3-tool-002-args",
-      "stateNodeId": "state-tool-t3-tool-002-args",
-      "contentHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-      "sessionId": "session-events",
-      "content": "{}",
-      "semanticType": "initial",
-      "sourceCallId": "t3-tool-002",
-      "deltaType": "add"
-    },
-    {
-      "node_type": "State",
-      "id": "state-tool-t3-tool-002-result",
-      "stateNodeId": "state-tool-t3-tool-002-result",
-      "contentHash": "500818ab82ef72348d0e3f80504176f6a300e2c426f8262f878531fa24ac08ad",
-      "sessionId": "session-events",
-      "content": "{'verdict': 'false', 'explanation': '391 = 17 × 23, so it is not prime.'}",
-      "semanticType": "final",
-      "sourceCallId": "t3-tool-002",
-      "deltaType": "add"
-    },
-    {
-      "node_type": "State",
-      "id": "state-llm-t3-llm-003-prompt",
-      "stateNodeId": "state-llm-t3-llm-003-prompt",
-      "contentHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "sessionId": "session-events",
-      "content": "[]",
-      "semanticType": "initial",
-      "sourceCallId": "t3-llm-003"
-    },
-    {
-      "node_type": "State",
-      "id": "state-llm-t3-llm-003-completion",
-      "stateNodeId": "state-llm-t3-llm-003-completion",
-      "contentHash": "5467aedf9bfea808817992cb459773d407ca96099c5dfacc25467902b08af73d",
-      "sessionId": "session-events",
-      "content": "[Answer] 17 × 23 = 391. However, 391 is **not** a prime number — it factors as 17 × 23.",
-      "semanticType": "final",
-      "sourceCallId": "t3-llm-003"
-    },
-    {
-      "node_type": "Transition",
-      "id": "trans-agent-t3-exec-001",
-      "transitionId": "trans-agent-t3-exec-001",
-      "sessionId": "session-events",
-      "fromState": "state-agent-t3-exec-001-initial",
-      "toState": "state-agent-t3-exec-001-final",
-      "edgeType": "sequential",
-      "realizesCallId": "t3-exec-001",
-      "actionType": "agent_delegation",
-      "appliedOperator": "sequential_compose",
-      "transitionTimestamp": 1716200002.0,
-      "transitionDuration": 7.0
-    },
-    {
-      "node_type": "Transition",
-      "id": "trans-llm-t3-llm-001",
-      "transitionId": "trans-llm-t3-llm-001",
-      "sessionId": "session-events",
-      "fromState": "state-llm-t3-llm-001-prompt",
-      "toState": "state-llm-t3-llm-001-completion",
-      "edgeType": "sequential",
-      "realizesCallId": "t3-llm-001",
-      "actionType": "llm_call",
-      "appliedOperator": "sequential_compose",
-      "transitionTimestamp": 1716200003.0,
-      "transitionDuration": 1.0
-    },
-    {
-      "node_type": "Transition",
-      "id": "trans-tool-t3-tool-001",
-      "transitionId": "trans-tool-t3-tool-001",
-      "sessionId": "session-events",
-      "fromState": "state-tool-t3-tool-001-args",
-      "toState": "state-tool-t3-tool-001-result",
-      "edgeType": "sequential",
-      "realizesCallId": "t3-tool-001",
-      "actionType": "tool_call",
-      "appliedOperator": "sequential_compose",
-      "transitionTimestamp": 1716200004.5,
-      "transitionDuration": 0.2999999523162842
-    },
-    {
-      "node_type": "Transition",
-      "id": "trans-llm-t3-llm-002",
-      "transitionId": "trans-llm-t3-llm-002",
-      "sessionId": "session-events",
-      "fromState": "state-llm-t3-llm-002-prompt",
-      "toState": "state-llm-t3-llm-002-completion",
-      "edgeType": "sequential",
-      "realizesCallId": "t3-llm-002",
-      "actionType": "llm_call",
-      "appliedOperator": "sequential_compose",
-      "transitionTimestamp": 1716200005.0,
-      "transitionDuration": 1.0
-    },
-    {
-      "node_type": "Transition",
-      "id": "trans-tool-t3-tool-002",
-      "transitionId": "trans-tool-t3-tool-002",
-      "sessionId": "session-events",
-      "fromState": "state-tool-t3-tool-002-args",
-      "toState": "state-tool-t3-tool-002-result",
-      "edgeType": "sequential",
-      "realizesCallId": "t3-tool-002",
-      "actionType": "tool_call",
-      "appliedOperator": "sequential_compose",
-      "transitionTimestamp": 1716200006.5,
-      "transitionDuration": 0.5
-    },
-    {
-      "node_type": "Transition",
-      "id": "trans-llm-t3-llm-003",
-      "transitionId": "trans-llm-t3-llm-003",
-      "sessionId": "session-events",
-      "fromState": "state-llm-t3-llm-003-prompt",
-      "toState": "state-llm-t3-llm-003-completion",
-      "edgeType": "sequential",
-      "realizesCallId": "t3-llm-003",
-      "actionType": "llm_call",
-      "appliedOperator": "sequential_compose",
-      "transitionTimestamp": 1716200007.5,
-      "transitionDuration": 1.0
-    },
-    {
-      "node_type": "Tool",
-      "id": "catalog:tool:calculator",
-      "name": "calculator",
-      "callCount": 1,
-      "block": "structural",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#Tool"
-    },
-    {
-      "node_type": "Tool",
-      "id": "catalog:tool:verify_fact",
-      "name": "verify_fact",
-      "callCount": 1,
-      "block": "structural",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#Tool"
-    },
-    {
-      "node_type": "LLM",
-      "id": "catalog:model:openai/gpt-4o-mini",
-      "name": "openai/gpt-4o-mini",
-      "callCount": 3,
-      "block": "structural",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#LLM"
-    },
-    {
-      "node_type": "Skill",
-      "id": "catalog:skill:system_prompt_injection",
-      "name": "system_prompt_injection",
-      "callCount": 1,
-      "block": "structural",
-      "masUri": "https://cisco-eti.github.io/claris-ontology/mas#Skill"
+      "response": {
+        "content": "[Answer] 17 \u00d7 23 = 391. However, 391 is **not** a prime number \u2014 it factors as 17 \u00d7 23.",
+        "usage": {
+          "prompt_tokens": 140,
+          "completion_tokens": 30
+        }
+      },
+      "usage": null
     }
   ],
   "edges": [
     {
-      "edge_type": "contains",
-      "from_id": "session-events",
-      "from_type": "session",
-      "to_id": "events",
-      "to_type": "run"
+      "src": "t3-mas-001",
+      "dst": "t3-exec-001",
+      "rel": "spawns"
     },
     {
-      "edge_type": "hasCall",
-      "from_id": "events",
-      "from_type": "run",
-      "to_id": "t3-mas-001",
-      "to_type": "call"
+      "src": "t3-exec-001",
+      "dst": "t3-llm-001",
+      "rel": "invokes"
     },
     {
-      "edge_type": "hasCall",
-      "from_id": "events",
-      "from_type": "run",
-      "to_id": "t3-exec-001",
-      "to_type": "call"
+      "src": "t3-exec-001",
+      "dst": "t3-tool-001",
+      "rel": "calls"
     },
     {
-      "edge_type": "hasCall",
-      "from_id": "events",
-      "from_type": "run",
-      "to_id": "t3-llm-001",
-      "to_type": "call"
+      "src": "t3-exec-001",
+      "dst": "t3-llm-002",
+      "rel": "invokes"
     },
     {
-      "edge_type": "hasCall",
-      "from_id": "events",
-      "from_type": "run",
-      "to_id": "t3-tool-001",
-      "to_type": "call"
+      "src": "t3-exec-001",
+      "dst": "t3-tool-002",
+      "rel": "calls"
     },
     {
-      "edge_type": "hasCall",
-      "from_id": "events",
-      "from_type": "run",
-      "to_id": "t3-llm-002",
-      "to_type": "call"
+      "src": "t3-exec-001",
+      "dst": "t3-llm-003",
+      "rel": "invokes"
     },
     {
-      "edge_type": "hasCall",
-      "from_id": "events",
-      "from_type": "run",
-      "to_id": "t3-tool-002",
-      "to_type": "call"
+      "src": "t3-mas-001",
+      "dst": "t3-exec-001",
+      "rel": "contains"
     },
     {
-      "edge_type": "hasCall",
-      "from_id": "events",
-      "from_type": "run",
-      "to_id": "t3-llm-003",
-      "to_type": "call"
+      "src": "t3-exec-001",
+      "dst": "t3-llm-001",
+      "rel": "contains"
     },
     {
-      "edge_type": "executedBy",
-      "from_id": "t3-mas-001",
-      "from_type": "call",
-      "to_id": "mas",
-      "to_type": "agent"
+      "src": "t3-exec-001",
+      "dst": "t3-tool-001",
+      "rel": "contains"
     },
     {
-      "edge_type": "executedBy",
-      "from_id": "t3-exec-001",
-      "from_type": "call",
-      "to_id": "qa-agent-t3",
-      "to_type": "agent"
+      "src": "t3-exec-001",
+      "dst": "t3-llm-002",
+      "rel": "contains"
     },
     {
-      "edge_type": "executedBy",
-      "from_id": "t3-llm-001",
-      "from_type": "call",
-      "to_id": "qa-agent-t3",
-      "to_type": "agent"
+      "src": "t3-exec-001",
+      "dst": "t3-tool-002",
+      "rel": "contains"
     },
     {
-      "edge_type": "executedBy",
-      "from_id": "t3-tool-001",
-      "from_type": "call",
-      "to_id": "qa-agent-t3",
-      "to_type": "agent"
-    },
-    {
-      "edge_type": "executedBy",
-      "from_id": "t3-llm-002",
-      "from_type": "call",
-      "to_id": "qa-agent-t3",
-      "to_type": "agent"
-    },
-    {
-      "edge_type": "executedBy",
-      "from_id": "t3-tool-002",
-      "from_type": "call",
-      "to_id": "qa-agent-t3",
-      "to_type": "agent"
-    },
-    {
-      "edge_type": "executedBy",
-      "from_id": "t3-llm-003",
-      "from_type": "call",
-      "to_id": "qa-agent-t3",
-      "to_type": "agent"
-    },
-    {
-      "edge_type": "contains",
-      "from_id": "t3-mas-001",
-      "from_type": "call",
-      "to_id": "t3-exec-001",
-      "to_type": "call"
-    },
-    {
-      "edge_type": "contains",
-      "from_id": "t3-exec-001",
-      "from_type": "call",
-      "to_id": "t3-llm-001",
-      "to_type": "call"
-    },
-    {
-      "edge_type": "contains",
-      "from_id": "t3-exec-001",
-      "from_type": "call",
-      "to_id": "t3-tool-001",
-      "to_type": "call"
-    },
-    {
-      "edge_type": "contains",
-      "from_id": "t3-exec-001",
-      "from_type": "call",
-      "to_id": "t3-llm-002",
-      "to_type": "call"
-    },
-    {
-      "edge_type": "contains",
-      "from_id": "t3-exec-001",
-      "from_type": "call",
-      "to_id": "t3-tool-002",
-      "to_type": "call"
-    },
-    {
-      "edge_type": "contains",
-      "from_id": "t3-exec-001",
-      "from_type": "call",
-      "to_id": "t3-llm-003",
-      "to_type": "call"
-    },
-    {
-      "edge_type": "contains",
-      "from_id": "t3-exec-001",
-      "from_type": "call",
-      "to_id": "synth-pc-t3-exec-",
-      "to_type": "call"
-    },
-    {
-      "edge_type": "hasCall",
-      "from_id": "events",
-      "from_type": "run",
-      "to_id": "synth-pc-t3-exec-",
-      "to_type": "call"
-    },
-    {
-      "edge_type": "hasInitialState",
-      "from_id": "t3-exec-001",
-      "from_type": "call",
-      "to_id": "state-agent-t3-exec-001-initial",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "hasFinalState",
-      "from_id": "t3-exec-001",
-      "from_type": "call",
-      "to_id": "state-agent-t3-exec-001-final",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "fromState",
-      "from_id": "trans-agent-t3-exec-001",
-      "from_type": "transition",
-      "to_id": "state-agent-t3-exec-001-initial",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "toState",
-      "from_id": "trans-agent-t3-exec-001",
-      "from_type": "transition",
-      "to_id": "state-agent-t3-exec-001-final",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "realizes",
-      "from_id": "trans-agent-t3-exec-001",
-      "from_type": "transition",
-      "to_id": "t3-exec-001",
-      "to_type": "call"
-    },
-    {
-      "edge_type": "hasInitialState",
-      "from_id": "t3-llm-001",
-      "from_type": "call",
-      "to_id": "state-llm-t3-llm-001-prompt",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "hasFinalState",
-      "from_id": "t3-llm-001",
-      "from_type": "call",
-      "to_id": "state-llm-t3-llm-001-completion",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "fromState",
-      "from_id": "trans-llm-t3-llm-001",
-      "from_type": "transition",
-      "to_id": "state-llm-t3-llm-001-prompt",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "toState",
-      "from_id": "trans-llm-t3-llm-001",
-      "from_type": "transition",
-      "to_id": "state-llm-t3-llm-001-completion",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "realizes",
-      "from_id": "trans-llm-t3-llm-001",
-      "from_type": "transition",
-      "to_id": "t3-llm-001",
-      "to_type": "call"
-    },
-    {
-      "edge_type": "hasInitialState",
-      "from_id": "t3-tool-001",
-      "from_type": "call",
-      "to_id": "state-tool-t3-tool-001-args",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "hasFinalState",
-      "from_id": "t3-tool-001",
-      "from_type": "call",
-      "to_id": "state-tool-t3-tool-001-result",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "fromState",
-      "from_id": "trans-tool-t3-tool-001",
-      "from_type": "transition",
-      "to_id": "state-tool-t3-tool-001-args",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "toState",
-      "from_id": "trans-tool-t3-tool-001",
-      "from_type": "transition",
-      "to_id": "state-tool-t3-tool-001-result",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "realizes",
-      "from_id": "trans-tool-t3-tool-001",
-      "from_type": "transition",
-      "to_id": "t3-tool-001",
-      "to_type": "call"
-    },
-    {
-      "edge_type": "hasInitialState",
-      "from_id": "t3-llm-002",
-      "from_type": "call",
-      "to_id": "state-llm-t3-llm-002-prompt",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "hasFinalState",
-      "from_id": "t3-llm-002",
-      "from_type": "call",
-      "to_id": "state-llm-t3-llm-002-completion",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "fromState",
-      "from_id": "trans-llm-t3-llm-002",
-      "from_type": "transition",
-      "to_id": "state-llm-t3-llm-002-prompt",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "toState",
-      "from_id": "trans-llm-t3-llm-002",
-      "from_type": "transition",
-      "to_id": "state-llm-t3-llm-002-completion",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "realizes",
-      "from_id": "trans-llm-t3-llm-002",
-      "from_type": "transition",
-      "to_id": "t3-llm-002",
-      "to_type": "call"
-    },
-    {
-      "edge_type": "hasInitialState",
-      "from_id": "t3-tool-002",
-      "from_type": "call",
-      "to_id": "state-tool-t3-tool-002-args",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "hasFinalState",
-      "from_id": "t3-tool-002",
-      "from_type": "call",
-      "to_id": "state-tool-t3-tool-002-result",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "fromState",
-      "from_id": "trans-tool-t3-tool-002",
-      "from_type": "transition",
-      "to_id": "state-tool-t3-tool-002-args",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "toState",
-      "from_id": "trans-tool-t3-tool-002",
-      "from_type": "transition",
-      "to_id": "state-tool-t3-tool-002-result",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "realizes",
-      "from_id": "trans-tool-t3-tool-002",
-      "from_type": "transition",
-      "to_id": "t3-tool-002",
-      "to_type": "call"
-    },
-    {
-      "edge_type": "hasInitialState",
-      "from_id": "t3-llm-003",
-      "from_type": "call",
-      "to_id": "state-llm-t3-llm-003-prompt",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "hasFinalState",
-      "from_id": "t3-llm-003",
-      "from_type": "call",
-      "to_id": "state-llm-t3-llm-003-completion",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "fromState",
-      "from_id": "trans-llm-t3-llm-003",
-      "from_type": "transition",
-      "to_id": "state-llm-t3-llm-003-prompt",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "toState",
-      "from_id": "trans-llm-t3-llm-003",
-      "from_type": "transition",
-      "to_id": "state-llm-t3-llm-003-completion",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "realizes",
-      "from_id": "trans-llm-t3-llm-003",
-      "from_type": "transition",
-      "to_id": "t3-llm-003",
-      "to_type": "call"
-    },
-    {
-      "edge_type": "leadsTo",
-      "from_id": "state-agent-t3-exec-001-final",
-      "from_type": "state",
-      "to_id": "state-llm-t3-llm-001-prompt",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "leadsTo",
-      "from_id": "state-llm-t3-llm-001-completion",
-      "from_type": "state",
-      "to_id": "state-tool-t3-tool-001-args",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "leadsTo",
-      "from_id": "state-tool-t3-tool-001-result",
-      "from_type": "state",
-      "to_id": "state-llm-t3-llm-002-prompt",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "leadsTo",
-      "from_id": "state-llm-t3-llm-002-completion",
-      "from_type": "state",
-      "to_id": "state-tool-t3-tool-002-args",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "leadsTo",
-      "from_id": "state-tool-t3-tool-002-result",
-      "from_type": "state",
-      "to_id": "state-llm-t3-llm-003-prompt",
-      "to_type": "state"
-    },
-    {
-      "edge_type": "ofToolType",
-      "from_id": "t3-tool-001",
-      "from_type": "call",
-      "to_id": "catalog:tool:calculator",
-      "to_type": "structural"
-    },
-    {
-      "edge_type": "ofToolType",
-      "from_id": "t3-tool-002",
-      "from_type": "call",
-      "to_id": "catalog:tool:verify_fact",
-      "to_type": "structural"
-    },
-    {
-      "edge_type": "ofLLMType",
-      "from_id": "t3-llm-001",
-      "from_type": "call",
-      "to_id": "catalog:model:openai/gpt-4o-mini",
-      "to_type": "structural"
-    },
-    {
-      "edge_type": "ofLLMType",
-      "from_id": "t3-llm-002",
-      "from_type": "call",
-      "to_id": "catalog:model:openai/gpt-4o-mini",
-      "to_type": "structural"
-    },
-    {
-      "edge_type": "ofLLMType",
-      "from_id": "t3-llm-003",
-      "from_type": "call",
-      "to_id": "catalog:model:openai/gpt-4o-mini",
-      "to_type": "structural"
-    },
-    {
-      "edge_type": "invokesSkill",
-      "from_id": "synth-pc-t3-exec-",
-      "from_type": "call",
-      "to_id": "catalog:skill:system_prompt_injection",
-      "to_type": "structural"
+      "src": "t3-exec-001",
+      "dst": "t3-llm-003",
+      "rel": "contains"
     }
-  ]
+  ],
+  "run_id": "r1",
+  "meta": {
+    "event_count": 15,
+    "source": "fixtures/events.jsonl"
+  }
 }

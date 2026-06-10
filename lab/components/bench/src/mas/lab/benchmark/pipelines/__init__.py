@@ -52,13 +52,6 @@ from mas.lab.benchmark.pipelines.steps import (
     MetricStep,
 )
 
-# Graph steps (optional — available when mas-lab-graph is installed)
-try:
-    from mas.lab.graph.steps import NormalizeEventsStep, Neo4jPushStep, ValidateKGStep
-    _graph_exports = ["NormalizeEventsStep", "Neo4jPushStep", "ValidateKGStep"]
-except ImportError:
-    _graph_exports = []
-
 __all__ = [
     # Core
     "Pipeline",
@@ -79,7 +72,6 @@ __all__ = [
     "AnalysisStep",
     "PlotStep",
     "MetricStep",
-    *_graph_exports,
 ]
 
 

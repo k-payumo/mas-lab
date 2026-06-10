@@ -55,8 +55,7 @@ class _ServicesComponent:
 def test_core_cli_has_no_enterprise_commands_by_default():
     assert "demo" not in app.commands
     assert "services" not in app.commands
-    # graph is available only when mas-library-analysis is installed.
-    # Do not assert its presence unconditionally.
+    # Optional CLI extensions register via entry points; do not assert presence here.
 
 
 def test_register_extension_components_registers_commands(monkeypatch):

@@ -62,7 +62,7 @@ experiment:
 
   metadata:
     model_name: "gpt-4o"
-    model_endpoint: "https://llm-proxy.prod.outshift.ai/v1"
+    model_endpoint: "https://api.openai.com/v1"
     dataset_version: "my-dataset v1.0"
     notes: >-
       Update model_name to test cross-model sensitivity.
@@ -139,7 +139,7 @@ metadata = ExperimentMetadata(
     mas_lab_version=load_mas_lab_version(),
     framework_commit=get_framework_commit(),
     model_name="gpt-4o",
-    model_endpoint="https://llm-proxy.prod.outshift.ai/v1",
+    model_endpoint="https://api.openai.com/v1",
     recorded_at="2026-06-05T14:23:45Z",
     experiment_name="my-experiment",
     dataset_version="v1.0",

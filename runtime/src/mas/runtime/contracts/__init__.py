@@ -156,15 +156,9 @@ from .session_contract import SessionContract, SessionState, InMemorySessionStor
 # ── governance contracts ─────────────────────────────────────────────────────
 from .budget_contract import BudgetContract, BudgetExhausted, BudgetInterrupt, BudgetUsage
 from .sandbox_contract import SandboxContract, SandboxPolicy, SandboxViolation, IsolationLevel, EgressRule
-from .tbac_contract import (
-    TBACContract, 
-    TBACViolation, 
-    LocalTBACPlugin, 
-    TaskContext, 
-    TaskType
-)
 from .routing_contract import RoutingContract
 from .coordination_contract import CoordinationContract
+from .workflow_contract import WorkflowContract
 from .gateway_contract import (
     GatewayContract,
     ChannelMessage,
@@ -286,13 +280,9 @@ __all__ = [
     "SandboxViolation",
     "IsolationLevel",
     "EgressRule",
-    "TBACContract",
-    "TBACViolation",
-    "LocalTBACPlugin",
-    "TaskContext",
-    "TaskType",
     "RoutingContract",
     "CoordinationContract",
+    "WorkflowContract",
     # ── Capability contracts ───────────────────────────────────────────────
     "ToolContract",
     "PromptContract",

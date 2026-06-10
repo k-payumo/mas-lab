@@ -43,3 +43,51 @@ def test_workspace_global_fallback(tmp_path, monkeypatch):
     loaded = WorkspaceConfig.load()
     assert loaded.found is True
     assert loaded.get("mas_runtime", "flavour") == "global-local"
+
+
+def test_workspace_explicit_root_overrides_global(tmp_path, monkeypatch):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "mas-workspace.yaml").write_text(
+        "mas_runtime:\n  flavour: mounted\n",
+        encoding="utf-8",
+    )
+
+    fake_home = tmp_path / "home"
+    global_dir = fake_home / ".mas"
+    global_dir.mkdir(parents=True)
+    (global_dir / "mas-workspace.yaml").write_text(
+        "mas_runtime:\n  flavour: global-local\n",
+        encoding="utf-8",
+    )
+
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+
+    monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.setenv("MAS_WORKSPACE_ROOT", str(workspace))
+    monkeypatch.chdir(other)
+
+    loaded = WorkspaceConfig.load()
+    assert loaded.found is True
+    assert loaded.get("mas_runtime", "flavour") == "mounted"
+
+
+def test_workspace_explicit_root_skips_global_when_missing(tmp_path, monkeypatch):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+
+    fake_home = tmp_path / "home"
+    global_dir = fake_home / ".mas"
+    global_dir.mkdir(parents=True)
+    (global_dir / "mas-workspace.yaml").write_text(
+        "mas_runtime:\n  flavour: global-local\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.setenv("MAS_WORKSPACE_ROOT", str(workspace))
+    monkeypatch.chdir(workspace)
+
+    loaded = WorkspaceConfig.load()
+    assert loaded.found is False

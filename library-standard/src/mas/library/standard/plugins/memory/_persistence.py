@@ -5,7 +5,7 @@ WHAT logic operates on it.  All other memory building blocks compose
 with a ``PersistenceBackend`` rather than hardcoding I/O.
 
 Tagged implementations:
-- ``FileBackend``     — filesystem (OpenClaw equivalent)
+- ``FileBackend``     — filesystem-based persistence
 - ``InMemoryBackend`` — dict-based (testing, mas-lab)
 """
 
@@ -57,7 +57,7 @@ class PersistenceBackend(ABC):
 
 
 class FileBackend(PersistenceBackend):
-    """Filesystem-based persistence (OpenClaw equivalent).
+    """Filesystem-based persistence.
 
     Maps logical keys to files under ``root_dir``:
     key ``agents/a1/sessions/s1/messages.json`` → ``{root_dir}/agents/a1/sessions/s1/messages.json``.

@@ -1,0 +1,15 @@
+apiVersion: lab/v1
+kind: Dataset
+metadata:
+  name: t3-topology-queries
+  display_name: Tutorial 03 topology comparison queries
+  version: "1.0"
+  description: >
+    Subset of QA prompts for topology comparison scaffold (Part C).
+
+spec:
+  items:
+    - id: item1
+      prompt: >
+        Plan a weekend trip from Arborville to Coastport. Include transport
+        options and one restaurant recommendation.

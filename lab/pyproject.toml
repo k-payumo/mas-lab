@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mas-lab"
-version = "0.1.0"
+version = "0.0.1"
 description = "MAS Lab — Multi-Agent System experimentation, benchmarking, and analysis toolkit."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -24,6 +24,7 @@ dependencies = [
     "mas-ctl",
     "mas-lab-core",
     "mas-lab-bench",
+    "mas-lab-controller",
     "jsonschema>=4.26.0",
 ]
 

@@ -13,6 +13,21 @@ from mas.runtime.core import BaseAgent
 logger = logging.getLogger(__name__)
 
 
+def _missing_api_key_message(env_name: str) -> str:
+    return (
+        f"API key env var {env_name!r} is not set. "
+        "For Docker: add it to docker/.env and run `task restart`. "
+        "For local uv: export the variable or add it to a project .env file."
+    )
+
+
+from mas.runtime.agent_defaults import (
+    CANONICAL_DEFAULT_DP as _DEFAULT_DP,
+    CANONICAL_DEFAULT_MODEL as _DEFAULT_MODEL,
+    resolve_default_model,
+)
+
+
 class ManifestPromptProvider(PromptContract):
     """Prompt provider that extracts the system prompt from the agent manifest.
 
@@ -1027,7 +1042,18 @@ class AgentBuilder:
             builder.config["model_id"] = "default"
             logger.debug("Loaded LLM config (legacy): model=%s", llm_spec.get('model'))
         else:
-            builder._model_specs = []
+            builder._model_specs = [{
+                "id": "default",
+                "model": _DEFAULT_MODEL,
+                "provider": "openai",
+                "temperature": 0.7,
+                "max_tokens": 1500,
+            }]
+            builder.config.setdefault("llm_model", _DEFAULT_MODEL)
+            builder.config.setdefault("llm_temperature", 0.7)
+            builder.config.setdefault("llm_max_tokens", 1500)
+            builder.config.setdefault("model_id", "default")
+            logger.debug("Applied default model: %s", _DEFAULT_MODEL)
 
         # Load Plugins/Components
         for comp in config.get("components", []):
@@ -1135,10 +1161,16 @@ class AgentBuilder:
                  params={"oasf_path": str(oasf_path)}
              )
         
-        # 4. Design Pattern (if specified in spec)
-        if "spec" in config and "design_pattern" in config["spec"]:
-            dp_spec = config["spec"]["design_pattern"]
-            dp_type = dp_spec.get("type")
+        # 4. Design Pattern (default: ReAct when omitted)
+        if "spec" in config:
+            _spec = config["spec"]
+            dp_spec = _spec.get("design_pattern") or {
+                "type": _DEFAULT_DP,
+                "params": {"max_steps": 10},
+            }
+            if not _spec.get("design_pattern"):
+                _spec["design_pattern"] = dp_spec
+            dp_type = dp_spec.get("type") or _DEFAULT_DP
             dp_params = dp_spec.get("params", {})
             
             # W2: inject objective / success_condition from spec into DP params
@@ -1504,8 +1536,13 @@ class AgentBuilder:
         flavour = getattr(self, "_flavour_manifest", None)
         _infra = getattr(flavour, "infra", None) if flavour else None
         _map_model = _infra.models.resolve if _infra else (lambda m: m)
+        def _default_llm_model() -> str:
+            if flavour is not None and flavour.has_llm and flavour.llm.model:
+                return str(flavour.llm.model)
+            return resolve_default_model()
+
         for ms in model_specs:
-            _raw_model = ms.get("model", "gpt-4")
+            _raw_model = ms.get("model") or _default_llm_model()
             spec = ModelSpec(
                 id=ms.get("id", "default"),
                 model=_map_model(_raw_model),
@@ -1545,17 +1582,14 @@ class AgentBuilder:
             from mas.library.standard.plugins.llm.openai import OpenAIModelAccess
             api_key = _os.getenv(prov.api_key_env, "") if prov.api_key_env else ""
             if not api_key:
-                raise RuntimeError(
-                    f"API key env var {prov.api_key_env!r} is not set. "
-                    "Export the variable before running the benchmark."
-                )
+                raise RuntimeError(_missing_api_key_message(prov.api_key_env))
             agent.register_plugin(
                 OpenAIModelAccess(api_base=prov.api_base, api_key=api_key),
                 name="openai_llm", priority=100,
             )
             # Agent manifest model (already mapped) takes priority over provider default.
             if not config.get("llm_model"):
-                config["llm_model"] = prov.llm_model
+                config["llm_model"] = prov.llm_model or _default_llm_model()
             config["llm_api_base"] = prov.api_base
             config["llm_temperature"] = flavour.llm.temperature
             config["llm_max_tokens"] = flavour.llm.max_tokens
@@ -1565,17 +1599,14 @@ class AgentBuilder:
             from mas.library.standard.plugins.llm.openai import OpenAIModelAccess
             api_key = _os.getenv(flavour.llm.api_key_env, "")
             if not api_key:
-                raise RuntimeError(
-                    f"API key env var {flavour.llm.api_key_env!r} is not set. "
-                    "Export the variable before running the benchmark."
-                )
+                raise RuntimeError(_missing_api_key_message(flavour.llm.api_key_env))
             agent.register_plugin(
                 OpenAIModelAccess(api_base=flavour.llm.api_base, api_key=api_key),
                 name="openai_llm", priority=100,
             )
             # Agent manifest model (already mapped) takes priority over flavour default.
             if not config.get("llm_model"):
-                config["llm_model"] = flavour.llm.model
+                config["llm_model"] = flavour.llm.model or _default_llm_model()
             config["llm_api_base"] = flavour.llm.api_base
             config["llm_temperature"] = flavour.llm.temperature
             config["llm_max_tokens"] = flavour.llm.max_tokens

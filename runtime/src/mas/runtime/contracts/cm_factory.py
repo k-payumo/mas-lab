@@ -32,12 +32,12 @@ _log = logging.getLogger(__name__)
 
 
 class CMFactory:
-    """Factory for instantiating context-manager (ConversationStrategy) instances."""
+    """Factory for instantiating context-manager (ConversationStrategy) instances.
+    
+    Migrated to use centralized registry at mas.runtime.registry.
+    """
 
-    # Populated lazily in _ensure_registry() to avoid circular imports at
-    # module load time (context_assembler imports from contracts which would
-    # then need to import back here).
-    _REGISTRY: Dict[str, Type[ContextManagerContract]] = {}
+    _initialized = False
 
     # ------------------------------------------------------------------
     # Registry management
@@ -45,34 +45,22 @@ class CMFactory:
 
     @classmethod
     def _ensure_registry(cls) -> None:
-        """Lazily populate the registry on first use."""
-        if cls._REGISTRY:
-            return
-        from mas.library.standard.plugins.context.assembler import (
-            ConversationStrategy,
-            SlidingWindowConversation,
-            StackConversation,
-            SummarizingConversation,
-        )
-        cls._REGISTRY = {
-            # Default
-            "stack": StackConversation,
-            # Explicit aliases
-            "sliding-window": SlidingWindowConversation,
-            "sliding_window": SlidingWindowConversation,
-            "summarising": SummarizingConversation,
-            "summarizing": SummarizingConversation,
-            # No-op / keep everything (explicit full history)
-            "full-history": ConversationStrategy,
-            "full_history": ConversationStrategy,
-            "noop": ConversationStrategy,
-        }
+        """Ensure the central registry is initialized."""
+        if not cls._initialized:
+            from mas.runtime.registry import get_registry
+            get_registry()
+            cls._initialized = True
 
     @classmethod
     def register(cls, name: str, cls_: Type[ContextManagerContract]) -> None:
-        """Register a custom context manager under *name*."""
+        """Register a custom context manager under *name*.
+        
+        Delegates to central registry.
+        """
         cls._ensure_registry()
-        cls._REGISTRY[name] = cls_
+        from mas.runtime.registry import register_plugin
+        urn = f"mas.cm.{name}" if not name.startswith("mas.") else name
+        register_plugin(urn, cls_, shortcuts=[name])
         _log.debug("CMFactory: registered '%s' → %s", name, cls_.__name__)
 
     # ------------------------------------------------------------------
@@ -131,15 +119,31 @@ class CMFactory:
             resolved_name = name or "stack"
             resolved_params = params or {}
 
-        cls_ = cls._REGISTRY.get(resolved_name)
-        if cls_ is None:
+        # Resolve from central registry using type-based lookup
+        # This matches the manifest schema: spec.context_manager.type="stack"
+        from mas.runtime.registry import get_registry
+        registry = get_registry()
+        
+        # Try type-based resolution first (matches manifest structure)
+        variant_info = registry.resolve_by_type("cm", resolved_name)
+        
+        # Fallback to generic resolution
+        if variant_info is None:
+            variant_info = registry.resolve(resolved_name)
+        
+        if variant_info is None:
             _log.warning(
                 "CMFactory: unknown context manager '%s', falling back to 'stack'.",
                 resolved_name,
             )
-            cls._ensure_registry()
-            from mas.library.standard.plugins.context.assembler import StackConversation
-            cls_ = StackConversation
+            variant_info = get_registry().resolve("stack")
+            if variant_info is None:
+                from mas.library.standard.plugins.context.assembler import StackConversation
+                cls_ = StackConversation
+            else:
+                cls_ = variant_info.load_class()
+        else:
+            cls_ = variant_info.load_class()
 
         try:
             instance = cls_(**resolved_params)  # type: ignore[call-arg]

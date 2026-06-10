@@ -14,30 +14,18 @@ dependencies:
 module_base: mas.library.standard.plugins
 
 plugins:
-  # ── Design Patterns ──────────────────────────────────────────────
+  # ── Design Patterns (OSS core set) ───────────────────────────────
   design-patterns:
     - module: design_patterns.dp_react
       class: ReactDP
     - module: design_patterns.dp_cot
       class: ChainOfThoughtDP
-    - module: design_patterns.dp_cot_native
-      class: CoTNativeDP
-    - module: design_patterns.dp_accumulator
-      class: AccumulatorDP
-    - module: design_patterns.dp_event_loop
-      class: EventLoopDP
     - module: design_patterns.dp_introspection
       class: IntrospectionDP
     - module: design_patterns.dp_plan_execute
       class: PlanExecuteDP
-    - module: design_patterns.dp_society_of_thought
-      class: SocietyOfThoughtDP
     - module: design_patterns.dp_tree_of_thoughts
       class: TreeOfThoughtsDP
-    - module: design_patterns.dp_verifier
-      class: VerifierDP
-    - module: design_patterns.dp_phase_tracing
-      class: DPPhaseTracingPlugin
 
   # ── Context ──────────────────────────────────────────────────────
   context:

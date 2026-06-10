@@ -38,7 +38,7 @@ src/mas/lab/library/eval/
 
 ## MCE vs MCE v2
 
-| Feature | MCE (this component) | MCE v2 (cisco-eti, eval-ext) |
+| Feature | MCE (this component) | MCE v2 (proprietary extension) |
 |---------|------------------------|------------------------------|
 | Package | `metrics-computation-engine` | `mce` (claris-lib) |
 | Input | OTEL spans (jsonl) | Custom trace format |
@@ -92,7 +92,7 @@ results = await compute_session_metrics(
     metrics=["GoalSuccessRate", "Groundedness"],
     llm_config={
         "LLM_MODEL_NAME": "azure/gpt-4o",
-        "LLM_BASE_MODEL_URL": "https://llm-proxy.prod.outshift.ai/v1",
+        "LLM_BASE_MODEL_URL": "https://api.openai.com/v1",
         "LLM_API_KEY": os.environ["OPENAI_API_KEY"],
     },
 )
@@ -148,7 +148,7 @@ from metrics_computation_engine.models.requests import LLMJudgeConfig
 
 llm_config = LLMJudgeConfig(
     LLM_MODEL_NAME="azure/gpt-4o",
-    LLM_BASE_MODEL_URL="https://llm-proxy.prod.outshift.ai/v1",
+    LLM_BASE_MODEL_URL="https://api.openai.com/v1",
     LLM_API_KEY=os.environ["OPENAI_API_KEY"],
 )
 ```
@@ -158,7 +158,7 @@ Or as a dict:
 ```python
 llm_config = {
     "LLM_MODEL_NAME": "azure/gpt-4o",
-    "LLM_BASE_MODEL_URL": "https://llm-proxy.prod.outshift.ai/v1",
+    "LLM_BASE_MODEL_URL": "https://api.openai.com/v1",
     "LLM_API_KEY": os.environ["OPENAI_API_KEY"],
 }
 ```

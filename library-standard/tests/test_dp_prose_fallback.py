@@ -5,7 +5,7 @@ where DPs returned internal step strings ("Generate 3 thoughts at depth 0",
 "No plan generated", etc.) instead of the LLM's actual prose answer.
 
 Root causes were:
-1. CoT / CoTNative / PlanExecute: when the LLM replies with prose instead of
+1. CoT / PlanExecute: when the LLM replies with prose instead of
    the expected JSON, the DP must return that prose as the final answer.
 2. TreeOfThoughts: when the LLM has already answered (e.g. after using tools),
    the PLAN phase must return that answer immediately instead of launching
@@ -16,7 +16,6 @@ import json
 import pytest
 
 from mas.library.standard.plugins.design_patterns.dp_cot import ChainOfThoughtDP
-from mas.library.standard.plugins.design_patterns.dp_cot_native import CoTNativeDP
 from mas.library.standard.plugins.design_patterns.dp_plan_execute import PlanExecuteDP
 from mas.library.standard.plugins.design_patterns.dp_tree_of_thoughts import TreeOfThoughtsDP
 from mas.runtime.contracts.dp_contract import DPAction, DPPhase
@@ -116,29 +115,6 @@ class TestCoTProseInPlan:
         # Simulate runtime setting phase to FINALIZE when action is final
         state.current_phase = action.phase
         assert not dp.should_continue(state)
-
-
-# ===========================================================================
-# CoTNative — same prose fallback in PLAN phase
-# ===========================================================================
-
-class TestCoTNativeProseInPlan:
-    @pytest.mark.parametrize("prose", PROSE_ANSWERS)
-    def test_prose_returned_as_final(self, prose: str) -> None:
-        dp = CoTNativeDP()
-        state = dp.start({"user_message": "test"})
-        assert state.current_phase == DPPhase.PLAN
-
-        action = dp.next_action(state, prose)
-
-        assert_final_action_with_prose(action, prose, "CoTNativeDP")
-
-    def test_valid_json_plan_produces_internal_action(self) -> None:
-        dp = CoTNativeDP()
-        state = dp.start({"user_message": "test"})
-        response = json.dumps({"plan": ["Step 1: reason", "Step 2: conclude"]})
-        action = dp.next_action(state, response)
-        assert action.action_type == "internal"
 
 
 # ===========================================================================
@@ -301,7 +277,7 @@ class TestToTProseInPlan:
 # Generic parametrised: all DPs must never output BAD_OUTPUTS as final content
 # ===========================================================================
 
-ALL_DP_CLASSES = [ChainOfThoughtDP, CoTNativeDP, PlanExecuteDP, TreeOfThoughtsDP]
+ALL_DP_CLASSES = [ChainOfThoughtDP, PlanExecuteDP, TreeOfThoughtsDP]
 
 
 class TestNoBadOutputLeakage:

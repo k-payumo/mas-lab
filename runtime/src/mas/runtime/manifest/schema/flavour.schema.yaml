@@ -136,32 +136,16 @@ properties:
 
       providers:
         type: array
+        deprecated: true
+        description: >
+          DEPRECATED — infrastructure coordinates (api_base, llm_model, embed_model)
+          belong in infra/v1 LLMProxy manifests, not in Flavour.
+          This field is retained for backward compatibility only and will be
+          removed in a future release.  Use --infra-ref or workspace infra_refs
+          instead.
         items:
           type: object
           additionalProperties: true
-          properties:
-            id:
-              type: string
-            api_base:
-              type: string
-            api_key_env:
-              type: string
-            locality:
-              type: string
-              enum: [local, remote]
-            cost_tier:
-              type: string
-              enum: [free, paid]
-            priority:
-              type: integer
-            llm_model:
-              type: string
-            embed_model:
-              type: string
-        description: >
-          Declarative multi-provider list.  When non-empty, the runtime uses
-          select_provider() instead of spec.llm for model access.  Each entry
-          bundles an endpoint + model pair for a specific locality/cost tier.
 
       prefer_local:
         type: boolean

@@ -11,9 +11,7 @@ metadata:
     entry point and does not count. Distribution: 50 single_agent, 75
     two_agents, 125 all_agents.
 
-    Canonical benchmark shared with the semantic-grouping and impact-assessment
-    labs (cisco-eti/mas-lab). Used in Lab 1 full-scale runs for design-space
-    experiments.
+    Canonical benchmark for design-space experiments and full-scale lab runs.
   tags:
     - travel
     - trip-planner

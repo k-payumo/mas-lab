@@ -2,9 +2,14 @@
 
 Any project directory can place a ``mas-workspace.yaml`` alongside its
 ``mas.yaml`` to declare per-tool CLI defaults.  The file is found
-automatically by walking up from the current working directory (stops at the
-nearest ``.git`` root or filesystem root), with a global fallback at
-``~/.mas/mas-workspace.yaml``.
+discovered in this order:
+
+1. ``MAS_WORKSPACE_ROOT`` — when set (e.g. Docker ``/workspace`` mount), load
+   ``mas-workspace.yaml`` from that directory before any other location.
+2. Walk up from the current working directory (stops at the nearest ``.git``
+   root or filesystem root).
+3. Global fallback at ``~/.mas/mas-workspace.yaml`` (only when step 1 did not
+   apply).
 
 Format::
 
@@ -66,6 +71,7 @@ Rules:
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any, Optional
 
@@ -155,21 +161,32 @@ class WorkspaceConfig:
 # Discovery
 # ---------------------------------------------------------------------------
 
-def _find_config(start: Path) -> Optional[Path]:
-    """Walk up *start*'s directory tree looking for ``mas-workspace.yaml``.
-
-    Stops at the first ``.git`` directory found (repo root boundary) or at
-    the filesystem root.
-    """
-    current = start.resolve()
+def _walk_for_config(root: Path) -> Optional[Path]:
+    """Walk up from *root* looking for ``mas-workspace.yaml``."""
+    current = root.resolve()
     for directory in [current, *current.parents]:
         candidate = directory / _FILENAME
         if candidate.exists():
             return candidate
         if (directory / ".git").exists():
-            # Reached the repository root without finding the file.
             break
-    # Global fallback for users running from arbitrary directories.
+    return None
+
+
+def _find_config(start: Path) -> Optional[Path]:
+    """Discover ``mas-workspace.yaml`` (mounted workspace > CWD walk > ~/.mas)."""
+    explicit = os.environ.get("MAS_WORKSPACE_ROOT", "").strip()
+    if explicit:
+        found = _walk_for_config(Path(explicit).expanduser())
+        if found is not None:
+            return found
+        # Explicit root set (Docker) — do not fall back to ~/.mas on the host.
+        return None
+
+    found = _walk_for_config(start)
+    if found is not None:
+        return found
+
     _global = _global_config_path()
     if _global.exists():
         return _global

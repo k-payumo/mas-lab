@@ -120,11 +120,6 @@ experiment:
   # misleading; we normalize by n_llm_calls to show per-call overhead.
   # ------------------------------------------------------------------
 
-  run:
-    post:
-      - name: normalize
-        type: normalize_events
-
   pipeline:
     - name: extract-trace-stats
       type: extract_trace_stats

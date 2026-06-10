@@ -14,7 +14,7 @@ from mas.lab.benchmark.pipeline.resources import (
 
 @pytest.fixture(autouse=True)
 def _stub_kg_factory(monkeypatch):
-    """Replace KG factory with a simple dict so tests don't need mas-lab-graph."""
+    """Replace KG factory with a simple dict so tests don't need graph extension."""
     monkeypatch.setitem(_FACTORIES, "kg", lambda spec: {"_stub": True})
 
 

@@ -3,7 +3,7 @@
 Decouples the *logical layout* of an agent's workspace from the persistence
 backend.  Three implementations provided:
 
-- ``FileWorkspace``     — maps to disk (OpenClaw equivalent layout)
+- ``FileWorkspace``     — maps to disk
 - ``InMemoryWorkspace`` — maps to an ``InMemoryBackend`` (testing, mas-lab)
 - ``RunWorkspace``      — auto-creates a per-run directory under a default root
 

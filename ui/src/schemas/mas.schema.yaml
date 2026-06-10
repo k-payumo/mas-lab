@@ -1,0 +1,239 @@
+$schema: "https://json-schema.org/draft-07/schema#"
+$id: "mas/v1"
+title: "MAS Manifest"
+description: >
+  Schema for kind: MAS manifests (apiVersion: mas/v1). Authoritative field list
+  is derived from MASSpec in mas.py. Validate with: python -m jsonschema
+  --instance mas.yaml mas.schema.yaml
+type: object
+required:
+  - apiVersion
+  - kind
+  - metadata
+  - spec
+additionalProperties: false
+properties:
+  apiVersion:
+    type: string
+    const: "mas/v1"
+
+  kind:
+    type: string
+    const: "MAS"
+
+  intent:
+    type: object
+    description: "Optional: what this system knows and can do. Consumed by user
+      emulation agents (mas-lab) and agent card queries."
+    additionalProperties: false
+    properties:
+      summary:
+        type: string
+        default: ""
+
+  mas_intent:
+    type: object
+    description: "Alias for intent (backward compatibility). Prefer 'intent'."
+    additionalProperties: false
+    properties:
+      summary:
+        type: string
+        default: ""
+
+  x-canvas-positions:
+    type: object
+    description: "UI-only: React Flow node positions (not consumed by runtime)."
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      properties:
+        x:
+          type: number
+        y:
+          type: number
+      required: [x, y]
+
+  metadata:
+    type: object
+    required: [ name ]
+    additionalProperties: false
+    properties:
+      name:
+        type: string
+        description: "Unique MAS identifier. Used in run output paths and agent URNs."
+      version:
+        type: string
+        pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+.*$"
+        default: "0.1.0"
+      description:
+        type: string
+        default: ""
+      tags:
+        type: array
+        items:
+          type: string
+        default: []
+      default_flavour:
+        type: string
+        description: "Name of the flavour to use when none is specified on the CLI."
+        default: "local"
+
+  spec:
+    type: object
+    additionalProperties: false
+    properties:
+      agents:
+        type: array
+        description: >
+          Short form: flat list of agent refs (equivalent to agency.agents).
+          Accepted alongside or instead of agency.agents for convenience.
+        default: []
+        items:
+          type: object
+          required: [ ref ]
+          additionalProperties: false
+          properties:
+            id:
+              type: string
+            ref:
+              type: string
+
+      transport:
+        type: object
+        description: "Transport / communication protocol config."
+        additionalProperties: false
+        properties:
+          type:
+            type: string
+            enum: [ local, a2a-slim, a2a ]
+            default: "a2a-slim"
+          mode:
+            type: string
+            enum: [ local, remote ]
+            default: "local"
+          emulation:
+            type: boolean
+            description: "When true, delegation uses in-process function calls (no HTTP)."
+            default: true
+
+      agency:
+        type: object
+        description: "The agents and their topology."
+        additionalProperties: false
+        properties:
+          agents:
+            type: array
+            description: "Ordered list of agent participants with their structural role and
+              delegation targets."
+            default: []
+            items:
+              type: object
+              required: [ ref ]
+              additionalProperties: false
+              properties:
+                id:
+                  type: string
+                  description: "Logical identifier used in workflow edges and delegation lists."
+                ref:
+                  type: string
+                  description: "Path to the agent manifest, relative to the MAS manifest
+                    directory."
+
+      workflow:
+        type: object
+        description: "Workflow topology — entry point and delegation graph."
+        additionalProperties: false
+        properties:
+          type:
+            type: string
+            description: >
+              Workflow strategy: - dynamic: broker agent decides delegation
+              order dynamically (default) - sequential: automaton walks edges in
+              declared order, accumulating context - single: one agent handles
+              everything (no delegation)
+            enum: [ dynamic, sequential, hybrid, single ]
+            default: "dynamic"
+          entry:
+            type: string
+            description: "ID of the entry-point agent (first to receive the user request)."
+          nodes:
+            type: array
+            description: "Agent nodes in the workflow graph."
+            default: []
+            items:
+              type: object
+              additionalProperties: true
+              properties:
+                id:
+                  type: string
+                role:
+                  type: string
+                delegates_to:
+                  type: array
+                  items:
+                    type: string
+          edges:
+            type: array
+            description: "Legacy: directed communication edges between agents."
+            default: []
+            items:
+              type: object
+              required: [ from, to ]
+              additionalProperties: false
+              properties:
+                from:
+                  type: string
+                to:
+                  type: array
+                  items:
+                    type: string
+
+      tools_ref:
+        type: [ string, "null" ]
+        description: >
+          MAS-level logical tool-set name resolved by the infra ToolRegistry.
+          Provides a default tool set for agents that do not declare their own
+          spec.tools_ref. No file paths or extensions. E.g. sre-tools,
+          shared-tools.
+        pattern: "^[a-z0-9][a-z0-9_-]*$"
+        default: null
+
+      infra_refs:
+        type: array
+        description: >
+          List of infra manifest paths (relative to the MAS manifest directory).
+          Equivalent to infra_refs in a flavour; allows projects to register a
+          ToolRegistry directly in mas.yaml without a per-project
+          flavours/local.yaml. E.g. [tool-registry.yaml]
+        default: []
+        items:
+          type: string
+
+      middleware:
+        description: "Middleware config (reserved for future use)."
+        default: null
+
+      memory_stores:
+        type: object
+        description: "Named memory store artifact paths."
+        additionalProperties: false
+        properties:
+          episodic_ref:
+            type: string
+            default: ""
+          semantic_ref:
+            type: string
+            default: ""
+          procedural_ref:
+            type: string
+            default: ""
+
+      telemetry:
+        type: object
+        description: "Telemetry output config."
+        additionalProperties: false
+        properties:
+          path:
+            type: string
+            description: "Path to the event log file (JSONL), relative to mas.yaml."
+            default: ""

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mas-runtime"
-version = "0.1.0"
+version = "0.0.1"
 description = "MAS Lab agent runtime — contracts, plugins, design patterns, and hook plane."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -31,6 +31,7 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "openai>=1.0.0",
     "truststore>=0.10.4",
+    "pydantic>=2.0",
 ]
 
 [project.urls]
@@ -63,3 +64,9 @@ packages = ["src/mas"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+
+[dependency-groups]
+dev = [
+    "coverage>=7.14.1",
+    "pytest-cov>=7.1.0",
+]

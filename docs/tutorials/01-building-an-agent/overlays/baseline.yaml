@@ -1,5 +1,5 @@
 apiVersion: mas/v1
-kind: Patch
+kind: Overlay
 metadata:
   name: baseline
   description: "Control scenario — Q&A agent with ReAct reasoning, tools enabled"

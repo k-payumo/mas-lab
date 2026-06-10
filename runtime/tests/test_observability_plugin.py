@@ -232,7 +232,7 @@ class TestObservabilityPluginAdvanced:
         ]
     
     def test_inter_agent_communication_hooks(self):
-        """Test L9/L8 inter-agent communication observable."""
+        """Test inter-agent communication observable."""
         recorder = MockRecorder()
         plugin = ObservabilityPlugin(recorder)
         

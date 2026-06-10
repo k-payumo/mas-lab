@@ -85,7 +85,8 @@ _KIND_SCHEMA: Dict[str, str] = {
     "agent":         "agent.schema.yaml",
     "mas":           "mas.schema.yaml",
     "overlay":       "overlay.schema.yaml",
-    "patch":         "overlay.schema.yaml",   # Patch is the canonical name for Overlay
+    "patch":         "overlay.schema.yaml",   # legacy alias for overlay
+    "infra":         "infra.schema.yaml",
     "workflow":      "workflow.schema.yaml",
     "flavour":       "flavour.schema.yaml",
     "tool":          "tool.schema.yaml",
@@ -101,12 +102,23 @@ _YAML_KIND_LOWER: Dict[str, str] = {
     "Agent":        "agent",
     "MAS":          "mas",
     "Overlay":      "overlay",
-    "Patch":        "patch",      # Patch is the current canonical kind for overlays
+    "Patch":        "overlay",    # legacy alias — canonical kind is Overlay
     "Workflow":     "workflow",
     "Flavour":      "flavour",
     "Tool":         "tool",
     "PromptBundle": "prompt_bundle",
     "ToolBundle":   "tool_bundle",
+    "InfraBundle":  "infra",
+    "LLMProxy":     "infra",
+    "LLMLocal":     "infra",
+    "MCPRegistry":  "infra",
+    "PersonalSecrets": "infra",
+    "Application":  "infra",
+    "ToolRegistry": "infra",
+    "ToolProvider": "infra",
+    "Datastore":    "infra",
+    "SecretsProvider": "infra",
+    "Infrastructure": "infra",
 }
 
 _DISABLED = os.environ.get("MAS_MANIFEST_VALIDATE", "1").strip() in ("0", "false", "no")

@@ -15,14 +15,37 @@ API key. Tutorials 1–3 build on each other in order.
 
 ## Quick start
 
-```bash
-# From repository root
-uv sync --all-packages
-export PATH="$PWD/.venv/bin:$PATH"
+**Docker (users)** — no local Python install:
 
-# Then follow Tutorial 0 to wire your model endpoint and API key
-# before running Tutorial 1.
+```bash
+cd docker && cp .env.example .env   # OPENAI_API_KEY
+docker compose up --build
+# UI http://localhost:8080 — see Tutorial 0 § Docker
 ```
+
+**From source (developers)**:
+
+```bash
+# From repository root (see Tutorial 0 for full setup)
+uv venv .venv && direnv allow    # if using direnv
+task install                      # or: task install-all
+
+# Wire LLM + data paths (once per machine)
+mkdir -p ~/.mas
+# Edit ~/.mas/config.yaml — see Tutorial 0 §2a
+
+# Verify CLIs and offline tutorial steps
+pytest tests/tutorials/test_scenario_commands.py -v
+
+# Then follow Tutorial 0 for API keys before live LLM runs (Tutorial 1+).
+```
+
+Each tutorial ships `demo/scenario.yaml` — structured steps with commands and
+expected output used by `tests/tutorials/test_scenario_commands.py`.
+
+**Knowledge-graph normalization** (`mas-lab graph`) is not part of this
+open-source repository. OSS tutorials use telemetry, trajectory plots, and
+benchmark pipelines on `events.jsonl` directly.
 
 ## What's next
 

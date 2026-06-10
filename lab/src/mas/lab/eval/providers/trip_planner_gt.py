@@ -25,7 +25,7 @@ Usage::
                             dataset_path=Path("datasets/mas-necessity.yaml"),
                             llm_model="azure/gpt-4o-mini",
                             api_key_env="OPENAI_API_KEY",
-                            api_base="https://llm-proxy.prod.outshift.ai/v1")
+                            api_base="https://api.openai.com/v1")
     scores = provider.compute(
         kg_path=Path("output/mn1/r1/kg.json"),
         metric_names=["key_facts_accuracy"],

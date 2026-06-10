@@ -27,6 +27,16 @@ This page is the canonical entry point for user and developer documentation acro
 2. Implement extensions using the documented contracts.
 3. Add tests and update exports/registration points before release.
 
+## Proprietary extensions (not in this repo)
+
+Some Cisco/Outshift/Claris integrations are maintained separately and are
+**not** part of this open-source repository. Those proprietary extensions
+may provide:
+
+- `claris:*` infrastructure bundles (Outshift LLM proxy, Claris platform)
+- `mas-lab oxp` CLI for the Claris OXP API
+- Team-specific flavours, telemetry integrations, and governance extensions
+
 ## Repository-level conventions
 
 - Secrets are referenced by env var name in configuration, never hardcoded.

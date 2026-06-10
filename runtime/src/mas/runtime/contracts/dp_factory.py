@@ -3,90 +3,60 @@ Factory for creating Design Pattern instances.
 
 All design patterns are implemented as plugins. This factory provides
 a simple way to instantiate them by name from manifests and configs.
+
+MIGRATION NOTE: This factory now delegates to the centralized plugin
+registry at mas.runtime.registry instead of maintaining its own _REGISTRY.
 """
 import logging
 import threading
-from typing import Dict, Type
+from typing import Dict, Optional, Type
 
 from .dp_contract import DPContract
 
 _log = logging.getLogger(__name__)
 
 
-def _build_default_registry() -> Dict[str, Type[DPContract]]:
-    """Lazily import DP classes from the standard library to avoid circular imports."""
-    from mas.library.standard.plugins.design_patterns.dp_accumulator import AccumulatorDP
-    from mas.library.standard.plugins.design_patterns.dp_cot import ChainOfThoughtDP
-    from mas.library.standard.plugins.design_patterns.dp_cot_native import CoTNativeDP
-    from mas.library.standard.plugins.design_patterns.dp_introspection import IntrospectionDP
-    from mas.library.standard.plugins.design_patterns.dp_plan_execute import PlanExecuteDP
-    from mas.library.standard.plugins.design_patterns.dp_react import ReactDP
-    from mas.library.standard.plugins.design_patterns.dp_society_of_thought import SocietyOfThoughtDP
-    from mas.library.standard.plugins.design_patterns.dp_tree_of_thoughts import TreeOfThoughtsDP
-    from mas.library.standard.plugins.design_patterns.dp_verifier import VerifierDP
-
-    return {
-        "cot": ChainOfThoughtDP,
-        "chain_of_thought": ChainOfThoughtDP,
-        "cot_native": CoTNativeDP,
-        "react": ReactDP,
-        "plan_execute": PlanExecuteDP,
-        "tot": TreeOfThoughtsDP,
-        "tree_of_thoughts": TreeOfThoughtsDP,
-        "verifier": VerifierDP,
-        "society_of_thought": SocietyOfThoughtDP,
-        "sot": SocietyOfThoughtDP,
-        "debate": SocietyOfThoughtDP,
-        "planner": ReactDP,
-        "reactor": ReactDP,
-        "critic": ChainOfThoughtDP,
-        "analyst": ReactDP,
-        "specialist": ReactDP,
-        "accumulator": AccumulatorDP,
-        "accumulate": AccumulatorDP,
-        "collector": AccumulatorDP,
-        "introspection": IntrospectionDP,
-        "introspect": IntrospectionDP,
-        "self_diagnose": IntrospectionDP,
-    }
-
-
 class DPFactory:
-    """Factory for instantiating Design Patterns from configuration."""
+    """Factory for instantiating Design Patterns from configuration.
+    
+    This factory now uses the centralized plugin registry instead of
+    maintaining a separate _REGISTRY. All resolution goes through
+    mas.runtime.registry.get_registry().resolve().
+    """
     
     _lock = threading.Lock()
-    _REGISTRY: Dict[str, Type[DPContract]] = {}
     _initialized = False
 
     @classmethod
     def _ensure_initialized(cls) -> None:
+        """Ensure the central registry is initialized."""
         if not cls._initialized:
             with cls._lock:
                 if not cls._initialized:
-                    cls._REGISTRY.update(_build_default_registry())
+                    # The central registry auto-loads from plugin_registry.yaml
+                    from mas.runtime.registry import get_registry
+                    get_registry()
                     cls._initialized = True
 
     @classmethod
     def register(cls, name: str, dp_cls: Type[DPContract]) -> None:
         """Register a new design pattern under *name*.
-
-        Runs a static liveness analysis on the DP's declared phase machine
-        (if any) and logs a WARNING when FINALIZE is not reachable from some
-        live phase — indicating a potential non-terminating loop.
+        
+        Delegates to the central registry with URN mas.dp.<name>.
+        Runs a static liveness analysis on the DP's declared phase machine.
         """
         cls._ensure_initialized()
-        with cls._lock:
-            cls._REGISTRY[name] = dp_cls
+        
+        # Register in central registry
+        from mas.runtime.registry import register_plugin
+        urn = f"mas.dp.{name}" if not name.startswith("mas.") else name
+        register_plugin(urn, dp_cls, shortcuts=[name])
+        
         cls._check_phase_liveness(name, dp_cls)
 
     @classmethod
     def _check_phase_liveness(cls, name: str, dp_cls: Type[DPContract]) -> None:
-        """Static liveness check: verify FINALIZE is reachable from all live phases.
-
-        Attempts to instantiate the DP with no constructor arguments (best-effort).
-        Falls back to the built-in catalogue by dp_id class attribute.
-        Silently skips if the DP has no declared phase machine.
-        """
+        """Static liveness check: verify FINALIZE is reachable from all live phases."""
         from .dp_phase_machine import check_dp_liveness, get_builtin_phase_machine
 
         # Try to get a disposable instance for get_phase_machine()
@@ -113,8 +83,6 @@ class DPFactory:
                     "DPFactory.register(%r): LIVENESS FAIL\n%s", name, report
                 )
 
-
-
     @classmethod
     def discover(cls) -> None:
         """Auto-register design patterns declared via ``entry_points``.
@@ -128,9 +96,7 @@ class DPFactory:
         Call this once at startup (e.g. inside ``MasRuntime.__init__``) to pick
         up all installed plugins without modifying this file.
         """
-        import logging
         from importlib.metadata import entry_points
-        _log = logging.getLogger(__name__)
         for ep in entry_points(group="mas.runtime.design_patterns"):
             try:
                 cls.register(ep.name, ep.load())
@@ -190,15 +156,16 @@ class DPFactory:
                 f"Ensure the file defines a class that inherits from DPContract."
             )
 
-        cls._REGISTRY[name] = found
+        # Register in central registry
+        cls.register(name, found)
 
     @classmethod
     def create(cls, name: str, **kwargs) -> DPContract:
         """Create a DP instance by name, URN, or shortcut.
 
-        Resolution order:
-            1. Plugin URN registry (``mas.dp.react``, shortcut ``react``, role alias ``analyst``)
-            2. Legacy ``_REGISTRY`` dict (hard-coded backward-compat mappings)
+        Resolution uses the centralized registry with type-based lookup.
+        Automatically maps manifest schema to registry:
+            spec.design_pattern.type="react" → resolve_by_type("dp", "react")
 
         Args:
             name: The pattern identifier — URN (``mas.dp.react``), shortcut
@@ -209,27 +176,37 @@ class DPFactory:
             An instantiated DPContract.
 
         Raises:
-            ValueError: If the pattern name is unknown in both registries.
+            ValueError: If the pattern name is unknown.
         """
-        # 1. Try the URN registry first
-        try:
-            from mas.runtime.registry import get_registry
-            variant_info = get_registry().resolve(name)
-            if variant_info is not None:
-                dp_cls = variant_info.load_class()
-                return dp_cls(**kwargs)
-        except Exception as exc:
-            _log.debug("URN registry lookup for '%s' failed: %s", name, exc)
-
-        # 2. Fall back to legacy registry
         cls._ensure_initialized()
-        key = name.lower()
-        if key not in cls._REGISTRY:
-            valid = list(cls._REGISTRY.keys())
-            raise ValueError(f"Unknown design pattern '{name}'. Valid patterns: {valid}")
-
-        dp_cls = cls._REGISTRY[key]
-        return dp_cls(**kwargs)
+        
+        from mas.runtime.registry import get_registry
+        registry = get_registry()
+        
+        # Try type-based resolution first (matches manifest structure)
+        variant_info = registry.resolve_by_type("dp", name)
+        
+        # Fallback to generic resolution (handles URNs, shortcuts, role aliases)
+        if variant_info is None:
+            variant_info = registry.resolve(name)
+        
+        if variant_info is None:
+            # Get available DPs for error message
+            dp_plugins = registry.get_by_category("dp")
+            available = [entry.urn for entry in dp_plugins]
+            shortcuts = list(registry.all_shortcuts().keys())
+            raise ValueError(
+                f"Unknown design pattern '{name}'. "
+                f"Available URNs: {available[:5]}... "
+                f"Shortcuts: {shortcuts[:10]}..."
+            )
+        
+        try:
+            dp_cls = variant_info.load_class()
+            return dp_cls(**kwargs)
+        except Exception as exc:
+            _log.error("Failed to instantiate DP '%s': %s", name, exc)
+            raise
 
     @classmethod
     def get_default(cls) -> DPContract:

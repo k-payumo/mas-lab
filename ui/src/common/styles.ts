@@ -1,0 +1,2 @@
+export const GLOBAL_BACKGROUND_COLOR = "#000000";
+export const GLOBAL_BORDER_COLOR = "#2F3032";

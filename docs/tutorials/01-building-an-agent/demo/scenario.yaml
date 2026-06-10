@@ -8,8 +8,10 @@ version: "1.0"
 authors: ["MAS Framework Team"]
 tags: ["agent", "overlays", "tools", "skills", "memory", "tutorial"]
 prerequisites:
-  - "mas-runtime installed and on PATH"
-  - "mas-lab installed and on PATH"
+  - "Tutorial 0 complete: task install, ~/.mas/config.yaml (optional), .env for live runs"
+  - "mas-runtime and mas-lab on PATH (venv / direnv)"
+  - "Offline: pytest tests/tutorials/test_scenario_commands.py -k tuto-01"
+  - "Online: default_infra or --infra-ref + OPENAI_API_KEY for run-agent steps"
 estimated_duration_min: 30
 working_dir: docs/tutorials/01-building-an-agent # relative to repo root
 cache_dir: ".demo-cache"

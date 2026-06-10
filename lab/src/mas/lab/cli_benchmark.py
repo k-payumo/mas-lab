@@ -2117,30 +2117,41 @@ async def run_mas_benchmark(
                 _turns = item.get("turns")
 
                 def _do_mas_run() -> dict:
-                    _write_runtime_params_sidecar(config, spec_path)
-                    rt = MasRuntime(
-                        config, str(spec_path), flavour=_sc_flavour,
-                        run_output_dir=str(_global_run_dir),  # ← global cache
-                    )
-                    # Register emulation plugins (resource emulation, fault injection)
-                    # resolved from the experiment's EmulationSpec.
-                    for _ep, _ename, _epri in _emulation_plugins:
-                        for _agent in rt.agents.values():
-                            _agent.register_plugin(_ep, name=_ename, priority=_epri)
-                    # Reset per-run ephemeral state (counters, in-memory stores)
-                    reset_emulation_plugins(_emulation_plugins)
-                    # Pass session_id (= conversation_id) so that session-aware
-                    # memory plugins (MemoryContextPlugin, FileSessionStore) look
-                    # up the right conversation when querying their backends.
+                    from mas.lab.runners.registry import ApplicationRunnerRegistry
+                    from mas.lab.benchmark.runners.mas_runtime import MasRuntimeRunner
+
+                    # Ensure the built-in 'mas' runner is always available,
+                    # regardless of whether the entry-point metadata is present
+                    # (editable installs may not write entry_points.txt).
+                    if "mas" not in ApplicationRunnerRegistry.available():
+                        ApplicationRunnerRegistry.register("mas", MasRuntimeRunner)
+
+                    _runner_id = "mas"
+                    if exp.execution and getattr(exp.execution, "runner", None):
+                        _runner_id = exp.execution.runner
                     _item_session_id = (
                         item.get("session_id")
                         or item.get("conversation_id")
                     )
-                    if _turns:
-                        return _run_multi_turn(rt, prompt, _turns)
-                    if _item_session_id:
-                        return rt.run(prompt=prompt, session_id=_item_session_id)
-                    return rt.run(prompt=prompt)
+                    _memory_seeds = item.get("memory_seeds")
+                    result = ApplicationRunnerRegistry.get(_runner_id).run(
+                        prompt,
+                        config=config,
+                        spec_path=spec_path,
+                        flavour=_sc_flavour,
+                        output_dir=_global_run_dir,
+                        turns=_turns,
+                        session_id=_item_session_id,
+                        memory_seeds=_memory_seeds,
+                        run_seed=run_idx,
+                        emulation_plugins=_emulation_plugins,
+                    )
+                    return {
+                        "content": result.content,
+                        "status": result.status,
+                        "usage": result.metadata.get("usage", {}),
+                        "agent_id": result.metadata.get("agent_id", ""),
+                    }
 
                 result_dict = await asyncio.to_thread(_do_mas_run)
                 output = result_dict.get("content", str(result_dict))

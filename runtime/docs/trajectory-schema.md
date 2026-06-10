@@ -347,8 +347,9 @@ next `context_assembled` event.
 ## OTel export alternative
 
 When `instrumentation: otel_file` is set in the flavour, spans are written as
-OTLP protobuf-JSON (`resourceSpans` envelope).  `OtelNormalizer` converts them
-to the same ObsEvent schema before eval.  `OtelNormalizer` accepts:
+OTLP protobuf-JSON (`resourceSpans` envelope).  Eval plugins in the OSS tree
+consume raw JSONL events directly; OTel span conversion is handled by
+proprietary graph extensions when installed.  OTLP exports use:
 
 ```jsonc
 {
@@ -380,12 +381,12 @@ Recognized `name` values: `ToolCall`, `LLMCall`, `AgentCall`, `TaskCall`,
 `MASCall`, `RAGQuery`, `MemoryCall`, `ProcessingCall`.
 
 OTel spans carry **both** start and end in a single record and are expanded to
-an `(e_start, e_end)` pair by `OtelNormalizer.normalize_span()`.
+an `(e_start, e_end)` event pair when converted by a proprietary graph extension.
 
 ---
 
 ## See also
 
 - `context-segmentation.md` — theory behind segment roles and `context_assembled`
-- `mas-lab/src/mas/lab/evaluation/manifold.py` — `Kind`, `JsonlNormalizer`, `OtelNormalizer`
+- `mas-lab/src/mas/lab/evaluation/events.py` — `Kind`, `obs_event()`
 - `mas-lab/src/mas/lab/evaluation/eval_contract.py` — `MetricValue`, `MetricSpec`, `EvalContract`

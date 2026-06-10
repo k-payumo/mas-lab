@@ -4,25 +4,6 @@ Position in the contract taxonomy
 -----------------------------------
 EvalContract is a CapabilityContract, orthogonal to the runtime.
 
-Normalization brick
--------------------
-Every observability source speaks a different dialect.  EvalContract.on_event
-must not depend on raw JSONL shapes or raw OTel span shapes directly.  The
-normalization layer converts all sources to ObsEvent before they reach the
-contract:
-
-    EventRecorder JSONL  ──► JsonlNormalizer ──►┐
-    OTel OTLP export     ──► OtelNormalizer  ──►├──► ObsEvent ──► on_event()
-    (future: CloudWatch) ──► ...             ──►┘
-
-    Real-time path:  ObservabilityPlugin calls adapter.normalize(raw)
-                     then on_event(obs_event) after each hook.
-    Replay path:     replay_jsonl() / replay_otel_export() does the same
-                     conversion in batch mode.
-
-See ``mas.runtime.contracts.obs_event`` for the canonical ObsEvent schema
-and both adapter implementations.  The eval layer never sees raw dicts.
-
 Design principles
 ------------------
 - App-agnostic interface (this file); app-specific logic in the app's
@@ -196,57 +177,17 @@ class EvalContract(BasePlugin):
     # ------------------------------------------------------------------
 
     def replay_jsonl(self, path: "Any") -> None:
-        """Feed all events from a JSONL file into ``on_event``.
-
-        Events are normalized through ``JsonlNormalizer`` before ingest so
-        that eval plugins receive the canonical ObsEvent schema regardless of
-        minor schema drift between recorder versions.
-        """
+        """Feed all events from a JSONL file into ``on_event``."""
         import json
         from pathlib import Path
-        from mas.lab.evaluation.events import JsonlNormalizer
 
-        adapter = JsonlNormalizer()
         text = Path(path).read_text(encoding="utf-8", errors="replace")
-        # Support both real newlines and escaped \n (legacy bug in recorder)
         separator = "\n" if "\n" in text and text.count("\n") > 1 else r"\n"
         for line in text.split(separator):
             line = line.strip()
             if not line:
                 continue
             try:
-                raw = json.loads(line)
-                self.on_event(adapter.normalize(raw))
-            except Exception:
-                pass  # malformed lines silently skipped
-
-    def replay_otel_export(self, path: "Any") -> None:
-        """Feed events from an OTLP JSON export file into ``on_event``.
-
-        The file must be an OTLP protobuf-JSON trace export (resourceSpans
-        structure) — the format produced by otelcol file exporter or Jaeger
-        JSON export.
-
-        Each OTel span is converted to a [start, end] ObsEvent pair via
-        ``OtelNormalizer`` then fed chronologically into ``on_event``.
-        """
-        import json
-        from pathlib import Path
-        from mas.lab.evaluation.events import OtelNormalizer
-
-        adapter = OtelNormalizer()
-        raw = json.loads(Path(path).read_text(encoding="utf-8"))
-        # Accept either a full export envelope or a bare list of spans
-        if isinstance(raw, dict) and "resourceSpans" in raw:
-            events = adapter.normalize_export(raw)
-        else:
-            spans = raw if isinstance(raw, list) else raw.get("spans", [])
-            events = []
-            for span in spans:
-                events.extend(adapter.normalize(span))
-            events.sort(key=lambda e: e.get("timestamp", 0))
-        for event in events:
-            try:
-                self.on_event(event)
+                self.on_event(json.loads(line))
             except Exception:
                 pass

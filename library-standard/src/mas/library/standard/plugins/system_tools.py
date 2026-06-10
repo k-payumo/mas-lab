@@ -1,8 +1,6 @@
 """System tools — agent access to memory, filesystem, working memory, cron.
 
-OpenClaw equivalence
---------------------
-Maps OpenClaw system tools that give agents programmatic access to:
+Provides tools for agents to:
 
 - **Memory**: ``memory_read`` / ``memory_write`` — read/write the agent's
   persistent memory (MEMORY.md, session facts, semantic store).
@@ -390,8 +388,7 @@ class SessionYieldTool(ToolContract):
     """Yield execution with partial results, allowing the orchestrator
     or user to decide whether to continue.
 
-    OpenClaw equivalent: ``sessions_yield``.  Useful for long-running
-    tasks that need periodic human-in-the-loop approval.
+    Useful for long-running tasks that need periodic human-in-the-loop approval.
     """
 
     class Input(BaseModel):
@@ -441,7 +438,6 @@ class SessionYieldTool(ToolContract):
 class SessionSendTool(ToolContract):
     """Send a message to another agent session or external channel.
 
-    OpenClaw equivalent: ``sessions_send``.  Allows an agent to proactively
     notify another session without delegation.
     """
 

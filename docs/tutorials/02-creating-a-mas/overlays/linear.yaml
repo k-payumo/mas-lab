@@ -1,5 +1,5 @@
 apiVersion: mas/v1
-kind: Patch
+kind: Overlay
 
 metadata:
   name: linear
@@ -12,13 +12,14 @@ spec:
   target:
     kind: MAS
   patch:
-    agents:
-      - id: schedule_agent
-        ref: agents/schedule-agent/agent.yaml
-      - id: itinerary_agent
-        ref: agents/itinerary-agent/agent.yaml
-      - id: concierge_agent
-        ref: agents/concierge-agent/agent.yaml
+    agency:
+      agents:
+        - id: schedule_agent
+          ref: agents/schedule-agent/agent.yaml
+        - id: itinerary_agent
+          ref: agents/itinerary-agent/agent.yaml
+        - id: concierge_agent
+          ref: agents/concierge-agent/agent.yaml
 
     workflow:
       type: sequential

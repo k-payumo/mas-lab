@@ -22,20 +22,11 @@ The scenario YAML format is fully specified in the JSON Schema at
 # Install (with web extras)
 uv pip install -e "lab/components/tutorial[all]"
 
-# Run in CLI mode (terminal, step-by-step)
-mas-tutorial run scenarios/normalization-verification.yaml
-
-# Run in web mode (browser, rich UI)
-mas-tutorial run scenarios/normalization-verification.yaml --mode web --port 8090
-
-# Run in TUI mode (textual split-pane)
-mas-tutorial run scenarios/normalization-verification.yaml --mode tui
-
-# Just show the outline
-mas-tutorial outline scenarios/normalization-verification.yaml
+# Run an OSS scenario (from repo root — see docs/tutorials/*/demo/scenario.yaml)
+mas-tutorial run docs/tutorials/03-experiments-and-analysis/demo/scenario.yaml
 
 # Validate a scenario file
-mas-tutorial validate scenarios/normalization-verification.yaml
+mas-tutorial validate docs/tutorials/01-building-an-agent/demo/scenario.yaml
 ```
 
 ## Architecture

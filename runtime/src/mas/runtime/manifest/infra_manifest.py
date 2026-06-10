@@ -493,7 +493,16 @@ class InfraManifest:
 
             parts: List[InfraManifest] = []
             for ref in includes:
-                child = (path.parent / ref).resolve()
+                # Support both library:bundle references and relative paths
+                if ":" in ref and "://" not in ref:
+                    # Library bundle reference (e.g., "standard:openai")
+                    # Use the same resolution logic as flavour manifests
+                    from mas.runtime.manifest.flavour_manifest import _resolve_infra_ref
+                    child = _resolve_infra_ref(ref, path)
+                else:
+                    # Relative path
+                    child = (path.parent / ref).resolve()
+                
                 if child in seen:
                     raise ValueError(
                         f"[InfraBundle] circular reference detected: "
@@ -502,7 +511,7 @@ class InfraManifest:
                 logger.debug(
                     "[InfraBundle] %s includes %s",
                     path.name,
-                    child.relative_to(path.parent.parent) if path.parent.parent in child.parents else child,
+                    ref,
                 )
                 parts.append(cls.load(child, _seen=seen))
 

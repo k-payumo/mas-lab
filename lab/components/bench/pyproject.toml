@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mas-lab-bench"
-version = "0.1.0"
+version = "0.0.1"
 description = "Benchmark engine, pipeline execution, plots and validation for MAS Lab."
 requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
@@ -27,3 +27,9 @@ dependencies = [
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mas"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"src/mas/lab/manifests/schema" = "mas/lab/manifests/schema"
+
+[project.entry-points."mas.lab.runners"]
+mas = "mas.lab.benchmark.runners.mas_runtime:MasRuntimeRunner"

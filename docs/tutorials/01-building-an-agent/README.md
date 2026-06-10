@@ -4,8 +4,9 @@
 > **Time:** ~30 min hands-on
 > **Goal:** Go from an empty YAML file to a working QA agent with tools, a skill, and memory — then run it via CLI and API.
 > **Prerequisite:** complete [Tutorial 0](../00-environment-setup/) first. It
-> configures `uv sync`, shell `PATH`, infra/secrets basics, and avoids
-> `mas-runtime: command not found` on first run.
+> covers `task install`, `~/.mas/config.yaml`, infra bundles, data/trace cache
+> paths, and API keys.  Offline validation steps run without an LLM; live runs
+> need `default_infra` or `--infra-ref` plus `OPENAI_API_KEY` in `.env`.
 
 ---
 
@@ -119,13 +120,16 @@ spec:
 
 The agent manifest is identical in both cases — only the deployment changes.
 
-Before running, set your API key:
+Before a **live** LLM run, set your API key (Tutorial 0 §4):
 
 ```bash
-cp .env.litellm.example .env.local
-# Edit .env.local → set OPENAI_API_KEY=sk-…
-source .env.local
+# At repo root or tutorial directory
+echo 'OPENAI_API_KEY=sk-…' >> .env    # gitignored — never commit
+source .env
 ```
+
+With `default_infra: standard:production` in `~/.mas/config.yaml`, you do not
+need `--infra-ref` on every command.  Use `--flavour mock` for offline runs.
 
 ### Run it
 
@@ -494,6 +498,20 @@ mas-runtime validate agent-final.yaml
 
 ---
 
+## Scenario YAML and automated checks
+
+This tutorial ships `demo/scenario.yaml` — a structured walkthrough with
+commands and expected exit codes.  CI runs the offline steps automatically:
+
+```bash
+# From repository root
+pytest tests/tutorials/test_scenario_commands.py -v -k tuto-01
+```
+
+Live `run-agent` steps need `TUTORIAL_ONLINE=1` and a configured LLM (Tutorial 0).
+
+---
+
 ## Key takeaways
 
 1. **Spec-first**: define *what* the agent does, not *how*
@@ -534,31 +552,11 @@ trace ID, and event-specific payload. The `dp_state` field (when present)
 captures the design pattern's internal state — which ReAct iteration,
 think/act/observe phase, and reasoning text.
 
-### 7b — Normalizing to a knowledge graph
+### 7b — Trajectory diagrams
 
-The raw JSONL is flat. `mas-lab graph normalize` transforms it into a
-structured knowledge graph (kg.json) with typed nodes and edges:
-
-```bash
-mas-lab graph normalize logs/events.jsonl -o output/kg.json
-```
-
-```bash
-cat output/kg.json | python3 -m json.tool | head -20
-```
-
-The KG contains:
-
-- **Session** node — the conversation
-- **Turn** nodes — each user ↔ agent exchange
-- **LLMCall** nodes — each call to the model (prompt, response, tokens)
-- **ToolCall** nodes — each tool invocation (name, args, result)
-- Edges linking turns to LLM calls, LLM calls to tool calls, etc.
-
-This graph can be pushed to Neo4j (`mas-lab graph push`) or compared
-across runs — but that's for Tutorial 3.
-
-### 7c — Trajectory diagrams
+> **Knowledge-graph normalization** (`mas-lab graph normalize`, Neo4j push,
+> structural validation) is not part of this open-source repository. OSS
+> tutorials plot trajectories directly from `events.jsonl`.
 
 Render the event stream as a visual trajectory:
 

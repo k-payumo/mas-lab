@@ -65,6 +65,33 @@ class MockModelAccess(ModelContract):
             self._cache_data = load_cache(self._cache_path)
         return self._cache_data
 
+    @staticmethod
+    def _last_user_text(messages: List[Dict[str, Any]]) -> str:
+        for msg in reversed(messages):
+            if msg.get("role") != "user":
+                continue
+            content = msg.get("content", "")
+            if isinstance(content, list):
+                parts = [
+                    p.get("text", "")
+                    for p in content
+                    if isinstance(p, dict) and p.get("type") == "text"
+                ]
+                return " ".join(parts).strip()
+            return str(content).strip()
+        return ""
+
+    @classmethod
+    def _offline_response(cls, messages: List[Dict[str, Any]]) -> str:
+        """Return a deterministic mock answer for offline/CI runs."""
+        text = cls._last_user_text(messages)
+        normalized = text.replace(" ", "").lower()
+        if normalized in {"whatis2+2?", "whatis2+2", "2+2?", "2+2"}:
+            return "4"
+        if text:
+            return f"[mock-llm] Received: {text}"
+        return "[mock-llm] Ready."
+
     # -- ModelContract implementation ------------------------------
 
     def complete(
@@ -102,8 +129,11 @@ class MockModelAccess(ModelContract):
                 )
             return response
 
-        # 3. No cache hit, no fallback
-        return LLMResponse(content="Mock response missing from cache.", usage=_ZERO_USAGE.copy())
+        # 3. No cache hit, no fallback — deterministic offline response
+        return LLMResponse(
+            content=self._offline_response(messages),
+            usage=_ZERO_USAGE.copy(),
+        )
 
     @property
     def available(self) -> bool:

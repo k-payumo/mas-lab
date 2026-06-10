@@ -1,7 +1,7 @@
 """OTel span structural parity comparison — standalone library module.
 
 Compares two sets of OTel spans for structural equivalence. Used by
-``CompareOtelSpansStep`` (mas-lab-graph) to assert that spans produced by the
+``CompareOtelSpansStep`` (proprietary graph extension) to assert that spans produced by the
 live ``MasOtelPlugin`` and spans produced by replaying ``events.jsonl`` are
 structurally identical.
 

@@ -1,0 +1,23 @@
+apiVersion: lab/v1
+kind: Dataset
+metadata:
+  name: t3-qa-queries
+  display_name: Tutorial 03 QA queries
+  version: "1.0"
+  description: >
+    Two reasoning prompts used in Tutorial 03 (ReAct / CoT / Reflection sweep).
+    Matches the fixture trace in fixtures/events.jsonl.
+
+spec:
+  items:
+    - id: item1
+      category: multi-step-math
+      prompt: >
+        Compute 17 × 23. Then verify whether the result is a prime number.
+        Show your reasoning step by step and use tools when helpful.
+
+    - id: item2
+      category: factual-verification
+      prompt: >
+        What is the capital of Australia? Verify your answer with a fact-check
+        tool before responding.

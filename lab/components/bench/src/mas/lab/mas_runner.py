@@ -143,7 +143,7 @@ class MASTestRunner:
         Supports both JSON (``*.json``) and YAML formats.
         For YAML files:
         - ``kind: App`` or ``kind: Workflow`` → loaded directly via ``YAMLMASLoader``.
-        - ``kind: Patch`` → sibling ``mas.yaml`` is loaded and patch
+        - ``kind: Overlay`` → sibling ``mas.yaml`` is loaded and overlay
           ``test_knowledge`` is merged on top.
         """
         import yaml as _yaml
@@ -154,7 +154,8 @@ class MASTestRunner:
                 # Peek at kind to decide code path.
                 with open(self.spec_path) as _f:
                     _peek = _yaml.safe_load(_f)
-                if isinstance(_peek, dict) and _peek.get("kind") == "Patch":
+                from mas.runtime.manifest.overlay_kinds import is_overlay_kind
+                if isinstance(_peek, dict) and is_overlay_kind(_peek.get("kind")):
                     self._load_spec_from_overlay(_peek)
                 else:
                     from mas.runtime.manifest.loaders.yaml_mas import YAMLMASLoader
@@ -199,7 +200,7 @@ class MASTestRunner:
             return False
 
     def _load_spec_from_overlay(self, overlay: dict) -> None:
-        """Load spec from a ``kind: Patch`` file by delegating to the shared loader utility."""
+        """Load spec from a ``kind: Overlay`` file by delegating to the shared loader utility."""
         from mas.runtime.manifest.loaders.yaml_mas import load_overlay_as_spec
         self.spec = load_overlay_as_spec(self.spec_path, overlay)
 

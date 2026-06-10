@@ -23,7 +23,7 @@ import pytest
 # ── Fixture: locate the scenario file ────────────────────────────────────────
 
 SCENARIOS_DIR = Path(__file__).parent.parent / "scenarios"
-SCENARIO_FILE = SCENARIOS_DIR / "normalization-verification.yaml"
+SCENARIO_FILE = SCENARIOS_DIR / "ioc-evaluation.yaml"
 
 # ── Fixture: generate HTML once per session ───────────────────────────────────
 

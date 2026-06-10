@@ -1,0 +1,23 @@
+apiVersion: infra/v1
+kind: LLMProxy
+
+metadata:
+  name: outshift-proxy
+  description: >
+    Outshift LLM proxy (Claris infra) — OpenAI-compatible gateway routing to
+    Bedrock, Azure, and Vertex models.  API key is loaded from OPENAI_API_KEY
+    (set in .env or ~/.secrets/litellm.env, never committed).
+
+spec:
+  proxy:
+    api_base: https://llm-proxy.prod.outshift.ai/v1
+    api_key_env: OPENAI_API_KEY
+
+  models:
+    mappings:
+      claude-sonnet: bedrock/global.anthropic.claude-sonnet-4-6
+      claude-haiku:  bedrock/global.anthropic.claude-haiku-3-5
+      gpt-4o:        azure/gpt-4o
+      gpt-4o-mini:   azure/gpt-4o-mini
+    defaults:
+      embed: bedrock/amazon.titan-embed-text-v2:0

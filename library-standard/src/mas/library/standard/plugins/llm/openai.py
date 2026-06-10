@@ -21,6 +21,7 @@ import ssl
 from typing import Any, Dict, List, Optional
 
 from mas.runtime.contracts.model_contract import LLMResponse, ModelContract
+from mas.runtime.contracts.tool_contract import normalize_tools_for_openai
 from mas.runtime.secrets import resolve_secret
 
 logger = logging.getLogger(__name__)
@@ -272,9 +273,11 @@ class OpenAIModelAccess(ModelContract):
 
     def _build_call_kwargs(self, model: str, tools: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
         """Build extra kwargs for the chat.completions.create call."""
+        model = model or "gpt-4"
         call_kwargs: Dict[str, Any] = {}
-        if tools:
-            call_kwargs["tools"] = tools
+        openai_tools = normalize_tools_for_openai(tools)
+        if openai_tools:
+            call_kwargs["tools"] = openai_tools
             call_kwargs["tool_choice"] = "auto"
         if self._thinking_budget > 0:
             _thinking_providers = ("claude", "anthropic", "vertex_ai/gemini", "gemini")

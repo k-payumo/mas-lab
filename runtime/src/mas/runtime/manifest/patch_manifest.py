@@ -1,8 +1,8 @@
-"""``kind: Patch`` manifest — JSON Merge Patch (RFC 7396) for any OASF resource.
+"""``kind: Overlay`` manifest — JSON Merge Patch (RFC 7396) for any OASF resource.
 
-A Patch manifest applies incremental changes to a MAS, Flavour, or Agent
-manifest **without replacing it entirely**.  It follows JSON Merge Patch
-semantics (RFC 7396):
+An overlay applies incremental changes to a MAS, Flavour, or Agent manifest
+**without replacing it entirely**.  ``kind: Patch`` is accepted as a legacy alias.
+It follows JSON Merge Patch semantics (RFC 7396):
 
 * A ``null`` / ``~`` value **removes** the corresponding key.
 * A mapping value is **recursively merged** (not replaced).
@@ -11,7 +11,7 @@ semantics (RFC 7396):
 YAML example::
 
     apiVersion: mas/v1
-    kind: Patch
+    kind: Overlay
     metadata:
       name: observe-sdk
     spec:
@@ -29,13 +29,14 @@ from __future__ import annotations
 from pathlib import Path
 
 from mas.runtime.manifest.composition import apply_merge_patch as _merge_patch
+from mas.runtime.manifest.overlay_kinds import is_overlay_kind
 
 # ---------------------------------------------------------------------------
 # PatchManifest
 # ---------------------------------------------------------------------------
 
 class PatchManifest:
-    """Loaded representation of a ``kind: Patch`` YAML file.
+    """Loaded representation of a ``kind: Overlay`` YAML file (legacy: Patch).
 
     Attributes:
         name:        Metadata name of this patch.
@@ -65,7 +66,7 @@ class PatchManifest:
 
     @classmethod
     def load(cls, path: Path) -> "PatchManifest":
-        """Load a ``kind: Patch`` YAML file."""
+        """Load a ``kind: Overlay`` (or legacy Patch) YAML file."""
         import yaml
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         return cls.from_dict(data)
@@ -74,6 +75,8 @@ class PatchManifest:
     def from_dict(cls, data: dict) -> "PatchManifest":
         """Construct from a parsed YAML dict."""
         kind = (data.get("kind") or "").strip()
+        if kind and not is_overlay_kind(kind):
+            raise ValueError(f"expected kind Overlay (or legacy Patch), got {kind!r}")
         spec = data.get("spec") or {}
         meta = data.get("metadata") or {}
         name = meta.get("name") or data.get("name") or "unnamed-patch"

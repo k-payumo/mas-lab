@@ -226,7 +226,7 @@ def _check_refs(data: Dict[str, Any], kind: str, base_dir: Path) -> List[str]:
                         if declared_name is None:
                             violations.append(
                                 f"scenarios[{i}] overlay {ov_name!r} — missing metadata.name"
-                                f" in {ov_file.name} (kind: Patch requires it)"
+                                f" in {ov_file.name} (kind: Overlay requires it)"
                             )
                         elif declared_name != ov_name:
                             violations.append(

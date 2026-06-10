@@ -1,0 +1,887 @@
+{
+  "$comment": "Registry of all pipeline step types with their config schemas. Use this to build a dynamic pipeline editor in React.",
+  "step_types": [
+    {
+      "type": "service_stop",
+      "label": "Stop Service",
+      "description": "Stop an infrastructure service (Neo4j, OTel collector, etc.) after all scenarios complete.",
+      "phase": "post",
+      "category": "infrastructure",
+      "config": {
+        "service": {
+          "type": "string",
+          "required": true,
+          "description": "Service name declared in the infra bundle (e.g. neo4j, otel-collector)"
+        }
+      }
+    },
+    {
+      "type": "extract_trajectories",
+      "label": "Extract Trajectories",
+      "description": "Build trajectories.jsonl and per-run trajectory.json from benchmark CSV + trace paths.",
+      "phase": "post",
+      "category": "extraction",
+      "config": {
+        "csv_file": {
+          "type": "string",
+          "default": "mas_benchmark_*.csv",
+          "description": "Glob pattern for benchmark CSV"
+        },
+        "runs_dir": {
+          "type": "string",
+          "default": "runs",
+          "description": "Relative dir for orphan run scan"
+        },
+        "overwrite": {
+          "type": "boolean",
+          "default": false,
+          "description": "Overwrite existing extractions"
+        }
+      }
+    },
+    {
+      "type": "analysis",
+      "label": "Consolidate Results",
+      "description": "Consolidate experiment results into DataFrame + optional parquet cache.",
+      "phase": "post",
+      "category": "analysis",
+      "config": {
+        "include_events": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include event data in consolidation"
+        },
+        "cache": {
+          "type": "boolean",
+          "default": true,
+          "description": "Write consolidated.parquet"
+        }
+      }
+    },
+    {
+      "type": "annotate_metrics",
+      "label": "Annotate Metrics",
+      "description": "Session-level evaluation metrics via EvalMetric class (e.g., AnswerRelevancyMetric).",
+      "phase": "post",
+      "category": "evaluation",
+      "config": {
+        "metric_class": {
+          "type": "string",
+          "default": "mas.lab.dataset.evaluator.AnswerRelevancyMetric",
+          "description": "Fully qualified metric class"
+        },
+        "metric_kwargs": {
+          "type": "object",
+          "default": {},
+          "description": "Kwargs passed to metric (model, api_key_env, threshold, etc.)"
+        },
+        "level": {
+          "type": "string",
+          "default": "session",
+          "enum": ["session", "turn"],
+          "description": "Evaluation granularity"
+        },
+        "max_items": {
+          "type": "integer",
+          "default": null,
+          "description": "Limit items to evaluate"
+        },
+        "overwrite": {
+          "type": "boolean",
+          "default": false,
+          "description": "Overwrite existing metrics"
+        }
+      }
+    },
+    {
+      "type": "eval_mce_batch",
+      "label": "MCE Batch Eval",
+      "description": "Batch MCE session metrics over run directories.",
+      "phase": "post",
+      "category": "evaluation",
+      "config": {
+        "runs_dir": {
+          "type": "string",
+          "required": true,
+          "description": "Root dir with item*/r*/traces/events.jsonl"
+        },
+        "response_agent": {
+          "type": "string",
+          "default": null,
+          "description": "Response agent name (auto-detect if null)"
+        },
+        "metrics": {
+          "type": "array",
+          "default": [],
+          "description": "Metric names (empty = all defaults)"
+        },
+        "overwrite": {
+          "type": "boolean",
+          "default": false,
+          "description": "Overwrite existing metrics"
+        },
+        "validate": {
+          "type": "boolean",
+          "default": true,
+          "description": "Validate metrics"
+        },
+        "max_workers": {
+          "type": "integer",
+          "default": 4,
+          "description": "Parallel workers"
+        }
+      }
+    },
+    {
+      "type": "eval_ioc",
+      "label": "IoC Eval",
+      "description": "Score a trace against 7 IoC cognitive challenges.",
+      "phase": "post",
+      "category": "evaluation",
+      "config": {
+        "log_path": {
+          "type": "string",
+          "default": null,
+          "description": "Path to events.jsonl (or from dependency)"
+        },
+        "source": {
+          "type": "string",
+          "default": "auto",
+          "enum": ["auto", "file", "neo4j"],
+          "description": "Data source"
+        },
+        "fixture_path": {
+          "type": "string",
+          "default": null,
+          "description": "IoC fixtures YAML path"
+        },
+        "plugin_config": {
+          "type": "object",
+          "default": null,
+          "description": "Plugin configuration"
+        },
+        "overlay": {
+          "type": "string",
+          "default": "",
+          "description": "Overlay name"
+        },
+        "search_from": {
+          "type": "string",
+          "default": null,
+          "description": "Search start path"
+        }
+      }
+    },
+    {
+      "type": "metric",
+      "label": "Metric (Legacy)",
+      "description": "Legacy placeholder metrics writer.",
+      "phase": "post",
+      "category": "evaluation",
+      "config": {
+        "method": {
+          "type": "string",
+          "default": "deepeval",
+          "description": "Evaluation framework"
+        },
+        "metric_type": {
+          "type": "string",
+          "default": "answer_relevancy",
+          "description": "Metric type"
+        }
+      }
+    },
+    {
+      "type": "embed_trajectories",
+      "label": "Embed Trajectories",
+      "description": "Compute embedding vectors for trajectory text fields.",
+      "phase": "post",
+      "category": "analysis",
+      "config": {
+        "model": {
+          "type": "string",
+          "default": "text-embedding-3-small",
+          "description": "Embedding model"
+        },
+        "api_base": {
+          "type": "string",
+          "default": "",
+          "description": "API base URL"
+        },
+        "api_key_env": {
+          "type": "string",
+          "default": "OPENAI_API_KEY",
+          "description": "Env var for API key"
+        },
+        "levels": {
+          "type": "array",
+          "default": ["session"],
+          "description": "Granularity levels"
+        },
+        "fields": {
+          "type": "array",
+          "default": ["input", "output"],
+          "description": "Fields to embed"
+        },
+        "max_items": {
+          "type": "integer",
+          "default": null,
+          "description": "Limit items"
+        },
+        "overwrite": {
+          "type": "boolean",
+          "default": false,
+          "description": "Overwrite existing"
+        },
+        "batch_size": {
+          "type": "integer",
+          "default": 64,
+          "description": "Batch size"
+        }
+      }
+    },
+    {
+      "type": "normalize_events",
+      "label": "Normalize Events",
+      "description": "Normalize events.jsonl with ontology into kg.json (single run).",
+      "phase": "post",
+      "category": "normalization",
+      "requires": "mas-lab-graph",
+      "config": {
+        "log_path": {
+          "type": "string",
+          "default": null,
+          "description": "Path to events.jsonl"
+        },
+        "ontology_path": {
+          "type": "string",
+          "default": null,
+          "description": "Custom ontology TTL path"
+        },
+        "dry_run": {
+          "type": "boolean",
+          "default": false,
+          "description": "Dry run mode"
+        },
+        "run_id": {
+          "type": "string",
+          "default": null,
+          "description": "Override run ID"
+        }
+      }
+    },
+    {
+      "type": "normalize_events_batch",
+      "label": "Normalize Events (Batch)",
+      "description": "Batch normalization of events across multiple runs.",
+      "phase": "post",
+      "category": "normalization",
+      "requires": "mas-lab-graph",
+      "config": {
+        "folder": {
+          "type": "string",
+          "default": null,
+          "description": "Root folder to scan for runs"
+        },
+        "runs": {
+          "type": "array",
+          "default": null,
+          "description": "Explicit run list [{log_path, run_id}]"
+        },
+        "trace_cache": {
+          "type": "string",
+          "default": null,
+          "description": "Trace cache dir for .run_ref resolution"
+        },
+        "ontology_path": {
+          "type": "string",
+          "default": null,
+          "description": "Custom ontology TTL path"
+        },
+        "concurrency": {
+          "type": "integer",
+          "default": 1,
+          "description": "Max parallel normalizations"
+        }
+      }
+    },
+    {
+      "type": "normalize_otel",
+      "label": "Normalize OTel",
+      "description": "Convert OTel JSON spans to events.jsonl + LLM replay cache.",
+      "phase": "post",
+      "category": "normalization",
+      "requires": "mas-lab-graph",
+      "config": {
+        "otel_path": {
+          "type": "string",
+          "default": null,
+          "description": "OTel JSON array input path"
+        },
+        "run_id": {
+          "type": "string",
+          "default": "otel-import",
+          "description": "Run ID"
+        },
+        "output": {
+          "type": "string",
+          "default": "events.jsonl",
+          "description": "Output filename"
+        }
+      }
+    },
+    {
+      "type": "normalize_observe",
+      "label": "Normalize Observe",
+      "description": "Convert ioa_observe spans to events.jsonl.",
+      "phase": "post",
+      "category": "normalization",
+      "requires": "mas-lab-graph",
+      "config": {
+        "observe_path": {
+          "type": "string",
+          "default": null,
+          "description": "Observe spans input path"
+        },
+        "run_id": {
+          "type": "string",
+          "default": "observe-import",
+          "description": "Run ID"
+        },
+        "output": {
+          "type": "string",
+          "default": "events.jsonl",
+          "description": "Output filename"
+        }
+      }
+    },
+    {
+      "type": "plot",
+      "label": "Plot (Legacy)",
+      "description": "Generate visualizations from analysis DataFrame (legacy or declarative).",
+      "phase": "post",
+      "category": "visualization",
+      "config": {
+        "type": {
+          "type": "string",
+          "default": null,
+          "enum": [
+            "latency_distribution",
+            "success_rate",
+            "pattern_comparison",
+            "pareto_frontier"
+          ],
+          "description": "Legacy plot type"
+        },
+        "params": {
+          "type": "object",
+          "default": {},
+          "description": "Plot parameters"
+        },
+        "spec": {
+          "type": "object",
+          "default": null,
+          "description": "Declarative plot spec (alternative to type)"
+        },
+        "data_key": {
+          "type": "string",
+          "default": null,
+          "description": "Key in dependency data for declarative mode"
+        },
+        "filename": {
+          "type": "string",
+          "default": null,
+          "description": "Output filename for declarative mode"
+        }
+      }
+    },
+    {
+      "type": "plot_trajectory",
+      "label": "Plot Trajectory",
+      "description": "Render agent trajectory diagram from a single trace.",
+      "phase": "post",
+      "category": "visualization",
+      "config": {
+        "log_path": {
+          "type": "string",
+          "default": null,
+          "description": "Path to events.jsonl"
+        },
+        "format": {
+          "type": "string",
+          "default": "mermaid",
+          "enum": ["mermaid", "html", "svg", "table"],
+          "description": "Output format"
+        },
+        "include_prompts": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include prompt text"
+        },
+        "filename": {
+          "type": "string",
+          "default": "trajectory",
+          "description": "Output filename"
+        },
+        "highlight_agents": {
+          "type": "array",
+          "default": null,
+          "description": "Agent names to highlight"
+        },
+        "highlight_keywords": {
+          "type": "array",
+          "default": null,
+          "description": "Keywords to highlight"
+        }
+      }
+    },
+    {
+      "type": "plot_trajectory_batch",
+      "label": "Plot Trajectory (Batch)",
+      "description": "Render trajectory diagrams for multiple runs.",
+      "phase": "post",
+      "category": "visualization",
+      "config": {
+        "runs": {
+          "type": "array",
+          "required": true,
+          "description": "List of {log_path, filename} entries"
+        },
+        "format": {
+          "type": "string",
+          "default": "html",
+          "enum": ["mermaid", "html", "svg", "table"],
+          "description": "Output format"
+        },
+        "include_prompts": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include prompt text"
+        },
+        "concurrency": {
+          "type": "integer",
+          "default": 1,
+          "description": "Parallel renders"
+        }
+      }
+    },
+    {
+      "type": "plot_multilevel_trajectory",
+      "label": "Plot Multilevel Trajectory",
+      "description": "Multilevel trajectory diagram (HTML/SVG) with annotations.",
+      "phase": "post",
+      "category": "visualization",
+      "config": {
+        "log_path": {
+          "type": "string",
+          "default": null,
+          "description": "Path to events.jsonl"
+        },
+        "format": {
+          "type": "string",
+          "default": "html",
+          "enum": ["html", "svg"],
+          "description": "Output format"
+        },
+        "title": {
+          "type": "string",
+          "default": "MAS Multilevel Trajectory",
+          "description": "Diagram title"
+        },
+        "width_mode": {
+          "type": "string",
+          "default": "log",
+          "enum": ["log", "linear"],
+          "description": "Width scaling mode"
+        },
+        "show_user_actors": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show user actors"
+        },
+        "filename": {
+          "type": "string",
+          "default": "multilevel_trajectory",
+          "description": "Output filename"
+        },
+        "annotations": {
+          "type": "string",
+          "default": null,
+          "description": "Annotations YAML path"
+        },
+        "highlight_agents": {
+          "type": "array",
+          "default": null,
+          "description": "Agents to highlight"
+        },
+        "pins": {
+          "type": "array",
+          "default": null,
+          "description": "Pin markers"
+        }
+      }
+    },
+    {
+      "type": "plot_multilevel_trajectory_batch",
+      "label": "Plot Multilevel Trajectory (Batch)",
+      "description": "Batch multilevel trajectory rendering across runs.",
+      "phase": "post",
+      "category": "visualization",
+      "config": {
+        "runs": {
+          "type": "array",
+          "default": null,
+          "description": "Explicit run list (auto-derived if omitted)"
+        },
+        "format": {
+          "type": "string",
+          "default": "html",
+          "enum": ["html", "svg"],
+          "description": "Output format"
+        },
+        "width_mode": {
+          "type": "string",
+          "default": "log",
+          "enum": ["log", "linear"],
+          "description": "Width scaling"
+        },
+        "show_user_actors": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show user actors"
+        },
+        "title": {
+          "type": "string",
+          "default": "MAS Multilevel Trajectory",
+          "description": "Diagram title"
+        },
+        "annotations": {
+          "type": "string",
+          "default": null,
+          "description": "Annotations YAML"
+        },
+        "highlight_agents": {
+          "type": "array",
+          "default": null,
+          "description": "Agents to highlight"
+        },
+        "pins": {
+          "type": "array",
+          "default": null,
+          "description": "Pin markers"
+        },
+        "concurrency": {
+          "type": "integer",
+          "default": 1,
+          "description": "Parallel renders"
+        }
+      }
+    },
+    {
+      "type": "plot_communication_flow",
+      "label": "Plot Communication Flow",
+      "description": "Agent communication-flow diagram.",
+      "phase": "post",
+      "category": "visualization",
+      "config": {
+        "log_path": {
+          "type": "string",
+          "default": null,
+          "description": "Path to events.jsonl"
+        },
+        "format": {
+          "type": "string",
+          "default": "html",
+          "enum": ["html", "mermaid"],
+          "description": "Output format"
+        },
+        "title": {
+          "type": "string",
+          "default": "MAS Agent Communication Flow",
+          "description": "Diagram title"
+        },
+        "filename": {
+          "type": "string",
+          "default": "communication_flow",
+          "description": "Output filename"
+        }
+      }
+    },
+    {
+      "type": "neo4j_push",
+      "label": "Neo4j Push",
+      "description": "Push normalized knowledge graph to Neo4j.",
+      "phase": "post",
+      "category": "graph",
+      "requires": "mas-lab-graph",
+      "config": {
+        "uri": {
+          "type": "string",
+          "default": null,
+          "description": "Neo4j URI (default: NEO4J_URI env)"
+        },
+        "username": {
+          "type": "string",
+          "default": null,
+          "description": "Neo4j user (default: NEO4J_USER env)"
+        },
+        "password": {
+          "type": "string",
+          "default": null,
+          "description": "Neo4j password (default: NEO4J_PASSWORD env)"
+        },
+        "database": {
+          "type": "string",
+          "default": "neo4j",
+          "description": "Neo4j database name"
+        },
+        "dry_run": {
+          "type": "boolean",
+          "default": false,
+          "description": "Dry run mode"
+        },
+        "batch_size": {
+          "type": "integer",
+          "default": 200,
+          "description": "MERGE batch size"
+        },
+        "clear_run": {
+          "type": "boolean",
+          "default": false,
+          "description": "Delete existing run data first"
+        },
+        "kg_path": {
+          "type": "string",
+          "default": null,
+          "description": "Path to kg.json"
+        },
+        "ontology_path": {
+          "type": "string",
+          "default": null,
+          "description": "Ontology TTL for inline normalize"
+        },
+        "run_id": {
+          "type": "string",
+          "default": null,
+          "description": "Run ID"
+        },
+        "app_name": {
+          "type": "string",
+          "default": "",
+          "description": "Application name label"
+        },
+        "source": {
+          "type": "string",
+          "default": "mas-lab",
+          "description": "Source label"
+        }
+      }
+    },
+    {
+      "type": "validate_kg",
+      "label": "Validate KG",
+      "description": "Structural + optional SHACL validation of knowledge graph.",
+      "phase": "post",
+      "category": "graph",
+      "requires": "mas-lab-graph",
+      "config": {
+        "kg_path": {
+          "type": "string",
+          "default": null,
+          "description": "Path to kg.json"
+        },
+        "ontology_path": {
+          "type": "string",
+          "default": null,
+          "description": "Ontology TTL path"
+        },
+        "fail_on_error": {
+          "type": "boolean",
+          "default": false,
+          "description": "Fail pipeline on validation error"
+        },
+        "strict": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable SHACL validation"
+        }
+      }
+    },
+    {
+      "type": "compare_kg",
+      "label": "Compare KG",
+      "description": "Structural parity report between two knowledge graphs.",
+      "phase": "post",
+      "category": "graph",
+      "requires": "mas-lab-graph",
+      "config": {
+        "reference_kg": {
+          "type": "string",
+          "default": null,
+          "description": "Reference kg.json path"
+        },
+        "candidate_kg": {
+          "type": "string",
+          "default": null,
+          "description": "Candidate kg.json path"
+        },
+        "strict": {
+          "type": "boolean",
+          "default": false,
+          "description": "Strict comparison mode"
+        }
+      }
+    },
+    {
+      "type": "neo4j_annotate_metrics",
+      "label": "Neo4j Annotate Metrics",
+      "description": "Read per-run metrics.json and MERGE Metric nodes in Neo4j.",
+      "phase": "post",
+      "category": "graph",
+      "requires": "mas-lab-graph",
+      "config": {
+        "runs_dir": {
+          "type": "string",
+          "required": true,
+          "description": "Root dir with run metrics"
+        },
+        "lab_name": {
+          "type": "string",
+          "default": null,
+          "description": "Lab name (auto-discovered)"
+        },
+        "uri": {
+          "type": "string",
+          "default": null,
+          "description": "Neo4j URI"
+        },
+        "username": {
+          "type": "string",
+          "default": null,
+          "description": "Neo4j user"
+        },
+        "password": {
+          "type": "string",
+          "default": null,
+          "description": "Neo4j password"
+        },
+        "database": {
+          "type": "string",
+          "default": "neo4j",
+          "description": "Neo4j database"
+        },
+        "dry_run": {
+          "type": "boolean",
+          "default": false,
+          "description": "Dry run mode"
+        },
+        "batch_size": {
+          "type": "integer",
+          "default": 200,
+          "description": "MERGE batch size"
+        }
+      }
+    },
+    {
+      "type": "list_neo4j_sessions",
+      "label": "List Neo4j Sessions",
+      "description": "List session IDs from Neo4j knowledge graph.",
+      "phase": "post",
+      "category": "graph",
+      "requires": "mas-lab-graph",
+      "config": {
+        "dataset_id": {
+          "type": "string",
+          "default": null,
+          "description": "Dataset ID for scoping"
+        },
+        "cypher_filter": {
+          "type": "string",
+          "default": null,
+          "description": "Additional Cypher WHERE clause"
+        },
+        "limit": {
+          "type": "integer",
+          "default": 0,
+          "description": "Max sessions (0 = unlimited)"
+        }
+      }
+    },
+    {
+      "type": "list_clickhouse_sessions",
+      "label": "List ClickHouse Sessions",
+      "description": "List session IDs from ClickHouse sessions_mapping.",
+      "phase": "post",
+      "category": "graph",
+      "config": {
+        "dataset_id": {
+          "type": "string",
+          "required": true,
+          "description": "Dataset ID"
+        },
+        "limit": {
+          "type": "integer",
+          "default": 0,
+          "description": "Max sessions (0 = unlimited)"
+        }
+      }
+    },
+    {
+      "type": "eval_mce_neo4j_batch",
+      "label": "MCE Neo4j Batch Eval",
+      "description": "Compute MCE metrics over Neo4j sessions with bulk prefetch/flush.",
+      "phase": "post",
+      "category": "evaluation",
+      "requires": "mas-lab-graph",
+      "config": {
+        "sessions_from": {
+          "type": "string",
+          "default": null,
+          "description": "Step name to get sessions from (default: first depends_on)"
+        },
+        "metrics": {
+          "type": "array",
+          "default": [],
+          "description": "Metric names (empty = all defaults)"
+        },
+        "concurrency": {
+          "type": "integer",
+          "default": 4,
+          "description": "Parallel workers"
+        },
+        "overwrite": {
+          "type": "boolean",
+          "default": false,
+          "description": "Overwrite existing"
+        },
+        "data_source": {
+          "type": "string",
+          "default": "neo4j",
+          "enum": ["neo4j", "legacy"],
+          "description": "Data source"
+        },
+        "flush_every": {
+          "type": "integer",
+          "default": 20,
+          "description": "Flush batch size (default: 5 * concurrency)"
+        },
+        "runs_dir": {
+          "type": "string",
+          "default": "{output_dir}/runs",
+          "description": "Runs output directory"
+        }
+      }
+    }
+  ],
+  "categories": [
+    { "id": "data", "label": "Data", "color": "#3b82f6" },
+    { "id": "execution", "label": "Execution", "color": "#8b5cf6" },
+    { "id": "extraction", "label": "Extraction", "color": "#06b6d4" },
+    { "id": "normalization", "label": "Normalization", "color": "#14b8a6" },
+    { "id": "analysis", "label": "Analysis", "color": "#f59e0b" },
+    { "id": "evaluation", "label": "Evaluation", "color": "#ef4444" },
+    { "id": "visualization", "label": "Visualization", "color": "#22c55e" },
+    { "id": "graph", "label": "Graph DB", "color": "#a855f7" },
+    { "id": "infrastructure", "label": "Infrastructure", "color": "#64748b" }
+  ]
+}

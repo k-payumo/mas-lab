@@ -6,6 +6,12 @@ description: >
   Top-level key must be 'pipeline:'.  All relative paths are resolved from the
   directory containing this file.
 
+  **Artifacts and transport:** Steps pass outputs in-memory within a single pipeline
+  run (Python dicts / dataframes). Steps that declare file paths in config
+  (events_jsonl, trajectory_csv, output_dir) serialize artifacts to disk. Experiment
+  manifests declare typed artifacts (trace, knowledge_graph, …) for persistence
+  targets; see PIPELINE_DESIGN.md and experiment.schema.yaml artifacts block.
+
 type: object
 required: [pipeline]
 additionalProperties: false
@@ -64,6 +70,18 @@ properties:
               items:
                 type: string
               description: "Names of upstream steps that must finish before this step runs."
+            inputs:
+              type: object
+              additionalProperties: true
+              description: >
+                Logical input bindings from upstream steps (in-memory artifact handles).
+                Omitted when the step reads only from config file paths.
+            outputs:
+              type: object
+              additionalProperties: true
+              description: >
+                Named outputs exposed to downstream steps. File serialization is
+                configured inside step config (output_csv, output_dir, …).
             config:
               type: object
               additionalProperties: true

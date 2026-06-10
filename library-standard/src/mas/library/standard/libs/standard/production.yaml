@@ -1,0 +1,12 @@
+apiVersion: infra/v1
+kind: InfraBundle
+
+metadata:
+  name: production
+  description: >
+    Production bundle with direct OpenAI API access.
+    Default choice for deployed agents and experiments.
+
+spec:
+  includes:
+    - standard:openai

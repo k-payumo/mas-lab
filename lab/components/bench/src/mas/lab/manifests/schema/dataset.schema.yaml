@@ -84,9 +84,37 @@ properties:
             expected_answer:
               type: string
               description: "Optional ground-truth answer for evaluation."
+            ground_truth:
+              type: string
+              description: "Alias for expected_answer used in lifecycle and extensions labs."
+            session_id:
+              type: string
+              description: "Fixed conversation id for session-aware memory replay."
+            memory_seeds:
+              description: >
+                Inline seed list or path to a YAML file (relative to this manifest).
+                Each seed: {source, content, target_agent?, metadata?}.
+              oneOf:
+                - type: string
+                - type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+                    properties:
+                      source:
+                        type: string
+                      content:
+                        type: string
+                      target_agent:
+                        type: string
+                      metadata:
+                        type: object
+                        additionalProperties: true
             turns:
               type: array
-              description: "Additional conversation turns for multi-turn items."
+              description: >
+                Additional conversation turns for multi-turn and HITL scenarios.
+                role: hitl simulates human-operator input between agent steps.
               items:
                 type: object
                 required: [role, content]
@@ -94,9 +122,47 @@ properties:
                 properties:
                   role:
                     type: string
-                    enum: [user, assistant]
+                    enum: [user, assistant, hitl]
                   content:
                     type: string
+            hitl_responses:
+              type: array
+              description: "Pre-scripted HITL operator responses for governance tests."
+              items:
+                type: object
+                additionalProperties: true
+                properties:
+                  trigger_policy:
+                    type: string
+                  response:
+                    type: string
+                    enum: [approved, rejected]
+                  justification:
+                    type: string
+            type:
+              type: string
+              description: "Item classification (nominal, fault, governance-test, …)."
+            tags:
+              type: array
+              items:
+                type: string
+            trigger:
+              type: string
+              description: "Expected governance trigger (budget, guardrail, hitl, none, …)."
+            expected_governance:
+              type: string
+              description: "Expected governance outcome for lifecycle-control benchmarks."
+            expected_cost_range:
+              type: array
+              description: "Optional [min, max] expected cost band for governance tests."
+              minItems: 2
+              maxItems: 2
+              items:
+                type: number
+            metadata:
+              type: object
+              additionalProperties: true
+              description: "Arbitrary per-item metadata (group, provenance, …)."
 
       # ── External path form ────────────────────────────────────────────────
       path:

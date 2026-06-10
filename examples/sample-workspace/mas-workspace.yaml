@@ -7,10 +7,15 @@
 
 mas_ctl:
   flavour: local # flavour name — stem of flavours/<name>.yaml
-  infra: my-proxy # infra bundle name (from infra/llm-proxy.yaml or a library)
   env: .env # secrets file (gitignored) — put your API key here
 
 mas_lab:
   flavour: local
-  infra: my-proxy
   benchmark_flavour: local-benchmark
+
+# Infra refs for this project (merged left-to-right).
+# OSS bundles: standard:production, standard:development, standard:ollama
+# Or a local file: infra/llm-proxy.yaml
+# Machine-wide default: ~/.mas/config.yaml → default_infra
+infra_refs:
+  - standard:production

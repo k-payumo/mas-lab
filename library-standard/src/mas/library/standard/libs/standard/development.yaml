@@ -1,0 +1,12 @@
+apiVersion: infra/v1
+kind: InfraBundle
+
+metadata:
+  name: development
+  description: >
+    Development bundle with local Ollama for offline work.
+    Includes mock LLM provider for testing without API calls.
+
+spec:
+  includes:
+    - standard:ollama

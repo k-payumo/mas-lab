@@ -3,7 +3,10 @@
 > **Packages:** `mas-runtime`, `mas-ctl`
 > **Time:** ~30 min hands-on
 > **Goal:** Compose a multi-agent trip planner with a declarative `kind: MAS` manifest and run it interactively.
-> **Prerequisite:** [Tutorial 1](../01-building-an-agent/) — you know how to write an agent manifest and configure a flavour.
+> **Prerequisite:** [Tutorial 0](../00-environment-setup/) (config + infra) and
+> [Tutorial 1](../01-building-an-agent/) — agent manifests and overlays.
+> `mas-ctl run-mas` uses the same `default_infra` / `infra_refs` wiring as
+> `mas-runtime run-agent` (see Tutorial 0 §2).
 
 ---
 
@@ -416,9 +419,6 @@ To quickly inspect the trace:
 # Telemetry summary — event count, agents involved, token usage
 mas-lab telemetry show logs/events.jsonl
 
-# Normalize into a knowledge graph
-mas-lab graph normalize logs/events.jsonl -o output/kg.json
-
 # Interactive trajectory with delegation arrows
 mas-lab plot multilevel-trajectory logs/events.jsonl --format html -o output/trajectory.html
 ```
@@ -449,6 +449,19 @@ library-samples/apps/trip-planner/
 
 The design-space lab (`labs/design-space.lab/`) extends this app with
 pattern/topology overlays, benchmark datasets, and analysis pipelines.
+
+---
+
+## Scenario YAML and automated checks
+
+`demo/scenario.yaml` records each step with commands and expected exit codes.
+CI replays the offline steps:
+
+```bash
+pytest tests/tutorials/test_scenario_commands.py -v -k tuto-02
+```
+
+Live `mas-ctl run-mas` steps need `TUTORIAL_ONLINE=1` and LLM credentials (Tutorial 0).
 
 ---
 

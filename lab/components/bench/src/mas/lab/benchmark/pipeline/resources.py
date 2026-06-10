@@ -321,21 +321,7 @@ class ResourceSpec:
 # Resource factories
 # ---------------------------------------------------------------------------
 
-def _create_kg_resource(spec: ResourceSpec) -> Any:
-    """Create a KGStore instance."""
-    try:
-        from mas.lab.graph.kg_store import InMemoryKGStore
-        return InMemoryKGStore()
-    except ImportError:
-        logger.warning(
-            "mas-lab-graph not installed; KG resource '%s' unavailable", spec.name
-        )
-        return None
-
-
-_FACTORIES = {
-    "kg": _create_kg_resource,
-}
+_FACTORIES: dict[str, Any] = {}
 
 
 def create_resource(spec: ResourceSpec) -> Any:

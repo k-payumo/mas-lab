@@ -302,10 +302,10 @@ class ObservabilitySpec:
 # ---------------------------------------------------------------------------
 
 
-def _resolve_infra_ref(ref: str, flavour_path: Path) -> Path:
+def _resolve_infra_ref(ref: str, flavour_path: Path | str) -> Path:
     """Resolve a single ``infra_refs`` entry to an absolute file path.
 
-    Three resolution strategies, tried in order:
+    Four resolution strategies, tried in order:
 
     1. **``manifest_libraries`` in ``mas-workspace.yaml``** (workspace override)::
 
@@ -320,7 +320,12 @@ def _resolve_infra_ref(ref: str, flavour_path: Path) -> Path:
        is installed) exposes a ``libs/`` directory.  ``team:base`` resolves to
        ``mas.ctl.libs.team/base.yaml`` without any ``manifest_libraries`` entry.
 
-    3. **Relative path** (legacy fallback)::
+    3. **User-level config** (~/.config/mas/infra/ or ~/.mas/infra/)::
+
+          infra_refs:
+            - llm-proxy.yaml     → ~/.config/mas/infra/llm-proxy.yaml
+
+    4. **Relative path** (legacy fallback)::
 
           infra_refs:
             - ../../../../config/infra/base.yaml
@@ -366,11 +371,37 @@ def _resolve_infra_ref(ref: str, flavour_path: Path) -> Path:
             f"Add manifest_libraries: {{{lib_name}: path/to/dir}} to "
             f"mas-workspace.yaml, or install a package that provides it."
         )
-    # Legacy: resolve relative to the flavour file's directory.
-    return (flavour_path.parent / ref).resolve()
+    
+    # 3. Check user-level config directories before relative path fallback
+    if not Path(ref).is_absolute():
+        user_config_dirs = [
+            Path.home() / ".config" / "mas" / "infra",
+            Path.home() / ".mas" / "infra",
+        ]
+        for user_dir in user_config_dirs:
+            candidate = user_dir / ref
+            if candidate.exists():
+                return candidate.resolve()
+    
+    # 4. Relative path — manifest directory, then mas-workspace.yaml directory.
+    flavour_path = Path(flavour_path)
+    base = flavour_path if flavour_path.is_absolute() else (Path.cwd() / flavour_path)
+    manifest_candidate = (base.parent / ref).resolve()
+    if manifest_candidate.exists():
+        return manifest_candidate
+
+    from mas.runtime.workspace_config import WorkspaceConfig  # noqa: PLC0415
+
+    ws = WorkspaceConfig.load(start=base.parent)
+    if ws.found and ws._path is not None:
+        ws_candidate = (ws._path / ref).resolve()
+        if ws_candidate.exists():
+            return ws_candidate
+
+    return manifest_candidate
 
 
-def resolve_infra_ref_to_manifest(ref: str, flavour_path: Path) -> "InfraManifest":
+def resolve_infra_ref_to_manifest(ref: str, flavour_path: Path | str) -> "InfraManifest":
     """Resolve an infra reference (any form) directly to an :class:`InfraManifest`.
 
     This is the preferred API over the two-step
@@ -659,9 +690,11 @@ class FlavourManifest:
                 if manifest.llm.api_key_env == "OPENAI_API_KEY" and infra.proxy.api_key_env:
                     manifest.llm.api_key_env = infra.proxy.api_key_env
 
-                # Apply infra defaults for unset model fields
-                if not manifest.llm.model and infra.models.defaults.llm:
-                    manifest.llm.model = infra.models.defaults.llm
+                # Apply workspace logical default for unset model fields
+                if not manifest.llm.model:
+                    from mas.runtime.agent_defaults import resolve_default_model
+
+                    manifest.llm.model = resolve_default_model()
                 if not manifest.skills.embed_model and infra.models.defaults.embed:
                     manifest.skills.embed_model = infra.models.defaults.embed
 

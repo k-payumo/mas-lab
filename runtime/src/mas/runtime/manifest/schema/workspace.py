@@ -109,9 +109,13 @@ class MasLabConfig:
     infra: Optional[str] = None
     """Optional infra bundle override (name or path)."""
 
+    labs_search_paths: List[str] = field(default_factory=lambda: ["labs"])
+    """Directories (relative to workspace root) scanned for ``*.lab`` libraries."""
+
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "MasLabConfig":
         raw_patches = data.get("patches") or []
+        raw_labs_paths = data.get("labs_search_paths") or ["labs"]
         return cls(
             manifest=data.get("manifest", "mas.yaml"),
             flavour=data.get("flavour", "local"),
@@ -122,6 +126,39 @@ class MasLabConfig:
             report=data.get("report", "results.json"),
             patches=[raw_patches] if isinstance(raw_patches, str) else list(raw_patches),
             infra=data.get("infra") or None,
+            labs_search_paths=(
+                [raw_labs_paths] if isinstance(raw_labs_paths, str) else list(raw_labs_paths)
+            ),
+        )
+
+
+# ---------------------------------------------------------------------------
+# defaults section (logical agent defaults)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class WorkspaceDefaults:
+    """``defaults:`` block — logical agent defaults for this workspace.
+
+    These are application-level choices (which model, which design pattern),
+    not infrastructure coordinates.  Override in ``mas-workspace.yaml``::
+
+        defaults:
+          model: gpt-4o-mini
+          design_pattern: react
+    """
+
+    model: str = "gpt-4o-mini"
+    design_pattern: str = "react"
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "WorkspaceDefaults":
+        if not data:
+            return cls()
+        return cls(
+            model=data.get("model", "gpt-4o-mini"),
+            design_pattern=data.get("design_pattern", "react"),
         )
 
 
@@ -151,6 +188,7 @@ class WorkspaceDocument:
 
     mas_ctl: MasCtlConfig = field(default_factory=MasCtlConfig)
     mas_lab: MasLabConfig = field(default_factory=MasLabConfig)
+    defaults: WorkspaceDefaults = field(default_factory=WorkspaceDefaults)
 
     manifest_libraries: Dict[str, str] = field(default_factory=dict)
     """Library alias → relative path mapping.  Used to resolve ``lib:sub/path``
@@ -197,6 +235,7 @@ class WorkspaceDocument:
         return cls(
             mas_ctl=MasCtlConfig.from_dict(ctller_raw),
             mas_lab=MasLabConfig.from_dict(lab_raw),
+            defaults=WorkspaceDefaults.from_dict(data.get("defaults") or {}),
             manifest_libraries=data.get("manifest_libraries", {}),
             infra_refs=[raw_infra_refs] if isinstance(raw_infra_refs, str) else list(raw_infra_refs),
         )

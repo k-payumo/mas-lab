@@ -12,10 +12,26 @@ This guide explains how to use the MAS Lab workspace as a composed distribution 
 
 See full matrix: [docs/libraries.md](libraries.md).
 
+Manifest reference (agents, MAS, experiments, pipelines, UI reconciliation):
+[docs/manifests/README.md](manifests/README.md).
+
 ## OSS User Quickstart
 
 Use this repo when you want the base OSS feature set only: runtime, ctl,
 standard library, and lab core/bench.
+
+### Docker (recommended for users)
+
+```bash
+cd docker && cp .env.example .env
+docker compose up --build
+```
+
+Mount your project at `/workspace` and persistent data at `/data` via
+`MAS_WORKSPACE_MOUNT` and `MAS_DATA_MOUNT` in `docker/.env`.
+See [docker/README.md](../docker/README.md).
+
+### From source (developers)
 
 Recommended consumption model:
 
@@ -226,8 +242,6 @@ The capital of France is Paris.
 The state transitions show the runtime's internal governance, observability, and transformation machine states at key execution checkpoints.
 
 For more details on the runtime's internal architecture, see [runtime-architecture.md](runtime-architecture.md).
-
-
 
 - Per-library user guides listed in [docs/libraries.md](libraries.md)
 - Runtime docs hub: [runtime/docs/index.md](../runtime/docs/index.md)

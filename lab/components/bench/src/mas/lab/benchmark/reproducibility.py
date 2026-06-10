@@ -30,7 +30,7 @@ class ExperimentMetadata:
     """LLM model used (e.g., 'gpt-4o', 'claude-3.5-sonnet')."""
     
     model_endpoint: str
-    """API endpoint (e.g., 'https://llm-proxy.prod.outshift.ai/v1')."""
+    """API endpoint (e.g., 'https://api.openai.com/v1')."""
     
     recorded_at: str
     """ISO 8601 timestamp when experiment was recorded."""

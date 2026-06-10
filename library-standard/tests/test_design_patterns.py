@@ -4,7 +4,6 @@ Structure
 ─────────
 TestDPContract         — generic API contract, parametrised over all DPs
 TestCoT                — ChainOfThoughtDP specifics
-TestCoTNative          — CoTNativeDP specifics
 TestReAct              — ReactDP specifics + regression cases
 TestPlanExecute        — PlanExecuteDP specifics + multi-step / replan / synthesis
 TestTreeOfThoughts     — TreeOfThoughtsDP specifics + the early-exit regression
@@ -30,7 +29,6 @@ import pytest
 from unittest.mock import MagicMock
 
 from mas.library.standard.plugins.design_patterns.dp_cot import ChainOfThoughtDP
-from mas.library.standard.plugins.design_patterns.dp_cot_native import CoTNativeDP
 from mas.library.standard.plugins.design_patterns.dp_plan_execute import PlanExecuteDP
 from mas.library.standard.plugins.design_patterns.dp_react import ReactDP
 from mas.library.standard.plugins.design_patterns.dp_tree_of_thoughts import TreeOfThoughtsDP
@@ -41,7 +39,7 @@ from mas.runtime.contracts.dp_contract import DPAction, DPPhase, DPState
 # Constants
 # ---------------------------------------------------------------------------
 
-ALL_DP_CLASSES = [ChainOfThoughtDP, CoTNativeDP, PlanExecuteDP, ReactDP, TreeOfThoughtsDP]
+ALL_DP_CLASSES = [ChainOfThoughtDP, PlanExecuteDP, ReactDP, TreeOfThoughtsDP]
 
 PROSE_ANSWERS = [
     "The answer is 42.",
@@ -312,43 +310,6 @@ class TestCoT:
             elif action.action_type == "final":
                 state.current_phase = DPPhase.FINALIZE
         assert not dp.should_continue(state)
-
-
-# ===========================================================================
-# CoTNativeDP
-# ===========================================================================
-
-class TestCoTNative:
-    """CoTNativeDP — same PLAN → prose-fallback contract as CoT."""
-
-    def test_initial_phase_is_plan(self) -> None:
-        dp, state = _start(CoTNativeDP)
-        assert state.current_phase == DPPhase.PLAN
-
-    @pytest.mark.parametrize("prose", PROSE_ANSWERS)
-    def test_prose_in_plan_returns_final(self, prose) -> None:
-        dp, state = _start(CoTNativeDP)
-        action = dp.next_action(state, prose)
-        _assert_final(action, dp_name="CoTNativeDP")
-
-    def test_valid_json_plan_produces_internal(self) -> None:
-        dp, state = _start(CoTNativeDP)
-        response = json.dumps({"plan": ["Step 1: reason", "Step 2: conclude"]})
-        action = dp.next_action(state, response)
-        assert action.action_type == "internal"
-
-    def test_empty_string_does_not_crash(self) -> None:
-        dp, state = _start(CoTNativeDP)
-        action = dp.next_action(state, "")
-        assert isinstance(action, DPAction)
-
-    def test_fenced_json_plan_is_parsed(self) -> None:
-        """Code-fenced JSON plan must be parsed correctly."""
-        dp, state = _start(CoTNativeDP)
-        response = '```json\n{"plan": ["Step 1"]}\n```'
-        action = dp.next_action(state, response)
-        if action.action_type == "final":
-            assert not _is_bad_output(action.content)
 
 
 # ===========================================================================

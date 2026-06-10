@@ -66,7 +66,7 @@ class TestT01BuildingAnAgent:
 
     @pytest.mark.parametrize("name", ["baseline", "cot", "tools"])
     def test_patch_overlays_validate(self, name: str) -> None:
-        """Overlays with apiVersion/kind: Patch must pass schema validation."""
+        """Overlays with apiVersion/kind: Overlay must pass schema validation."""
         path = _T01 / "overlays" / f"{name}.yaml"
         data = _load(path)
         if "apiVersion" in data:

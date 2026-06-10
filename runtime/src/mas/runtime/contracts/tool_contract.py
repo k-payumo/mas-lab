@@ -234,6 +234,48 @@ def _build_args_model(schema: Dict[str, Any]) -> "type[BaseModel] | None":
     return create_model("_ToolArgs", __config__=ConfigDict(extra="allow"), **fields)
 
 
+def normalize_tools_for_openai(
+    tools: Optional[List[Dict[str, Any]]],
+) -> Optional[List[Dict[str, Any]]]:
+    """Convert internal tool specs to OpenAI Chat Completions ``tools`` format.
+
+    Runtime plugins return ``{name, description, parameters}`` (or MCP-style
+    ``inputSchema``).  Azure and strict OpenAI-compatible gateways require::
+
+        {"type": "function", "function": {"name", "description", "parameters"}}
+    """
+    if not tools:
+        return None
+
+    normalized: List[Dict[str, Any]] = []
+    for spec in tools:
+        if not isinstance(spec, dict):
+            continue
+        if spec.get("type") == "function" and isinstance(spec.get("function"), dict):
+            normalized.append(spec)
+            continue
+
+        name = spec.get("name")
+        if not name:
+            continue
+
+        params = (
+            spec.get("parameters")
+            or spec.get("inputSchema")
+            or {"type": "object", "properties": {}}
+        )
+        normalized.append({
+            "type": "function",
+            "function": {
+                "name": name,
+                "description": spec.get("description", ""),
+                "parameters": params,
+            },
+        })
+
+    return normalized or None
+
+
 class ToolContract(CapabilityContract, Invocable):
 
     contract_id = "tool"
@@ -329,6 +371,14 @@ class ToolContract(CapabilityContract, Invocable):
             "This method is invoked within the hook pipeline after pre_tool_call passes."
         )
     
+    @property
+    def available(self) -> bool:
+        """Whether this tool provider is ready to serve requests."""
+        try:
+            return bool(self.list_tools())
+        except NotImplementedError:
+            return False
+
     def list_tools(self) -> List[Dict[str, Any]]:
         """List available tools with metadata.
 

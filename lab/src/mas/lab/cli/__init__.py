@@ -14,7 +14,7 @@ import logging
 import click
 from dotenv import find_dotenv, load_dotenv
 
-from mas.lab.cli.commands import serve, check, benchmark, eval_ioc, eval_output, plot, telemetry, run, config as _config_mod, validate as _validate_mod, pipe as _pipe_mod, oxp as _oxp_mod
+from mas.lab.cli.commands import serve, check, benchmark, eval_ioc, eval_output, plot, telemetry, run, config as _config_mod, validate as _validate_mod, pipe as _pipe_mod
 from mas.lab.cli.extensions import register_extension_components
 
 
@@ -29,10 +29,11 @@ def app(ctx: click.Context, verbose: int) -> None:
     \b
     Command groups:
       benchmark     Run experiments, list results, manage steps
+      control       Start/stop the controller daemon (UI + workers)
+      worker        List and manage background workers
       plot          Generate trajectory and communication diagrams
       eval-ioc      Score a trace against the 7 IoC cognitive challenges
       eval-output   Score MAS output quality using MCE LLM-as-judge metrics
-      graph         Normalize traces into knowledge graphs (kg.json)
       run           Execute processors and pipelines
       pipe          Stream-oriented processing
 
@@ -90,7 +91,6 @@ app.add_command(run.run_group,               name="run")
 app.add_command(_config_mod.config_cmd,      name="config")
 app.add_command(_validate_mod.validate_cmd,  name="validate")
 app.add_command(_pipe_mod.pipe_group,        name="pipe")
-app.add_command(_oxp_mod.oxp_group,          name="oxp")
 
 # Tutorial sub-CLI (optional — requires mas-lab-tutorial installed)
 try:

@@ -1,5 +1,10 @@
 # Telemetry Attribute Reference
 
+> **Note:** Claris platform integration (ClickHouse storage, `mas-lab oxp` CLI)
+> is provided by proprietary extensions not shipped in this open-source
+> repository. This document describes the full attribute contract;
+> open-source users can ignore Claris-specific sections.
+
 This document defines **which OTel span attributes are required or recommended**
 at each conformance level (L1–L4), explains how the ClickHouse storage layer
 derives materialized columns, and shows the exact coverage provided by each MAS
@@ -29,6 +34,7 @@ insert time from `SpanAttributes` — these are what Claris queries directly:
 | `session_id`      | UUID portion of `session.id` (substring after first `_`)     |
 
 The `session_id` derivation:
+
 ```sql
 DEFAULT multiIf(
   position(SpanAttributes['session.id'], '_') > 0,
@@ -36,6 +42,7 @@ DEFAULT multiIf(
   SpanAttributes['session.id']
 )
 ```
+
 So a value like `my-app_64002d33-6bae-40fb-86db-d16d4203a84e` yields
 `session_id = 64002d33-6bae-40fb-86db-d16d4203a84e`.
 
@@ -102,7 +109,7 @@ Required for agents listing, token metrics, and span detail UI.
 | `ioa_observe.entity.output`  | string | rec.     | Agent output shown in span detail UI           |
 | `ioa_observe.entity.name`    | string | rec.     | Human-readable agent name                      |
 | `ioa_observe.span.kind`      | string | rec.     | `agent`                                        |
-| `mas.agent.id`               | string | rec.     | MAS-native agent identifier (OpenClaw)         |
+| `mas.agent.id`               | string | rec.     | MAS-native agent identifier               |
 | `mas.boundary`               | string | rec.     | `AgentCall`                                    |
 
 #### LLM/chat spans (`SpanName LIKE '%.chat'`)
@@ -140,7 +147,7 @@ Required for agents listing, token metrics, and span detail UI.
 > **Critical:** Claris selects the input/output attribute key based on
 > `ScopeName`. The ioa_observe path is triggered by `ScopeName = "ioa.observe.tracer"`.
 
-### L4 — OpenClaw Full Taxonomy
+### L4 — MAS Full Taxonomy
 
 For complete Knowledge Graph construction and performance scoring.
 
@@ -203,6 +210,7 @@ Tracer name: `"mas-observe-sdk"` → `ScopeName = "mas-observe-sdk"`.
 | `session.ended_at`             | L4 | ❓ ?     | Needs verification                                          |
 
 **Known gaps for ObserveSDKPlugin:**
+
 1. **`agent_id` SpanAttribute missing** → agents not listed in `oxp apps list` app detail  
 2. **`gen_ai.*` attributes missing** → no token/cost charts in Claris dashboard  
 3. **`ScopeName` mismatch** → tool span input/output not shown in Claris UI (Claris looks for `traceloop.entity.*` because scope ≠ `"ioa.observe.tracer"`)
@@ -232,17 +240,18 @@ Tracer name: `"mas-observe-sdk"` → `ScopeName = "mas-observe-sdk"`.
 | `metrics.token.output`         | L4 | ✅ yes   |                                                             |
 
 **Known gaps for MasOtelConverter:**
+
 1. **Span name convention** → no `.agent`/`.chat`/`.tool` suffix → no Claris feature activates
 2. **`agent_id` missing** → agents list empty in Claris  
 3. **`gen_ai.*` attributes missing** → no token/cost metrics in Claris
 4. **`ioa_observe.entity.*` missing** → no input/output in span detail UI
 
-> `MasOtelConverter` uses the OpenClaw/MAS-native naming convention (`mas.*`).
+> `MasOtelConverter` uses the MAS-native naming convention (`mas.*`).
 > It does not produce ioa_observe-compatible or GenAI semconv spans.
 > Data pushed with `mas-lab telemetry push` will appear in `oxp apps list`
 > (apps + sessions counted) but will have no agents, tokens, or span details.
 
-### 4.3 SpanSpec Validator (`telemetry/specs/openclaw.spanspec.yaml`)
+### 4.3 SpanSpec Validator
 
 The validator checks spans before or after push. Current level coverage:
 
@@ -277,6 +286,7 @@ The validator checks spans before or after push. Current level coverage:
 **Impact:** `toFloat64OrZero(SpanAttributes['gen_ai.usage.prompt_tokens'])` → always 0 → token/cost charts show zero. `SpanAttributes['gen_ai.request.model']` → empty → LLM list missing.
 
 **Fix for ObserveSDKPlugin (LLM spans):**
+
 ```python
 # In on_llm_end / on_chat_model_end callback:
 llm_span.set_attribute("gen_ai.request.model", str(data.get("model", "")))
@@ -289,6 +299,7 @@ for token_key, gen_ai_key in [
 ```
 
 **Fix for MasOtelConverter (LLM spans):**
+
 ```python
 attrs["gen_ai.request.model"] = ev.get("model") or "unknown"
 if tokens := ev.get("tokens", {}):
@@ -303,6 +314,7 @@ if tokens := ev.get("tokens", {}):
 **Impact:** Claris queries `SpanName LIKE '%.chat'` to find LLM spans and `SpanName LIKE '%.agent'` to find agent spans. `MasOtelConverter` emits `LLMCall`, `AgentCall`, etc. — none match.
 
 **Options:**
+
 - **Option A (recommended):** Add Claris-compatible aliases as secondary span names by changing `MasOtelConverter` span name pattern: use `{agent_id}.agent` for agent spans, `{model}.chat` for LLM spans, `{tool_name}.tool` for tool spans.
 - **Option B:** Extend Claris query to also match MAS-native span names via `OR SpanName IN ('AgentCall', ...)`.
 
@@ -313,17 +325,20 @@ Option A is preferred — it makes batch-pushed traces fully compatible with Cla
 **Impact:** ObserveSDKPlugin tracer name is `"mas-observe-sdk"`. Claris checks `ScopeName = "ioa.observe.tracer"` to select the tool I/O attribute key. With the wrong scope name, Claris looks for `traceloop.entity.input/output`, which the plugin doesn't emit → tool span detail UI shows no input/output.
 
 **Fix:** Either change the tracer name to `"ioa.observe.tracer"`:
+
 ```python
 def _get_tracer() -> trace_api.Tracer:
     return trace_api.get_tracer("ioa.observe.tracer")
 ```
+
 Or add `traceloop.entity.input/output` as aliases alongside `ioa_observe.entity.input/output` in the plugin.
 
 ### Gap 5: SpanSpec L3 rules not implemented
 
 **Impact:** `mas-lab telemetry validate --level L2` passes, but L3 gaps (missing `gen_ai.*`, wrong span names, missing `agent_id` SpanAttribute) are not detected.
 
-**Fix:** Add L3 shape checks to `openclaw.spanspec.yaml`:
+**Fix:** Add L3 shape checks to the span validator:
+
 - `AgentCall` shape: require `agent_id` attribute
 - `LLMCall` shape: require `gen_ai.request.model`, `gen_ai.usage.prompt_tokens`, `gen_ai.usage.completion_tokens`
 - SpanName pattern rule: spans with `mas.boundary = LLMCall` should have SpanName ending in `.chat`

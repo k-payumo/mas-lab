@@ -1,5 +1,9 @@
 # Authoring Tutorial Scenarios — Content Contributor Guide
 
+> **Graph / KG scenarios** (`mas-lab graph *`) are not part of this
+> open-source repository. OSS scenarios should use telemetry, plot, and
+> benchmark commands on `events.jsonl` only.
+
 This guide is for **content contributors**: anyone adding, updating, or
 reviewing tutorial scenario YAML files for the MAS Lab interactive tutorial
 runner.
@@ -140,9 +144,9 @@ Use for conceptual context, "why this matters", or transition text between comma
 - type: narrative
   title: "What does normalization produce?"
   content: |
-    `mas-lab graph normalize` maps each event kind to typed graph entities:
-    - `Session` — the outermost MAS call
-    - `LLMCall` — every LLM round-trip
+    `mas-lab telemetry show` summarizes each event kind in the trace:
+    - `execution_start` / `execution_end` — per-agent lifecycle
+    - `llm_call_start` / `llm_call_end` — every LLM round-trip
 ```
 
 **Rules:**

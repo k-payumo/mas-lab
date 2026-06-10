@@ -1,15 +1,14 @@
 """Input format detection — identify what kind of input a path represents.
 
 Used by both ``agent-runtime run-agent`` and ``mas-ctl run-mas`` to auto-detect
-the type of input provided (file, directory, OpenClaw workspace, etc.) and route
-to the correct loading pipeline.
+the type of input provided (file, directory, etc.) and route to the correct
+loading pipeline.
 
 Supported formats
 -----------------
 +--------------------+------------------------------------------------------------+
 | Format             | Detection heuristic                                        |
 +====================+============================================================+
-| ``openclaw``       | Directory with ``agents/`` subdir & OC signature files     |
 | ``mas-yaml``       | YAML file with ``kind: MAS`` or ``agents:`` key            |
 | ``agent-yaml``     | YAML file with ``kind: Agent`` or ``spec.role`` key        |
 | ``agent-md``       | Markdown file with YAML frontmatter (``---`` header)       |
@@ -17,6 +16,8 @@ Supported formats
 | ``mas-directory``  | Directory containing ``mas.yaml`` / ``mas.yml``            |
 | ``agent-directory``| Directory containing ``AGENT.md`` / ``agent.yaml``         |
 +--------------------+------------------------------------------------------------+
+
+Note: OpenClaw workspace support is a proprietary extension.
 """
 
 from __future__ import annotations
@@ -34,7 +35,6 @@ class InputFormat(str, Enum):
     """Recognized input formats for MAS / agent loading."""
 
     AUTO = "auto"
-    OPENCLAW_WORKSPACE = "openclaw"
     MAS_YAML = "mas-yaml"
     MAS_DIRECTORY = "mas-directory"
     AGENT_YAML = "agent-yaml"
@@ -108,17 +108,6 @@ def detect_input_format(
 
 def _validate_hint(path: Path, hint: InputFormat) -> DetectionResult:
     """Validate that *path* matches the explicit *hint* format."""
-    if hint == InputFormat.OPENCLAW_WORKSPACE:
-        if not path.is_dir():
-            raise ValueError(f"Expected directory for openclaw format, got file: {path}")
-        from mas.library.openclaw.oc_workspace_loader import is_openclaw_workspace
-        if not is_openclaw_workspace(path):
-            raise ValueError(
-                f"Directory does not look like an OpenClaw workspace "
-                f"(no agents/ sub-directory with signature files): {path}"
-            )
-        return DetectionResult(InputFormat.OPENCLAW_WORKSPACE, path, f"OpenClaw workspace (explicit): {path}")
-
     if hint == InputFormat.MAS_DIRECTORY:
         if not path.is_dir():
             raise ValueError(f"Expected directory for mas-directory format, got file: {path}")
@@ -167,7 +156,7 @@ def _detect_directory(path: Path) -> DetectionResult:
             f"Auto-detected OpenClaw workspace: {path}",
         )
 
-    # 2. MAS project directory? (contains mas.yaml)
+    # 1. MAS project directory? (contains mas.yaml)
     mas_yaml = _find_mas_yaml(path)
     if mas_yaml is not None:
         return DetectionResult(
@@ -194,7 +183,7 @@ def _detect_directory(path: Path) -> DetectionResult:
 
     raise ValueError(
         f"Cannot auto-detect input format for directory: {path}. "
-        f"Expected an OpenClaw workspace (agents/), a MAS project (mas.yaml), "
+        f"Expected a MAS project (mas.yaml), "
         f"or an agent directory (AGENT.md / agent.yaml)."
     )
 

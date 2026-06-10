@@ -1,0 +1,153 @@
+"""Controller daemon — Unix socket IPC + optional HTTP."""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import signal
+import socket
+import sys
+import threading
+from pathlib import Path
+from typing import Any
+
+from mas.lab.controller.api import ControllerAPI
+from mas.lab.controller.config import DEFAULT_HTTP_PORT, PID_PATH, SOCKET_PATH, ensure_mas_dirs
+
+logger = logging.getLogger(__name__)
+
+_shutdown = threading.Event()
+_api: ControllerAPI | None = None
+
+
+def _serve_http(*, host: str, port: int) -> None:
+    import uvicorn
+
+    from mas.lab.controller.fastapi_app import app
+
+    uvicorn.run(app, host=host, port=port, log_level="info")
+
+
+def _handle_request(payload: dict) -> dict:
+    global _api
+    assert _api is not None
+    method = payload.get("method")
+    params = payload.get("params") or {}
+
+    dispatch = {
+        "ping": lambda _p: {"status": "ok"},
+        "status": lambda _p: _api.status(),
+        "shutdown": lambda _p: _shutdown.set() or {"status": "stopping"},
+        "list_workers": lambda p: _api.list_workers(kind=p.get("kind"), status=p.get("status")),
+        "get_worker": lambda p: _api.get_worker(p["worker_id"]),
+        "cancel_worker": lambda p: {"ok": _api.cancel_worker(p["worker_id"])},
+        "submit_benchmark": lambda p: _api.submit_benchmark(p),
+        "submit_application": lambda p: _api.submit_application(p),
+        "submit_pipeline": lambda p: _api.submit_pipeline(p),
+        "list_libraries": lambda _p: _api.list_libraries(),
+    }
+    if method not in dispatch:
+        return {"error": f"unknown method: {method}"}
+    try:
+        return {"result": dispatch[method](params)}
+    except Exception as exc:
+        logger.exception("RPC %s failed", method)
+        return {"error": str(exc)}
+
+
+def _serve_socket(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        path.unlink()
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(path))
+    server.listen(5)
+    logger.info("Controller IPC listening on %s", path)
+
+    while not _shutdown.is_set():
+        server.settimeout(1.0)
+        try:
+            conn, _addr = server.accept()
+        except TimeoutError:
+            continue
+        except OSError:
+            break
+        with conn:
+            data = b""
+            while b"\n" not in data:
+                chunk = conn.recv(65536)
+                if not chunk:
+                    break
+                data += chunk
+            if not data:
+                continue
+            line = data.split(b"\n", 1)[0]
+            try:
+                payload = json.loads(line.decode("utf-8"))
+            except json.JSONDecodeError:
+                try:
+                    conn.sendall(json.dumps({"error": "invalid json"}).encode("utf-8") + b"\n")
+                except OSError:
+                    pass
+                continue
+            response = _handle_request(payload)
+            conn.sendall(json.dumps(response).encode("utf-8") + b"\n")
+    server.close()
+    path.unlink(missing_ok=True)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="MAS Lab controller daemon")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("MAS_CONTROLLER_PORT", DEFAULT_HTTP_PORT)))
+    parser.add_argument("--socket", type=Path, default=SOCKET_PATH)
+    parser.add_argument("--no-http", action="store_true")
+    args = parser.parse_args(argv)
+
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    ensure_mas_dirs()
+
+    global _api
+    try:
+        from mas.runtime.workspace_config import WorkspaceConfig
+
+        workspace = WorkspaceConfig.load()
+    except Exception:
+        workspace = None
+    _api = ControllerAPI(workspace)
+
+    PID_PATH.write_text(str(os.getpid()), encoding="utf-8")
+
+    def _handle_signal(signum: int, _frame: Any) -> None:
+        logger.info("Received signal %s — shutting down", signum)
+        _shutdown.set()
+
+    signal.signal(signal.SIGTERM, _handle_signal)
+    signal.signal(signal.SIGINT, _handle_signal)
+
+    threads = [
+        threading.Thread(target=_serve_socket, args=(args.socket,), daemon=True, name="ipc"),
+    ]
+    if not args.no_http:
+        threads.append(
+            threading.Thread(
+                target=_serve_http,
+                kwargs={"host": "127.0.0.1", "port": args.port},
+                daemon=True,
+                name="http",
+            )
+        )
+    for thread in threads:
+        thread.start()
+
+    logger.info("MAS Lab controller running (HTTP :%s)", args.port)
+    try:
+        while not _shutdown.is_set():
+            _shutdown.wait(timeout=1.0)
+    finally:
+        PID_PATH.unlink(missing_ok=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

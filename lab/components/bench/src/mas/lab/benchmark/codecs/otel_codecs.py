@@ -61,7 +61,7 @@ logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # ClickHouse row → otel_sdk_spans format
-# (moved here from mas-lab-graph clickhouse_dump.py — single source of truth)
+# (canonical ClickHouse row → otel_sdk_spans conversion)
 # ---------------------------------------------------------------------------
 
 def _ns_to_isoformat(ns: int) -> str:

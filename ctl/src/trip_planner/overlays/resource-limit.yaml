@@ -1,5 +1,5 @@
 apiVersion: mas/v1
-kind: Patch
+kind: Overlay
 
 metadata:
   name: resource-limit

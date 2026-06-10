@@ -68,7 +68,14 @@ class PluginEntry:
 
 class PluginRegistry:
     """In-memory registry loaded from ``plugin_registry.yaml``.
-
+    
+    Central plugin resolution by (type, id) to match manifest schema structure.
+    
+    Manifest Schema → Registry Mapping:
+        spec.design_pattern.type="react"    → resolve_by_type("dp", "react")
+        spec.context_manager.type="stack"   → resolve_by_type("cm", "stack")
+        spec.coordination.type="sequential" → resolve_by_type("coordination", "sequential")
+    
     Singleton — use :func:`get_registry` to access.
     """
 
@@ -76,30 +83,132 @@ class PluginRegistry:
         self._entries: Dict[str, PluginEntry] = {}       # urn → entry
         self._shortcuts: Dict[str, str] = {}             # shortcut → urn
         self._role_aliases: Dict[str, str] = {}           # role → urn
+        self._categories: Dict[str, List[str]] = {}      # category → [urn, ...]
+        self._type_to_category: Dict[str, str] = {        # Manifest type → category
+            "design_pattern": "dp",
+            "dp": "dp",
+            "context_manager": "cm",
+            "cm": "cm",
+            "coordination": "coordination",
+            "workflow": "coordination",
+        }
+        self._scan_paths: List[Path] = []                 # Additional paths to scan
 
     def register(self, entry: PluginEntry) -> None:
+        """Register a plugin entry (from YAML or dynamic registration)."""
         self._entries[entry.urn] = entry
         for sc in entry.shortcuts:
             self._shortcuts[sc.lower()] = entry.urn
+        
+        # Track by category (mas.dp.react → category = 'dp')
+        if "." in entry.urn:
+            parts = entry.urn.split(".")
+            if len(parts) >= 2:
+                category = parts[1]  # mas.dp.react → dp
+                if category not in self._categories:
+                    self._categories[category] = []
+                if entry.urn not in self._categories[category]:
+                    self._categories[category].append(entry.urn)
+
+    def register_plugin(
+        self,
+        urn: str,
+        plugin_class: Type,
+        *,
+        shortcuts: List[str] = None,
+        variant: str = "builtin",
+        description: str = "",
+        **metadata: Any
+    ) -> None:
+        """Dynamically register a plugin class at runtime.
+
+        Args:
+            urn: Plugin URN (e.g., "mas.dp.custom")
+            plugin_class: The plugin class to register
+            shortcuts: Shortcut aliases (e.g., ["custom"])
+            variant: Variant name (default: "builtin")
+            description: Plugin description
+            **metadata: Additional metadata
+        """
+        variant_info = VariantInfo(
+            module=plugin_class.__module__,
+            class_name=plugin_class.__name__,
+            version=metadata.pop("version", "1.0.0"),
+            description=description,
+        )
+        
+        if urn in self._entries:
+            # Add variant to existing entry
+            self._entries[urn].variants[variant] = variant_info
+        else:
+            # Create new entry
+            entry = PluginEntry(
+                urn=urn,
+                description=description,
+                default_variant=variant,
+                shortcuts=shortcuts or [],
+                variants={variant: variant_info},
+            )
+            self.register(entry)
 
     def register_role_alias(self, role: str, urn: str) -> None:
+        """Register a role alias (e.g., 'analyst' → 'mas.dp.react')."""
         self._role_aliases[role.lower()] = urn
 
     def resolve(self, name: str, variant: str = "") -> Optional[VariantInfo]:
-        """Resolve a name (URN, shortcut, or role alias) to a VariantInfo.
+        """Resolve a plugin by name (URN, shortcut, or role alias).
 
-        Returns ``None`` when the name is not in the registry (caller should
-        fall back to legacy DPFactory lookup).
+        Returns ``None`` when the name is not in the registry.
+        
+        Examples:
+            resolve("react")           # shortcut → mas.dp.react
+            resolve("mas.dp.react")    # URN (exact)
+            resolve("analyst")         # role alias → mas.dp.react
         """
         key = name.lower()
         # 1. Exact URN
         if key in self._entries:
             return self._entries[key].resolve(variant)
-        # 2. Shortcut
+        # 2. Shortcut or role alias
         urn = self._shortcuts.get(key) or self._role_aliases.get(key)
         if urn and urn in self._entries:
             return self._entries[urn].resolve(variant)
         return None
+    
+    def resolve_by_type(self, plugin_type: str, plugin_id: str, variant: str = "") -> Optional[VariantInfo]:
+        """Resolve a plugin by (type, id) — matches manifest schema structure.
+        
+        This is the preferred resolution method for manifest-driven instantiation.
+        Maps manifest schema fields directly to registry lookups:
+        
+            spec.design_pattern.type="react"    → resolve_by_type("dp", "react")
+            spec.context_manager.type="stack"   → resolve_by_type("cm", "stack")
+            spec.coordination.type="sequential" → resolve_by_type("coordination", "sequential")
+        
+        Args:
+            plugin_type: Plugin category ("dp", "cm", "coordination", etc.) or
+                        manifest field name ("design_pattern", "context_manager")
+            plugin_id: Plugin identifier within that type
+            variant: Specific variant (default: use default_variant)
+        
+        Returns:
+            VariantInfo if found, None otherwise
+        
+        Examples:
+            >>> registry.resolve_by_type("dp", "react")
+            >>> registry.resolve_by_type("design_pattern", "react")  # Same
+            >>> registry.resolve_by_type("cm", "stack")
+        """
+        # Normalize manifest field names to category names
+        category = self._type_to_category.get(plugin_type.lower(), plugin_type.lower())
+        
+        # Try URN construction: mas.<category>.<id>
+        urn = f"mas.{category}.{plugin_id.lower()}"
+        if urn in self._entries:
+            return self._entries[urn].resolve(variant)
+        
+        # Fallback: try plugin_id as shortcut
+        return self.resolve(plugin_id, variant)
 
     def urn_for(self, name: str) -> Optional[str]:
         """Return the canonical URN for a name (shortcut → URN)."""
@@ -113,6 +222,35 @@ class PluginRegistry:
         merged = dict(self._shortcuts)
         merged.update(self._role_aliases)
         return merged
+
+    def get_by_category(self, category: str) -> List[PluginEntry]:
+        """Get all plugins in a category (e.g., 'dp', 'cm', 'coordination')."""
+        urns = self._categories.get(category, [])
+        return [self._entries[urn] for urn in urns if urn in self._entries]
+
+    def add_scan_path(self, path: str | Path) -> None:
+        """
+        Add a directory to scan for additional plugins.
+
+        Instead of mutating sys.path, libraries register paths here.
+        The runtime can then scan these paths for plugin modules.
+        """
+        scan_path = Path(path).resolve()
+        if scan_path not in self._scan_paths:
+            self._scan_paths.append(scan_path)
+            logger.debug("Added plugin scan path: %s", scan_path)
+
+    def list_all(self) -> List[str]:
+        """List all registered plugin URNs."""
+        return list(self._entries.keys())
+
+    def list_categories(self) -> List[str]:
+        """List all plugin categories."""
+        return list(self._categories.keys())
+    
+    def all_shortcuts(self) -> Dict[str, str]:
+        """Return all registered shortcuts → URN mapping."""
+        return self._shortcuts.copy()
 
 
 # ── Singleton ───────────────────────────────────────────────────────
@@ -216,3 +354,31 @@ def _load_registry() -> PluginRegistry:
         len(reg._entries), len(reg._shortcuts), len(reg._role_aliases),
     )
     return reg
+
+
+# ── Convenience functions ────────────────────────────────────────────
+
+def register_plugin(
+    urn: str,
+    plugin_class: Type,
+    **kwargs: Any
+) -> None:
+    """Convenience function to register a plugin dynamically."""
+    registry = get_registry()
+    registry.register_plugin(urn, plugin_class, **kwargs)
+
+
+def add_plugin_path(path: str | Path) -> None:
+    """Convenience function to add a plugin scan path."""
+    registry = get_registry()
+    registry.add_scan_path(path)
+
+
+__all__ = [
+    "PluginEntry",
+    "VariantInfo",
+    "PluginRegistry",
+    "get_registry",
+    "register_plugin",
+    "add_plugin_path",
+]

@@ -18,7 +18,7 @@ from mas.runtime.manifest.workflow import (
     WorkflowNode,
     WorkflowSpec,
 )
-from mas.library.standard.plugins.workflow_graph import GraphWorkflow
+from mas.library.standard.plugins.workflow.graph import GraphWorkflow
 
 
 # ---------------------------------------------------------------------------

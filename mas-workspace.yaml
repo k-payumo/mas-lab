@@ -1,0 +1,40 @@
+# mas-workspace.yaml — workspace-level defaults for mas-lab.
+#
+# Discovered automatically by mas-ctl and mas-lab benchmark run when running
+# from this directory or any subdirectory.
+#
+# Secrets (API keys) live in env files (eg. .env).
+# Infrastructure coordinates live here — no secrets in this file.
+
+# ---------------------------------------------------------------------------
+# Logical defaults — model and design pattern (overridable per workspace).
+# Infra manifests only map canonical names to provider-prefixed names.
+# ---------------------------------------------------------------------------
+defaults:
+  model: gpt-4o-mini
+  design_pattern: react
+
+# ---------------------------------------------------------------------------
+# Infra bundle — Outshift LLM proxy (Claris infra).
+# All labs and apps inherit this unless they declare their own infra_refs.
+# ---------------------------------------------------------------------------
+infra_refs:
+  - infra/llm-proxy.yaml
+
+# ---------------------------------------------------------------------------
+# Default flavour for benchmark runs.
+# Uses the bundled library-standard/local-benchmark flavour (OTel enabled,
+# no infra spec — model and endpoint come from infra_refs above).
+# Individual labs may override this in their own mas-workspace.yaml or
+# experiment YAML.
+# ---------------------------------------------------------------------------
+# Named library roots (relative to this file). Installed packages (runtime plugins)
+# are discovered via entry points; these paths expose sample apps and datasets.
+manifest_libraries:
+  library-samples: library-samples
+
+mas_lab:
+  benchmark_flavour: local-benchmark
+  # Default lab discovery — every *.lab under these directories appears in the UI.
+  labs_search_paths:
+    - labs

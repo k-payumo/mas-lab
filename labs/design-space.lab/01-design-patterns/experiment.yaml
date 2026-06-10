@@ -18,7 +18,7 @@ experiment:
   # Optional: reproducibility metadata (recommended for published experiments)
   metadata:
     model_name: "gpt-4o" # Override if evaluating with different model
-    model_endpoint: "https://llm-proxy.prod.outshift.ai/v1" # Or use local inference
+    model_endpoint: "https://api.openai.com/v1" # Or use local inference
     dataset_version: "qa-reasoning-queries-100 v1.0"
     notes: >-
       Baseline: MAS Framework main branch. Update model_name to test

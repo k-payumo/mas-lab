@@ -63,11 +63,6 @@ def _test_env() -> dict[str, str]:
 # Each entry: (scenario_yaml_path, working_dir, scenario_id)
 _SCENARIOS = [
     (
-        REPO_ROOT / "lab/components/tutorial/scenarios/normalization-verification.yaml",
-        REPO_ROOT,          # working_dir is relative to repo root (as declared in YAML)
-        "norm-verify",
-    ),
-    (
         REPO_ROOT / "docs/tutorials/01-building-an-agent/demo/scenario.yaml",
         REPO_ROOT,          # working_dir is relative to repo root (as declared in YAML)
         "tuto-01",
@@ -239,26 +234,39 @@ def test_scenario_has_commands(yaml_path: Path, _base: Path, scenario_id: str):
     assert len(matching) > 0, f"No COMMAND steps found in {yaml_path.name}"
 
 
-@pytest.mark.parametrize("yaml_path,_base,scenario_id", _SCENARIOS, ids=[s[2] for s in _SCENARIOS])
-def test_scenario_fixture_exists(yaml_path: Path, _base: Path, scenario_id: str):
-    """If any command step references 'fixtures/events.jsonl', that file must exist."""
-    if not yaml_path.exists():
-        pytest.skip(f"{yaml_path} not found")
-    with open(yaml_path, encoding="utf-8") as fh:
-        raw = yaml.safe_load(fh)
-    working_dir_str = raw.get("working_dir", ".")
-    working_dir = (_base / working_dir_str).resolve()
-    fixture = working_dir / "fixtures" / "events.jsonl"
+def _scenarios_using_fixture() -> list[tuple[Path, Path, str, Path]]:
+    """Return (yaml_path, base_dir, scenario_id, fixture_path) for scenarios that need fixtures."""
+    cases: list[tuple[Path, Path, str, Path]] = []
+    for yaml_path, base_dir, scenario_id in _SCENARIOS:
+        if not yaml_path.exists():
+            continue
+        with open(yaml_path, encoding="utf-8") as fh:
+            raw = yaml.safe_load(fh)
+        working_dir = (base_dir / raw.get("working_dir", ".")).resolve()
+        fixture = working_dir / "fixtures" / "events.jsonl"
+        uses_fixture = any(
+            "fixtures/events.jsonl" in step.get("command", "")
+            for section in raw.get("sections", [])
+            for step in section.get("steps", [])
+            if step.get("type") == "command"
+        )
+        if uses_fixture:
+            cases.append((yaml_path, base_dir, scenario_id, fixture))
+    return cases
 
-    # Only require the fixture when at least one command step uses it.
-    uses_fixture = any(
-        "fixtures/events.jsonl" in step.get("command", "")
-        for section in raw.get("sections", [])
-        for step in section.get("steps", [])
-        if step.get("type") == "command"
-    )
-    if not uses_fixture:
-        pytest.skip("scenario does not reference fixtures/events.jsonl")
+
+_FIXTURE_SCENARIOS = _scenarios_using_fixture()
+
+
+@pytest.mark.parametrize(
+    "yaml_path,_base,scenario_id,fixture",
+    _FIXTURE_SCENARIOS,
+    ids=[s[2] for s in _FIXTURE_SCENARIOS],
+)
+def test_scenario_fixture_exists(
+    yaml_path: Path, _base: Path, scenario_id: str, fixture: Path,
+):
+    """Scenarios that reference fixtures/events.jsonl must ship that file."""
     assert fixture.exists(), (
         f"Fixture events.jsonl not found for scenario '{scenario_id}': {fixture}"
     )

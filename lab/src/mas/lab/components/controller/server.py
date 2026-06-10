@@ -27,7 +27,6 @@ from mas.lab.components.controller.backends import InfraManager
 from urllib import request as _urllib_request
 from urllib.parse import urlparse as _urlparse, parse_qs as _parse_qs
 from mas.runtime.config import load_config_from_dir
-from mas.lab.components.common.kg_store import InMemoryKGStore
 from mas.lab.paths import lab_output as _lab_output
 
 # Single in-process infra manager (no subprocesses, no PID files)
@@ -36,48 +35,27 @@ INFRA: InfraManager = InfraManager()
 # Serialize os.environ mutations from concurrent request handlers
 _ENV_LOCK = RLock()
 
-# In-memory Knowledge Graph — populated by the KG watcher thread.
-# Resets on each new run.  Thread-safe: watcher writes, HTTP handlers read.
-_KG_STORE: InMemoryKGStore = InMemoryKGStore()
+class _TraceObservabilityPipeline:
+    """UI observability pipeline backed by append-only traces/events.jsonl."""
 
-
-class _ManifoldObservabilityPipeline:
-    """Canonical UI observability pipeline backed by traces/events.jsonl.
-
-    Source of truth:
-    1. append-only event JSONL trace
-    2. normalized in-memory event list
-    3. in-memory KG updated from GraphPatch ops
-    """
-
-    def __init__(self, kg_store: InMemoryKGStore) -> None:
-        self._kg_store = kg_store
+    def __init__(self) -> None:
         self._lock = RLock()
         self._run_id: str | None = None
         self._offset: int = 0
         self._events: List[Dict[str, Any]] = []
-        try:
-            from mas.lab.evaluation.events import JsonlNormalizer
-            self._normalizer = JsonlNormalizer()
-        except Exception:
-            self._normalizer = None
 
     def reset(self, run_id: str | None = None) -> None:
         with self._lock:
             self._run_id = run_id
             self._offset = 0
             self._events.clear()
-            self._kg_store.reset()
 
     def sync(self, run_id: str, trace_path: Path) -> None:
-        if self._normalizer is None:
-            return
         with self._lock:
             if run_id != self._run_id:
                 self._run_id = run_id
                 self._offset = 0
                 self._events.clear()
-                self._kg_store.reset()
             if not trace_path.exists():
                 return
             with trace_path.open("r", encoding="utf-8", errors="replace") as handle:
@@ -90,22 +68,8 @@ class _ManifoldObservabilityPipeline:
                         raw = json.loads(line)
                     except Exception:
                         continue
-                    try:
-                        normalized = self._normalizer.normalize(raw)
-                    except Exception:
-                        normalized = None
-                    if normalized is not None:
-                        normalized.setdefault("_index", len(self._events))
-                        self._events.append(normalized)
-                    try:
-                        patch = self._normalizer.normalize_as_patch(raw)
-                    except Exception:
-                        patch = None
-                    if patch is not None and getattr(patch, "ops", None):
-                        self._kg_store.apply_patch(
-                            patch,
-                            raw.get("timestamp") or (normalized or {}).get("timestamp"),
-                        )
+                    raw.setdefault("_index", len(self._events))
+                    self._events.append(raw)
                 self._offset = handle.tell()
 
     def events(self, limit: int) -> List[Dict[str, Any]]:
@@ -113,13 +77,13 @@ class _ManifoldObservabilityPipeline:
             return list(reversed(self._events[-limit:]))
 
     def snapshot(self) -> Dict[str, Any]:
-        return self._kg_store.snapshot()
+        return {"nodes": [], "edges": [], "node_count": 0, "edge_count": 0}
 
     def timeline(self) -> Dict[str, Any]:
-        return {"events": self._kg_store.event_log()}
+        return {"events": []}
 
     def at_time(self, ts: float) -> Dict[str, Any]:
-        return self._kg_store.at_time(ts)
+        return {"nodes": [], "edges": [], "timestamp": ts}
 
     def project_topology(self, base_topology: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         with self._lock:
@@ -206,7 +170,7 @@ class _ManifoldObservabilityPipeline:
             return topology
 
 
-_OBS_PIPELINE = _ManifoldObservabilityPipeline(_KG_STORE)
+_OBS_PIPELINE = _TraceObservabilityPipeline()
 
 # LabConfig loaded from lab-config.yaml when MAS_LAB_CONFIG env var is set.
 # Provides ordered scenario list, evaluation spec, dataset path, and UI hints.

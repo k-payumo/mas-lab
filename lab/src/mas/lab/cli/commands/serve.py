@@ -67,14 +67,12 @@ def serve_cmd(ctx: click.Context,
         return  # child process takes over from here
 
     if use_case is None:
-        # ── Benchmark-only mode ──────────────────────────────────────────
+        # ── Benchmark / UI mode via controller ─────────────────────────────
         _print_banner(port, use_case=None)
-        server = BenchmarkUIServer(port=port, benchmarks_root=output_dir)
-        try:
-            server.serve(open_browser=not no_browser)
-        except KeyboardInterrupt:
-            print("\n✓ Server stopped")
-        return
+        click.echo(f"  Starting controller (HTTP http://127.0.0.1:{port}) …")
+        from mas.lab.controller.daemon import main as daemon_main
+
+        raise SystemExit(daemon_main(["--port", str(port)]))
 
     # ── Demo + benchmark mode ────────────────────────────────────────────
     ws = ctx.obj.get("workspace") if ctx.obj else None

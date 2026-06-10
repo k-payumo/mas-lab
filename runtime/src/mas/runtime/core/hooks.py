@@ -304,7 +304,7 @@ STANDARD_HOOKS = {
     ),
     "post_agent_state_update": HookPoint(
         name="post_agent_state_update",
-        description="Called after modifying internal state/memory (L9/L8)",
+        description="Called after modifying internal state/memory (State Plane)",
         is_blocking=False,
         contract="MemoryContract", event="post_call",
     ),

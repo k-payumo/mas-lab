@@ -17,7 +17,7 @@ Usage::
         metrics=["GoalSuccessRate", "Groundedness"],
         llm_config={
             "LLM_MODEL_NAME": "azure/gpt-4o",
-            "LLM_BASE_MODEL_URL": "https://llm-proxy.prod.outshift.ai/v1",
+            "LLM_BASE_MODEL_URL": "https://api.openai.com/v1",
             "LLM_API_KEY": os.environ["OPENAI_API_KEY"],
         },
     )

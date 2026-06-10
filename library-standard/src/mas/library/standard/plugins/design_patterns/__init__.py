@@ -1,28 +1,19 @@
-"""Design pattern plugins for mas-library-standard."""
+"""Design Pattern plugins for agent reasoning.
 
-from .dp_accumulator import AccumulatorDP, Signal
-from .dp_cot import ChainOfThoughtDP
-from .dp_cot_native import CoTNativeDP
-from .dp_event_loop import EventLoopDP
-from .dp_introspection import IntrospectionDP
-from .dp_phase_tracing import DPPhaseTracingPlugin
-from .dp_plan_execute import PlanExecuteDP
+Only the 5 essential design patterns are exported after cleanup.
+Experimental DPs archived in mas-framework/library-archive/design-patterns/
+"""
+
 from .dp_react import ReactDP
-from .dp_society_of_thought import SocietyOfThoughtDP
+from .dp_cot import ChainOfThoughtDP
+from .dp_plan_execute import PlanExecuteDP
+from .dp_introspection import IntrospectionDP
 from .dp_tree_of_thoughts import TreeOfThoughtsDP
-from .dp_verifier import VerifierDP
 
 __all__ = [
-    "AccumulatorDP",
-    "Signal",
-    "ChainOfThoughtDP",
-    "CoTNativeDP",
-    "EventLoopDP",
-    "IntrospectionDP",
-    "DPPhaseTracingPlugin",
-    "PlanExecuteDP",
     "ReactDP",
-    "SocietyOfThoughtDP",
+    "ChainOfThoughtDP", 
+    "PlanExecuteDP",
+    "IntrospectionDP",
     "TreeOfThoughtsDP",
-    "VerifierDP",
 ]

@@ -14,7 +14,6 @@ import json
 import pytest
 
 from mas.library.standard.plugins.design_patterns.dp_cot import ChainOfThoughtDP
-from mas.library.standard.plugins.design_patterns.dp_cot_native import CoTNativeDP
 from mas.library.standard.plugins.design_patterns.dp_plan_execute import PlanExecuteDP
 from mas.library.standard.plugins.design_patterns.dp_react import ReactDP
 from mas.library.standard.plugins.design_patterns.dp_tree_of_thoughts import TreeOfThoughtsDP

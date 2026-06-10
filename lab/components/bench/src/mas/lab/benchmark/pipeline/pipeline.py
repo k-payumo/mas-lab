@@ -319,20 +319,14 @@ def _builtin_step_registry() -> Dict[str, type]:
         ComputeDriftStep,
         EmbedStatesStep,
         ToImpactDataFrameStep,
-        NormalizeEventsStep,
-        NormalizeOtelStep,
-        NormalizeObserveStep,
-        Neo4jPushStep,
         GatherLevelStep,
         ProcessorStep,
         MetricsComparisonPlotStep,
         CollectMetricsStep,
         CollectDataFrameStep,
-        GatherLevelStep,
         PlotNineStep,
         EvalBatchStep,
         EvalAdversarialStep,
-        EvalAdversarialKGStep,
         EvalTripPlannerGTStep,
         ToDataFrameStep,
         JoinDataFrameStep,
@@ -375,7 +369,6 @@ def _builtin_step_registry() -> Dict[str, type]:
         "compute_ci": ComputeCIStep,
         "eval_batch": EvalBatchStep,
         "eval_adversarial": EvalAdversarialStep,
-        "eval_adversarial_kg": EvalAdversarialKGStep,
         "eval_trip_planner_gt": EvalTripPlannerGTStep,
         "to_dataframe": ToDataFrameStep,
         "join_dataframe": JoinDataFrameStep,
@@ -386,30 +379,6 @@ def _builtin_step_registry() -> Dict[str, type]:
         "extract_trace_stats": ExtractTraceStatsStep,
         "extract_mealy_stats": ExtractMealyStatsStep,
     }
-
-    # Graph steps are optional (mas-lab-graph extra)
-    if NormalizeEventsStep is not None:
-        registry["normalize_events"] = NormalizeEventsStep
-    if NormalizeOtelStep is not None:
-        registry["normalize_otel"] = NormalizeOtelStep
-    if NormalizeObserveStep is not None:
-        registry["normalize_observe"] = NormalizeObserveStep
-    if Neo4jPushStep is not None:
-        registry["neo4j_push"] = Neo4jPushStep
-
-    # CompareKG — optional graph step
-    try:
-        from mas.lab.graph.steps import CompareKGStep
-        registry["compare_kg"] = CompareKGStep
-    except ImportError:
-        pass
-
-    # ValidateKG — optional graph step (ontology-based structural validation)
-    try:
-        from mas.lab.graph.steps import ValidateKGStep
-        registry["validate_kg"] = ValidateKGStep
-    except ImportError:
-        pass
 
     # service_start / service_stop — infrastructure service lifecycle steps.
     # Start services (e.g. fake OTel collector) before the benchmark loop and
@@ -496,38 +465,6 @@ def _builtin_step_registry() -> Dict[str, type]:
     except ImportError:
         pass
 
-    # visualize_kg — optional graph visualisation step
-    try:
-        from mas.lab.benchmark.pipelines.steps.visualize_kg import VisualizeKGStep
-        registry["visualize_kg"] = VisualizeKGStep
-        registry["visualize-kg"] = VisualizeKGStep
-    except ImportError:
-        pass
-
-    # Additional graph steps beyond those already registered above
-    try:
-        from mas.lab.graph.steps import (
-            NormalizeEventsBatchStep, Neo4jDumpStep,
-            Neo4jAnnotateMetricsStep, ClickhouseDumpStep, VerifyOtelStep,
-        )
-        registry.update({
-            "normalize_events_batch":    NormalizeEventsBatchStep,
-            "neo4j_dump":                Neo4jDumpStep,
-            "neo4j_annotate_metrics":    Neo4jAnnotateMetricsStep,
-            "clickhouse_dump":           ClickhouseDumpStep,
-            "verify_otel":               VerifyOtelStep,
-        })
-    except ImportError:
-        pass
-
-    # Neo4j batch steps — optional
-    try:
-        from mas.lab.benchmark.pipelines.steps.list_neo4j_sessions import ListNeo4jSessionsStep
-        from mas.lab.benchmark.pipelines.steps.eval_mce_neo4j_batch import EvalMceNeo4jBatchStep
-        registry["list_neo4j_sessions"] = ListNeo4jSessionsStep
-        registry["eval_mce_neo4j_batch"] = EvalMceNeo4jBatchStep
-    except ImportError:
-        pass
 
     # Custom registered types always take precedence
     registry.update(_CUSTOM_STEP_TYPES)
@@ -747,8 +684,8 @@ class BatchPipelineStep(PipelineStep, ABC):
     -------
     .. code-block:: yaml
 
-        - name: normalize-all
-          type: normalize_events_batch
+        - name: eval-all
+          type: eval_batch
           config:
             concurrency: 4
             items:

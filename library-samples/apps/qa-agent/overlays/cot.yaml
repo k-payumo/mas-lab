@@ -1,5 +1,5 @@
 apiVersion: mas/v1
-kind: Patch
+kind: Overlay
 metadata:
   name: cot
   description: "Chain-of-Thought variant — switches from ReAct to CoT reasoning"

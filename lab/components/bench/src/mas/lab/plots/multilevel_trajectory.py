@@ -2633,11 +2633,11 @@ def plot_multilevel_trajectory_from_kg(
             query=FacetQuery(agent_ids=["orchestrator", "analyst"]),
         )
 
-        # From a live Neo4j source (cisco-eti — KGQuerySource extends KGSource)
+        # From a live Neo4j source (KGQuerySource extends KGSource)
         source = KGQuerySource(session_id="abc-123")
         html = plot_multilevel_trajectory_from_kg(source)
 
-    Pipeline step usage (cisco-eti ``PlotMultilevelTrajectoryKGStep``)::
+    Pipeline step usage (``PlotMultilevelTrajectoryKGStep``)::
 
         - name: plot-trajectory
           type: plot_multilevel_trajectory_kg

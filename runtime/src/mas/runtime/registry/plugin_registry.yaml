@@ -52,18 +52,6 @@ design_patterns:
         module: mas.library.standard.plugins.design_patterns.dp_cot
         class: ChainOfThoughtDP
         version: "1.0.0"
-  mas.dp.cot_native:
-    description: >
-      Native CoT — leverages the LLM provider's built-in chain-of-thought (e.g.
-      Gemini thinking mode, Claude extended thinking).
-    default: builtin
-    shortcuts: [cot_native]
-    variants:
-      builtin:
-        module: mas.library.standard.plugins.design_patterns.dp_cot_native
-        class: CoTNativeDP
-        version: "1.0.0"
-
   mas.dp.plan_execute:
     description: >
       Plan-then-Execute — generates a full plan upfront, then executes each step
@@ -86,42 +74,6 @@ design_patterns:
       builtin:
         module: mas.library.standard.plugins.design_patterns.dp_tree_of_thoughts
         class: TreeOfThoughtsDP
-        version: "1.0.0"
-
-  mas.dp.verifier:
-    description: >
-      Verifier pattern — cross-validates findings from other agents against
-      evidence and produces APPROVED / FLAGGED / REJECTED verdicts.
-    default: builtin
-    shortcuts: [verifier]
-    variants:
-      builtin:
-        module: mas.library.standard.plugins.design_patterns.dp_verifier
-        class: VerifierDP
-        version: "1.0.0"
-
-  mas.dp.society_of_thought:
-    description: >
-      Society of Thought — N-voice internal debate before synthesis. Ref: Evans,
-      Bratton, Agüera y Arcas (arXiv:2603.20639, 2026).
-    default: builtin
-    shortcuts: [sot, society_of_thought, debate]
-    variants:
-      builtin:
-        module: mas.library.standard.plugins.design_patterns.dp_society_of_thought
-        class: SocietyOfThoughtDP
-        version: "1.0.0"
-
-  mas.dp.accumulator:
-    description: >
-      Accumulator — stateless per-signal fold with quorum threshold. Collects
-      inputs until a quorum is met, then produces a final result.
-    default: builtin
-    shortcuts: [accumulator, accumulate, collector]
-    variants:
-      builtin:
-        module: mas.library.standard.plugins.design_patterns.dp_accumulator
-        class: AccumulatorDP
         version: "1.0.0"
 
   mas.dp.introspection:

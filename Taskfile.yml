@@ -1,5 +1,8 @@
 version: "3"
 
+vars:
+  DOCKER_DIR: docker
+
 tasks:
   default:
     desc: List available tasks
@@ -7,14 +10,16 @@ tasks:
       - task --list
 
   install:
-    desc: "Install core MAS packages into the shared venv (editable mode). Run from repo root."
+    desc: "Install core MAS packages into this repo's .venv (editable mode). Run from repo root."
     summary: |
-      Installs runtime, ctl, library-standard and lab as editable packages (minimal core).
-      Requires UV_PROJECT_ENVIRONMENT to point at your shared venv (see docs/tutorials/00-environment-setup/).
-      Re-run after pulling new code that adds dependencies.
-      For the full install (all libraries + extras) use: task install-all
+      Installs runtime, ctl, library-standard and mas-lab (pulls mas-lab-controller,
+      mas-lab-bench, mas-lab-core as transitive editable deps).
+      Uses .envrc UV_PROJECT_ENVIRONMENT (this repo's .venv). Re-run after pulling
+      new dependencies. For all libraries + extras use: task install-all
     cmds:
+      - test -d .venv || uv venv .venv
       - uv pip install -e runtime -e ctl -e library-standard -e lab
+      - .venv/bin/python -c "import mas.lab.controller; print('mas-lab-controller OK')"
 
   install-all:
     desc: "Install ALL MAS packages including optional extras (non-minimal). Run from repo root."
@@ -92,6 +97,23 @@ tasks:
       - git push origin main
       - git push origin --tags
 
+  release-minor:
+    desc: Bump minor version, commit VERSION sync, create and push release tag (triggers image build)
+    cmds:
+      - python3 scripts/version_manager.py check
+      - python3 scripts/version_manager.py bump minor all
+      - |
+        VERSION=$(python3 scripts/version_manager.py get lab)
+        git add VERSION
+        git add */pyproject.toml lab/components/*/pyproject.toml
+        if git diff --cached --quiet; then
+          echo "No version files changed"
+          exit 1
+        fi
+        git commit -m "chore: release v${VERSION}"
+        git tag -a "v${VERSION}" -m "Release v${VERSION}"
+        echo "Created v${VERSION} — run: git push origin main && git push origin v${VERSION}"
+
   reproduce:
     desc: "Reproduce all paper experiments. Uses content-addressed trace cache — re-runs complete in seconds."
     cmds:
@@ -112,3 +134,69 @@ tasks:
       - mas-lab benchmark run labs/design-space.lab/03-adversarial/experiment.yaml --dry-run
       - mas-lab benchmark run labs/lifecycle-control.lab/experiment.yaml --dry-run
       - mas-lab benchmark run labs/extensions.lab/experiment.yaml --dry-run
+
+  start:
+    desc: "Start MAS Lab UI + backend via Docker Compose (detached)."
+    summary: |
+      Builds images if needed, then runs UI (8080) and backend (8090) in the background.
+      OPENAI_API_KEY must be in docker/.env (containers do not see shell exports).
+      On first run, copies your shell OPENAI_API_KEY into docker/.env when the file has none.
+    dir: "{{.DOCKER_DIR}}"
+    cmds:
+      - task: ensure-docker-env
+      - docker compose up --build -d
+      - task: verify-env
+      - echo "UI  http://localhost:8080"
+      - echo "API http://localhost:8090/api/health"
+
+  restart:
+    desc: "Rebuild (if needed) and recreate UI + backend — reload docker/.env and code."
+    summary: |
+      Use after editing docker/.env or pulling code changes. Rebuilds images when
+      sources changed, then force-recreates both services. Verify with: task verify-env
+    dir: "{{.DOCKER_DIR}}"
+    cmds:
+      - task: ensure-docker-env
+      - docker compose up --build -d --force-recreate
+      - task: verify-env
+      - docker compose ps
+
+  ensure-docker-env:
+    desc: "Ensure docker/.env exists and contains OPENAI_API_KEY for containers."
+    internal: true
+    dir: "{{.DOCKER_DIR}}"
+    cmds:
+      - test -f .env || cp .env.example .env
+      - |
+        if grep -qE '^OPENAI_API_KEY=.+$' .env 2>/dev/null; then
+          exit 0
+        fi
+        if [ -n "${OPENAI_API_KEY:-}" ]; then
+          if grep -q '^OPENAI_API_KEY=' .env 2>/dev/null; then
+            sed -i.bak "s|^OPENAI_API_KEY=.*|OPENAI_API_KEY=${OPENAI_API_KEY}|" .env && rm -f .env.bak
+          else
+            printf '\nOPENAI_API_KEY=%s\n' "${OPENAI_API_KEY}" >> .env
+          fi
+          echo "Wrote OPENAI_API_KEY to docker/.env (containers do not read shell exports)."
+          exit 0
+        fi
+        echo "OPENAI_API_KEY is not set in docker/.env and not exported in your shell."
+        echo "Add it to docker/.env, then run: task restart"
+        exit 1
+
+  restart-backend:
+    desc: "Recreate backend only (reload docker/.env; no UI restart)."
+    dir: "{{.DOCKER_DIR}}"
+    cmds:
+      - docker compose up -d --force-recreate backend
+      - task: verify-env
+
+  verify-env:
+    desc: "Check OPENAI_API_KEY inside the running backend container."
+    summary: |
+      Reads the container environment directly (use single quotes — do not echo $VAR
+      from your shell into docker exec, that only prints your host value).
+    dir: "{{.DOCKER_DIR}}"
+    cmds:
+      - |
+        docker exec mas-lab-backend-1 sh -c 'if [ -n "${OPENAI_API_KEY:-}" ]; then echo "OPENAI_API_KEY set in container (len=${#OPENAI_API_KEY})"; else echo "OPENAI_API_KEY empty — set it in docker/.env (not shell export) then: task restart"; exit 1; fi'

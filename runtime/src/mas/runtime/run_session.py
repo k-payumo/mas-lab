@@ -39,19 +39,31 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 
-# Default runs root:  $MAS_RUNS_ROOT  → ~/mas-data/runs
+# Default runs root:  $MAS_RUNS_ROOT  → ~/.mas/runs
 # Try to align with mas.lab.paths.runs_root() when mas-lab is installed;
-# fall back to the same canonical path (~/mas-data/runs) when it is not.
+# fall back to the canonical path (~/.mas/runs) when it is not.
 def _resolve_default_runs_root() -> Path:
     env = os.getenv("MAS_RUNS_ROOT", "").strip()
     if env:
         return Path(env).expanduser()
+    
+    # Use UserConfig if available
+    try:
+        from mas.runtime.user_config import get_user_config
+        user_config = get_user_config()
+        return user_config.runs_dir
+    except ImportError:
+        pass
+    
+    # Fallback: try mas.lab.paths if installed
     try:
         from mas.lab.paths import runs_root as _ml_runs_root
         return _ml_runs_root()
     except ImportError:
         pass
-    return Path.home() / "mas-data" / "runs"
+    
+    # Final fallback: ~/.mas/runs (new unified location)
+    return Path.home() / ".mas" / "runs"
 
 
 _DEFAULT_RUNS_ROOT = _resolve_default_runs_root()
@@ -231,14 +243,25 @@ class RunSession:
 def _app_cache_root_from_session(session: RunSession) -> Path:
     """Derive the per-app LLM cache root from a session.
 
-    Walks up the sessions tree:  runs/<mas_id>/<folder> -> ~/.mas-cache/<mas_id>/
+    Uses ~/.mas/cache/agents/<mas_id>/ (new unified location).
     Falls back to $MAS_LLM_CACHE_DIR if set.
     """
     override = os.getenv("MAS_LLM_CACHE_DIR", "").strip()
     if override:
         return Path(override)
+    
     mas_id = session.path.parent.name  # runs/<mas_id>/<folder>
-    return Path.home() / ".mas-cache" / mas_id
+    
+    # Use UserConfig if available
+    try:
+        from mas.runtime.user_config import get_user_config
+        user_config = get_user_config()
+        return user_config.cache_dir / "agents" / mas_id
+    except ImportError:
+        pass
+    
+    # Fallback to new unified location
+    return Path.home() / ".mas" / "cache" / "agents" / mas_id
 
 
 def _collect_env_metadata() -> Dict[str, Any]:

@@ -1,8 +1,13 @@
-# Overlays
+# Overlays (`kind: Overlay`)
 
-Overlays are configuration patches applied on top of a base MAS manifest.
-They enable systematic variation of agent behaviour, topology, plugins, or
-parameters without duplicating the full manifest.
+Overlays are **`kind: Overlay`** manifests (schema: `overlay.schema.yaml`) applied on top of
+Agent, MAS, or Flavour configuration. They enable systematic variation of behaviour, topology,
+plugins, or parameters without duplicating full manifests.
+
+> **Canonical kind:** `Overlay` with `apiVersion: mas/v1`. Legacy files may still use
+> `kind: Patch`; loaders accept both. The directory name `overlays/` is unchanged.
+
+Hub: [manifests/README.md](manifests/README.md) · [overlay.md](manifests/overlay.md)
 
 ---
 
@@ -21,14 +26,14 @@ parameters without duplicating the full manifest.
 
 ## 1. Overlay manifest format
 
-Every overlay is a YAML document with `kind: Overlay` and a required
-`metadata.id`:
+Every overlay is a YAML document with `kind: Overlay` and a `metadata.name` (or legacy `id`):
 
 ```yaml
-# overlays/anything.yaml  ← filename is irrelevant
+# overlays/anything.yaml  ← filename stem often matches metadata.name
+apiVersion: mas/v1
 kind: Overlay
 metadata:
-  id: cot                              # REQUIRED — unique identifier
+  name: cot                            # identifier used in experiment scenarios
   description: "Chain-of-thought prompting"
   tags: [design-pattern, reasoning]    # optional, for filtering/grouping
 spec:
@@ -40,8 +45,8 @@ spec:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `kind` | `"Overlay"` | Discriminator. Files without `kind: Overlay` are not loaded as overlays. |
-| `metadata.id` | string | Unique identifier within the overlay directory. This is the name you use in `overlays: [...]` in experiment scenarios. |
+| `kind` | `"Overlay"` | Discriminator (`Patch` accepted as legacy alias in loaders). |
+| `metadata.name` | string | Unique identifier within the overlay directory. Used in `overlays: [...]` in experiment scenarios. |
 
 ### Optional fields
 

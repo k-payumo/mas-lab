@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mas-ctl"
-version = "0.1.0"
+version = "0.0.1"
 description = "Orchestration and workflow controller for MAS Lab."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -35,4 +35,10 @@ packages = ["src/mas", "src/trip_planner", "src/user_emulation_mas_statemachine"
 [tool.hatch.build.targets.sdist]
 exclude = [
   "examples/trip-planner/output",
+]
+
+[dependency-groups]
+dev = [
+    "coverage>=7.14.1",
+    "pytest-cov>=7.1.0",
 ]

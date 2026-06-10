@@ -56,8 +56,8 @@ class EvalAdversarialStep(PipelineStep):
     This step should run AFTER EvalMceBatchStep so it can merge adversarial
     metrics with standard MCE metrics in the same file.
     
-    Unlike cisco-eti's KG-based approach, this OSS version works directly from
-    metrics.json, making it suitable for paper experiments without full
+    Unlike the KG-based proprietary extension, this OSS version works directly
+    from metrics.json, making it suitable for paper experiments without a full
     normalization pipeline.
     """
 

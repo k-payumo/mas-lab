@@ -496,10 +496,12 @@ class AgentRuntime(BaseAgent):
         """Resolve model name, temperature and max_tokens from the model registry or flat config."""
         model_id = self.config.get("model_id", "default")
         model_spec = self._models.get(model_id)
-        if model_spec:
+        if model_spec and model_spec.model:
             return model_spec.model, model_spec.temperature, model_spec.max_tokens
+        # config may store llm_model=None explicitly after infra merge — treat as unset.
+        llm_model = self.config.get("llm_model") or "gpt-4o-mini"
         return (
-            self.config.get("llm_model", "gpt-4"),
+            llm_model,
             self.config.get("llm_temperature", 0.7),
             self.config.get("llm_max_tokens", 1500),
         )
@@ -743,7 +745,24 @@ class AgentRuntime(BaseAgent):
                     break
 
                 llm_content = response.content or ""
-                messages.append({"role": "assistant", "content": llm_content})
+                _assistant_msg: Dict[str, Any] = {"role": "assistant", "content": llm_content}
+                if response.tool_calls:
+                    _assistant_msg["tool_calls"] = [
+                        {
+                            "id": tc.get("id", f"call_{step}"),
+                            "type": "function",
+                            "function": {
+                                "name": tc.get("function", {}).get("name") or tc.get("name", ""),
+                                "arguments": json.dumps(
+                                    tc.get("function", {}).get("arguments")
+                                    if isinstance(tc.get("function", {}).get("arguments"), dict)
+                                    else tc.get("arguments", {})
+                                ),
+                            },
+                        }
+                        for tc in response.tool_calls
+                    ]
+                messages.append(_assistant_msg)
 
                 # Log LLM exchange at INFO level
                 _thinking = getattr(response, "thinking", None)
@@ -753,7 +772,49 @@ class AgentRuntime(BaseAgent):
                 for _line in llm_content.splitlines() or [llm_content]:
                     logger.info("[%s]   %s", self.agent_id, _line)
 
-                # ── DP-driven dispatch ──────────────────────────────────────────
+                # ── Native API tool calls (before text-based DP parsing) ────────
+                # Models using OpenAI-style tool_calls return empty content; ReAct's
+                # text parser would otherwise finalize with an empty answer.
+                if response.tool_calls:
+                    session.mealy_state = "acting"
+                    for tc in response.tool_calls:
+                        tool_name = tc.get("function", {}).get("name") or tc.get("name", "")
+                        arguments = tc.get("function", {}).get("arguments") or tc.get("arguments", {})
+
+                        if isinstance(arguments, str):
+                            try:
+                                arguments = json.loads(arguments)
+                            except json.JSONDecodeError:
+                                arguments = {}
+
+                        logger.info("[%s] AGENT -> TOOL: %s(%s)", self.agent_id,
+                                    tool_name, str(arguments)[:80])
+                        try:
+                            result = self.tool_call(tool_name, arguments)
+                            tool_result = {"tool": tool_name, "result": result}
+                            tool_results.append(tool_result)
+                            _truncated_result = str(result)[:120]
+                            logger.info("[%s] TOOL -> AGENT: %s → %s", self.agent_id,
+                                        tool_name, _truncated_result)
+                            messages.append({
+                                "role": "tool",
+                                "tool_call_id": tc.get("id", f"call_{step}"),
+                                "name": tool_name,
+                                "content": str(result),
+                            })
+                        except Exception as e:
+                            logger.error("[%s] Tool call failed: %s(%s) - %s",
+                                       self.agent_id, tool_name, arguments, e)
+                            messages.append({
+                                "role": "tool",
+                                "tool_call_id": tc.get("id", f"call_{step}"),
+                                "name": tool_name,
+                                "content": f"Error: {e}",
+                            })
+                    session.mealy_state = "observing"
+                    continue
+
+                # ── DP-driven dispatch (text-based tool / final parsing) ──────
                 if self.pattern is not None and session.dp_state is not None:
                     action = self.pattern.next_action(session.dp_state, llm_content)
 
@@ -825,44 +886,6 @@ class AgentRuntime(BaseAgent):
                         # Unknown action — treat as final
                         break
 
-                # ── Native tool-call fallback (no DP or DP returned tool_calls) ──
-                elif response.tool_calls:
-                    session.mealy_state = "acting"
-                    for tc in response.tool_calls:
-                        tool_name = tc.get("function", {}).get("name") or tc.get("name", "")
-                        arguments = tc.get("function", {}).get("arguments") or tc.get("arguments", {})
-
-                        if isinstance(arguments, str):
-                            try:
-                                arguments = json.loads(arguments)
-                            except json.JSONDecodeError:
-                                arguments = {}
-
-                        logger.info("[%s] AGENT -> TOOL: %s(%s)", self.agent_id,
-                                    tool_name, str(arguments)[:80])
-                        try:
-                            result = self.tool_call(tool_name, arguments)
-                            tool_result = {"tool": tool_name, "result": result}
-                            tool_results.append(tool_result)
-                            _truncated_result = str(result)[:120]
-                            logger.info("[%s] TOOL -> AGENT: %s → %s", self.agent_id,
-                                        tool_name, _truncated_result)
-                            messages.append({
-                                "role": "tool",
-                                "tool_call_id": tc.get("id", f"call_{step}"),
-                                "name": tool_name,
-                                "content": str(result),
-                            })
-                        except Exception as e:
-                            logger.error("[%s] Tool call failed: %s(%s) - %s",
-                                       self.agent_id, tool_name, arguments, e)
-                            messages.append({
-                                "role": "tool",
-                                "tool_call_id": tc.get("id", f"call_{step}"),
-                                "name": tool_name,
-                                "content": f"Error: {e}",
-                            })
-                    session.mealy_state = "observing"
                 else:
                     # No tool calls and no DP → final response
                     break
@@ -1104,6 +1127,8 @@ class AgentRuntime(BaseAgent):
             "tool_events": tool_events,
             "usage": session.token_usage,
         }
+        if execution_error:
+            response_payload["error"] = str(execution_error)
         if session.interrupt_reason:
             response_payload["interrupt_reason"] = session.interrupt_reason
 

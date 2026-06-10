@@ -17,7 +17,7 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 from pathlib import Path
 
-DATA = Path("/Users/augjorda/.mas-lab/labs/lifecycle-control/lifecycle-control/results/trace_stats.csv")
+DATA = Path.home() / ".mas-lab" / "labs" / "lifecycle-control" / "lifecycle-control" / "results" / "trace_stats.csv"
 OUT  = Path("labs/results/lifecycle-new/fig-call-counts.png")
 OUT.parent.mkdir(parents=True, exist_ok=True)
 

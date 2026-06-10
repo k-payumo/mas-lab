@@ -62,7 +62,7 @@ class MASSpecValidator:
         # Agent manifests use apiVersion: mas/v1 (not agent/v1)
         ("mas/v1",      "Agent"):        "agent.schema.yaml",
         ("mas/v1",      "MAS"):          "mas.schema.yaml",
-        # Overlay = legacy kind name; Patch = current canonical kind
+        # Overlay is canonical; Patch is a legacy alias
         ("mas/v1",      "Overlay"):      "overlay.schema.yaml",
         ("mas/v1",      "Patch"):         "overlay.schema.yaml",
         ("mas/v1",      "Workflow"):     "workflow.schema.yaml",
@@ -361,9 +361,9 @@ class MASSpecValidator:
             return False
 
     def _load_spec_yaml(self) -> bool:
-        """Load from a mas/v1 YAML file (``mas.yaml`` or ``kind: Patch``) via YAMLMASLoader.
+        """Load from a mas/v1 YAML file (``mas.yaml`` or ``kind: Overlay``) via YAMLMASLoader.
 
-        When the path is a Patch, the sibling/parent ``mas.yaml`` is loaded via
+        When the path is an overlay, the sibling/parent ``mas.yaml`` is loaded via
         ``YAMLMASLoader`` and patch-specific fields (telemetry, capabilities,
         mocking, test_knowledge) are applied on top.
         """
@@ -377,7 +377,8 @@ class MASSpecValidator:
             self.errors.append(ValidationError("error", "structure", f"Failed to read YAML: {e}"))
             return False
 
-        if isinstance(_peek, dict) and _peek.get("kind") == "Patch":
+        from mas.runtime.manifest.overlay_kinds import is_overlay_kind
+        if isinstance(_peek, dict) and is_overlay_kind(_peek.get("kind")):
             return self._load_spec_yaml_overlay(_peek)
 
         # Normal App / Workflow / MAS path.
@@ -401,7 +402,7 @@ class MASSpecValidator:
             return False
 
     def _load_spec_yaml_overlay(self, overlay: dict) -> bool:
-        """Load a ``kind: Patch`` by delegating to the shared loader utility."""
+        """Load a ``kind: Overlay`` by delegating to the shared loader utility."""
         from mas.runtime.manifest.loaders.yaml_mas import load_overlay_as_spec
         try:
             # validate=False — separation checks happen in _validate_manifest_separation()

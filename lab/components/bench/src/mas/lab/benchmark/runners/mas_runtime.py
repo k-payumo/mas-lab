@@ -33,7 +33,9 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
-from mas.lab.benchmark.runner_protocol import RunnerProtocol, RunResult
+from mas.lab.runners.protocol import ApplicationRunnerProtocol, RunResult
+
+RunnerProtocol = ApplicationRunnerProtocol
 from mas.runtime.run_artifact import RunArtifact
 
 logger = logging.getLogger(__name__)

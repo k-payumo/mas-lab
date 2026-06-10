@@ -3,9 +3,11 @@ name = "mas-lab-workspace"
 version = "0.2.0"
 description = "MAS Lab workspace — development root for all packages."
 requires-python = ">=3.10"
+license = {text = "Apache-2.0"}
 dependencies = [
     "mas-runtime",
     "mas-lab",
+    "mas-lab-controller",
     "mas-ctl",
     "mas-library-standard",
     "mas-library-samples",
@@ -26,8 +28,11 @@ dev = [
     "mypy>=1.19.1",
     "pytest>=9.0.2",
     "pytest-asyncio",
+    "pytest-cov>=6.0",
+    "httpx>=0.27",
     "ruff>=0.15.0",
     "pyarrow>=14.0",
+    "hypothesis>=6.0",
 ]
 # Install all paper labs including the letta-backed memory extension:
 #   uv sync --group labs-full
@@ -46,6 +51,7 @@ members = [
     "lab",
     "lab/components/core",
     "lab/components/bench",
+    "lab/components/controller",
     "lab/components/content",
     "lab/components/tutorial",
     "apps",
@@ -61,6 +67,7 @@ mas-library-eval     = { workspace = true }
 mas-lab         = { workspace = true }
 mas-lab-core    = { workspace = true }
 mas-lab-bench   = { workspace = true }
+mas-lab-controller = { workspace = true }
 mas-lab-content = { workspace = true }
 mas-lab-tutorial = { workspace = true }
 mas-apps        = { workspace = true }
@@ -74,3 +81,18 @@ select = ["E", "F", "B", "I"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+
+[tool.coverage.run]
+source = ["mas.lab.controller", "mas.lab.runners"]
+omit = [
+    # PR #5 FastAPI surface — route-tested in test_fastapi_*.py (separate report)
+    "*/fastapi_app.py",
+    "*/http_server.py",
+    "*/cli.py",
+    "*/__main__.py",
+]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_empty = true

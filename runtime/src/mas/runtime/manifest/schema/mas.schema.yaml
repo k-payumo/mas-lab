@@ -23,13 +23,34 @@ properties:
 
   intent:
     type: object
-    description: "Optional: what this system knows and can do. Consumed by user
-      emulation agents (mas-lab) and agent card queries."
+    description: "Optional: what this system knows and can do."
     additionalProperties: false
     properties:
       summary:
         type: string
         default: ""
+
+  mas_intent:
+    type: object
+    description: "Alias for intent (backward compatibility). Prefer 'intent'."
+    additionalProperties: false
+    properties:
+      summary:
+        type: string
+        default: ""
+
+  x-canvas-positions:
+    type: object
+    description: "UI-only: React Flow node positions (not consumed by runtime)."
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      properties:
+        x:
+          type: number
+        y:
+          type: number
+      required: [x, y]
 
   metadata:
     type: object
@@ -60,6 +81,21 @@ properties:
     type: object
     additionalProperties: false
     properties:
+      agents:
+        type: array
+        description: >
+          Short form: flat list of agent refs (equivalent to agency.agents).
+        default: []
+        items:
+          type: object
+          required: [ref]
+          additionalProperties: false
+          properties:
+            id:
+              type: string
+            ref:
+              type: string
+
       transport:
         type: object
         description: "Transport / communication protocol config."
@@ -67,7 +103,7 @@ properties:
         properties:
           type:
             type: string
-            enum: [local, a2a]
+            enum: [local, a2a, a2a-slim]
             default: "local"
           mode:
             type: string
@@ -85,7 +121,7 @@ properties:
         properties:
           agents:
             type: array
-            description: "Ordered list of agent participants and their delegation targets."
+            description: "Ordered list of agent participants and delegation targets."
             default: []
             items:
               type: object
@@ -97,20 +133,23 @@ properties:
                   description: "Logical identifier used in workflow edges and delegation lists."
                 ref:
                   type: string
-                  description:
-                    "Path to the agent manifest, relative to the MAS manifest
-                    directory."
+                  description: "Path to the agent manifest, relative to the MAS manifest directory."
 
       workflow:
         type: object
         description: "Workflow topology — entry point and delegation graph."
         additionalProperties: false
         properties:
+          type:
+            type: string
+            description: >
+              Workflow strategy: dynamic, sequential, hybrid, or single.
+            enum: [dynamic, sequential, hybrid, single]
+            default: "dynamic"
           plugin:
             type: string
             description: >
-              Filesystem path (absolute or relative to mas.yaml) to a Python
-              module that registers the workflow via
+              Filesystem path to a Python module registering the workflow via
               WorkflowContract.register_impl().
           entry:
             type: string
@@ -121,47 +160,51 @@ properties:
             default: []
             items:
               type: object
-              required: [id]
-              additionalProperties: false
+              additionalProperties: true
               properties:
                 id:
                   type: string
-                  description: "Node ID — must match the agent metadata.name referenced in spec.agency.agents."
+                role:
+                  type: string
                 agent:
                   type: string
-                  description: "Agent ID to bind to this node. Defaults to id when absent."
                 delegates_to:
                   type: array
-                  description: "IDs of peer nodes this node can delegate sub-tasks to. Empty = leaf node."
                   default: []
                   items:
                     type: string
                 config:
                   type: object
-                  description: "Optional node-level config dict passed to the agent at startup."
                   additionalProperties: true
                   default: {}
                 description:
                   type: string
-                  description: "Human-readable description of this node's purpose in the workflow."
                   default: ""
+          edges:
+            type: array
+            description: "Legacy: directed communication edges between agents."
+            default: []
+            items:
+              type: object
+              required: [from, to]
+              additionalProperties: false
+              properties:
+                from:
+                  type: string
+                to:
+                  type: array
+                  items:
+                    type: string
+
       tools_ref:
         type: [string, "null"]
-        description: >
-          MAS-level logical tool-set name resolved by the infra ToolRegistry.
-          Provides a default tool set for agents that do not declare their own
-          spec.tools_ref. No file paths or extensions. E.g. sre-tools,
-          shared-tools.
+        description: "MAS-level logical tool-set name resolved by the infra ToolRegistry."
         pattern: "^[a-z0-9][a-z0-9_-]*$"
         default: null
 
       infra_refs:
         type: array
-        description: >
-          List of infra manifest paths (relative to the MAS manifest directory).
-          Equivalent to infra_refs in a flavour; allows projects to register a
-          ToolRegistry directly in mas.yaml without a per-project
-          flavours/local.yaml. E.g. [tool-registry.yaml]
+        description: "Infra manifest paths relative to the MAS manifest directory."
         default: []
         items:
           type: string

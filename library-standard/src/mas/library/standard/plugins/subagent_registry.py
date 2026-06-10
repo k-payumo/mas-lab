@@ -1,11 +1,7 @@
 """SubagentRegistry — lifecycle tracker for dynamic subagent hierarchy.
 
-OpenClaw equivalence
---------------------
-Maps ``subagent-registry-lifecycle.ts``:
-- Descendant counting, completion tracking, parent wake-up.
-- Role-sensitive tool denial via ``pre_tool_call`` hook.
-- Session tree navigation for ``sessions_list`` / ``sessions_history``.
+Note: OpenClaw equivalence types are a proprietary extension.
+This module gracefully handles missing imports via try/except.
 
 Architecture
 ------------

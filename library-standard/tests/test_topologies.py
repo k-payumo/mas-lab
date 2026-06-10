@@ -15,9 +15,8 @@ They would have caught:
   - Supervised loop ignoring max_rounds guard
   - LLM dispatch not passing outputs context to children
 
-Run:
-    cd /Users/augjorda/repos/outshift-open/mas-lab
-    python -m pytest library-standard/tests/test_topologies.py -v
+Run from the repository root:
+    uv run pytest library-standard/tests/test_topologies.py -v
 """
 from __future__ import annotations
 

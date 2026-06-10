@@ -3,7 +3,7 @@
 Covers:
   - dataset: path: <file>        (classic form, must keep working)
   - dataset: name: <name>        (shorthand, was broken — KeyError: 'path')
-  - dataset: name: + mode:       (real cisco-eti extensions.lab shape)
+  - dataset: name: + mode:       (extensions.lab dataset shorthand)
   - dataset: absent              (optional dataset, valid)
   - Smoke-parse of every real experiment.yaml in labs/
   - Dry-run of every reproduce command (validates config + pipeline end-to-end)

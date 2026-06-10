@@ -9,9 +9,11 @@ version: "1.0"
 authors: ["MAS Framework Team"]
 tags: ["mas", "topology", "overlays", "telemetry", "graph", "tutorial"]
 prerequisites:
-  - "mas-ctl installed and on PATH"
-  - "mas-lab installed and on PATH"
-  - "Tutorial 01 completed (overlays concept familiar)"
+  - "Tutorial 0: infra via ~/.mas/config.yaml or --infra-ref; mas-lab config for paths"
+  - "mas-ctl and mas-lab on PATH"
+  - "Tutorial 01 completed (overlays)"
+  - "Offline: pytest tests/tutorials/test_scenario_commands.py -k tuto-02"
+  - "Online: OPENAI_API_KEY for mas-ctl run-mas steps"
 estimated_duration_min: 30
 working_dir: docs/tutorials/02-creating-a-mas # relative to repo root
 cache_dir: ".demo-cache"
@@ -150,7 +152,7 @@ sections:
   # ──────────────────────────────────────────────────
   - id: trace-inspection
     title: "Trace Inspection"
-    description: Inspect the trace with telemetry, KG normalisation, and trajectory plot.
+    description: Inspect the trace with telemetry and trajectory plot.
     steps:
       - type: narrative
         title: "What mas-ctl produces"
@@ -163,10 +165,12 @@ sections:
 
           ```
           logs/events.jsonl
-           ├─ mas-lab telemetry show          → event summary
-           ├─ mas-lab graph normalize         → knowledge graph (kg.json)
-           └─ mas-lab plot multilevel-trajectory → swimlane HTML
+           ├─ mas-lab telemetry show               → event summary
+           └─ mas-lab plot multilevel-trajectory  → swimlane HTML
           ```
+
+          Knowledge-graph normalisation (`mas-lab graph`) is not part of
+          this open-source repository.
 
       - type: command
         title: "Telemetry summary"
@@ -174,14 +178,6 @@ sections:
         cache_key: "telemetry-show"
         allowed_modes: [online]
         expected_exit_code: 0
-
-      - type: command
-        title: "Graph normalisation → output/kg.json"
-        command: "mas-lab graph normalize logs/events.jsonl -o output/kg.json"
-        cache_key: "graph-normalize"
-        allowed_modes: [online]
-        expected_exit_code: 0
-        requires: ["mas.library.analysis"]
 
       - type: command
         title: "Multilevel trajectory → output/trajectory.html"

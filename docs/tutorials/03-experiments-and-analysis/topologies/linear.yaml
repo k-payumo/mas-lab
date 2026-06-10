@@ -1,0 +1,10 @@
+apiVersion: mas/v1
+kind: MAS
+metadata:
+  name: t3-topo-linear
+spec:
+  workflow:
+    entry: schedule_agent
+    nodes:
+      - id: schedule_agent
+      - id: itinerary_agent

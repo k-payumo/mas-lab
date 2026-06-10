@@ -27,6 +27,7 @@ and [`mas-ctl`](../ctl/).
 | --------- | ------- | ---------------- |
 | [core](components/core/README.md) | `mas-lab-core` | Structural validation, config hygiene, contract verification, export, telemetry |
 | [bench](components/bench/README.md) | `mas-lab-bench` | Reproducible benchmark experiments, post-processing pipelines, visualisations |
+| [controller](components/controller/README.md) | `mas-lab-controller` | Daemon, HTTP API, background workers for CLI and mas-lab-ui |
 
 Additional components (eval, demo, graph, xai, services) are available from
 extension packages in this ecosystem.
@@ -81,7 +82,7 @@ See **[docs/tutorials/README.md](docs/tutorials/README.md)** for the full learni
 | # | Tutorial | Key concept |
 | - | -------- | ----------- |
 | 01 | [First benchmark run](docs/tutorials/01-first-benchmark.md) | `mas-lab benchmark run` · trace format |
-| 02 | [Pipeline basics: normalize](docs/tutorials/02-pipeline-normalize.md) | `normalize_events` · pipeline DAG |
+| 02 | [Pipeline basics](docs/tutorials/02-pipeline-normalize.md) | `pipeline.yaml` · step DAG |
 
 ---
 

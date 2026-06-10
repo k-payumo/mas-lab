@@ -262,10 +262,12 @@ def _resolve_infra() -> tuple[str, str, str]:
         logger.warning("Could not resolve infra manifest (%s): %s", infra_ref, exc)
         return _FALLBACK
 
+    from mas.runtime.agent_defaults import resolve_default_model
+
     return (
         infra.proxy.api_base,
         infra.proxy.api_key_env or "OPENAI_API_KEY",
-        infra.models.defaults.llm or _FALLBACK[2],
+        resolve_default_model(ws),
     )
 
 

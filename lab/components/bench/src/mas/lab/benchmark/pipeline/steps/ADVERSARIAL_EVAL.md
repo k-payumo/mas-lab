@@ -90,7 +90,7 @@ pipeline:
 **Limitations**:
 
 - ⚠️ Requires normalization step (adds ~5-10s per run)
-- ⚠️ Needs `mas-lab-graph` extra installed
+- ⚠️ Needs proprietary graph extension installed
 - ⚠️ More complex pipeline
 
 ---
@@ -145,7 +145,7 @@ All three metrics are pattern-based (no LLM calls):
 | **Speed** | Fast (~30ms for 15 runs) | Slower (+normalization overhead) |
 | **Accuracy** | Pattern matching on text | Graph-aware with provenance |
 | **Paper reproducibility** | ✅ Recommended | ⚠️ Optional extension |
-| **Dependencies** | `mas-lab` only | `mas-lab` + `mas-lab-graph` |
+| **Dependencies** | `mas-lab` only | `mas-lab` + proprietary graph extension |
 | **Use case** | OSS experiments, paper | Internal research, detailed analysis |
 
 ---

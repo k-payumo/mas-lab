@@ -22,7 +22,7 @@ experiment:
       overlays: []
 
   dataset:
-    path: ./datasets/qa-queries.yaml
+    path: ./dataset.yaml
 
   execution:
     n_runs: 1

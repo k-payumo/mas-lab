@@ -18,8 +18,8 @@ def test_contracts_effective_cli_output_is_clean_for_legacy_manifest(monkeypatch
     manifest = (
         REPO_ROOT
         / "ctl"
-        / "examples"
-        / "user-emulation-mas-statemachine"
+        / "src"
+        / "user_emulation_mas_statemachine"
         / "mas.yaml"
     )
     result = runner.invoke(app, ["contracts", "effective", str(manifest)])
@@ -41,8 +41,8 @@ def test_contracts_effective_yaml_output_is_clean_for_legacy_manifest(monkeypatc
     manifest = (
         REPO_ROOT
         / "ctl"
-        / "examples"
-        / "user-emulation-mas-statemachine"
+        / "src"
+        / "user_emulation_mas_statemachine"
         / "mas.yaml"
     )
     result = runner.invoke(app, ["contracts", "effective", str(manifest), "--format", "yaml"])

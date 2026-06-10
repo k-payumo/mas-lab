@@ -6,24 +6,21 @@ kind: LLMProxy
 # Fill in your endpoint and the env var name that holds your API key,
 # then run:  mas-ctl run-mas --prompt "..."
 #
-# Cisco / Claris users: skip this file entirely and pass
-#   --infra-ref claris:llm-proxy
-# on the CLI (requires mas-library-claris to be installed).
+# Cisco / Claris users: use --infra-ref claris:llm-proxy instead
+# (requires proprietary mas-library-claris extension).
 
 metadata:
   name: llm-proxy
-  description: >
-    OpenAI-compatible LLM proxy for local development.
+  description: OpenAI-compatible LLM proxy for local development.
 
 spec:
   proxy:
-    api_base: https://llm-proxy.prod.outshift.ai/v1
+    api_base: https://api.openai.com/v1
     api_key_env: OPENAI_API_KEY
 
   models:
     mappings:
-      gpt-4o: azure/gpt-4o
-      gpt-4o-mini: azure/gpt-4o-mini
+      gpt-4o: gpt-4o
+      gpt-4o-mini: gpt-4o-mini
     defaults:
-      llm: azure/gpt-4o-mini
       embed: ""

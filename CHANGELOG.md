@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Open-source defaults now use public endpoints (`standard:openai`, `standard:ollama`)
+- Removed Outshift/Claris-specific infra bundles and `mas-lab oxp` CLI from OSS tree
+  (moved to proprietary extensions, not part of this open-source repository)
+- Added `NOTICE`, `CONTRIBUTING.md`, `SECURITY.md`, and `CODE_OF_CONDUCT.md`
+- Expanded CI to include `library-standard` tests and Python 3.10 + 3.13 matrix
+- Updated README for public GitHub/PyPI consumption
+
 ## [0.1.0] — 2026-04-23
 
 ### Added

@@ -31,7 +31,7 @@ class TestManifestValidation:
     def test_overlay_is_well_formed_patch(self, overlay):
         """Verify Patch overlays have correct structure."""
         ov = load_yaml(T03 / "overlays" / overlay)
-        assert ov.get("kind") == "Patch"
+        assert ov.get("kind") == "Overlay"
         assert ov.get("apiVersion") == "mas/v1"
         assert "spec" in ov
         assert "patch" in ov["spec"]
@@ -159,7 +159,7 @@ class TestOverlayPatterns:
 
     def test_react_overlay_is_noop_patch(self):
         ov = load_yaml(T03 / "overlays" / "react.yaml")
-        assert ov["kind"] == "Patch"
+        assert ov["kind"] == "Overlay"
         # React is the default — patch should be empty or minimal
         patch = ov["spec"]["patch"]
         assert patch == {} or patch is None or len(patch) <= 1

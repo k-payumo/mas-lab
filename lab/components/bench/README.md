@@ -188,22 +188,10 @@ in topological order; independent steps run in parallel.
 ```yaml
 name: post-process
 steps:
-  - name: normalize
-    type: normalize_events
-    config:
-      log_path: "{{benchmark_dir}}/traces/events.jsonl"
-      validate: true
-
-  - name: push
-    type: neo4j_push
-    depends_on: [normalize]
-    config:
-      uri: bolt://localhost:7687
-
   - name: eval
     type: eval_ioc
-    depends_on: [normalize]
     config:
+      events_path: "{{benchmark_dir}}/traces/events.jsonl"
       output_path: "{{benchmark_dir}}/ioc-scores.json"
 
   - name: plot
@@ -219,9 +207,6 @@ steps:
 |-----------|-------------|
 | `experiment` | Run a MAS scenario via `mas-ctl` |
 | `dataset` | Load / filter a scenario dataset |
-| `normalize_events` | `events.jsonl` → `kg.json` (from `mas-lab-graph`) |
-| `validate_kg` | Validate `kg.json` invariants |
-| `neo4j_push` | Push `kg.json` to Neo4j |
 | `eval_ioc` | Score against the 6 IoC cognitive challenges |
 | `eval_output` | MCE LLM-as-judge scoring |
 | `annotate_metrics` | Attach metric scores to run metadata |
@@ -240,9 +225,7 @@ steps:
 Run a single processor step outside a full benchmark context:
 
 ```bash
-mas-lab run processor normalize_events \
-  --log-path traces/events.jsonl \
-  --session-id my-session
+mas-lab eval-ioc traces/events.jsonl --output ioc-scores.json
 ```
 
 ---

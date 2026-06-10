@@ -32,7 +32,7 @@ class EvalMceStep(PipelineStep):
             - Groundedness
             - ResponseCompleteness
           model: azure/gpt-4o
-          api_base: https://llm-proxy.prod.outshift.ai/v1
+          api_base: https://api.openai.com/v1
           api_key_env: OPENAI_API_KEY
           output_file: metrics.json  # optional, default: metrics.json
 
@@ -47,7 +47,7 @@ class EvalMceStep(PipelineStep):
         super().__init__(config)
         self.metrics: List[str] = config.get("metrics", ["GoalSuccessRate"])
         self.model: str = config.get("model", "azure/gpt-4o")
-        self.api_base: str = config.get("api_base", "https://llm-proxy.prod.outshift.ai/v1")
+        self.api_base: str = config.get("api_base", "https://api.openai.com/v1")
         self.api_key_env: str = config.get("api_key_env", "OPENAI_API_KEY")
         self.output_file: str = config.get("output_file", "metrics.json")
 

@@ -4,20 +4,11 @@ kind: Flavour
 metadata:
   name: local
   description: >
-    Lab flavour for design-space experiments. Uses Outshift LLM proxy
-    with azure/gpt-4o for inference.
+    Lifecycle-control lab flavour. Delegates LLM and infra config to the
+    global mas-workspace.yaml infra_refs or --infra-ref CLI flag.
+    Use the bundled library-standard/local-benchmark for a zero-config default.
 
 spec:
-  providers:
-    - id: outshift-proxy
-      api_base: https://llm-proxy.prod.outshift.ai/v1
-      api_key_env: OPENAI_API_KEY
-      locality: remote
-      cost_tier: paid
-      priority: 10
-      llm_model: azure/gpt-4o
-      embed_model: bedrock/amazon.titan-embed-text-v2:0
-
   skills:
     backend: llamaindex
     embed_model: bedrock/amazon.titan-embed-text-v2:0
@@ -31,4 +22,6 @@ spec:
     path: logs/
 
   observability:
-    - native
+    backend: otel_sdk
+    service_name: lifecycle-control-lab
+    output_path: traces/otel

@@ -50,13 +50,33 @@ MAS_BENCHMARK_ROOT_ENV      = "MAS_BENCHMARK_ROOT"
 # Path resolvers
 # -----------------------------------------------------------------
 
+def _user_config_paths() -> tuple[Path | None, Path | None, Path | None]:
+    """Return (labs_dir, cache_dir, runs_dir) from ``~/.mas/config.yaml`` if loaded."""
+    try:
+        from mas.runtime.user_config import get_user_config
+
+        cfg = get_user_config()
+        if not getattr(cfg, "_config_exists", False):
+            return None, None, None
+        return cfg.labs_dir, cfg.cache_dir, cfg.runs_dir
+    except Exception:
+        return None, None, None
+
+
 def data_root() -> Path:
     """Return the root directory for all mas-lab persistent data.
 
-    Resolved from ``$MAS_DATA_ROOT``; defaults to ``~/.mas-lab``.
+    Resolved from ``$MAS_DATA_ROOT``; else parent of ``labs_dir`` from
+    ``~/.mas/config.yaml`` when configured; else ``~/.mas-lab``.
     """
     _raw = os.environ.get(MAS_DATA_ROOT_ENV, "").strip()
-    return Path(_raw).expanduser() if _raw else Path.home() / ".mas-lab"
+    if _raw:
+        return Path(_raw).expanduser()
+    _labs, _cache, _runs = _user_config_paths()
+    if _labs is not None:
+        # labs_dir is typically ~/.mas/labs → data root ~/.mas
+        return _labs.parent
+    return Path.home() / ".mas-lab"
 
 
 def labs_root() -> Path:
@@ -76,6 +96,9 @@ def labs_root() -> Path:
         _raw = os.environ.get(_env, "").strip()
         if _raw:
             return Path(_raw).expanduser()
+    _labs, _, _ = _user_config_paths()
+    if _labs is not None:
+        return _labs
     return data_root() / "labs"
 
 
@@ -120,7 +143,12 @@ def trace_cache(explicit: str | None = None) -> Path:
     if explicit:
         return Path(explicit).expanduser()
     _raw = os.environ.get(MAS_TRACE_CACHE_ENV, "").strip()
-    return Path(_raw).expanduser() if _raw else data_dir() / "trace-cache"
+    if _raw:
+        return Path(_raw).expanduser()
+    _, _cache, _ = _user_config_paths()
+    if _cache is not None:
+        return _cache / "traces"
+    return data_dir() / "trace-cache"
 
 
 def data_cache(explicit: str | None = None) -> Path:
@@ -137,7 +165,12 @@ def data_cache(explicit: str | None = None) -> Path:
     if explicit:
         return Path(explicit).expanduser()
     _raw = os.environ.get(MAS_DATA_CACHE_ENV, "").strip()
-    return Path(_raw).expanduser() if _raw else data_dir() / "data-cache"
+    if _raw:
+        return Path(_raw).expanduser()
+    _, _cache, _ = _user_config_paths()
+    if _cache is not None:
+        return _cache / "artifacts"
+    return data_dir() / "data-cache"
 
 
 def runs_root() -> Path:
@@ -145,7 +178,13 @@ def runs_root() -> Path:
 
     Resolved from ``$MAS_RUNS_ROOT``; defaults to ``<data_dir>/runs``.
     """
-    return Path(os.environ.get(MAS_RUNS_ROOT_ENV) or data_dir() / "runs")
+    _raw = os.environ.get(MAS_RUNS_ROOT_ENV, "").strip()
+    if _raw:
+        return Path(_raw).expanduser()
+    _, _, _runs = _user_config_paths()
+    if _runs is not None:
+        return _runs
+    return data_dir() / "runs"
 
 
 def standalone_runs_root() -> Path:

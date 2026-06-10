@@ -21,12 +21,34 @@ from mas.library.standard.lib.observability.otel.converter import (
 
 logger = logging.getLogger(__name__)
 
-_CACHE_ROOTS = [
-    Path("~/.mas-lab/data/trace-cache").expanduser(),
-    Path("~/.mas/trace-cache").expanduser(),
-    Path("~/mas-data/trace-cache").expanduser(),
-    Path("~/.mas-lab/trace-cache").expanduser(),
-]
+
+def _get_trace_cache_roots() -> list[Path]:
+    """Get trace cache root directories (new location + legacy fallbacks).
+    
+    Returns list with new unified location first, then old locations for backward compat.
+    """
+    roots = []
+    
+    # New unified location (preferred)
+    try:
+        from mas.runtime.user_config import get_user_config
+        user_config = get_user_config()
+        roots.append(user_config.cache_dir / "traces")
+    except ImportError:
+        roots.append(Path("~/.mas/cache/traces").expanduser())
+    
+    # Legacy fallbacks (for existing data)
+    roots.extend([
+        Path("~/.mas-lab/data/trace-cache").expanduser(),
+        Path("~/.mas/trace-cache").expanduser(),
+        Path("~/mas-data/trace-cache").expanduser(),
+        Path("~/.mas-lab/trace-cache").expanduser(),
+    ])
+    
+    return roots
+
+
+_CACHE_ROOTS = _get_trace_cache_roots()
 
 
 class EventsToOtelStep:

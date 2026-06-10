@@ -1,0 +1,26 @@
+name: Container images
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-ui:
+    uses: ./.github/workflows/build-push-ghcr.yaml
+    with:
+      image-name: mas-lab/mas-lab-ui
+      context: .
+      dockerfile: docker/ui/Dockerfile
+
+  build-backend:
+    uses: ./.github/workflows/build-push-ghcr.yaml
+    with:
+      image-name: mas-lab/mas-lab-backend
+      context: .
+      dockerfile: docker/backend/Dockerfile

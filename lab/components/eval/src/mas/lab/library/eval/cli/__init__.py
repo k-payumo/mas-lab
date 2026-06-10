@@ -47,7 +47,7 @@ from mas.lab.library.eval.mce import (
 )
 @click.option(
     "--api-base",
-    default="https://llm-proxy.prod.outshift.ai/v1",
+    default="https://api.openai.com/v1",
     show_default=True,
     help="API base URL for LLM proxy",
 )

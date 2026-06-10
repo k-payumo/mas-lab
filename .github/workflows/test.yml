@@ -7,6 +7,8 @@ on:
       - "runtime/**"
       - "ctl/**"
       - "lab/**"
+      - "library-standard/**"
+      - "library-eval/**"
       - "pyproject.toml"
       - ".github/workflows/test.yml"
   push:
@@ -22,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: [ "3.13" ]
+        python-version: [ "3.10", "3.13" ]
 
     steps:
       - uses: actions/checkout@v4
@@ -48,12 +50,16 @@ jobs:
           "
 
       - name: Run runtime tests
-        run: uv run pytest runtime/tests/ -v --tb=short -x
+        run: uv run pytest runtime/tests/ -v --tb=short
 
       - name: Run ctl tests
-        run: uv run pytest ctl/tests/ -v --tb=short -x
+        run: uv run pytest ctl/tests/ -v --tb=short
         if: hashFiles('ctl/tests/') != ''
 
       - name: Run lab tests
-        run: uv run pytest lab/tests/ -v --tb=short -x
+        run: uv run pytest lab/tests/ -v --tb=short
         if: hashFiles('lab/tests/') != ''
+
+      - name: Run library-standard tests
+        run: uv run pytest library-standard/tests/ -v --tb=short
+        if: hashFiles('library-standard/tests/') != ''

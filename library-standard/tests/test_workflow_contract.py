@@ -19,8 +19,8 @@ from mas.runtime.contracts.workflow_contract import WorkflowContract
 from mas.runtime.contracts import WorkflowContract as WorkflowContractExported
 from mas.runtime.contracts import OrchestrationContract as OrchestrationContractExported
 from mas.runtime.contracts import RoutingContract
-from mas.library.standard.plugins.workflow_dynamic import DynamicWorkflow
-from mas.library.standard.plugins.workflow_supervised import (
+from mas.library.standard.plugins.workflow.dynamic import DynamicWorkflow
+from mas.library.standard.plugins.workflow.supervised import (
     SupervisedWorkflow,
     _extract_routing_decision,
 )
@@ -95,7 +95,7 @@ class TestWorkflowFactory:
         assert wf._max_rounds == 3
 
     def test_build_unknown_raises(self):
-        with pytest.raises(ValueError, match="Unknown workflow"):
+        with pytest.raises(ValueError, match="Unknown coordination"):
             WorkflowContract.build("nonexistent_workflow_xyz")
 
 
@@ -235,8 +235,9 @@ class TestRoutingPluginInSupervised:
 
 class TestDPFactory:
     def test_supervisor_not_in_dp_registry(self):
-        from mas.runtime.contracts.dp_factory import DPFactory
-        assert "supervisor" not in DPFactory._REGISTRY, (
+        from mas.runtime.registry import get_registry
+        registry = get_registry()
+        assert registry.resolve("supervisor") is None, (
             "SupervisorDP should be removed from DPFactory — it is now a WorkflowContract"
         )
 
@@ -257,13 +258,20 @@ class TestBuildWorkflow:
             yield rt
 
     def test_dynamic_workflow(self, bare_runtime):
-        config = {"mas": {"workflow": "dynamic", "entry_agent": "coordinator"}, "agents": []}
+        config = {
+            "workflow": {"type": "dynamic"},
+            "mas": {"entry_agent": "coordinator"},
+            "agents": [],
+        }
         bare_runtime.config = config
         wf = bare_runtime._build_workflow(config)
         assert isinstance(wf, DynamicWorkflow)
 
     def test_supervised_workflow_with_max_rounds(self, bare_runtime):
-        config = {"mas": {"workflow": "supervised", "workflow_config": {"max_rounds": 5}}}
+        config = {
+            "workflow": {"type": "supervised"},
+            "mas": {"workflow_config": {"max_rounds": 5}},
+        }
         bare_runtime.config = config
         wf = bare_runtime._build_workflow(config)
         assert isinstance(wf, SupervisedWorkflow)
@@ -277,7 +285,7 @@ class TestBuildWorkflow:
         assert isinstance(wf, DynamicWorkflow)
 
     def test_unknown_name_raises_value_error(self, bare_runtime):
-        config = {"mas": {"workflow": "nonexistent_xyz"}}
+        config = {"workflow": {"type": "nonexistent_xyz"}}
         bare_runtime.config = config
-        with pytest.raises(ValueError, match="Unknown workflow"):
+        with pytest.raises(ValueError, match="Unknown coordination"):
             bare_runtime._build_workflow(config)

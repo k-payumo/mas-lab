@@ -1,0 +1,9 @@
+apiVersion: mas/v1
+kind: MAS
+metadata:
+  name: t3-topo-single
+spec:
+  workflow:
+    entry: planner
+    nodes:
+      - id: planner

@@ -73,90 +73,6 @@ class _ResolvedInput:
         self.detail = detail
 
 
-def synthesize_mas_from_openclaw(
-    workspace_dir: Path,
-    agent_id: str | None = None,
-) -> tuple[dict, Path]:
-    """Build a MAS-compatible config dict from an OpenClaw workspace.
-
-    For multi-agent workspaces, discovers all agents, parses AGENTS.md
-    for delegation topology, and builds a full MAS config.
-
-    Returns
-    -------
-    (config_dict, base_path)
-    """
-    from mas.library.openclaw.oc_workspace_loader import (
-        discover_agents,
-        load_all_agents,
-        load_workspace_manifest,
-    )
-
-    all_manifests = load_all_agents(workspace_dir)
-    if not all_manifests:
-        raise FileNotFoundError(f"No agents found in {workspace_dir}")
-
-    # Determine entry agent — prefer the one with delegates_to (broker role),
-    # fall back to explicit agent_id or first agent.
-    if agent_id:
-        entry_manifest = next((m for m in all_manifests if m["id"] == agent_id), None)
-        if entry_manifest is None:
-            raise FileNotFoundError(
-                f"Agent '{agent_id}' not found. Available: {[m['id'] for m in all_manifests]}"
-            )
-        entry_id = agent_id
-    else:
-        # Heuristic: the agent that delegates to others is the broker/entry
-        brokers = [m for m in all_manifests if m.get("_delegates_to")]
-        if brokers:
-            entry_manifest = brokers[0]
-            entry_id = entry_manifest["id"]
-        else:
-            entry_manifest = all_manifests[0]
-            entry_id = entry_manifest["id"]
-
-    # Build agent configs
-    agent_cfgs: list[dict[str, Any]] = []
-    for m in all_manifests:
-        spec = m.get("spec", {})
-        role = spec.get("role", {})
-        delegates = m.get("_delegates_to", [])
-        acfg: dict[str, Any] = {
-            "id": m["id"],
-            "role_instructions": role.get("instructions", ""),
-            "pattern_framework": "react",
-            "skills_enabled": True,
-            "_source": "openclaw_workspace",
-            "_workspace_root": str(workspace_dir),
-        }
-        if m["id"] == entry_id:
-            acfg["role"] = "broker"
-            if delegates:
-                acfg["delegates_to"] = delegates
-        else:
-            acfg["role"] = "specialist"
-        agent_cfgs.append(acfg)
-
-    config: dict[str, Any] = {
-        "mas": {
-            "id": entry_id,
-            "entry_agent": entry_id,
-            "telemetry": {
-                "path": "output/events.jsonl",
-            },
-        },
-        "agents": agent_cfgs,
-        "_openclaw_workspace": str(workspace_dir),
-        "_openclaw_agent_id": entry_id,
-    }
-
-    logger.info(
-        "Synthesized MAS config from OpenClaw workspace: %s (%d agents, entry=%s)",
-        workspace_dir, len(agent_cfgs), entry_id,
-    )
-    return config, workspace_dir
-
-
 # ---------------------------------------------------------------------------
 # Config loading helpers
 # ---------------------------------------------------------------------------
@@ -397,7 +313,7 @@ def load_flavour_manifest(flavour_arg: str | None, manifest: Path) -> Any | None
 def _merge_infra_refs_into_flavour(
     flavour_obj: Any | None,
     refs: "list[str]",
-    manifest_path: Path,
+    manifest_path: Path | str,
 ) -> Any | None:
     """Merge CLI / workspace ``infra_refs`` into an effective flavour.
 
@@ -410,10 +326,14 @@ def _merge_infra_refs_into_flavour(
         )
         from mas.runtime.manifest.infra_manifest import InfraManifest as _IM
 
+        _manifest = Path(manifest_path)
+        if not _manifest.is_absolute():
+            _manifest = (Path.cwd() / _manifest).resolve()
+
         _loaded = []
         for ref in refs:
             try:
-                _loaded.append(_resolve(ref, manifest_path))
+                _loaded.append(_resolve(ref, _manifest))
                 logger.debug("CLI/workspace infra_ref loaded: %s", ref)
             except Exception as exc:
                 raise RuntimeError(f"infra_ref '{ref}' failed: {exc}") from exc
@@ -433,8 +353,10 @@ def _merge_infra_refs_into_flavour(
             flavour_obj.llm.api_base = infra.proxy.api_base
         if flavour_obj.llm.api_key_env == "OPENAI_API_KEY" and infra.proxy.api_key_env:
             flavour_obj.llm.api_key_env = infra.proxy.api_key_env
-        if not flavour_obj.llm.model and infra.models.defaults.llm:
-            flavour_obj.llm.model = infra.models.defaults.llm
+        if not flavour_obj.llm.model:
+            from mas.runtime.agent_defaults import resolve_default_model
+
+            flavour_obj.llm.model = resolve_default_model()
 
         # Merge tool_providers from infra (infra defaults, flavour overrides)
         if infra.tool_providers:
@@ -520,18 +442,9 @@ def execute_run_mas(
         # error handling below will report the issue.
         logger.debug("Input format detection failed: %s", exc)
 
-    if _resolved and _resolved.format == InputFormat.OPENCLAW_WORKSPACE:
-        return _run_openclaw_workspace(
-            workspace_dir=_resolved.path,
-            prompt=prompt,
-            flavour=flavour,
-            env=env,
-            env_required=env_required,
-            no_log=no_log,
-            verbose=verbose,
-            runs_dir=runs_dir,
-            patches=patches,
-        )
+    # OpenClaw support removed (proprietary extension)
+    # if _resolved and _resolved.format == InputFormat.OPENCLAW_WORKSPACE:
+    #     return _run_openclaw_workspace(...)
 
     if _resolved and _resolved.format == InputFormat.MAS_DIRECTORY:
         # resolved_path points to the mas.yaml inside the directory
@@ -756,101 +669,6 @@ def execute_run_mas(
 # ---------------------------------------------------------------------------
 # Specialised runners for non-MAS input formats
 # ---------------------------------------------------------------------------
-
-def _run_openclaw_workspace(
-    workspace_dir: Path,
-    prompt: str | None,
-    flavour: str | None,
-    env: str | None,
-    env_required: bool,
-    no_log: bool,
-    verbose: int,
-    runs_dir: "str | Path | None",
-    patches: "list[str] | None",
-) -> int:
-    """Run a single-agent MAS synthesised from an OpenClaw workspace.
-
-    Uses the ``autonomous/openclaw`` flavour (unless overridden) and routes
-    through ``MasRuntime`` for full observability parity.
-    """
-    auto_load_env(workspace_dir / "mas.yaml", env, env_required=env_required)
-
-    try:
-        config, base_path = synthesize_mas_from_openclaw(workspace_dir)
-    except (FileNotFoundError, ValueError) as exc:
-        logger.error("OpenClaw workspace load failed: %s", exc)
-        return 1
-
-    # Flavour: default to autonomous/openclaw, allow override
-    effective_flavour = flavour or "autonomous/openclaw"
-    flavour_obj = load_flavour_manifest(effective_flavour, base_path / "mas.yaml")
-
-    if flavour_obj is None:
-        # autonomous/openclaw is a built-in registry flavour, not a file.
-        # The MasRuntime will use per-agent config when flavour_obj is None.
-        # Mark config so the runtime knows what flavour to apply.
-        for a in config.get("agents", []):
-            a["_flavour_hint"] = effective_flavour
-        logger.info("Flavour: %s (built-in registry)", effective_flavour)
-
-    agent_id = config["_openclaw_agent_id"]
-
-    if not prompt and not sys.stdin.isatty():
-        prompt = sys.stdin.read().strip() or None
-
-    session = None
-    try:
-        from mas.runtime.run_session import RunSession
-        _runs_root = Path(runs_dir).expanduser() if runs_dir else None
-        session = RunSession.create(
-            mas_id=agent_id,
-            runs_root=_runs_root,
-            manifest={
-                "prompt":       prompt,
-                "source":       "openclaw_workspace",
-                "workspace":    str(workspace_dir),
-                "flavour":      effective_flavour,
-                "verbosity":    verbose,
-            },
-        )
-        os.environ.update(session.as_env())
-        logger.info("run folder: %s", session.path)
-    except Exception as exc:
-        logger.warning("RunSession creation failed (continuing without it): %s", exc)
-
-    if no_log:
-        os.environ["MAS_NO_LOG"] = "1"
-
-    import time as _time
-    t0 = _time.time()
-    runtime = None
-    status = "error"
-
-    try:
-        from mas.runtime.runtime import MasRuntime
-        runtime = MasRuntime(config, str(base_path), flavour=flavour_obj)
-        result = runtime.run(prompt=prompt)
-        content = result.get("content", str(result))
-        logger.info("\n── RESULT ──\n%s\n", content)
-        status = "success"
-    except Exception as e:
-        logger.exception("OpenClaw workspace execution failed: %s", e)
-        if session:
-            session.update_manifest({
-                "status": status,
-                "error": str(e),
-                "duration_secs": round(_time.time() - t0, 2),
-            })
-        return 1
-
-    if session:
-        session.update_manifest({
-            "status": status,
-            "duration_secs": round(_time.time() - t0, 2),
-        })
-
-    return 0
-
 
 def _run_single_agent(
     agent_path: Path,

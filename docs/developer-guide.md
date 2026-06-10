@@ -82,6 +82,7 @@ mas-runtime run-agent agent.yaml -q "..."
 ```
 
 Precedence:
+
 1. Environment: `MAS_USE_MEALY_PRODUCT=true/false`
 2. Agent YAML config: `spec.enable_mealy_product: true/false`
 3. Default: disabled (backward compatible)
@@ -117,6 +118,7 @@ Three composable Mealy machines handle distinct concerns:
 3. **Transformation** (`contracts.transformation_machine`): RBAC prompt injection, context modification
 
 All three execute at two integration points:
+
 - `pre_llm_call`: Before LLM invocation
 - `post_llm_call`: After LLM response
 
@@ -165,8 +167,6 @@ Expected output includes 6 Mealy transitions (3 pre + 3 post) plus the LLM respo
 - Zero impact on existing behavior when disabled
 - All 37+ tests pass, 0 regressions
 - Hook system unchanged, running in parallel during Phase 2-3
-
-
 
 - API compatibility reviewed
 - Schemas and CLI docs updated

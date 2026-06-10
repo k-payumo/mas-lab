@@ -76,6 +76,24 @@ def _build_cli_overlay(args) -> Optional[dict]:
     return {"spec": spec}
 
 
+def _discover_user_infra_config() -> Optional[str]:
+    """Discover user-level default infra via ~/.mas/config.yaml.
+    
+    Returns:
+        Infra reference string (library:bundle-id or file path), or None.
+    """
+    from mas.runtime.user_config import get_user_config
+    
+    user_config = get_user_config()
+    
+    # If user config specifies a default_infra bundle reference, use it
+    if user_config.default_infra:
+        logger.debug("Using default_infra from user config: %s", user_config.default_infra)
+        return user_config.default_infra
+    
+    return None
+
+
 def _merge_cli_infra_refs(builder: Any, refs: list, manifest_path: Path) -> None:
     """Merge CLI/workspace --infra-ref values into the builder's flavour."""
     try:
@@ -110,8 +128,10 @@ def _merge_cli_infra_refs(builder: Any, refs: list, manifest_path: Path) -> None
             fm.llm.api_base = infra.proxy.api_base
         if fm.llm.api_key_env == "OPENAI_API_KEY" and infra.proxy.api_key_env:
             fm.llm.api_key_env = infra.proxy.api_key_env
-        if not fm.llm.model and infra.models.defaults.llm:
-            fm.llm.model = infra.models.defaults.llm
+        if not fm.llm.model:
+            from mas.runtime.agent_defaults import resolve_default_model
+
+            fm.llm.model = resolve_default_model()
 
         # Merge tool_providers from infra (infra defaults, flavour overrides)
         if infra.tool_providers:
@@ -127,7 +147,7 @@ def _merge_cli_infra_refs(builder: Any, refs: list, manifest_path: Path) -> None
 
 
 async def run_agent_loop(
-    manifest_path: str,
+    manifest_path: Optional[str] = None,
     flavour: Optional[str] = None,
     interactive: bool = False,
     record: Optional[str] = None,
@@ -144,49 +164,81 @@ async def run_agent_loop(
         print("Error: mas.runtime not installed or found.")
         sys.exit(1)
 
-    path = Path(manifest_path)
-    if not path.exists():
-        logger.error("Manifest not found at %s", path)
-        sys.exit(1)
-
-    logger.debug("Building agent from %s...", path)
-    
-    # Apply overlays if specified (can be multiple)
-    overlay_paths = overlay_path if isinstance(overlay_path, list) else ([overlay_path] if overlay_path else [])
-    has_overlays = overlay_paths or cli_overlay
-    if has_overlays:
-        import yaml
-
-        with open(path) as f:
-            current_manifest = yaml.safe_load(f)
-
-        for ov_path_str in overlay_paths:
-            overlay_file = Path(ov_path_str)
-            if not overlay_file.exists():
-                logger.error("Overlay not found at %s", overlay_file)
-                sys.exit(1)
-            logger.debug("Applying overlay: %s", overlay_file.name)
-            with open(overlay_file) as f:
-                overlay_manifest = yaml.safe_load(f)
-            current_manifest = merge_overlay(current_manifest, overlay_manifest)
-
-        # CLI flags (--tool, --skill, --plugin, --memory, --set) applied last
-        if cli_overlay:
-            logger.debug("Applying CLI inline overlay: %s", cli_overlay)
-            current_manifest = merge_overlay(current_manifest, cli_overlay)
-
-        # Build directly from the merged dict — no temp file needed.
-        _meta = current_manifest.get("metadata", {})
-        aid = current_manifest.get("id") or _meta.get("name") or current_manifest.get("name") or "manifest-agent"
-        builder = AgentBuilder._from_parsed_manifest(
-            current_manifest, path.parent, aid, flavour=flavour,
-        )
+    # Build manifest dict (either from file or default)
+    if manifest_path is None:
+        logger.info("Using default agent (no manifest provided)")
+        current_manifest = {
+            "apiVersion": "oasf.mas/v1alpha1",
+            "kind": "Agent",
+            "metadata": {"name": "default"},
+            "flavour": "mock",
+            "spec": {
+                "role": {
+                    "instructions": "You are a helpful AI assistant."
+                },
+                "design_pattern": {"type": "react"},
+            },
+        }
+        # Use current directory as base_path for default agent
+        base_path = Path.cwd()
+        # For infra_ref resolution, we need a file path (the resolver expects .parent to yield the base dir)
+        manifest_file_for_resolution = base_path / "manifest.yaml"  # fictive path
     else:
-        builder = AgentBuilder.from_manifest(str(path), flavour=flavour)
+        manifest_file_for_resolution = Path(manifest_path)
+        if not manifest_file_for_resolution.exists():
+            logger.error("Manifest not found at %s", manifest_file_for_resolution)
+            sys.exit(1)
+        
+        import yaml
+        with open(manifest_file_for_resolution) as f:
+            current_manifest = yaml.safe_load(f)
+        base_path = manifest_file_for_resolution.parent
 
+    logger.debug("Building agent from manifest...")
+    
+    # Apply file-based overlays
+    overlay_paths = overlay_path if isinstance(overlay_path, list) else ([overlay_path] if overlay_path else [])
+    for ov_path_str in overlay_paths:
+        import yaml
+        overlay_file = Path(ov_path_str)
+        if not overlay_file.exists():
+            logger.error("Overlay not found at %s", overlay_file)
+            sys.exit(1)
+        logger.debug("Applying overlay: %s", overlay_file.name)
+        with open(overlay_file) as f:
+            overlay_manifest = yaml.safe_load(f)
+        current_manifest = merge_overlay(current_manifest, overlay_manifest)
+
+    # Apply CLI inline overlay (--tool, --skill, --plugin, --memory, --set)
+    if cli_overlay:
+        logger.debug("Applying CLI inline overlay: %s", cli_overlay)
+        current_manifest = merge_overlay(current_manifest, cli_overlay)
+
+    # Build directly from the merged dict — no temp files
+    _meta = current_manifest.get("metadata", {})
+    aid = current_manifest.get("id") or _meta.get("name") or current_manifest.get("name") or "manifest-agent"
+    builder = AgentBuilder._from_parsed_manifest(
+        current_manifest, base_path, aid, flavour=flavour,
+    )
+
+    # Auto-discover user-level infra config if no --infra-ref provided.
+    # Skip for mock flavour — offline runs must not require API keys.
+    _manifest_flavour = (
+        flavour
+        or current_manifest.get("flavour")
+        or current_manifest.get("spec", {}).get("flavour")
+        or "local"
+    )
+    _use_mock = str(_manifest_flavour).replace("/", "-") in {"mock", "mock.yaml"}
+    if not infra_refs and not _use_mock:
+        user_infra = _discover_user_infra_config()
+        if user_infra:
+            logger.info("Using user-level default infra: %s", user_infra)
+            infra_refs = [user_infra]
+    
     # Merge CLI/workspace infra_refs into the builder's flavour manifest.
     if infra_refs:
-        _merge_cli_infra_refs(builder, infra_refs, path)
+        _merge_cli_infra_refs(builder, infra_refs, manifest_file_for_resolution)
     
     agent = builder.build()
     
@@ -300,11 +352,21 @@ async def run_single_shot(agent: Any, query: Optional[str] = None):
     
     try:
         result = agent.handle_task(task)
-        response = result.get("response", result.get("content", str(result)))
-        
-        if response:
+        status = result.get("status", "ok")
+        response = (result.get("response") or result.get("content") or "").strip()
+
+        if status == "ok" and response:
             print(response)
-        
+            return
+
+        message = (
+            result.get("error")
+            or response
+            or "Agent completed with no output. Check API keys, model name, and infra configuration."
+        )
+        print(message, file=sys.stderr)
+        sys.exit(1)
+
     except Exception as e:
         import traceback
         print(f"Error: {e}", file=sys.stderr)
@@ -534,7 +596,7 @@ def main():
 
     # 1. Local Agent Runner
     run_parser = subparsers.add_parser("run-agent", help="Run a local declarative agent")
-    run_parser.add_argument("manifest", help="Path to agent.yaml (OASF)")
+    run_parser.add_argument("manifest", nargs='?', default=None, help="Path to agent.yaml (OASF). Optional: uses default agent if omitted.")
     run_parser.add_argument("--flavour", help="Override runtime flavour (e.g. local, production)")
     run_parser.add_argument("--query", "-q", metavar="TEXT",
                            action="append", default=None,
@@ -588,7 +650,22 @@ def main():
     submit_parser = subparsers.add_parser("submit", help="Submit a job to controller")
     submit_parser.add_argument("instruction", help="Instruction text")
 
-    # 3. Manifest validator
+    # 3. List infrastructure bundles
+    list_bundles_parser = subparsers.add_parser(
+        "list-bundles",
+        help="List available infrastructure bundles from installed libraries",
+        description=(
+            "Shows all infrastructure bundles available via installed libraries. "
+            "Bundles are registered through the 'mas.runtime.manifest_libraries' entry point."
+        ),
+    )
+    list_bundles_parser.add_argument(
+        "--verbose", "-v",
+        action="store_true",
+        help="Show detailed information including file paths",
+    )
+
+    # 4. Manifest validator
     validate_parser = subparsers.add_parser(
         "validate",
         help="Validate one or more manifest YAML files",
@@ -703,6 +780,8 @@ def main():
             ))
         except KeyboardInterrupt:
             print("\nStopped.")
+    elif args.command == "list-bundles":
+        cmd_list_bundles(args)
     elif args.command == "validate":
         failed = cmd_validate(args)
         sys.exit(1 if failed else 0)
@@ -710,6 +789,99 @@ def main():
         print("Submitting job... (Mock)")
     else:
         parser.print_help()
+
+
+def cmd_list_bundles(args):
+    """List all available infrastructure bundles from installed libraries."""
+    import contextlib
+    import importlib.resources
+    from importlib.metadata import entry_points as _eps
+    from pathlib import Path
+    
+    verbose = getattr(args, "verbose", False)
+    
+    # Collect all registered libraries
+    libraries = {}
+    for ep in _eps(group="mas.runtime.manifest_libraries"):
+        libraries[ep.name] = ep.value
+    
+    if not libraries:
+        print("No infrastructure bundles registered.")
+        print("Install a library package (e.g., mas-library-standard) to register bundles.")
+        return
+    
+    print("Available infrastructure bundles:\n")
+    
+    for lib_name, pkg_name in sorted(libraries.items()):
+        # Try to find all YAML files in libs/<lib_name>/
+        try:
+            libs_path = importlib.resources.files(pkg_name) / "libs" / lib_name
+            
+            if verbose:
+                print(f"Library: {lib_name} (package: {pkg_name})")
+                print(f"  Path: {libs_path}")
+            
+            # List all YAML files
+            bundles_found = []
+            with contextlib.suppress(Exception):
+                with importlib.resources.as_file(libs_path) as p:
+                    if p.exists() and p.is_dir():
+                        for yaml_file in p.rglob("*.yaml"):
+                            # Get relative path from libs/<lib_name>/
+                            rel_path = yaml_file.relative_to(p)
+                            # Remove .yaml extension
+                            bundle_name = str(rel_path).replace(".yaml", "").replace("/", ":")
+                            bundle_ref = f"{lib_name}:{bundle_name}"
+                            
+                            # Try to read metadata
+                            try:
+                                import yaml
+                                with open(yaml_file) as f:
+                                    data = yaml.safe_load(f)
+                                    metadata = data.get("metadata", {})
+                                    description = metadata.get("description", "").strip()
+                                    # Get first line of description
+                                    if description:
+                                        description = description.split("\n")[0]
+                                    else:
+                                        description = f"({data.get('kind', 'Unknown')} manifest)"
+                            except Exception:
+                                description = ""
+                            
+                            bundles_found.append((bundle_ref, description, yaml_file if verbose else None))
+            
+            if bundles_found:
+                if not verbose:
+                    print(f"  {lib_name}:")
+                for bundle_ref, desc, file_path in bundles_found:
+                    if verbose:
+                        print(f"    {bundle_ref}")
+                        if desc:
+                            print(f"      Description: {desc}")
+                        if file_path:
+                            print(f"      File: {file_path}")
+                    else:
+                        print(f"    {bundle_ref:30} {desc}")
+                print()
+            else:
+                print(f"  {lib_name}: (no bundles found)")
+                print()
+                
+        except Exception as e:
+            if verbose:
+                print(f"  Error loading library {lib_name}: {e}")
+            print()
+    
+    print("Usage:")
+    print("  # Set default in ~/.mas/config.yaml:")
+    print("  default_infra: standard:production")
+    print()
+    print("  # Use in flavour manifest:")
+    print("  infra_refs:")
+    print("    - standard:openai")
+    print()
+    print("  # Override via CLI:")
+    print("  mas-runtime run-agent agent.yaml --infra-ref standard:ollama")
 
 
 if __name__ == "__main__":

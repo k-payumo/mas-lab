@@ -1,9 +1,8 @@
 """
 Concrete step implementations for the singular pipeline system (mas.lab.benchmark.pipeline).
 
-Steps are sourced from three locations:
+Steps are sourced from:
   - mas.lab.benchmark.pipelines.steps   (plural, bench)  — most steps
-  - mas.lab.graph.steps                  (mas-lab-graph)  — graph steps (optional)
   - mas.lab.benchmark.pipeline.steps.*  (this package)   — ProcessorStep
 """
 
@@ -29,7 +28,6 @@ from mas.lab.benchmark.pipeline.steps.collect_metrics        import CollectMetri
 from mas.lab.benchmark.pipeline.steps.plotnine_step          import PlotNineStep
 from mas.lab.benchmark.pipeline.steps.eval_batch             import EvalBatchStep
 from mas.lab.benchmark.pipeline.steps.eval_adversarial       import EvalAdversarialStep
-from mas.lab.benchmark.pipeline.steps.eval_adversarial_kg    import EvalAdversarialKGStep
 from mas.lab.benchmark.pipeline.steps.eval_trip_planner_gt   import EvalTripPlannerGTStep
 from mas.lab.benchmark.pipeline.steps.to_dataframe           import ToDataFrameStep
 from mas.lab.benchmark.pipeline.steps.join_dataframe         import JoinDataFrameStep
@@ -43,19 +41,6 @@ from mas.lab.benchmark.pipeline.steps.extract_trace_stats    import ExtractTrace
 from mas.lab.benchmark.pipeline.steps.extract_sys_stats      import ExtractSysStatsStep
 from mas.lab.benchmark.pipeline.steps.extract_mealy_stats    import ExtractMealyStatsStep
 from mas.lab.benchmark.pipelines.steps.plot_ggplot           import PlotPipelineStep
-
-try:
-    from mas.lab.graph.steps.normalize_events import NormalizeEventsStep
-    from mas.lab.graph.steps.normalize_otel   import NormalizeOtelStep
-    from mas.lab.graph.steps.normalize_observe import NormalizeObserveStep
-    from mas.lab.graph.steps.neo4j_push       import Neo4jPushStep
-    _graph_available = True
-except ImportError:
-    NormalizeEventsStep = None  # type: ignore[assignment,misc]
-    NormalizeOtelStep = None  # type: ignore[assignment,misc]
-    NormalizeObserveStep = None  # type: ignore[assignment,misc]
-    Neo4jPushStep = None  # type: ignore[assignment,misc]
-    _graph_available = False
 
 __all__ = [
     "DatasetStep",
@@ -80,14 +65,9 @@ __all__ = [
     "PlotNineStep",
     "EvalBatchStep",
     "EvalAdversarialStep",
-    "EvalAdversarialKGStep",
     "EvalTripPlannerGTStep",
     "ToDataFrameStep",
     "JoinDataFrameStep",
-    "NormalizeEventsStep",
-    "NormalizeOtelStep",
-    "NormalizeObserveStep",
-    "Neo4jPushStep",
     "LoCoMoCsvEvalStep",
     "LoCoMoIngestStep",
     "LoCoMoMemoryBuildStep",

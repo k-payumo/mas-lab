@@ -7,6 +7,8 @@ name = "mas-lab-tutorial"
 version = "0.1.0"
 description = "Interactive tutorial runner for MAS Lab — CLI, TUI, and web modes"
 requires-python = ">=3.11"
+license = {text = "Apache-2.0"}
+authors = [{name = "MAS Framework Contributors"}]
 dependencies = [
     "click>=8.0",
     "pyyaml>=6.0",

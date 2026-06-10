@@ -49,7 +49,7 @@ class TestManifestValidation:
     def test_mas_patch_overlays_are_well_formed(self, overlay):
         """cot.yaml and baseline.yaml are MAS-level Patch overlays — verify structure."""
         ov = load_yaml(T01 / "overlays" / overlay)
-        assert ov.get("kind") == "Patch" or ov.get("apiVersion") == "mas/v1"
+        assert ov.get("kind") == "Overlay" or ov.get("apiVersion") == "mas/v1"
         assert "spec" in ov
 
     def test_validate_stacked_overlays(self):
@@ -207,9 +207,9 @@ class TestBuiltinTools:
         val = result if isinstance(result, (int, float)) else result.get("result", result.get("answer"))
         assert float(val) == 65536.0
 
-    def test_web_search_tool_exists(self):
+    def test_web_search_tool_exists(self, tmp_path):
         """Verify web_search tool can be instantiated (don't actually search)."""
         from mas.library.standard.tools.web_search_tool import WebSearchTool
-        tool = WebSearchTool()
+        tool = WebSearchTool(cache_dir=str(tmp_path / "web_search"))
         tools = tool.on_collect_tools()
         assert any("search" in t["name"] for t in tools)
