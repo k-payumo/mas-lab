@@ -57,7 +57,7 @@ jobs:
             VERSION="${BASH_REMATCH[1]}"
             TAG="${VERSION}-${SHA}"
           else
-            # main push or workflow_dispatch: <version>-<commits-since-tag>-g<sha>
+            # workflow_dispatch: <version>-<commits-since-tag>-g<sha>
             if git describe --long --tags --match 'v*' >/dev/null 2>&1; then
               DESCRIBE="$(git describe --long --tags --match 'v*')"
               TAG="${DESCRIBE#v}"
@@ -71,10 +71,6 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
           TAGS="$IMAGE:$TAG"
-          # Mutable latest only for main-branch snapshots, not version tags.
-          if [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
-            TAGS+=$'\n'"$IMAGE:latest"
-          fi
 
           {
             echo "tags<<EOF"
