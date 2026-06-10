@@ -48,7 +48,7 @@ permissions:
   packages: write
 
 env:
-  GITHUB_PYPI_REPOSITORY_URL: https://pypi.pkg.github.com/${{ github.repository_owner }}/
+  GITHUB_PYPI_REPOSITORY_URL: https://upload.pkg.github.com/${{ github.repository }}/
   PYPI_REPOSITORY_URL: ${{ github.event.inputs.pypi_repository_url || 'https://upload.pypi.org/legacy/' }}
 
 concurrency:
