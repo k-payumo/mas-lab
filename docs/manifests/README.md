@@ -66,7 +66,7 @@ Manifests may be **fully inline** or **split across files**. Resolution uses two
 |------|---------|----------------|
 | **Relative path (`ref`)** | `ref: ./agents/broker/agent.yaml` | Path relative to the referring manifest or lab root |
 | **Logical id (`id` / name)** | `dataset.name: arborian-network`, `post: { id: analysis }` | Factory / registry: lab library, `mas.apps`, `mas.datasets`, pipeline library |
-| **Library locator** | `@sre-skills/triage-protocol`, `pkg://trip_planner/mas.yaml` | Package and library search paths (`mas-workspace.yaml`, plugins) |
+| **Library locator** | `@sre-skills/triage-protocol`, `app: trip-planner  # resolves mas.yaml via mas.apps` | Package and library search paths (`mas-workspace.yaml`, plugins) |
 | **Plugin locator** | `design_pattern.ref: module://pkg.Class` | Runtime plugin registry |
 
 Rule of thumb: **`ref` = file in the lab tree**; **`id` = name in a catalog** (datasets, pipelines, tool sets, scenarios).

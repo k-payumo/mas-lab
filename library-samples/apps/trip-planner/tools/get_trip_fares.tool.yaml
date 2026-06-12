@@ -31,4 +31,4 @@ spec:
     module_path: ./get_trip_fares.py
     class_name: GetTripFaresTool
     params:
-      dataset_path: datasets/arborian-network.yaml
+      dataset_path: fixtures/arborian-network.yaml

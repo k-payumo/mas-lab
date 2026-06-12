@@ -59,7 +59,7 @@ experiment:
       description: "Verifier — a dedicated verifier checks all agent outputs"
 
   dataset:
-    path: ../../../library-samples/datasets/trip-planner-benchmark-100.yaml
+    path: ../../../library-samples/datasets/trip-planner/benchmark-100.yaml
     limit: 100
 
   execution:

@@ -94,8 +94,9 @@ The experiments are fully self-contained: `experiment.yaml` declares everything 
 
 Datasets are resolved from `library-samples`:
 
-- `library-samples/datasets/qa-reasoning-queries-100.yaml` (Exp 1.1)
-- `library-samples/datasets/trip-planner-benchmark-100.yaml` (Exp 1.2)
+- `library-samples/datasets/generic/qa-reasoning-queries-100.yaml` (Exp 1.1)
+- `library-samples/datasets/trip-planner/benchmark-100.yaml` — Dataset A (Exp 1.2)
+- `library-samples/datasets/trip-planner/benchmark.yaml` — Dataset B (full 250-item benchmark)
 
 Agent manifests:
 

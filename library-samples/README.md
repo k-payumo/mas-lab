@@ -2,7 +2,8 @@
 
 Community-contributed MAS sample applications, datasets, and pipelines.
 
-Follows the `library-*` convention: installs into `mas.library.samples` namespace.
+Follows the `library-*` convention. Ships sample apps under `apps/`, evaluation
+datasets under `datasets/`, and the `mas.apps` / `mas.registry` APIs in `mas/`.
 
 ## Installation
 
@@ -38,7 +39,8 @@ pipeline:
 1. Create a directory under `library-samples/apps/` (e.g. `library-samples/apps/my-app/`)
 2. Add at minimum:
    - `mas.yaml` — MAS manifest
-   - `datasets/benchmark.yaml` — default dataset
+   - `fixtures/` — tool world-model data (not lab `kind: Dataset` manifests)
+   - Register evaluation datasets under `library-samples/datasets/<app>/`
    - `pipeline.yaml` — (optional) reusable pipeline
 3. Register a path resolver in `src/mas/library/samples/apps.py`
 4. Add an entry point in `pyproject.toml` under `[project.entry-points."mas.apps"]`

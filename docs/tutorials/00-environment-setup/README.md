@@ -283,8 +283,7 @@ and optional extras for every package listed below.
 | `mas-library-standard` | Libraries | `library-standard` | 100+ plugins: design patterns, observability, governance, tools |
 | `mas-library-eval` | Libraries | `library-eval` | MCE evaluation — quality metrics, LLM-as-judge scoring |
 | `mas-library-lab` | Libraries | `library-lab` | Public eval providers, eval plugin extensions |
-| `mas-library-samples` | Libraries | `library-samples` | Community sample apps (trip-planner, qa-agent) and tools |
-| `mas-apps` | App registry | `apps` | `get_app()` entry-point registry (pulled by `mas-library-samples`) |
+| `mas-library-samples` | Libraries | `library-samples` | Community apps, datasets, `mas.apps` / `mas.registry` APIs |
 
 Editable installs mean code changes are picked up immediately — no reinstall
 needed after a `git pull`.

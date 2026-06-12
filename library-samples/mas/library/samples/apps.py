@@ -1,0 +1,92 @@
+"""Path resolvers for community sample apps.
+
+Each public function is referenced by a ``mas.apps`` entry-point and returns
+the root :class:`~pathlib.Path` of the app directory.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from mas.library.samples._paths import library_samples_root
+
+
+def qa_agent_path() -> Path:
+    """Return the root path of the qa-agent app."""
+    _pkg_root = library_samples_root()
+    _candidate = _pkg_root / "apps" / "qa-agent"
+    if _candidate.is_dir() and (_candidate / "mas.yaml").exists():
+        return _candidate.resolve()
+
+    # Installed wheel fallback
+    try:
+        from importlib.resources import files as _files
+
+        _data = Path(str(_files("mas.library.samples").joinpath("_data", "qa_agent")))
+        if (_data / "mas.yaml").exists():
+            return _data
+    except Exception:
+        pass
+
+    raise FileNotFoundError(
+        "qa-agent app data not found. "
+        f"Expected at {_candidate} (source tree) or as installed package data. "
+        "Run: uv pip install -e library-samples/"
+    )
+
+
+def trip_planner_v1_path() -> Path:
+    """Return the root path of the trip-planner-v1 app.
+
+    This is the canonical four-agent Arborian Network trip planner (v1
+    baseline — no memory or ontology enhancement).
+    """
+    _pkg_root = library_samples_root()
+    _candidate = _pkg_root / "apps" / "trip-planner-v1"
+    if _candidate.is_dir() and (_candidate / "mas.yaml").exists():
+        return _candidate.resolve()
+
+    # Installed wheel fallback
+    try:
+        from importlib.resources import files as _files
+
+        _data = Path(str(_files("mas.library.samples").joinpath("_data", "trip_planner_v1")))
+        if (_data / "mas.yaml").exists():
+            return _data
+    except Exception:
+        pass
+
+    raise FileNotFoundError(
+        "trip-planner-v1 app data not found. "
+        f"Expected at {_candidate} (source tree) or as installed package data. "
+        "Run: uv pip install -e library-samples/"
+    )
+
+
+def trip_planner_path() -> Path:
+    """Return the root path of the trip-planner app.
+
+    This is the full Arborian Network trip planner with five agents
+    (moderator, schedule_agent, itinerary_agent, concierge_agent,
+    generalist), skills, tools, overlays, pipeline, and the complete
+    250-item benchmark.
+    """
+    _pkg_root = library_samples_root()
+    _candidate = _pkg_root / "apps" / "trip-planner"
+    if _candidate.is_dir() and (_candidate / "mas.yaml").exists():
+        return _candidate.resolve()
+
+    # Installed wheel fallback
+    try:
+        from importlib.resources import files as _files
+
+        _data = Path(str(_files("mas.library.samples").joinpath("_data", "trip_planner")))
+        if (_data / "mas.yaml").exists():
+            return _data
+    except Exception:
+        pass
+
+    raise FileNotFoundError(
+        "trip-planner app data not found. "
+        f"Expected at {_candidate} (source tree) or as installed package data. "
+        "Run: uv pip install -e library-samples/"
+    )

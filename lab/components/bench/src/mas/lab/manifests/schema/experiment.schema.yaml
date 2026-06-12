@@ -42,7 +42,7 @@ properties:
               description: "Path to mas.yaml. Overlays resolved from scenarios[].id against configs_dir."
             app:
               type: string
-              description: "Registered app name (resolved from mas-apps registry)."
+              description: "Registered app name (resolved from mas.apps registry)."
             configs_dir:
               type: string
               description: "Path to the overlays directory (auto-derived from manifest location if absent)."

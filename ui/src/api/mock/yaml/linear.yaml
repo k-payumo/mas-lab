@@ -11,11 +11,11 @@ metadata:
 spec:
   agents:
     - id: schedule_agent
-      ref: ../../../../apps/trip-planner/agents/schedule-agent/agent.yaml
+      ref: ../../../../../library-samples/apps/trip-planner/agents/schedule-agent/agent.yaml
     - id: itinerary_agent
-      ref: ../../../../apps/trip-planner/agents/itinerary-agent/agent.yaml
+      ref: ../../../../../library-samples/apps/trip-planner/agents/itinerary-agent/agent.yaml
     - id: concierge_agent
-      ref: ../../../../apps/trip-planner/agents/concierge-agent/agent.yaml
+      ref: ../../../../../library-samples/apps/trip-planner/agents/concierge-agent/agent.yaml
 
   workflow:
     type: sequential

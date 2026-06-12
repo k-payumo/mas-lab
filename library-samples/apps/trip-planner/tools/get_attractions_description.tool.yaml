@@ -25,4 +25,4 @@ spec:
     module_path: ./get_attractions_description.py
     class_name: GetAttractionsDescriptionTool
     params:
-      dataset_path: datasets/arborian-network.yaml
+      dataset_path: fixtures/arborian-network.yaml

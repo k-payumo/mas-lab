@@ -280,7 +280,7 @@ spec:
 # experiment.yaml
 name: design-space-eval
 mas:
-  manifest: pkg://trip_planner/mas.yaml
+  manifest: app: trip-planner  # resolves mas.yaml via mas.apps
 
 scenarios:
   - id: baseline

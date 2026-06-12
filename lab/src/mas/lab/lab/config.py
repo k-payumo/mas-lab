@@ -589,7 +589,7 @@ class MASSpec:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any], base_dir: Path) -> "MASSpec":
-        # ── app: <name>  (preferred — resolves from mas-apps registry) ──────
+        # ── app: <name>  (preferred — resolves from mas.apps registry) ──────
         if "app" in data:
             from mas.apps import get_app
             manifest = get_app(data["app"]) / "mas.yaml"
@@ -1039,7 +1039,8 @@ class MASRunBase:
         if "dataset" in data:
             ds = data["dataset"]
             if "app" in ds:
-                # app: trip-planner  →  apps/trip-planner/datasets/<name>.yaml
+                # app: trip-planner  →  apps/trip-planner/datasets/<name>.yaml (legacy)
+                # Prefer registry: dataset.name: trip-planner-benchmark
                 from mas.apps import get_app
                 _dataset_name = ds.get("name", "benchmark")
                 dataset = (get_app(ds["app"]) / "datasets" / f"{_dataset_name}.yaml").resolve()

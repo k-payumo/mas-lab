@@ -71,7 +71,7 @@ uv pip install -e runtime -e lab -e ctl -e library-standard -e library-lab
 
 Canonical packaged sample app URIs:
 
-- `pkg://trip_planner/mas.yaml`
+- `app: trip-planner  # resolves mas.yaml via mas.apps`
 - `pkg://user_emulation_mas_statemachine/mas.yaml`
 
 When you work from a source checkout, you can still use the source paths under
@@ -96,7 +96,7 @@ to distribute cleanly without committing inter-repo filesystem paths.
 
 ```yaml
 mas:
-  manifest: "pkg://trip_planner/mas.yaml"
+  manifest: "app: trip-planner  # resolves mas.yaml via mas.apps"
   base_scenario: "baseline"
 ```
 
@@ -109,7 +109,7 @@ Why this is the default recommendation:
 
 Current packaged OSS samples shipped with `mas-ctl`:
 
-- `pkg://trip_planner/mas.yaml`
+- `app: trip-planner  # resolves mas.yaml via mas.apps`
 - `pkg://user_emulation_mas_statemachine/mas.yaml`
 
 ### 2. Absolute path inside the current workspace
@@ -160,7 +160,7 @@ reference strategy.
 lab:
   name: "trip-planner-minimal"
   mas:
-    manifest: "pkg://trip_planner/mas.yaml"
+    manifest: "app: trip-planner  # resolves mas.yaml via mas.apps"
     base_scenario: "baseline"
 ```
 

@@ -16,8 +16,7 @@
 | `mas-library-standard` | Libraries     | Standard plugin library for the MAS framework: design patterns, skills, memory, observability, LLM, transport, governance.           | —              |
 | `mas-library-eval`     | Libraries     | Evaluation and quality metrics library for MAS Lab — MCE integration.                                                                | —              |
 | `mas-library-lab`      | Libraries     | MAS Lab provider library with public eval plugins.                                                                                   | —              |
-| `mas-library-samples`  | Libraries     | Community-contributed MAS sample apps, datasets, and pipelines.                                                                      | —              |
-| `mas-apps`             | App registry  | App registry for the MAS Framework — provides get_app() and the mas.apps entry-point group. Sample apps live in mas-library-samples. | —              |
+| `mas-library-samples`  | Libraries     | Community apps, datasets, pipelines, and the `mas.apps` / `mas.registry` APIs.                                                         | —              |
 ---
 
 ## Installation
@@ -261,22 +260,13 @@ Community-contributed MAS sample apps, datasets, and pipelines.
 uv pip install -e library-samples
 ```
 
-**Depends on:** `mas-apps`  
-
 **Entry-point group `mas.apps`:** registers 3 item(s) in `apps`.
+
+**Entry-point group `mas.datasets`:** registers 6 item(s) in `datasets`.
 
 **Entry-point group `mas.tools`:** registers 1 item(s) in `tools`.
 
----
-
-### `mas-apps`
-**Install path:** `apps`  
-**Layer:** App registry  
-App registry for the MAS Framework — provides get_app() and the mas.apps entry-point group. Sample apps live in mas-library-samples.
-
-```bash
-uv pip install -e apps
-```
+**Python API:** `from mas.apps import get_app` and `from mas.registry import get`.
 
 ---
 

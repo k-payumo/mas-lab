@@ -10,12 +10,10 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
 authors = [{name = "MAS Framework Contributors"}]
-dependencies = [
-    "mas-apps",
-]
+dependencies = []
 
 # ---------------------------------------------------------------------------
-# App registry entry points — same group as mas-apps (additive)
+# App registry entry points (mas.apps group)
 # ---------------------------------------------------------------------------
 [project.entry-points."mas.apps"]
 qa-agent = "mas.library.samples.apps:qa_agent_path"
@@ -26,9 +24,12 @@ trip-planner-v1 = "mas.library.samples.apps:trip_planner_v1_path"
 # Dataset registry entry points
 # ---------------------------------------------------------------------------
 [project.entry-points."mas.datasets"]
-trip-planner-queries  = "mas.library.samples.datasets:trip_planner_queries_path"
-qa-reasoning-queries  = "mas.library.samples.datasets:qa_reasoning_queries_path"
-mas-necessity         = "mas.library.samples.datasets:mas_necessity_path"
+trip-planner-queries       = "mas.library.samples.datasets:trip_planner_queries_path"
+trip-planner-benchmark     = "mas.library.samples.datasets:trip_planner_benchmark_path"
+trip-planner-benchmark-100 = "mas.library.samples.datasets:trip_planner_benchmark_100_path"
+qa-reasoning-queries       = "mas.library.samples.datasets:qa_reasoning_queries_path"
+qa-reasoning-queries-100   = "mas.library.samples.datasets:qa_reasoning_queries_100_path"
+mas-necessity              = "mas.library.samples.datasets:mas_necessity_path"
 
 # ---------------------------------------------------------------------------
 # Tool registry entry points
@@ -37,4 +38,4 @@ mas-necessity         = "mas.library.samples.datasets:mas_necessity_path"
 calculator = "mas.library.samples.tools:calculator_path"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/mas"]
+packages = ["mas"]

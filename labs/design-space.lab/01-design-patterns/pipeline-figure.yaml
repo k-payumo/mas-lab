@@ -13,7 +13,7 @@ pipeline:
           - pattern-reflection
           - pattern-tree-of-thoughts
         dataset:
-          path: ../../../library-samples/datasets/qa-reasoning-queries-100.yaml
+          path: ../../../library-samples/datasets/generic/qa-reasoning-queries-100.yaml
           columns: [difficulty]
 
     - name: compute-ci

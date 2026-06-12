@@ -5,7 +5,7 @@ Loaded by schedule-agent via:
       - name: get_schedule
         module_path: "mas.library.standard.tools.get_schedule_tool"
         params:
-          dataset_path: "../../datasets/arborian-network.yaml"
+          dataset_path: "../../fixtures/arborian-network.yaml"
 """
 
 from __future__ import annotations

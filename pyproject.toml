@@ -54,7 +54,6 @@ members = [
     "lab/components/controller",
     "lab/components/content",
     "lab/components/tutorial",
-    "apps",
 ]
 
 [tool.uv.sources]
@@ -70,8 +69,6 @@ mas-lab-bench   = { workspace = true }
 mas-lab-controller = { workspace = true }
 mas-lab-content = { workspace = true }
 mas-lab-tutorial = { workspace = true }
-mas-apps        = { workspace = true }
-
 [tool.ruff]
 line-length = 120
 target-version = "py311"

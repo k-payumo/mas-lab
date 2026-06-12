@@ -25,7 +25,7 @@ spec:
     module_path: ./get_attractions.py
     class_name: GetAttractionsTool
     params:
-      dataset_path: datasets/arborian-network.yaml
+      dataset_path: fixtures/arborian-network.yaml
 apiVersion: mas/v1
 kind: Tool
 
@@ -53,4 +53,4 @@ spec:
     module_path: ./get_attractions.py
     class_name: GetAttractionsTool
     params:
-      dataset_path: datasets/arborian-network.yaml
+      dataset_path: fixtures/arborian-network.yaml

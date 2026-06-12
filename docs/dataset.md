@@ -406,7 +406,7 @@ Companion experiment YAML:
 # labs/trip-planner-eval/experiment.yaml
 name: trip-planner-eval
 mas:
-  manifest: pkg://trip_planner/mas.yaml
+  manifest: app: trip-planner  # resolves mas.yaml via mas.apps
 
 # Seeds shared by every run — background world knowledge
 memory_seeds:

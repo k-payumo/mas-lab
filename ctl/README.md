@@ -32,7 +32,8 @@ uv pip install -e mas-ctl
 
 ```bash
 # Run a MAS — prompts for input on stdin
-mas-ctl run-mas mas-ctl/examples/trip-planner/mas.yaml \
+# Trip-planner lives in library-samples (mas.apps registry)
+mas-ctl run-mas library-samples/apps/trip-planner/mas.yaml \
   --flavour local
 
 # Run with an explicit prompt and scenario

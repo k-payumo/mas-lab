@@ -9,7 +9,7 @@ metadata:
   notes: >
     Canonical single-agent declaration: a MAS manifest with one agent and no
     explicit workflow (workflow defaults to type=dynamic, entry=first agent).
-    See apps/trip-planner/variants/single-agent.yaml for the standalone variant.
+    See library-samples/apps/trip-planner/overlays/single-agent.yaml for the standalone variant.
     This overlay exists to make the single-agent topology a scenario within the
     design-space benchmark alongside the multi-agent topologies.
 

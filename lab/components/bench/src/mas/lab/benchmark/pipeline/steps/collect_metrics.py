@@ -59,7 +59,7 @@ Example YAML::
     - name: collect-metrics
       type: collect_metrics
       config:
-        dataset: ../../../library-samples/datasets/mas-necessity.yaml
+        dataset: ../../../library-samples/datasets/generic/mas-necessity.yaml
         output: results.csv
 
     # Downstream steps can now group by item metadata:
