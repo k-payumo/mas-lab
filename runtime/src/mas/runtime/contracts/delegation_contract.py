@@ -189,7 +189,10 @@ class DelegationContract(ToolContract):
         # pre_data with parent_exec_call_id = delegating agent's current
         # exec call_id.  Forward it to the transport so the sub-agent's
         # ObservabilityPlugin can emit the correct parent link.
-        parent_exec_call_id = pre_data.get("parent_exec_call_id")
+        parent_exec_call_id = (
+            pre_data.get("parent_exec_call_id")
+            or getattr(_agent, "_current_execution_call_id", "")
+        )
 
         result = self.delegate(
             target_agent_id=target_id,

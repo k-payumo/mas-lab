@@ -65,6 +65,7 @@ OBSERVE_SPAN_KIND = "ioa_observe.span.kind"
 
 SPAN_KIND_WORKFLOW = "workflow"
 SPAN_KIND_AGENT = "agent"
+SPAN_KIND_LLM = "llm"
 SPAN_KIND_TOOL = "tool"
 
 
@@ -105,6 +106,10 @@ class _L2SpanProcessor:
                 pass
 
     def on_end(self, span: Any) -> None:
+        pass
+
+    def _on_ending(self, span: Any) -> None:
+        """Compatibility hook required by newer OpenTelemetry SDK releases."""
         pass
 
     def shutdown(self) -> None:
@@ -546,6 +551,18 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
                     for k, v in usage.items():
                         if isinstance(v, (int, float)):
                             llm_span.set_attribute(f"mas.llm.usage.{k}", v)
+                if self._trace_content:
+                    output_str = json.dumps(
+                        {
+                            "content": data.get("content"),
+                            "tool_calls": data.get("tool_calls"),
+                            "usage": usage,
+                        },
+                        ensure_ascii=False,
+                        default=str,
+                    )[:20000]
+                    llm_span.set_attribute(OBSERVE_ENTITY_OUTPUT, output_str)
+                    llm_span.set_attribute("mas.llm.output", output_str)
                 llm_span.set_status(StatusCode.OK)
                 llm_span.end()
                 context_api.detach(llm_token)
@@ -559,6 +576,8 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
                     "LLMCall",
                     context=trace_api.set_span_in_context(self._agent_span),
                 ) as llm_span:
+                    llm_span.set_attribute(OBSERVE_SPAN_KIND, SPAN_KIND_LLM)
+                    llm_span.set_attribute(OBSERVE_ENTITY_NAME, "LLMCall")
                     llm_span.set_attribute("mas.boundary", "LLMCall")
                     llm_span.set_attribute("mas.agent.id", context.get("agent_id", "unknown"))
                     llm_span.set_attribute("mas.llm.model", str(data.get("model", "unknown")))
@@ -567,6 +586,18 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
                         for k, v in usage.items():
                             if isinstance(v, (int, float)):
                                 llm_span.set_attribute(f"mas.llm.usage.{k}", v)
+                    if self._trace_content:
+                        output_str = json.dumps(
+                            {
+                                "content": data.get("content"),
+                                "tool_calls": data.get("tool_calls"),
+                                "usage": usage,
+                            },
+                            ensure_ascii=False,
+                            default=str,
+                        )[:20000]
+                        llm_span.set_attribute(OBSERVE_ENTITY_OUTPUT, output_str)
+                        llm_span.set_attribute("mas.llm.output", output_str)
                     llm_span.set_status(StatusCode.OK)
             except Exception as exc:
                 logger.debug("[ObserveSDKPlugin] on_post_llm_call fallback: %s", exc)
@@ -1136,6 +1167,8 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
                 context=trace_api.set_span_in_context(self._agent_span),
             )
             llm_token = context_api.attach(trace_api.set_span_in_context(llm_span))
+            llm_span.set_attribute(OBSERVE_SPAN_KIND, SPAN_KIND_LLM)
+            llm_span.set_attribute(OBSERVE_ENTITY_NAME, "LLMCall")
             llm_span.set_attribute("mas.boundary", "LLMCall")
             llm_span.set_attribute("mas.agent.id", context.get("agent_id", "unknown"))
             llm_span.set_attribute("mas.llm.model", str(model))
@@ -1143,6 +1176,13 @@ class ObserveSDKPlugin(ObservabilityPluginBase, BasePlugin):
             if messages and self._trace_content:
                 msg_count = len(messages) if isinstance(messages, list) else 0
                 llm_span.set_attribute("mas.llm.message_count", msg_count)
+                input_str = json.dumps(
+                    {"messages": messages, "model": model},
+                    ensure_ascii=False,
+                    default=str,
+                )[:20000]
+                llm_span.set_attribute(OBSERVE_ENTITY_INPUT, input_str)
+                llm_span.set_attribute("mas.llm.input", input_str)
             self._llm_spans.append((llm_span, llm_token))
         except Exception as exc:
             logger.debug("[ObserveSDKPlugin] LLMCall span open: %s", exc)

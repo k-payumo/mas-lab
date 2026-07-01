@@ -273,7 +273,7 @@ plugins:
     shortcuts: [observe_sdk]
     variants:
       builtin:
-        module: mas.library.ioa.ioa_observe
+        module: mas.library.standard.plugins.observability.observe_sdk.plugin
         class: ObserveSDKPlugin
         version: "1.0.0"
 

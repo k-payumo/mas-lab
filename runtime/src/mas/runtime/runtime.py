@@ -64,6 +64,35 @@ _LLM_FALLBACK_TEMPERATURE: float = 0.7
 _LLM_FALLBACK_MAX_TOKENS: int = 1500
 
 
+def _trace_json_safe(value: Any) -> Any:
+    """Return a JSON-serializable copy for trace events."""
+    try:
+        json.dumps(value)
+        return value
+    except TypeError:
+        return json.loads(json.dumps(value, default=str))
+
+
+def _trace_response_payload(response: Any) -> Dict[str, Any]:
+    """Extract the useful, serializable pieces of an LLM response."""
+    if response is None:
+        return {}
+    if isinstance(response, dict):
+        return _trace_json_safe(response)
+    payload: Dict[str, Any] = {
+        "content": getattr(response, "content", None),
+        "usage": getattr(response, "usage", None),
+        "tool_calls": getattr(response, "tool_calls", None),
+    }
+    thinking = getattr(response, "thinking", None)
+    if thinking is not None:
+        payload["thinking"] = thinking
+    model = getattr(response, "model", None)
+    if model is not None:
+        payload["model"] = model
+    return _trace_json_safe({k: v for k, v in payload.items() if v is not None})
+
+
 def _normalize_tool_params(raw: Any) -> Dict[str, Any]:
     """Ensure parameters is a valid JSON Schema object.
 
@@ -271,6 +300,53 @@ class AgentRuntime(BaseAgent):
             # attach_agent gives the plugin access to llm_call + stats
             instance.attach_agent(self)
 
+    def _current_trace_parent(self) -> str:
+        """Current execution call id, when an agent invocation is active."""
+        return str(getattr(self, "_current_execution_call_id", "") or "")
+
+    def _current_trace_session(self) -> str:
+        """Current session id, when an agent invocation is active."""
+        return str(getattr(self, "_current_session_id", "") or "")
+
+    def _emit_trace_event(self, kind: str, **event: Any) -> None:
+        """Best-effort native trace event emission for LLM/tool I/O."""
+        recorder = getattr(self, "recorder", None)
+        if recorder is None:
+            return
+        payload = {
+            "kind": kind,
+            "agent_id": self.agent_id,
+            "run_id": self.config.get("run_id", "local"),
+            **event,
+        }
+        try:
+            recorder.emit(_trace_json_safe(payload))
+        except Exception as exc:
+            logger.debug("[%s] failed to emit %s trace event: %s", self.agent_id, kind, exc)
+
+    def _notify_observe_sdk(self, hook_name: str, data: Any = None, **context: Any) -> None:
+        """Drive observe-sdk hooks from the Mealy runtime boundary.
+
+        This intentionally targets only the observe-sdk plugin. Calling the
+        generic hook bus here would re-run governance/transformation hooks that
+        the Mealy product already owns.
+        """
+        method_name = f"on_{hook_name}"
+        try:
+            entries = self.plugins.get_plugins()
+        except Exception:
+            return
+        for entry in entries:
+            if getattr(entry, "name", "") != "observe_sdk":
+                continue
+            method = getattr(getattr(entry, "instance", None), method_name, None)
+            if not callable(method):
+                continue
+            try:
+                method(data, agent_id=self.agent_id, **context)
+            except Exception as exc:
+                logger.debug("[%s] observe-sdk %s skipped: %s", self.agent_id, hook_name, exc)
+
     # -- BaseAgent contract implementations (§16.1 §5) -------------------
     # Five atomic operations that L4 plugins call on the agent.
     # Decouples patterns from L5 provider internals.
@@ -315,6 +391,41 @@ class AgentRuntime(BaseAgent):
         _llm_start = _time.perf_counter()
         _llm_error = False
         response: Any = None
+        _trace_call_id = str(uuid.uuid4())
+        _trace_parent_id = self._current_trace_parent()
+        self._emit_trace_event(
+            "llm_call_start",
+            call_id=_trace_call_id,
+            parent_call_id=_trace_parent_id,
+            session_id=self._current_trace_session(),
+            model=final_model,
+            temperature=final_temperature,
+            max_tokens=final_max_tokens,
+            messages=messages,
+            tools=tools,
+            input={
+                "messages": messages,
+                "tools": tools,
+                "model": final_model,
+                "temperature": final_temperature,
+                "max_tokens": final_max_tokens,
+            },
+        )
+        self._notify_observe_sdk(
+            "post_context_assembly",
+            {
+                "messages": messages,
+                "tools": tools,
+                "model": final_model,
+                "temperature": final_temperature,
+                "max_tokens": final_max_tokens,
+            },
+            run_id=self.config.get("run_id", "local"),
+            session_id=self._current_trace_session(),
+            model=final_model,
+            temperature=final_temperature,
+            max_tokens=final_max_tokens,
+        )
 
         def _do_complete() -> Any:
             nonlocal _llm_error, response
@@ -341,12 +452,74 @@ class AgentRuntime(BaseAgent):
                 )
             return response
 
-        result = self._mealy_product.execute_contract_call(
-            contract_type="model",
-            operation="generate",
-            execute_fn=_do_complete,
-            context=ctx,
-        )
+        try:
+            result = self._mealy_product.execute_contract_call(
+                contract_type="model",
+                operation="generate",
+                execute_fn=_do_complete,
+                context=ctx,
+            )
+        except Exception as exc:
+            self._notify_observe_sdk(
+                "post_llm_call",
+                {
+                    "model": ctx.metadata.get("model", final_model),
+                    "status": "error",
+                    "error": str(exc),
+                },
+                run_id=self.config.get("run_id", "local"),
+                session_id=self._current_trace_session(),
+                model=ctx.metadata.get("model", final_model),
+                status="error",
+            )
+            self._emit_trace_event(
+                "llm_call_end",
+                call_id=_trace_call_id,
+                parent_call_id=_trace_parent_id,
+                session_id=self._current_trace_session(),
+                model=ctx.metadata.get("model", final_model),
+                status="error",
+                error=str(exc),
+                duration_ms=round((_time.perf_counter() - _llm_start) * 1000, 3),
+                input={
+                    "messages": ctx.metadata.get("messages", messages),
+                    "tools": ctx.metadata.get("tools", tools),
+                    "model": ctx.metadata.get("model", final_model),
+                    "temperature": ctx.metadata.get("temperature", final_temperature),
+                    "max_tokens": ctx.metadata.get("max_tokens", final_max_tokens),
+                },
+            )
+            raise
+        else:
+            _response_payload = _trace_response_payload(result)
+            self._notify_observe_sdk(
+                "post_llm_call",
+                _response_payload,
+                run_id=self.config.get("run_id", "local"),
+                session_id=self._current_trace_session(),
+                model=ctx.metadata.get("model", final_model),
+                status="ok",
+            )
+            self._emit_trace_event(
+                "llm_call_end",
+                call_id=_trace_call_id,
+                parent_call_id=_trace_parent_id,
+                session_id=self._current_trace_session(),
+                model=ctx.metadata.get("model", final_model),
+                status="ok",
+                duration_ms=round((_time.perf_counter() - _llm_start) * 1000, 3),
+                input={
+                    "messages": ctx.metadata.get("messages", messages),
+                    "tools": ctx.metadata.get("tools", tools),
+                    "model": ctx.metadata.get("model", final_model),
+                    "temperature": ctx.metadata.get("temperature", final_temperature),
+                    "max_tokens": ctx.metadata.get("max_tokens", final_max_tokens),
+                },
+                output=_response_payload,
+                content=_response_payload.get("content"),
+                usage=_response_payload.get("usage"),
+                tool_calls=_response_payload.get("tool_calls"),
+            )
 
         # Record budget usage after successful call
         try:
@@ -383,6 +556,26 @@ class AgentRuntime(BaseAgent):
 
         _tool_start = _time.perf_counter()
         _tool_error = False
+        _trace_call_id = str(uuid.uuid4())
+        _trace_parent_id = self._current_trace_parent()
+        self._emit_trace_event(
+            "tool_call_start",
+            call_id=_trace_call_id,
+            parent_call_id=_trace_parent_id,
+            session_id=self._current_trace_session(),
+            tool_name=tool_name,
+            tool_category=kwargs.get("tool_category", "data"),
+            arguments=arguments,
+            input={"tool_name": tool_name, "arguments": arguments},
+        )
+        self._notify_observe_sdk(
+            "pre_tool_call",
+            {"arguments": arguments},
+            run_id=self.config.get("run_id", "local"),
+            session_id=self._current_trace_session(),
+            tool_name=tool_name,
+            tool_category=kwargs.get("tool_category", "data"),
+        )
 
         def _do_call() -> Any:
             nonlocal _tool_error
@@ -400,12 +593,60 @@ class AgentRuntime(BaseAgent):
                     error=_tool_error,
                 )
 
-        return self._mealy_product.execute_contract_call(
-            contract_type="tool",
-            operation="execute",
-            execute_fn=_do_call,
-            context=ctx,
-        )
+        try:
+            result = self._mealy_product.execute_contract_call(
+                contract_type="tool",
+                operation="execute",
+                execute_fn=_do_call,
+                context=ctx,
+            )
+        except Exception as exc:
+            self._notify_observe_sdk(
+                "post_tool_call",
+                {"result": {"status": "error", "error": str(exc)}},
+                run_id=self.config.get("run_id", "local"),
+                session_id=self._current_trace_session(),
+                tool_name=tool_name,
+                status="error",
+            )
+            self._emit_trace_event(
+                "tool_call_end",
+                call_id=_trace_call_id,
+                parent_call_id=_trace_parent_id,
+                session_id=self._current_trace_session(),
+                tool_name=tool_name,
+                tool_category=ctx.metadata.get("tool_category", kwargs.get("tool_category", "data")),
+                arguments=ctx.metadata.get("arguments", arguments),
+                input={"tool_name": tool_name, "arguments": ctx.metadata.get("arguments", arguments)},
+                status="error",
+                error=str(exc),
+                duration_ms=round((_time.perf_counter() - _tool_start) * 1000, 3),
+            )
+            raise
+        else:
+            self._notify_observe_sdk(
+                "post_tool_call",
+                {"result": result},
+                run_id=self.config.get("run_id", "local"),
+                session_id=self._current_trace_session(),
+                tool_name=tool_name,
+                status="success",
+            )
+            self._emit_trace_event(
+                "tool_call_end",
+                call_id=_trace_call_id,
+                parent_call_id=_trace_parent_id,
+                session_id=self._current_trace_session(),
+                tool_name=tool_name,
+                tool_category=ctx.metadata.get("tool_category", kwargs.get("tool_category", "data")),
+                arguments=ctx.metadata.get("arguments", arguments),
+                input={"tool_name": tool_name, "arguments": ctx.metadata.get("arguments", arguments)},
+                status="ok",
+                duration_ms=round((_time.perf_counter() - _tool_start) * 1000, 3),
+                output=result,
+                result=result,
+            )
+            return result
 
     def memory_read(self, key: str, **kwargs: Any) -> Any:
         """Read from memory via MemoryContract; returns None if unavailable."""
@@ -950,6 +1191,7 @@ class AgentRuntime(BaseAgent):
             input_prompt=user_prompt,
         )
 
+        _parent_exec_call_id = ""
         # Allow plugins to restore state
         try:
             # Propagate tracing context injected by the delegating agent via
@@ -1012,12 +1254,36 @@ class AgentRuntime(BaseAgent):
         # spans and read the delegated context (e.g. IoapObservePlugin).
         state.session_id = session.session_id
         state.delegated_context = session.delegated_context
+        _execution_call_id = str(uuid.uuid4())
+        _execution_start = time.perf_counter()
+        self._current_execution_call_id = _execution_call_id
+        self._current_session_id = session.session_id
+        self._emit_trace_event(
+            "execution_start",
+            call_id=_execution_call_id,
+            parent_call_id=_parent_exec_call_id,
+            session_id=session.session_id,
+            task_id=task.get("task_id") or "",
+            from_agent=task.get("from_agent") or "",
+            input=user_prompt,
+            task=payload["task"],
+            delegated_context=session.delegated_context,
+        )
+        self._notify_observe_sdk(
+            "pre_execution",
+            {"state": state, "task": payload["task"]},
+            run_id=run_id,
+            session_id=session.session_id,
+            parent_exec_call_id=_parent_exec_call_id,
+            task_metadata=_task_metadata,
+            app_spec=self.config.get("_app_spec") or {},
+        )
 
         model, temperature, max_tokens = self._resolve_model_params()
 
         system_prompt_value = system_prompt or ""
         if not system_prompt_value and not user_prompt:
-            return {
+            response_payload = {
                 "agent_id": self.agent_id,
                 "status": "error",
                 "content": "LLM prompt missing.",
@@ -1026,6 +1292,29 @@ class AgentRuntime(BaseAgent):
                 "tool_events": [],
                 "usage": session.token_usage,
             }
+            self._emit_trace_event(
+                "execution_end",
+                call_id=_execution_call_id,
+                parent_call_id=_parent_exec_call_id,
+                session_id=session.session_id,
+                status="error",
+                output=response_payload["content"],
+                response=response_payload,
+                duration_ms=round((time.perf_counter() - _execution_start) * 1000, 3),
+            )
+            self._notify_observe_sdk(
+                "post_execution",
+                response_payload,
+                run_id=run_id,
+                session_id=session.session_id,
+                parent_exec_call_id=_parent_exec_call_id,
+                status="error",
+                task_metadata=_task_metadata,
+                app_spec=self.config.get("_app_spec") or {},
+            )
+            self._current_execution_call_id = ""
+            self._current_session_id = ""
+            return response_payload
 
         messages: List[Dict[str, str]] = [
             {"role": "system", "content": system_prompt_value},
@@ -1172,6 +1461,29 @@ class AgentRuntime(BaseAgent):
                     encoding="utf-8",
                 )
 
+        self._notify_observe_sdk(
+            "post_execution",
+            response_payload,
+            run_id=run_id,
+            session_id=session.session_id,
+            parent_exec_call_id=_parent_exec_call_id,
+            status=_response_status,
+            task_metadata=_task_metadata,
+            app_spec=self.config.get("_app_spec") or {},
+        )
+        self._emit_trace_event(
+            "execution_end",
+            call_id=_execution_call_id,
+            parent_call_id=_parent_exec_call_id,
+            session_id=session.session_id,
+            status=_response_status,
+            output=llm_content,
+            response=response_payload,
+            usage=session.token_usage,
+            duration_ms=round((time.perf_counter() - _execution_start) * 1000, 3),
+        )
+        self._current_execution_call_id = ""
+        self._current_session_id = ""
         return response_payload
 
 
